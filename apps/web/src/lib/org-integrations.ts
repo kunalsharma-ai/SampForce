@@ -1,0 +1,40 @@
+import type { IntegrationAvailabilityState, IntegrationCategory, IntegrationStatus, OrgIntegrationState } from '@dealflow/types';
+
+/** API & Integrations (ADR 0104): shared look of catalogue cards and connection states. */
+
+type Tone = 'neutral' | 'primary' | 'accent' | 'success' | 'warning' | 'critical';
+
+/** One colour per category for the card's letter tile (theme tokens, so it follows the palette and dark mode). */
+export const CATEGORY_TILE: Record<IntegrationCategory, string> = {
+  communication: 'bg-primary/15 text-primary',
+  telephony: 'bg-accent/15 text-accent',
+  crm: 'bg-success/15 text-success',
+  marketing: 'bg-warning/15 text-warning',
+  support: 'bg-primary/15 text-primary',
+  hr: 'bg-accent/15 text-accent',
+  finance: 'bg-success/15 text-success',
+  payments: 'bg-warning/15 text-warning',
+  storage: 'bg-primary/15 text-primary',
+  documents: 'bg-accent/15 text-accent',
+  productivity: 'bg-success/15 text-success',
+  calendar: 'bg-warning/15 text-warning',
+  security: 'bg-critical/15 text-critical',
+  analytics: 'bg-primary/15 text-primary',
+  data: 'bg-accent/15 text-accent',
+  ai: 'bg-success/15 text-success',
+  research: 'bg-warning/15 text-warning',
+  sampledge: 'bg-primary/20 text-primary',
+  developer: 'bg-muted text-foreground',
+  custom: 'bg-muted text-foreground',
+};
+
+export function initials(name: string): string {
+  const words = name.replace(/\(.*?\)/g, '').split(/[\s.-]+/).filter(Boolean);
+  return ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? words[0]?.[1] ?? '')).toUpperCase();
+}
+
+export const STATUS_TONE: Record<IntegrationStatus, Tone> = { built_in: 'primary', connect: 'success', custom: 'accent', coming_soon: 'neutral' };
+
+export const AVAILABILITY_TONE: Record<IntegrationAvailabilityState, Tone> = { available: 'success', add_on: 'warning', not_in_plan: 'neutral', blocked: 'critical', off: 'neutral', coming_soon: 'neutral' };
+
+export const STATE_TONE: Record<OrgIntegrationState, Tone> = { connected: 'success', error: 'critical', prepared: 'warning', untested: 'warning', disconnected: 'neutral' };

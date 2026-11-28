@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CALL_OUTCOME_LABELS, CALL_STATUS_LABELS, CALL_WINDOW_LABELS, DIALER_AUTH_LABELS, DIALER_CAPABILITIES, DIALER_CATEGORY_LABELS, DIALER_PLACEHOLDERS, DIALER_PRESETS, DIALER_PROVIDERS, ENQUIRY_CATEGORY_LABELS, ENQUIRY_STATUS_LABELS, ENQUIRY_TYPE_LABELS, METRIC_RULE, OUTCOME_ACTION_LABELS, RANKING_METRIC_LABEL, RECORDING_SOURCE_LABELS, SUPER_TASK_NOTICES_LABEL, TARGET_METRIC_LABEL, TASK_CADENCE_LABEL, TASK_PLAN_DURATION_LABEL, TASK_PLAN_STATUS_LABEL, TASK_STATUS_LABEL, WEEKDAY_SHORT } from '@dealflow/types';
+import { INTEGRATION_AVAILABILITY_LABELS, INTEGRATION_CATEGORY_LABELS, INTEGRATION_STATUS_LABELS, ORG_INTEGRATION_STATE_LABELS } from '@dealflow/types';
 import { ORG_ACTIVITY_LABELS, ORG_COMPLETENESS_FIELDS, ORG_CREDENTIAL_ACCESS_LABELS, ORG_CREDENTIAL_KIND_LABELS, ORG_DOCUMENT_CATEGORY_LABELS, ORG_DOCUMENT_VISIBILITY_LABELS, ORG_SHARE_SECTION_LABELS } from '@dealflow/types';
 import {
   ENRICH_FIELD_LABELS,
@@ -295,6 +296,10 @@ describe('page phrases', () => {
         ...[...source('../../../../../packages/types/src/automation.ts').matchAll(/(?:regex\([^\n]*?|refine\([^\n]*?|min\(1|message): '([^'$]+)'/g)].map((m) => m[1]!),
         'Enter a name', 'Choose at least one event', 'Use a number other than 0', 'Use the template name as it appears in WhatsApp Manager', 'Use record.<field> or event.<field>', 'Start step does not exist', 'Steps must not loop back',
       ],
+    ],
+    [
+      'API & Integrations labels (ADR 0104)',
+      [...Object.values(INTEGRATION_CATEGORY_LABELS), ...Object.values(INTEGRATION_STATUS_LABELS), ...Object.values(INTEGRATION_AVAILABILITY_LABELS), ...Object.values(ORG_INTEGRATION_STATE_LABELS)],
     ],
     [
       'administration and integration labels',
