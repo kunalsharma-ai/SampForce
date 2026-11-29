@@ -242,7 +242,7 @@ export class OrgIntegrationsService {
       const a = this.usable(ctx, entry);
       if (a.maxConnections !== null) {
         const n = await tx.orgIntegration.count({ where: { tenantId: auth.tenantId, key: entry.key, status: { not: 'DISCONNECTED' } } });
-        if (n >= a.maxConnections) throw new ForbiddenException({ code: 'INTEGRATION_LIMIT', message: `Your organisation can have ${a.maxConnections} ${entry.name} connection${a.maxConnections === 1 ? '' : 's'}. Disconnect one first, or ask SampForce for more.` });
+        if (n >= a.maxConnections) throw new ForbiddenException({ code: 'INTEGRATION_LIMIT', message: `Your organisation has reached its limit of ${a.maxConnections} for ${entry.name}. Disconnect one first, or ask SampForce for more.` });
       }
       return { entry, ...splitValues(entry, input.values, null, true) };
     });

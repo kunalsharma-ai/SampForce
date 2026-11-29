@@ -127,7 +127,7 @@ export class ConsoleIntegrationsService {
     if (!key.startsWith(CONSOLE_KEY_PREFIX)) throw bad('Shipped integrations cannot be deleted; switch them off instead.');
     const { entry } = await this.entryOrThrow(key);
     const used = await this.prisma.run({ operatorScan: true }, (tx) => tx.orgIntegration.count({ where: { key, status: { not: 'DISCONNECTED' } } }));
-    if (used) throw new ConflictException({ code: 'IN_USE', message: `${used} client connection${used === 1 ? ' uses' : 's use'} ${entry.name}. Switch it off instead; clients disconnect their own connections.` });
+    if (used) throw new ConflictException({ code: 'IN_USE', message: `Client connections using ${entry.name}: ${used}. Switch it off instead; clients disconnect their own connections.` });
     await this.prisma.run({ system: true }, (tx) => tx.platformIntegration.delete({ where: { key } }));
     await this.audit(op, 'integration.type_deleted', { type: 'integration', id: key, label: entry.name }, { ip });
   }
