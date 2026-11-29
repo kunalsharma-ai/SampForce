@@ -1,6 +1,5 @@
 import type { Prisma, TenantTx } from '@dealflow/database';
 import { PLAN_CATALOG, subscriptionStateOf, type SubscriptionEventKind, type ClientSubscriptionState } from '@dealflow/types';
-import type { OperatorContext } from './operator-auth';
 
 type Sub = Prisma.SubscriptionGetPayload<object>;
 
