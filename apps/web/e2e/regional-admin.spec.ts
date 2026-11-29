@@ -70,7 +70,7 @@ test('Arabic creates an API key on the integrations page, right to left', async 
 
   await page.goto('/app/integrations');
   const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'عمليات التكامل' })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1, name: 'واجهات API والتكاملات' })).toBeVisible();
   const keys = main.getByRole('region', { name: 'مفاتيح API' });
   await expect(keys.getByText('لا توجد مفاتيح API بعد.')).toBeVisible();
   await keys.getByLabel('اسم المفتاح').fill('مفتاح الاختبار');
