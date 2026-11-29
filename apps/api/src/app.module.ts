@@ -46,6 +46,7 @@ import { ProspectsModule } from './prospects/prospects.module';
 import { IntelligenceModule } from './intelligence/intelligence.module';
 import { MailModule } from './mail/mail.module';
 import { OwnServersModule } from './own-servers/own-servers.module';
+import { OrgIntegrationsModule } from './org-integrations/org-integrations.module';
 import { TenantsModule } from './tenants/tenants.module';
 import { FieldAccessInterceptor } from './workspaces/field-access.interceptor';
 import { ApprovalGuard } from './team-approvals/approval.guard';
@@ -106,6 +107,7 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     AutomationModule,
     AiModule,
     OwnServersModule,
+    OrgIntegrationsModule,
     CommercialModule,
     MarketingModule,
     RevenueModule,

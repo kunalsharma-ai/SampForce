@@ -1540,6 +1540,54 @@ export const organizationHelp = {
       'استخدمه عندما لا تظهر مدينة العميل أو يُكتب الاسم بشكل مختلف عمّا يكتبه العميل.',
     ],
   },
+  'page.operatorCreateClient': {
+    title: 'Create client',
+    what: [
+      'Four steps to add a client: the company, the details SampForce found about it, the plan and administrator, and a final check before the client is created.',
+      'Cuatro pasos para añadir un cliente: la empresa, los datos que SampForce encontró sobre ella, el plan y el administrador, y una revisión final antes de crear el cliente.',
+      'Quatre étapes pour ajouter un client : l’entreprise, les informations trouvées par SampForce, le forfait et l’administrateur, puis une dernière vérification avant la création.',
+      'Vier Schritte zum Anlegen eines Kunden: das Unternehmen, die von SampForce gefundenen Angaben, Tarif und Administrator und eine letzte Prüfung vor dem Anlegen.',
+      'أربع خطوات لإضافة عميل: الشركة، والبيانات التي وجدتها SampForce عنها، والخطة والمسؤول، ومراجعة أخيرة قبل إنشاء العميل.',
+    ],
+    how: [
+      'Enter the company name, email and website, then Find company details. SampForce reads the company’s own website and Wikidata, as Create Company does. Correct, remove or add anything on the review step; nothing is saved until you approve.',
+      'Escribe el nombre, el correo y la web de la empresa y pulsa Buscar datos de la empresa. SampForce lee su web y Wikidata, como en Crear empresa. Corrige, quita o añade lo que quieras; nada se guarda hasta que lo apruebes.',
+      'Saisissez le nom, l’e-mail et le site de l’entreprise, puis Rechercher les informations. SampForce lit son site et Wikidata, comme Créer une entreprise. Corrigez, retirez ou ajoutez ; rien n’est enregistré avant votre approbation.',
+      'Geben Sie Name, E-Mail und Website ein und wählen Sie Unternehmensdaten suchen. SampForce liest die Website und Wikidata wie bei Unternehmen anlegen. Korrigieren, entfernen oder ergänzen Sie alles; gespeichert wird erst nach Ihrer Freigabe.',
+      'أدخل اسم الشركة وبريدها وموقعها ثم اختر البحث عن بيانات الشركة. تقرأ SampForce موقع الشركة نفسه وWikidata كما في إنشاء شركة. صحّح أو احذف أو أضف ما تريد في خطوة المراجعة؛ لا يُحفظ شيء حتى توافق.',
+    ],
+    where: [
+      'Use it for every new client. Details that could not be found are shown as not found, never guessed, and each value keeps where it came from.',
+      'Úsalo para cada cliente nuevo. Los datos que no se encontraron aparecen como no encontrados, nunca se inventan, y cada valor guarda su origen.',
+      'Utilisez-le pour chaque nouveau client. Les informations introuvables sont indiquées comme non trouvées, jamais devinées, et chaque valeur garde sa source.',
+      'Nutzen Sie es für jeden neuen Kunden. Nicht gefundene Angaben werden als nicht gefunden angezeigt, nie geraten, und jeder Wert behält seine Quelle.',
+      'استخدمه لكل عميل جديد. تظهر البيانات غير الموجودة على أنها غير موجودة ولا تُخمَّن أبدًا، ويحتفظ كل قيمة بمصدرها.',
+    ],
+  },
+  'page.operatorSubscriptions': {
+    title: 'Subscriptions & billing',
+    what: [
+      'Every client’s subscription by state, what changed over a period, the agreed value per month, and lists of trials ending, renewals due, payment problems and cancellations.',
+      'La suscripción de cada cliente por estado, lo que cambió en un periodo, el valor mensual acordado y listas de pruebas que terminan, renovaciones, problemas de pago y cancelaciones.',
+      'L’abonnement de chaque client par état, ce qui a changé sur une période, la valeur mensuelle convenue et les essais qui finissent, renouvellements, problèmes de paiement et résiliations.',
+      'Das Abo jedes Kunden nach Status, Änderungen im Zeitraum, der vereinbarte Monatswert und Listen zu endenden Tests, Verlängerungen, Zahlungsproblemen und Kündigungen.',
+      'اشتراك كل عميل حسب حالته، وما تغيّر خلال فترة، والقيمة الشهرية المتفق عليها، وقوائم التجارب المنتهية والتجديدات ومشكلات الدفع والإلغاءات.',
+    ],
+    how: [
+      'Choose the period for the changes. Select a state to see those clients, or a client in a list to open its Subscription tab and act there.',
+      'Elige el periodo de los cambios. Selecciona un estado para ver esos clientes, o un cliente de una lista para abrir su pestaña Suscripción.',
+      'Choisissez la période des changements. Sélectionnez un état pour voir ces clients, ou un client d’une liste pour ouvrir son onglet Abonnement.',
+      'Wählen Sie den Zeitraum. Wählen Sie einen Status, um diese Kunden zu sehen, oder einen Kunden in einer Liste, um seinen Tab Abo zu öffnen.',
+      'اختر فترة التغييرات. اختر حالة لرؤية عملائها، أو عميلًا في قائمة لفتح تبويب الاشتراك الخاص به.',
+    ],
+    where: [
+      'Money figures need the See billing permission. Trials are free, so they are not in the monthly value; a yearly price counts as a twelfth.',
+      'Las cifras de dinero requieren el permiso Ver facturación. Las pruebas son gratis y no cuentan; un precio anual cuenta como su doceava parte.',
+      'Les montants demandent le droit Voir la facturation. Les essais sont gratuits et ne comptent pas ; un prix annuel compte pour un douzième.',
+      'Beträge brauchen das Recht Abrechnung sehen. Tests sind kostenlos und zählen nicht; ein Jahrespreis zählt als ein Zwölftel.',
+      'تتطلب الأرقام المالية صلاحية عرض الفوترة. التجارب مجانية فلا تُحسب، ويُحسب السعر السنوي بقسمته على اثني عشر.',
+    ],
+  },
   'page.operatorOperators': {
     title: 'Operators',
     what: [
