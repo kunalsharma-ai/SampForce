@@ -2,6 +2,7 @@ import type { OperatorPermission } from '@dealflow/types';
 import {
   Activity,
   Bell,
+  Blocks,
   KeyRound,
   Layers,
   Building2,
@@ -105,6 +106,7 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
     label: 'Integrations',
     icon: Plug,
     items: [
+      { key: 'integration-catalogue', label: 'Integration catalogue', href: '/operator/integrations', icon: Blocks, permission: 'clients.view' },
       { key: 'providers', label: 'Providers', href: '/operator/providers', icon: Plug, permission: 'system.view' },
     ],
   },
