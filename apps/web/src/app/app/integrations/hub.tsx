@@ -117,10 +117,10 @@ function AvailableCard({ e }: { e: IntegrationCatalogueRow }) {
         <div className="flex items-start gap-3">
           <Tile name={e.name} category={e.category} />
           <div className="min-w-0 flex-1">
-            <h3 className="font-medium leading-tight">{e.name}</h3>
+            <h3 className="font-medium leading-tight [overflow-wrap:anywhere]">{e.name}</h3>
             <p className="text-xs text-muted-foreground">{t.maybe(INTEGRATION_CATEGORY_LABELS[e.category])}</p>
           </div>
-          <Badge tone="success">{t('Available')}</Badge>
+          <Badge tone="success" className="shrink-0">{t('Available')}</Badge>
         </div>
         <p className="flex-1 text-sm text-muted-foreground">{t.maybe(e.description)}</p>
         <div className="flex items-center justify-between gap-2">
