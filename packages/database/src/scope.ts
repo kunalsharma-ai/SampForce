@@ -157,10 +157,18 @@ const OPERATOR_READ = new Set([
   'HelpFeedback',
   // Client health (ADR 0074, C5): the score and the figures behind it. Written in the client's own context.
   'ClientHealthDaily',
+  // Subscription history (control center K3): the Console's billing reports count upgrades, downgrades and
+  // cancellations across clients. Written in the client's own context.
+  'SubscriptionEvent',
+  // API & Integrations (ADR 0104): the Console's catalogue counts and a client's integration access. Connections are
+  // read for their status, label and the values the Console prepared only (console-integrations.service selects those
+  // fields); keys stay sealed. Access rows and prepared connections are written in the client's own context.
+  'TenantIntegrationAccess',
+  'OrgIntegration',
 ]);
 
 /** Revoked grants: the application may not rewrite these records. */
-const NO_UPDATE = new Set(['TaskEvent', 'PerformancePlanEvent', 'AvailabilityEvent', 'AuditLog', 'AiUsage', 'PlatformAuditLog', 'DealStageEvent', 'ForecastSnapshot', 'FormSubmission']);
+const NO_UPDATE = new Set(['OrgIntegrationEvent', 'SubscriptionEvent', 'TaskEvent', 'PerformancePlanEvent', 'AvailabilityEvent', 'AuditLog', 'AiUsage', 'PlatformAuditLog', 'DealStageEvent', 'ForecastSnapshot', 'FormSubmission']);
 const NO_DELETE = new Set(['AuditLog', 'AiUsage', 'PlatformAuditLog', 'DomainEvent', 'Tenant']);
 
 const NONE = '__no_workspace__';

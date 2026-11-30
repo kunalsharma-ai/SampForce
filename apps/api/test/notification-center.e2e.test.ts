@@ -71,6 +71,14 @@ describe('notification center', () => {
     expect(new Date(live.body.latestAt).getTime()).toBeGreaterThan(new Date(latestAt).getTime());
   });
 
+  it('keeps the live wait out of the per-address request limit, so a busy office never silences the bell', async () => {
+    // Everyone behind one office address shares the limit (300 a minute); the bell's wait must not use it up.
+    const after = encodeURIComponent((await api(executive).get('/notifications/summary').expect(200)).body.latestAt ?? new Date(0).toISOString());
+    const statuses = new Set<number>();
+    for (let i = 0; i < 320; i++) statuses.add((await api(executive).get(`/notifications/wait?after=${after}&wait=0`)).status);
+    expect([...statuses]).toEqual([200]);
+  });
+
   it('marks one section read, puts one back to unread, and pages through the history', async () => {
     const tasks = (await api(executive).get('/notifications?section=tasks&filter=unread').expect(200)).body.items;
     expect(tasks.length).toBeGreaterThanOrEqual(2);
