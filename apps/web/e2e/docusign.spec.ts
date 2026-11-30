@@ -21,7 +21,7 @@ async function connectEvent(page: Page, envelopeId: string, event: string, signe
 
 test('connects DocuSign, sends a draft contract for signature after confirming, and marks it signed (DocuSign stand-in)', async ({ page }) => {
   await signUp(page, 'Sign Flow');
-  await page.goto('/app/integrations');
+  await page.goto('/app/integrations?tab=apps');
   const card = page.getByRole('region', { name: /^DocuSign/ });
   await card.getByRole('button', { name: 'Connect DocuSign' }).click();
   await expect(page).toHaveURL(/app=docusign&app_connected=1/);

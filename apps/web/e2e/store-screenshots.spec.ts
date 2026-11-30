@@ -123,7 +123,7 @@ test('store screenshots', async () => {
   await app.getByRole('button', { name: 'Start free' }).click();
   await expect(app).toHaveURL(/\/app/);
 
-  await app.goto('/app/integrations');
+  await app.goto('/app/integrations?tab=developer');
   await app.getByLabel('Name this connection').fill('Chrome');
   await app.getByRole('button', { name: 'Create connection code' }).click();
   const code = (await app.getByTestId('extension-code').textContent())!.trim();

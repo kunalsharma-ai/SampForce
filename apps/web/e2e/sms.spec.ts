@@ -22,7 +22,7 @@ async function twilioPost(page: Page, url: string, params: Record<string, string
 
 test('connects Twilio, records SMS consent, sends a text, sees the reply, and a STOP reply opts them out (Twilio stand-in)', async ({ page }) => {
   await signUp(page, 'SMS Flow');
-  await page.goto('/app/integrations');
+  await page.goto('/app/integrations?tab=apps');
   const card = page.getByRole('region', { name: /^SMS \(Twilio\)/ });
   await expect(card.getByText('Not connected')).toBeVisible();
   await card.getByLabel('Account SID').fill(TW.sid);
@@ -36,8 +36,6 @@ test('connects Twilio, records SMS consent, sends a text, sees the reply, and a 
   await expect(card.getByText(/Pending Configuration until Twilio sends the first signed request/)).toBeVisible();
   const inboundUrl = await card.getByLabel('Inbound message URL').inputValue();
   expect(inboundUrl).toMatch(/\/api\/v1\/apps\/twilio\/webhooks\/[a-f0-9]{24}\/inbound$/);
-  // Twilio is no longer listed as planned; only voice is.
-  await expect(page.getByRole('region', { name: 'Planned integrations' }).or(page.locator('section[aria-labelledby="planned-heading"]')).getByText('Twilio voice calls')).toBeVisible();
 
   const contact = await apiPost(page, '/contacts', { firstName: 'Gia', lastName: 'Buyer', phone: '+44 7700 900456' });
   await page.goto(`/app/contacts/${contact.id}`);

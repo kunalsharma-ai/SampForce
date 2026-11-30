@@ -65,7 +65,7 @@ async function tabIdFor(url: string): Promise<number> {
 }
 
 async function connect(app: Page): Promise<string> {
-  await app.goto('/app/integrations');
+  await app.goto('/app/integrations?tab=developer');
   await app.getByLabel('Name this connection').fill('Chrome test');
   await app.getByRole('button', { name: 'Create connection code' }).click();
   const code = (await app.getByTestId('extension-code').textContent())!.trim();
@@ -208,6 +208,6 @@ test('signs in with a password and imports prospects at the company on screen (M
   await app.goto('/app/prospects');
   await app.getByRole('link', { name: 'Globex research team' }).click();
   await expect(app.getByRole('table', { name: 'Prospects in Globex research team' }).getByRole('row')).toHaveCount(4);
-  await app.goto('/app/integrations');
+  await app.goto('/app/integrations?tab=developer');
   await expect(app.getByRole('list', { name: 'Extension connections' })).toContainText('Browser extension (Chrome)');
 });

@@ -15,7 +15,7 @@ async function apiPost(page: Page, path: string, data: object) {
 
 test('connects WhatsApp, records consent, sends a template and replies inside the 24-hour window (WhatsApp stand-in)', async ({ page }) => {
   await signUp(page, 'WA Flow');
-  await page.goto('/app/integrations');
+  await page.goto('/app/integrations?tab=apps');
   const card = page.getByRole('region', { name: /^WhatsApp Business/ });
   await card.getByLabel('Phone number id').fill(WA.phoneNumberId);
   await card.getByLabel('WhatsApp Business Account id').fill(WA.wabaId);
