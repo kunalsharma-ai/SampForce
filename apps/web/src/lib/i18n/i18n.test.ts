@@ -320,7 +320,6 @@ describe('page phrases', () => {
         ['../../app/app/integrations/workspace-apps.tsx', /const STATE[\s\S]*?\n\};/, /label: '([^']+)'/g],
         ['../../app/app/integrations/workspace-apps.tsx', /const OAUTH_COPY[\s\S]*?\n\};/, /(?:blurb|credentials|privacy|disconnect): '([^']+)'/g],
         ['../../app/app/integrations/workspace-apps.tsx', /const PAYMENT_EVENTS[\s\S]*?\n\};/, /(?:keyHelp|hookHelp): '([^']+)'/g],
-        ['../../app/app/integrations/page.tsx', /const PLANNED[\s\S]*?\];/, /(?:category|name|phase|needs): '([^']+)'/g],
         ['../../../../api/src/apps/apps.service.ts', /const META[\s\S]*?\n\};/, /description: '([^']+)'/g],
         ['../../../../api/src/apps/apps.service.ts', /warnings: [\s\S]*?: \[\],/, /\['([^']+)'\]/g],
       ].flatMap(([file, part, re]) => [...source(file as string).match(part as RegExp)![0].matchAll(re as RegExp)].map((m) => m[1]!)),

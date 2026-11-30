@@ -109,7 +109,7 @@ export function Inbox() {
           !integrations.isPending && (
             <p className="text-sm text-muted-foreground">
               {t('No mailbox connected.')}{' '}
-              <Link href="/app/integrations" className="text-primary underline underline-offset-2">
+              <Link href="/app/integrations?tab=mailbox" className="text-primary underline underline-offset-2">
                 {t('Connect Gmail or Microsoft 365 to sync and send email.')}
               </Link>
             </p>
@@ -120,7 +120,7 @@ export function Inbox() {
             <History aria-hidden /> {t('Sync log')}
           </Button>
           <Button asChild variant="outline" size="sm">
-            <Link href="/app/integrations">
+            <Link href="/app/integrations?tab=mailbox">
               <Plug aria-hidden /> {t('Mailbox settings')}
             </Link>
           </Button>

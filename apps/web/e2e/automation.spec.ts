@@ -112,12 +112,13 @@ test('waits for approval before emailing and reports why a run failed', async ({
 
 test('integrations show mailbox set-up honestly and manage signed webhooks', async ({ page }) => {
   await signUp(page, 'Integrations Flow');
-  await page.goto('/app/integrations');
+  await page.goto('/app/integrations?tab=mailbox');
   await expect(page.getByRole('heading', { name: 'Your mailbox and calendar' })).toBeVisible();
-  await expect(page.getByText('Not set up on this installation')).toHaveCount(2);
-  await expect(page.getByText(/An operator must add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET/)).toBeVisible();
+  await expect(page.getByText('Connection required', { exact: true })).toHaveCount(2);
+  await expect(page.getByText(/Your organisation has not connected Google Workspace yet/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0);
 
+  await page.goto('/app/integrations?tab=developer');
   await page.getByLabel('Endpoint URL').fill('http://127.0.0.1:9/dealflow');
   await page.getByLabel('lead.created').check();
   await page.getByRole('button', { name: 'Add webhook' }).click();

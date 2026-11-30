@@ -1,8 +1,7 @@
 import { createHmac } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { E2E_DATABASE_URL, signUp } from './helpers';
+import { signUp } from './helpers';
 
 /** Set PREVIEW_DIR to save screenshots of the new screens (used for previews). */
 const PREVIEW_DIR = process.env.PREVIEW_DIR;
@@ -31,50 +30,37 @@ function signed(event: string, data: unknown) {
 }
 
 /**
- * Website Enquiry (ADR 0095), end to end: the platform admin connects the website in the Console, the first pull brings
+ * Website Enquiry (ADR 0095, 0105), end to end: the Super Workspace connects its website under API & Integrations, the first pull brings
  * in its history, a new enquiry arrives by signed webhook and is highlighted, and a salesperson follows it up (the
  * status goes back to the website) and converts it into a company and employee. Website Visitors is gone.
  */
-test('the website is connected in the Console, enquiries arrive, and one is followed up and converted', async ({ browser, page }) => {
+test('the website is connected by the Super Workspace, enquiries arrive, and one is followed up and converted', async ({ page }) => {
   test.setTimeout(120_000);
   await signUp(page, 'Frequent Research');
-  const me = (await (await page.request.get('/api/v1/auth/me')).json()) as { tenant: { slug: string } };
 
   // Website Visitors is gone.
   expect((await page.request.get('/api/v1/visitors/settings')).status()).toBe(404);
   await page.goto('/app/website-visitors');
   await expect(page.getByRole('heading', { level: 1, name: 'Website Visitors' })).toBeHidden();
 
-  // The platform admin connects the website under Providers.
-  const email = `ops-web-${Date.now()}@platform.test`;
-  execFileSync('node', ['-r', '@swc-node/register', 'scripts/create-operator.ts'], {
-    cwd: '../api',
-    env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, OPERATOR_EMAIL: email, OPERATOR_PASSWORD: 'operator-password-1', OPERATOR_NAME: 'E2E Web', OPERATOR_ROLE: 'ADMIN' },
-  });
-  const ops = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: PREVIEW_DIR ? 2 : 1, reducedMotion: 'reduce' })).newPage();
-  await ops.goto('/operator/login');
-  await ops.getByLabel('Email').fill(email);
-  await ops.getByLabel('Password').fill('operator-password-1');
-  await ops.getByRole('button', { name: 'Sign in' }).click();
-  await ops.getByRole('navigation', { name: 'Operator' }).getByRole('link', { name: 'Providers' }).click();
-  const site = ops.getByRole('region', { name: 'Website enquiries (company website)' });
-  await site.scrollIntoViewIfNeeded();
-  await site.getByRole('button', { name: /Add keys|Update keys/ }).click();
-  const form = site.getByRole('form', { name: 'Edit Website enquiries (company website) keys' });
-  await form.getByLabel('API address WEBSITE_API_BASE_URL').fill(SITE);
-  await form.getByLabel('API key (sfk_...) WEBSITE_API_KEY').fill(KEY);
-  await form.getByLabel('Webhook signing secret WEBSITE_WEBHOOK_SECRET').fill(SECRET);
-  await form.getByLabel('Receiving workspace WEBSITE_ENQUIRY_WORKSPACE').selectOption(me.tenant.slug);
-  await site.getByRole('button', { name: 'Save keys' }).click();
-  await expect(site.getByRole('list', { name: 'Website enquiries (company website) keys' })).toContainText('WEBSITE_API_KEYSaved here');
-  await expect(ops.locator('body')).not.toContainText(KEY);
-  await site.getByRole('button', { name: 'Test connection' }).click();
-  await expect(site.getByText('Connection test passed')).toBeVisible();
-  await shot(ops, 'website-enquiry-console');
-
-  // Saving the receiving workspace switched the section on for it; the first pull brings in the website's history.
-  await page.goto('/app/website-enquiries');
+  // The organisation's Super Workspace connects its own website under API & Integrations (ADR 0105).
+  await page.goto('/app/integrations');
   const main = page.getByRole('main');
+  await main.locator('[data-integration="website_enquiries"]').getByRole('link', { name: 'Connect Website enquiries' }).click();
+  await expect(main.getByRole('heading', { level: 1, name: 'Connect Website enquiries' })).toBeVisible();
+  await main.getByLabel('Website API address').fill(SITE);
+  await main.getByLabel(/^API key/).fill(KEY);
+  await main.getByLabel(/Webhook signing secret/).fill(SECRET);
+  await main.getByRole('button', { name: 'Test & save' }).click();
+  await expect(page).toHaveURL(/\/app\/integrations\/connections\/.+\?saved=1/);
+  await expect(main.locator('[data-connection-state="connected"]')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(KEY);
+  const hookUrl = (await main.locator('[data-webhook-url] code').textContent())!.trim();
+  expect(hookUrl).toMatch(/\/api\/v1\/hooks\/website-enquiries\/[0-9a-f-]{36}$/);
+  await shot(page, 'website-enquiry-connected', true);
+
+  // Connecting switched the section on for the organisation; the first pull brings in the website's history.
+  await main.locator('[data-after-connect]').getByRole('link', { name: 'Open Website Enquiry' }).click();
   await expect(main.getByRole('heading', { level: 1, name: 'Website Enquiry' })).toBeVisible();
   await expect(main.getByText('Live from your website')).toBeVisible();
   await main.getByRole('button', { name: 'Sync now' }).click();
@@ -100,11 +86,12 @@ test('the website is connected in the Console, enquiries arrive, and one is foll
   // The website keeps the lead (so it can take the status later) and sends it to SampForce.
   await page.request.post('http://127.0.0.1:4980/__leads', { data: lead });
   const hook = signed('lead.created', lead);
-  const res = await page.request.post('http://localhost:4000/api/v1/hooks/website-enquiries', hook);
+  const hookPath = `http://localhost:4000${new URL(hookUrl).pathname}`;
+  const res = await page.request.post(hookPath, hook);
   expect(res.status()).toBe(200);
   expect(await res.json()).toEqual({ ok: true, received: true });
   // A delivery with the wrong signature is refused.
-  expect((await page.request.post('http://localhost:4000/api/v1/hooks/website-enquiries', { ...hook, headers: { ...hook.headers, 'x-sampforce-signature': 't=1,v1=00' } })).status()).toBe(401);
+  expect((await page.request.post(hookPath, { ...hook, headers: { ...hook.headers, 'x-sampforce-signature': 't=1,v1=00' } })).status()).toBe(401);
 
   await page.reload();
   const justIn = main.getByRole('heading', { name: 'Just in' }).locator('..');

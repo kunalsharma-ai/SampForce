@@ -26,7 +26,7 @@ describe('the integration catalogue', () => {
   });
 
   it('gives every connect entry a test, and every placeholder a field', () => {
-    for (const e of INTEGRATION_CATALOGUE.filter((x) => x.status === 'connect')) {
+    for (const e of INTEGRATION_CATALOGUE.filter((x) => x.status === 'connect' && x.auth?.type !== 'oauth2')) {
       expect(e.test, e.key).toBeDefined();
       expect(e.baseUrl, e.key).toBeDefined();
       const fields = new Set((e.fields ?? []).map((x) => x.key));
@@ -43,8 +43,19 @@ describe('the integration catalogue', () => {
     }
   });
 
+  it('connects Microsoft 365 and Google Workspace by signing in, with the company\'s own app optional (ADR 0105)', () => {
+    const signIn = INTEGRATION_CATALOGUE.filter((x) => x.auth?.type === 'oauth2');
+    expect(signIn.map((e) => e.key).sort()).toEqual(['google_workspace', 'microsoft_365']);
+    for (const e of signIn) {
+      expect(e.status, e.key).toBe('connect');
+      expect((e.fields ?? []).every((f) => !f.required), e.key).toBe(true);
+      expect(e.setup?.length, e.key).toBeGreaterThan(0);
+      expect(e.afterConnect?.href, e.key).toMatch(/^\/app\//);
+    }
+  });
+
   it('builds a test request for every connect entry from made-up values', () => {
-    for (const e of INTEGRATION_CATALOGUE.filter((x) => x.status === 'connect')) {
+    for (const e of INTEGRATION_CATALOGUE.filter((x) => x.status === 'connect' && x.auth?.type !== 'oauth2')) {
       const values = Object.fromEntries((e.fields ?? []).map((x) => [x.key, x.kind === 'url' ? 'https://example.com' : x.options?.[0] ?? 'abc123']));
       const req = buildTestRequest(e, values);
       expect(req, e.key).not.toBeNull();

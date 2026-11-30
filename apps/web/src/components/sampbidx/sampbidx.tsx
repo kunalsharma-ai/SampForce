@@ -62,7 +62,7 @@ function NotConnected() {
     <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
       {t('SampBidx is not connected yet.')}{' '}
       {canManage ? (
-        <Link className="font-medium text-primary hover:underline" href="/app/integrations#app-sampbidx">
+        <Link className="font-medium text-primary hover:underline" href="/app/integrations?tab=apps#app-sampbidx">
           {t('Connect it in Integrations')}
         </Link>
       ) : (

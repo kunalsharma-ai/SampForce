@@ -175,7 +175,7 @@ const GENERIC_SETUP = (where: string) => [`Sign in to your account and open ${wh
 
 export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   // ───── Communication ─────
-  builtIn('smtp', 'Email server (SMTP)', 'communication', 'Send your organisation’s email (portal invitations, replies) from your own address through your own mail server.', '/app/integrations#own-servers'),
+  builtIn('smtp', 'Email server (SMTP)', 'communication', 'Send your organisation’s email (portal invitations, replies) from your own address through your own mail server.', '/app/integrations?tab=apps#own-servers'),
   // Microsoft 365 and Google Workspace are connected once by the Super Workspace with the company's own account
   // (OAuth sign-in), then each person links their own mailbox under My mailbox (Kunal, 2026-11-30).
   {
@@ -206,8 +206,8 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
     afterConnect: { href: '/app/integrations?tab=mailbox', label: 'Link my mailbox' },
     limitation: 'Using your own Google Cloud OAuth client is optional: add its redirect address {redirect} in Google Cloud first.',
   },
-  builtIn('whatsapp', 'WhatsApp Business', 'communication', 'Message contacts on WhatsApp through your own WhatsApp Business (Cloud API) number.', '/app/integrations#app-whatsapp', 'whatsapp'),
-  builtIn('twilio_sms', 'SMS (Twilio)', 'communication', 'Text contacts through your own Twilio number; replies and STOP opt-outs come back.', '/app/integrations#app-twilio', 'sms'),
+  builtIn('whatsapp', 'WhatsApp Business', 'communication', 'Message contacts on WhatsApp through your own WhatsApp Business (Cloud API) number.', '/app/integrations?tab=apps#app-whatsapp', 'whatsapp'),
+  builtIn('twilio_sms', 'SMS (Twilio)', 'communication', 'Text contacts through your own Twilio number; replies and STOP opt-outs come back.', '/app/integrations?tab=apps#app-twilio', 'sms'),
   connect({
     key: 'vonage', name: 'Vonage SMS', category: 'communication', description: 'SMS gateway: check your Vonage account and send through its API.',
     baseUrl: 'https://rest.nexmo.com', auth: { type: 'query', param: 'api_key', value: '{api_key}' },
@@ -273,7 +273,7 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   {
     key: 'cloud_dialer', name: 'Dialer', category: 'telephony', status: 'built_in', tier: 'all',
     description: 'Your company’s own cloud dialer (Twilio, Exotel, Knowlarity, Aircall, RingCentral or any phone system with an API) for click-to-call, call logging and recordings.',
-    builtIn: { href: '/app/calls?tab=settings&company=1', action: 'connect', note: 'A company dialer is shared with everyone in your organisation; people can still add their own.' },
+    builtIn: { href: '/app/calls?tab=settings&dialer=company', action: 'connect', note: 'A company dialer is shared with everyone in your organisation; people can still add their own.' },
   },
   soon('twilio_voice', 'Twilio voice calls', 'telephony', 'Calls and recordings through Twilio Voice.', 'growth', 'Needs call recording consent rules first.'),
   connect({
@@ -455,8 +455,8 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   soon('banking_api', 'Banking APIs', 'finance', 'Bank statements and payment status from your bank.', 'business', 'Each bank has its own API; use a Custom API connection meanwhile.'),
 
   // ───── Payments & e-commerce ─────
-  builtIn('stripe_payments', 'Stripe (card payments)', 'payments', 'Customers pay accepted proposals by card into your own Stripe account.', '/app/integrations#app-payments', 'card_payments'),
-  builtIn('razorpay_payments', 'Razorpay (card payments)', 'payments', 'Customers pay accepted proposals into your own Razorpay account.', '/app/integrations#app-payments', 'card_payments'),
+  builtIn('stripe_payments', 'Stripe (card payments)', 'payments', 'Customers pay accepted proposals by card into your own Stripe account.', '/app/integrations?tab=apps#app-payments', 'card_payments'),
+  builtIn('razorpay_payments', 'Razorpay (card payments)', 'payments', 'Customers pay accepted proposals into your own Razorpay account.', '/app/integrations?tab=apps#app-payments', 'card_payments'),
   connect({
     key: 'paypal', name: 'PayPal', category: 'payments', description: 'PayPal REST API with your own app.',
     baseUrl: '{environment}', auth: { type: 'basic', user: '{client_id}', pass: '{client_secret}' },
@@ -502,7 +502,7 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   soon('amazon_s3', 'Amazon S3', 'storage', 'Buckets in Amazon S3 or S3-compatible storage (Wasabi, MinIO).', 'business'),
 
   // ───── Documents & e-signature ─────
-  builtIn('docusign', 'DocuSign', 'documents', 'Send contracts for e-signature; a completed envelope marks the contract signed.', '/app/integrations#app-docusign', 'docusign'),
+  builtIn('docusign', 'DocuSign', 'documents', 'Send contracts for e-signature; a completed envelope marks the contract signed.', '/app/integrations?tab=apps#app-docusign', 'docusign'),
   connect({
     key: 'pandadoc', name: 'PandaDoc', category: 'documents', description: 'Proposals and e-signature in PandaDoc.',
     baseUrl: 'https://api.pandadoc.com/public/v1', auth: { type: 'header', header: 'Authorization', value: 'API-Key {api_key}' },
@@ -605,7 +605,7 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   soon('duo', 'Duo Security', 'security', 'Duo push for two-step sign-in.', 'business'),
 
   // ───── Data & analytics ─────
-  builtIn('data_export_api', 'Data export API', 'analytics', 'Read your SampForce data from Power BI, Tableau, Looker Studio or any BI tool with an API key.', '/app/integrations#api-keys', 'api_access'),
+  builtIn('data_export_api', 'Data export API', 'analytics', 'Read your SampForce data from Power BI, Tableau, Looker Studio or any BI tool with an API key.', '/app/integrations?tab=developer#api-keys', 'api_access'),
   soon('google_analytics', 'Google Analytics', 'analytics', 'Website traffic and conversions.', 'business'),
   soon('power_bi', 'Power BI', 'analytics', 'A ready Power BI connector.', 'business', 'Use the Data export API meanwhile.'),
   soon('tableau', 'Tableau', 'analytics', 'A ready Tableau connector.', 'business', 'Use the Data export API meanwhile.'),
@@ -638,11 +638,11 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   soon('zoominfo', 'ZoomInfo', 'data', 'Company and contact intelligence.', 'business'),
 
   // ───── AI & automation ─────
-  builtIn('openai', 'OpenAI', 'ai', 'Use your own OpenAI key for AI features; answers use no SampForce AI credits.', '/app/integrations#own-servers'),
-  builtIn('anthropic', 'Anthropic (Claude)', 'ai', 'Use your own Anthropic key for AI features.', '/app/integrations#own-servers'),
-  builtIn('gemini', 'Google Gemini', 'ai', 'Use your own Gemini key (free tier works).', '/app/integrations#own-servers'),
-  builtIn('other_ai', 'Other AI providers', 'ai', 'Groq, Mistral, OpenRouter, or your own server such as Ollama.', '/app/integrations#own-servers'),
-  builtIn('zapier', 'Zapier', 'ai', 'Connect SampForce to thousands of apps through Zapier with an API key.', '/app/integrations#api-keys', 'api_access'),
+  builtIn('openai', 'OpenAI', 'ai', 'Use your own OpenAI key for AI features; answers use no SampForce AI credits.', '/app/integrations?tab=apps#own-servers'),
+  builtIn('anthropic', 'Anthropic (Claude)', 'ai', 'Use your own Anthropic key for AI features.', '/app/integrations?tab=apps#own-servers'),
+  builtIn('gemini', 'Google Gemini', 'ai', 'Use your own Gemini key (free tier works).', '/app/integrations?tab=apps#own-servers'),
+  builtIn('other_ai', 'Other AI providers', 'ai', 'Groq, Mistral, OpenRouter, or your own server such as Ollama.', '/app/integrations?tab=apps#own-servers'),
+  builtIn('zapier', 'Zapier', 'ai', 'Connect SampForce to thousands of apps through Zapier with an API key.', '/app/integrations?tab=developer#api-keys', 'api_access'),
   connect({
     key: 'make', name: 'Make', category: 'ai', description: 'Scenarios in Make (Integromat).', tier: 'all',
     baseUrl: 'https://{zone}.make.com/api/v2', auth: { type: 'header', header: 'Authorization', value: 'Token {api_key}' },
@@ -728,9 +728,9 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   soon('sampconnect', 'SampConnect', 'sampledge', 'Chat, calls and meetings for the Sampledge suite, linked to your companies and deals.', 'all', 'Arrives in the next update.'),
 
   // ───── Webhooks & developer ─────
-  builtIn('outgoing_webhooks', 'Outgoing webhooks', 'developer', 'SampForce calls your address when records change, signed so you can check them.', '/app/integrations#webhooks'),
-  builtIn('api_keys', 'REST API and API keys', 'developer', 'Your developers read and write SampForce data with scoped API keys.', '/app/integrations#api-keys', 'api_access'),
-  builtIn('browser_extension', 'Browser extension', 'developer', 'Capture companies and people from websites and LinkedIn.', '/app/integrations#extension'),
+  builtIn('outgoing_webhooks', 'Outgoing webhooks', 'developer', 'SampForce calls your address when records change, signed so you can check them.', '/app/integrations?tab=developer#webhooks'),
+  builtIn('api_keys', 'REST API and API keys', 'developer', 'Your developers read and write SampForce data with scoped API keys.', '/app/integrations?tab=developer#api-keys', 'api_access'),
+  builtIn('browser_extension', 'Browser extension', 'developer', 'Capture companies and people from websites and LinkedIn.', '/app/integrations?tab=developer#extension'),
   soon('incoming_webhooks', 'Incoming webhooks', 'developer', 'An address other systems post to, with a signing secret and an event monitor.', 'all', 'Arrives in the next update.'),
   soon('sdk', 'SampForce SDK', 'developer', 'JavaScript and Python libraries for the SampForce API.', 'business'),
 
@@ -740,6 +740,7 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
     description: 'Any API: your address, sign-in method, headers and a test path.',
     auth: { type: 'custom' },
     fields: [
+      f('provider', 'Provider', 'text', { required: false, placeholder: 'Acme Inc.', help: 'Who makes the app or API, for your records.' }),
       f('base_url', 'API address', 'url', { placeholder: 'https://api.example.com/v1' }),
       f('auth_type', 'Sign-in method', 'select', { options: ['none', 'bearer', 'header', 'basic', 'query'], defaultValue: 'bearer' }),
       f('auth_name', 'Header or parameter name', 'text', { required: false, help: 'For "header" (for example X-Api-Key) or "query" (for example api_key).' }),
@@ -747,6 +748,7 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
       f('secret', 'Key, token or password', 'secret', { required: false }),
       f('headers', 'Extra headers', 'text', { required: false, help: 'One per line or separated by ;, as Name: value.' }),
       f('test_path', 'Test path', 'text', { required: false, placeholder: '/me', help: 'A safe GET below the address, used by Test. Leave empty to save without a test.' }),
+      f('webhook_url', 'Webhook URL', 'url', { required: false, help: 'Optional: the provider’s address SampForce sends events to, or where the provider posts to you. Kept for your records.' }),
     ],
     setup: ['Enter the address of the API and how it signs in.', 'Add a test path that answers with 2xx when the key is right, such as /me or /ping.', 'Press Test & save. SampForce adds the key on the server; your workspaces never see it.'],
   },
@@ -755,12 +757,14 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
     description: 'Any GraphQL endpoint with a token; tested with a small query.',
     auth: { type: 'custom' },
     fields: [
+      f('provider', 'Provider', 'text', { required: false, placeholder: 'Acme Inc.', help: 'Who makes the app or API, for your records.' }),
       f('base_url', 'GraphQL endpoint', 'url', { placeholder: 'https://api.example.com/graphql' }),
       f('auth_type', 'Sign-in method', 'select', { options: ['bearer', 'header', 'none'], defaultValue: 'bearer' }),
       f('auth_name', 'Header name', 'text', { required: false }),
       f('secret', 'Token', 'secret', { required: false }),
       f('headers', 'Extra headers', 'text', { required: false }),
       f('test_query', 'Test query', 'text', { required: false, defaultValue: '{ __typename }', help: 'Sent by Test.' }),
+      f('webhook_url', 'Webhook URL', 'url', { required: false, help: 'Optional: the provider’s address SampForce sends events to, or where the provider posts to you. Kept for your records.' }),
     ],
     setup: ['Enter the endpoint and its token.', 'Press Test & save: SampForce sends the test query.'],
   },
