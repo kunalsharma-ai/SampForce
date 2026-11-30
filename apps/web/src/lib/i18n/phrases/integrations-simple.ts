@@ -137,8 +137,8 @@ export const integrationsSimple = {
   'Managed by your Super Workspace admin': ['Lo gestiona el administrador de tu Super Workspace', 'Géré par l’administrateur de votre Super Workspace', 'Wird vom Administrator Ihres Super Workspace verwaltet', 'يديره مسؤول Super Workspace'],
   'The Dialer integration is not included in your current plan. Contact your administrator.': [
     'La integración Marcador no está incluida en tu plan actual. Contacta con tu administrador.',
-    'L’intégration Numéroteur n’est pas incluse dans votre offre actuelle. Contactez votre administrateur.',
+    'L’intégration Composeur n’est pas incluse dans votre offre actuelle. Contactez votre administrateur.',
     'Die Dialer-Integration ist in Ihrem aktuellen Tarif nicht enthalten. Wenden Sie sich an Ihren Administrator.',
-    'تكامل الطلّاب غير مشمول في خطتك الحالية. تواصل مع المسؤول.',
+    'تكامل برنامج الاتصال غير مشمول في خطتك الحالية. تواصل مع المسؤول.',
   ],
 } as const satisfies PhraseTable;
