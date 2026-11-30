@@ -195,9 +195,13 @@ describe('recurring tasks, targets and rankings', () => {
 
     const deals = (await api(manager).post('/targets', { workspaceId: executiveId, metric: 'DEALS_CREATED', period: 'MONTHLY', startsOn: `${today.slice(0, 7)}-01`, amount: 4 }).expect(201)).body;
     expect(deals).toMatchObject({ metric: 'DEALS_CREATED', achieved: 0, currency: null });
-    // The deadline moves: the period becomes custom.
-    const moved = (await api(manager).patch(`/targets/${deals.id}`, { endsOn: today }).expect(200)).body;
-    expect(moved).toMatchObject({ period: 'CUSTOM', endsOn: today });
+    // The deadline moves: the period becomes custom. Today, unless today is already the month's last day (the target's
+    // own deadline, so nothing would move); then the day before.
+    const [y, mo, d] = today.split('-').map(Number) as [number, number, number];
+    const monthEnd = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    const newEnd = d === monthEnd ? new Date(Date.UTC(y, mo - 1, d - 1)).toISOString().slice(0, 10) : today;
+    const moved = (await api(manager).patch(`/targets/${deals.id}`, { endsOn: newEnd }).expect(200)).body;
+    expect(moved).toMatchObject({ period: 'CUSTOM', endsOn: newEnd });
     const trend = (await api(executive).get(`/targets/${deals.id}/trend`).expect(200)).body as TargetTrend;
     expect(trend.points.length).toBeGreaterThan(0);
     expect(trend.points.at(-1)).toMatchObject({ achieved: 0 });
