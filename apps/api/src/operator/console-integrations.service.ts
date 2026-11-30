@@ -16,7 +16,6 @@ import {
   IntegrationTemplateError,
   LIVE_ORG_INTEGRATION_STATUSES,
   ORG_INTEGRATION_STATUS_TO_STATE,
-  type PlatformIntegrationSettings,
   plansIncluding,
   type z,
 } from '@dealflow/types';
