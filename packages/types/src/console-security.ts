@@ -21,6 +21,7 @@ export const OPERATOR_PERMISSIONS = [
   'users.manage',
   'users.export',
   'features.manage',
+  'integrations.manage',
   'mobile.manage',
   'support.handle',
   'audit.view',
@@ -54,6 +55,7 @@ export const OPERATOR_PERMISSION_DEFS: OperatorPermissionDef[] = [
   { key: 'users.manage', group: 'People and workspaces', label: 'Manage people', description: 'Invite administrators and change a person’s access.' },
   { key: 'users.export', group: 'People and workspaces', label: 'Export people', description: 'Download the people directory.' },
   { key: 'features.manage', group: 'Product', label: 'Manage features', description: 'Feature overrides, labels and kill switches.' },
+  { key: 'integrations.manage', group: 'Product', label: 'Manage the integration catalogue', description: 'Which integrations each plan and client may use, add-ons, limits and prepared connections. Never a client’s keys.' },
   { key: 'mobile.manage', group: 'Product', label: 'Manage the mobile app', description: 'Approve mobile access and set seat and device limits.' },
   { key: 'support.handle', group: 'Support', label: 'Handle support', description: 'Support tickets, support chat and help feedback.' },
   { key: 'audit.view', group: 'Platform', label: 'See the audit log', description: 'Everything operators have done in the Console.' },
@@ -76,6 +78,7 @@ export const PERMISSION_IMPLIES: Partial<Record<OperatorPermission, OperatorPerm
   'users.export': ['users.view'],
   'providers.manage': ['system.view'],
   'settings.manage': ['system.view'],
+  'integrations.manage': ['clients.view'],
 };
 
 /** A permission set with every implied view permission added, in catalogue order. */
@@ -114,11 +117,11 @@ export const BUILT_IN_ROLE_DEFS: Record<BuiltInOperatorRole, OperatorRoleDef> = 
   },
   sales: {
     key: 'sales', name: 'Sales Admin', description: 'New clients, plans, subscriptions and features.', builtIn: true,
-    permissions: expandPermissions(['clients.view', 'clients.edit', 'subscriptions.manage', 'billing.view', 'plans.manage', 'workspaces.view', 'features.manage', 'notifications.broadcast']),
+    permissions: expandPermissions(['clients.view', 'clients.edit', 'subscriptions.manage', 'billing.view', 'plans.manage', 'workspaces.view', 'features.manage', 'integrations.manage', 'notifications.broadcast']),
   },
   operations: {
     key: 'operations', name: 'Operations Admin', description: 'Client setup, workspaces, people, features and the mobile app.', builtIn: true,
-    permissions: expandPermissions(['clients.view', 'clients.edit', 'clients.status', 'workspaces.view', 'workspaces.manage', 'users.view', 'users.manage', 'features.manage', 'mobile.manage', 'audit.view', 'system.view']),
+    permissions: expandPermissions(['clients.view', 'clients.edit', 'clients.status', 'workspaces.view', 'workspaces.manage', 'users.view', 'users.manage', 'features.manage', 'integrations.manage', 'mobile.manage', 'audit.view', 'system.view']),
   },
   read_only: {
     key: 'read_only', name: 'Read-only', description: 'Sees clients, billing, workspaces, people and the audit log; changes nothing.', builtIn: true,

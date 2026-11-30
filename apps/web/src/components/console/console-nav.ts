@@ -2,6 +2,7 @@ import type { OperatorPermission } from '@dealflow/types';
 import {
   Activity,
   Bell,
+  Blocks,
   KeyRound,
   Layers,
   Building2,
@@ -16,6 +17,7 @@ import {
   Network,
   PenSquare,
   Plug,
+  Receipt,
   Server,
   Settings,
   ShieldCheck,
@@ -85,7 +87,8 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
         permission: 'clients.view',
       },
       { key: 'create-client', label: 'Create client', href: '/operator/clients/new', icon: UserPlus, permission: 'clients.edit' },
-      { key: 'plans', label: 'Plans & subscriptions', href: '/operator/plans', icon: CreditCard, permission: 'clients.view' },
+      { key: 'subscriptions', label: 'Subscriptions & billing', href: '/operator/subscriptions', icon: Receipt, permission: 'clients.view' },
+      { key: 'plans', label: 'Plans', href: '/operator/plans', icon: CreditCard, permission: 'clients.view' },
       { key: 'mobile', label: 'Mobile app', href: '/operator/mobile', icon: Smartphone, permission: 'clients.view' },
     ],
   },
@@ -103,6 +106,7 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
     label: 'Integrations',
     icon: Plug,
     items: [
+      { key: 'integration-catalogue', label: 'Integration catalogue', href: '/operator/integrations', icon: Blocks, permission: 'clients.view' },
       { key: 'providers', label: 'Providers', href: '/operator/providers', icon: Plug, permission: 'system.view' },
     ],
   },

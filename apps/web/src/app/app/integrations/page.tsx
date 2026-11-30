@@ -7,9 +7,10 @@ import { ApiKeysAndZapier } from './api-keys';
 import { BrowserExtension } from './browser-extension';
 import { MailboxConnections, WebhooksManager } from './integrations-board';
 import { OwnServers } from './own-servers';
+import { IntegrationsHub } from './hub';
 import { WorkspaceApps } from './workspace-apps';
 
-export const metadata: Metadata = { title: 'Integrations' };
+export const metadata: Metadata = { title: 'API & Integrations' };
 
 /** Integrations not built yet. Nothing here is shown as connected until its adapter exists and is tested. */
 const PLANNED: { category: string; items: { name: string; phase: string; needs: string }[] }[] = [
@@ -20,18 +21,30 @@ const PLANNED: { category: string; items: { name: string; phase: string; needs: 
 
 export default function IntegrationsPage() {
   return (
-    <div className="max-w-4xl space-y-8">
-      <PageHeader title="Integrations" description="Connect your own mailbox and calendar, connect workspace apps such as DocuSign, use your own AI and email servers, set up the browser extension, connect Zapier with API keys, manage outbound webhooks, and see which integrations are still planned." />
-      <Suspense>
-        <MailboxConnections />
-      </Suspense>
+    <div className="max-w-5xl space-y-8">
+      <PageHeader title="API & Integrations" description="Connect the apps your organisation uses: pick one from the catalogue, enter its keys and test. Below are the built-in apps and settings: your mailbox and calendar, workspace apps such as DocuSign, your own AI and email servers, the browser extension, API keys and webhooks." />
+      <IntegrationsHub />
+      <h2 className="border-t border-border pt-6 text-lg font-semibold">
+        <Tr text="Built-in apps and settings" />
+      </h2>
+      <div id="mailboxes" className="scroll-mt-20">
+        <Suspense>
+          <MailboxConnections />
+        </Suspense>
+      </div>
       <Suspense>
         <WorkspaceApps />
       </Suspense>
-      <OwnServers />
+      <div id="own-servers" className="scroll-mt-20">
+        <OwnServers />
+      </div>
       <BrowserExtension />
-      <ApiKeysAndZapier />
-      <WebhooksManager />
+      <div id="api-keys" className="scroll-mt-20">
+        <ApiKeysAndZapier />
+      </div>
+      <div id="webhooks" className="scroll-mt-20">
+        <WebhooksManager />
+      </div>
       <section aria-labelledby="planned-heading" className="space-y-4">
         <h2 id="planned-heading" className="text-base font-semibold">
           <Tr text="Planned integrations" />

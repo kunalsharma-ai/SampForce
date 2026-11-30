@@ -158,28 +158,28 @@ model UserPhoto {
 /// mood. One per person, like the photo, and shown to the people in each organisation they belong to. The name and
 /// phone stay on the user.
 model UserProfile {
-  userId        String    @id @map("_id")
-  headline      String?
-  quote         String?
-  bio           String?
-  linkedinUrl   String?   @map("linkedin_url")
-  cover         String?
-  tags          String[]  @default([])
-  moodEmoji     String?   @map("mood_emoji")
-  moodText      String?   @map("mood_text")
-  moodSetAt     DateTime? @map("mood_set_at")
+  userId            String    @id @map("_id")
+  headline          String?
+  quote             String?
+  bio               String?
+  linkedinUrl       String?   @map("linkedin_url")
+  cover             String?
+  tags              String[]  @default([])
+  moodEmoji         String?   @map("mood_emoji")
+  moodText          String?   @map("mood_text")
+  moodSetAt         DateTime? @map("mood_set_at")
   /// The mood clears itself after this time; null keeps it until it is changed.
-  moodExpiresAt DateTime? @map("mood_expires_at")
+  moodExpiresAt     DateTime? @map("mood_expires_at")
   /// Date of birth: day and month, and the year only if the person gives it.
-  birthDay          Int?    @map("birth_day")
-  birthMonth        Int?    @map("birth_month")
-  birthYear         Int?    @map("birth_year")
+  birthDay          Int?      @map("birth_day")
+  birthMonth        Int?      @map("birth_month")
+  birthYear         Int?      @map("birth_year")
   /// Whether teammates may see the year (and so the age). Off by default: only the day and month show.
-  birthYearVisible  Boolean @default(false) @map("birth_year_visible")
+  birthYearVisible  Boolean   @default(false) @map("birth_year_visible")
   /// Whether the birthday shows to teammates and is celebrated on their dashboards.
-  celebrateBirthday Boolean @default(true) @map("celebrate_birthday")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
+  celebrateBirthday Boolean   @default(true) @map("celebrate_birthday")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -200,16 +200,16 @@ model UserPreference {
 /// A person's own notification settings (ADR 0075): the chime, its volume, muted categories and browser or phone
 /// alerts. Follows the person across devices and workspaces.
 model NotificationPreference {
-  userId     String   @id @map("_id")
-  sound      Boolean  @default(true)
-  volume     Int      @default(40)
-  mutedSound String[] @map("muted_sound")
-  desktop    Boolean  @default(false)
+  userId       String   @id @map("_id")
+  sound        Boolean  @default(true)
+  volume       Int      @default(40)
+  mutedSound   String[] @map("muted_sound")
+  desktop      Boolean  @default(false)
   /// On-screen pop-ups (optional: rows saved before they existed have none of these fields).
   popups       Boolean?
   popupSeconds Int?     @map("popup_seconds")
   mutedPopups  String[] @map("muted_popups")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -606,6 +606,10 @@ model Tenant {
   integrationSyncLogs    IntegrationSyncLog[]
   meetingRecords         MeetingRecord[]
   appConnections         AppConnection[]
+  integrationAccess      TenantIntegrationAccess[]
+  orgIntegrations        OrgIntegration[]
+  orgIntegrationEvents   OrgIntegrationEvent[]
+  orgIntegrationUsage    OrgIntegrationUsage[]
   appEvents              AppEvent[]
   signatureEnvelopes     SignatureEnvelope[]
   quotePayments          QuotePayment[]
@@ -639,6 +643,7 @@ model Tenant {
   chatAttachments        ChatAttachment[]
   chatSignals            ChatSignal[]
   chatPresence           ChatPresence[]
+  subscriptionEvents     SubscriptionEvent[]
 
   @@index([createdAt])
   @@index([customerNumber])
@@ -712,6 +717,32 @@ model Subscription {
   /// Relation lookups (counts, "has any" filters) match on this field alone, so it needs its own index.
   @@index([planCode])
   @@map("subscriptions")
+}
+
+/// What happened to a client's subscription (Console control center K3): one row per change, never rewritten. The
+/// Console's subscription history and, later, its billing reports (upgrades, downgrades, cancellations) read these.
+model SubscriptionEvent {
+  id            String   @id @default(uuid()) @map("_id")
+  tenantId      String   @map("tenant_id")
+  /// CREATED, UPGRADED, DOWNGRADED, PLAN_CHANGED, RENEWED, TERMS_CHANGED, PAYMENT_CHANGED, TRIAL_STARTED,
+  /// TRIAL_EXTENDED, CANCEL_SCHEDULED, CANCELLED, REACTIVATED, SUSPENDED or RESUMED (SubscriptionEventKind).
+  kind          String
+  fromPlan      String?  @map("from_plan")
+  toPlan        String?  @map("to_plan")
+  /// The Console's subscription state before and after (SubscriptionState), when it changed.
+  fromState     String?  @map("from_state")
+  toState       String?  @map("to_state")
+  changes       String[]
+  reason        String?
+  operatorId    String?  @map("operator_id")
+  operatorEmail String?  @map("operator_email")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenantId, createdAt])
+  @@index([kind, createdAt])
+  @@map("subscription_events")
 }
 
 model Role {
@@ -1050,51 +1081,51 @@ model RecognitionAward {
 /// A Performance Improvement Plan (ADR 0102): why, what to improve, goals counted from records (or evaluated by the
 /// manager), dates, reviews and the decision that closes it.
 model PerformancePlan {
-  id              String    @id @default(uuid()) @map("_id")
-  tenantId        String    @map("tenant_id")
+  id               String    @id @default(uuid()) @map("_id")
+  tenantId         String    @map("tenant_id")
   /// PIP-0001, PIP-0002... per organisation.
-  number          String
-  title           String
-  userId          String    @map("user_id")
-  employeeCode    String?   @map("employee_code")
-  reason          String
-  areas           String[]
-  currentLevel    String?   @map("current_level")
-  requiredLevel   String?   @map("required_level")
+  number           String
+  title            String
+  userId           String    @map("user_id")
+  employeeCode     String?   @map("employee_code")
+  reason           String
+  areas            String[]
+  currentLevel     String?   @map("current_level")
+  requiredLevel    String?   @map("required_level")
   /// [{ id, measure, amount, per, label }]
-  goals           Json
+  goals            Json
   /// [{ id, goalId, score, comments, evaluatorId, at }], newest last.
-  evaluations     Json      @default("[]")
-  requiredPercent Float     @default(100) @map("required_percent")
-  startsOn        String    @map("starts_on")
-  endsOn          String    @map("ends_on")
-  originalEndsOn  String    @map("original_ends_on")
-  startsAt        DateTime  @map("starts_at")
-  endsAt          DateTime  @map("ends_at")
+  evaluations      Json      @default("[]")
+  requiredPercent  Float     @default(100) @map("required_percent")
+  startsOn         String    @map("starts_on")
+  endsOn           String    @map("ends_on")
+  originalEndsOn   String    @map("original_ends_on")
+  startsAt         DateTime  @map("starts_at")
+  endsAt           DateTime  @map("ends_at")
   /// WEEKLY, FORTNIGHTLY, MONTHLY or CUSTOM.
-  reviewFrequency String    @map("review_frequency")
-  reviewDates     String[]  @map("review_dates")
+  reviewFrequency  String    @map("review_frequency")
+  reviewDates      String[]  @map("review_dates")
   /// PIP_STATUSES in packages/types/src/recognition.ts.
-  status          String    @default("ACTIVE")
-  percent         Float     @default(0)
-  goalsMet        Int       @default(0) @map("goals_met")
-  notified        String[]
-  managerComments String?   @map("manager_comments")
-  documents       Json      @default("[]")
-  assignedById    String    @map("assigned_by_id")
+  status           String    @default("ACTIVE")
+  percent          Float     @default(0)
+  goalsMet         Int       @default(0) @map("goals_met")
+  notified         String[]
+  managerComments  String?   @map("manager_comments")
+  documents        Json      @default("[]")
+  assignedById     String    @map("assigned_by_id")
   /// SUPER or MANAGER.
-  assignedByLevel String    @map("assigned_by_level")
-  activatedAt     DateTime? @map("activated_at")
-  acknowledgedAt  DateTime? @map("acknowledged_at")
-  readyAt         DateTime? @map("ready_at")
-  completedAt     DateTime? @map("completed_at")
-  closedAt        DateTime? @map("closed_at")
-  closedById      String?   @map("closed_by_id")
-  closingComment  String?   @map("closing_comment")
+  assignedByLevel  String    @map("assigned_by_level")
+  activatedAt      DateTime? @map("activated_at")
+  acknowledgedAt   DateTime? @map("acknowledged_at")
+  readyAt          DateTime? @map("ready_at")
+  completedAt      DateTime? @map("completed_at")
+  closedAt         DateTime? @map("closed_at")
+  closedById       String?   @map("closed_by_id")
+  closingComment   String?   @map("closing_comment")
   /// When the person closed the "plan completed" message on their dashboard.
   completionSeenAt DateTime? @map("completion_seen_at")
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   @@unique([tenantId, number])
   @@index([tenantId, userId, status])
@@ -1313,72 +1344,72 @@ model Company {
 }
 
 model Contact {
-  id                String           @id @default(uuid()) @map("_id")
-  tenantId          String           @map("tenant_id")
-  companyId         String?          @map("company_id")
-  firstName         String           @map("first_name")
-  lastName          String?          @map("last_name")
-  email             String?
-  phone             String?
+  id                 String           @id @default(uuid()) @map("_id")
+  tenantId           String           @map("tenant_id")
+  companyId          String?          @map("company_id")
+  firstName          String           @map("first_name")
+  lastName           String?          @map("last_name")
+  email              String?
+  phone              String?
   /// Last ten digits of `phone`, kept by the database client (packages/database/src/derived.ts) for duplicate checks.
-  phoneDigits       String?          @map("phone_digits")
+  phoneDigits        String?          @map("phone_digits")
   /// `phone` as international digits (no + or 00) when it was written in international form; WhatsApp and SMS match on it.
-  phoneIntl         String?          @map("phone_intl")
-  jobTitle          String?          @map("job_title")
-  country           String?
-  timezone          String?
+  phoneIntl          String?          @map("phone_intl")
+  jobTitle           String?          @map("job_title")
+  country            String?
+  timezone           String?
   /// This person's own office hours (ADR 0089); null = their company's hours.
-  workingHours      Json?            @map("working_hours")
-  ownerId           String?          @map("owner_id")
-  marketingConsent  MarketingConsent @default(UNKNOWN) @map("marketing_consent")
+  workingHours       Json?            @map("working_hours")
+  ownerId            String?          @map("owner_id")
+  marketingConsent   MarketingConsent @default(UNKNOWN) @map("marketing_consent")
   /// valid, risky, catch_all, invalid, unknown, bounced, needs_verification; null = never checked.
-  emailStatus       String?          @map("email_status")
+  emailStatus        String?          @map("email_status")
   /// 0-100, raised by email engagement rules in Automation Studio; null = never scored.
-  engagementScore   Int?             @map("engagement_score")
-  consentSource     String?          @map("consent_source")
-  consentUpdatedAt  DateTime?        @map("consent_updated_at")
-  customFields      Json             @default("{}") @map("custom_fields")
+  engagementScore    Int?             @map("engagement_score")
+  consentSource      String?          @map("consent_source")
+  consentUpdatedAt   DateTime?        @map("consent_updated_at")
+  customFields       Json             @default("{}") @map("custom_fields")
   /// Employee / POC fields (company-centric CRM). jobTitle is the designation; ownerId the assigned executive.
-  statusId          String?          @map("status_id")
-  statusChangedAt   DateTime?        @map("status_changed_at")
-  statusChangedById String?          @map("status_changed_by_id")
-  department        String?
-  linkedinUrl       String?          @map("linkedin_url")
-  state             String?
-  city              String?
-  remarks           String?
-  nextFollowUpAt    DateTime?        @map("next_follow_up_at")
+  statusId           String?          @map("status_id")
+  statusChangedAt    DateTime?        @map("status_changed_at")
+  statusChangedById  String?          @map("status_changed_by_id")
+  department         String?
+  linkedinUrl        String?          @map("linkedin_url")
+  state              String?
+  city               String?
+  remarks            String?
+  nextFollowUpAt     DateTime?        @map("next_follow_up_at")
   /// The employee's communication stage (a CrmStatus of kind STAGE, ADR 0080), apart from the employee status.
-  stageId           String?          @map("stage_id")
-  stageChangedAt    DateTime?        @map("stage_changed_at")
-  stageChangedById  String?          @map("stage_changed_by_id")
+  stageId            String?          @map("stage_id")
+  stageChangedAt     DateTime?        @map("stage_changed_at")
+  stageChangedById   String?          @map("stage_changed_by_id")
   /// Marked as an RFQ contributor by hand, for RFQs from before SampForce. Real RFQs make one without a mark.
-  rfqContributorAt   DateTime?       @map("rfq_contributor_at")
-  rfqContributorById String?         @map("rfq_contributor_by_id")
+  rfqContributorAt   DateTime?        @map("rfq_contributor_at")
+  rfqContributorById String?          @map("rfq_contributor_by_id")
   /// The follow-up cadence (ADR 0083): when the first email reached the employee, and when and why it stopped.
-  initialEmailAt     DateTime?       @map("initial_email_at")
+  initialEmailAt     DateTime?        @map("initial_email_at")
   /// Calls (ADR 0101): the last call, how many, a number flagged for checking (wrong number), and not interested from a call.
-  lastCallAt         DateTime?       @map("last_call_at")
-  lastCallOutcome    String?         @map("last_call_outcome")
-  callCount          Int             @default(0) @map("call_count")
-  phoneFlaggedAt     DateTime?       @map("phone_flagged_at")
-  notInterestedAt    DateTime?       @map("not_interested_at")
-  cadenceStoppedAt   DateTime?       @map("cadence_stopped_at")
-  cadenceStopReason  String?         @map("cadence_stop_reason")
+  lastCallAt         DateTime?        @map("last_call_at")
+  lastCallOutcome    String?          @map("last_call_outcome")
+  callCount          Int              @default(0) @map("call_count")
+  phoneFlaggedAt     DateTime?        @map("phone_flagged_at")
+  notInterestedAt    DateTime?        @map("not_interested_at")
+  cadenceStoppedAt   DateTime?        @map("cadence_stopped_at")
+  cadenceStopReason  String?          @map("cadence_stop_reason")
   /// How the first email was confirmed (ADR 0096): SENT, MAILBOX, LOGGED or MANUAL (INITIAL_EMAIL_SOURCES).
-  initialEmailSource String?         @map("initial_email_source")
+  initialEmailSource String?          @map("initial_email_source")
   /// While the contact waits after the first email: when follow-up 1 is created and it moves into Follow-ups (ADR 0096).
   /// Cleared when it moves or the cadence stops.
-  cadenceMovesAt     DateTime?       @map("cadence_moves_at")
-  createdById       String?          @map("created_by_id")
-  updatedById       String?          @map("updated_by_id")
+  cadenceMovesAt     DateTime?        @map("cadence_moves_at")
+  createdById        String?          @map("created_by_id")
+  updatedById        String?          @map("updated_by_id")
   /// [{ value, label?, primary }]; the primary entries are mirrored in email and phone.
-  emails            Json             @default("[]")
-  phones            Json             @default("[]")
-  matchKeys         String[]         @map("match_keys")
-  createdAt         DateTime         @default(now()) @map("created_at")
-  updatedAt         DateTime         @updatedAt @map("updated_at")
-  deletedAt         DateTime?        @map("deleted_at")
+  emails             Json             @default("[]")
+  phones             Json             @default("[]")
+  matchKeys          String[]         @map("match_keys")
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+  deletedAt          DateTime?        @map("deleted_at")
 
   tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   company       Company?      @relation(fields: [companyId], references: [id], onUpdate: NoAction)
@@ -1902,11 +1933,11 @@ model Lead {
   updatedAt              DateTime         @updatedAt @map("updated_at")
   deletedAt              DateTime?        @map("deleted_at")
 
-  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  campaign    Campaign?    @relation(fields: [campaignId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  activities  Activity[]
-  tasks       Task[]
-  prospects   Prospect[]
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  campaign   Campaign?  @relation(fields: [campaignId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  activities Activity[]
+  tasks      Task[]
+  prospects  Prospect[]
 
   @@index([tenantId, status])
   @@index([tenantId, campaignId])
@@ -4432,72 +4463,72 @@ model GamificationCompetition {
 /// same lead arriving both ways is one row. The website's own fields are kept as sent; the SampForce fields (who
 /// opened it, the sales status, the company or employee it became) are this workspace's own.
 model WebsiteEnquiry {
-  id                String    @id @default(uuid()) @map("_id")
-  tenantId          String    @map("tenant_id")
+  id               String    @id @default(uuid()) @map("_id")
+  tenantId         String    @map("tenant_id")
   /// lead, contact (newsletter sign-ups) or review: the website's `object`.
-  record            String
+  record           String
   /// The website's id: l_... for leads, r_... for reviews, the email address for contacts.
-  externalId        String    @map("external_id")
+  externalId       String    @map("external_id")
   /// enquiry, download, resource-download, case-study-download, chat, careers, newsletter or review.
-  type              String
+  type             String
   /// service, rfq, partnership, contact, download, chat, careers, other, newsletter or review.
-  category          String
+  category         String
   /// new, contacted, qualified, won, lost or spam. Reviews and sign-ups start as new too.
-  status            String    @default("new")
+  status           String    @default("new")
   /// The status on the website (for reviews: published, pending or hidden; for contacts: subscribed or unsubscribed).
-  websiteStatus     String?   @map("website_status")
-  formKey           String?   @map("form_key")
-  formName          String?   @map("form_name")
-  name              String?
-  email             String?
-  phone             String?
-  country           String?
-  company           String?
-  designation       String?
-  service           String?
-  timeline          String?
-  message           String?
+  websiteStatus    String?   @map("website_status")
+  formKey          String?   @map("form_key")
+  formName         String?   @map("form_name")
+  name             String?
+  email            String?
+  phone            String?
+  country          String?
+  company          String?
+  designation      String?
+  service          String?
+  timeline         String?
+  message          String?
   /// The resource, case study or title asked for on a download form, or the interest of a chat lead.
-  resource          String?
-  rating            Int?
-  page              String?
-  consent           Boolean   @default(false)
+  resource         String?
+  rating           Int?
+  page             String?
+  consent          Boolean   @default(false)
   /// Newsletter: still subscribed (false = unsubscribed from marketing email).
-  subscribed        Boolean?
+  subscribed       Boolean?
   /// Extra and other form fields, label to value.
-  fields            Json?
+  fields           Json?
   /// Who the lead is assigned to on the website, and the website team's note.
-  websiteOwner      String?   @map("website_owner")
-  websiteNote       String?   @map("website_note")
+  websiteOwner     String?   @map("website_owner")
+  websiteNote      String?   @map("website_note")
   /// The whole record as the website last sent it, so nothing is lost.
-  raw               Json
+  raw              Json
   /// Lower-case text of name, email, company, phone, country, service, message and form, for search.
-  searchText        String    @map("search_text")
-  submittedAt       DateTime  @map("submitted_at")
-  websiteUpdatedAt  DateTime  @map("website_updated_at")
-  receivedAt        DateTime  @default(now()) @map("received_at")
-  lastSyncedAt      DateTime  @default(now()) @map("last_synced_at")
+  searchText       String    @map("search_text")
+  submittedAt      DateTime  @map("submitted_at")
+  websiteUpdatedAt DateTime  @map("website_updated_at")
+  receivedAt       DateTime  @default(now()) @map("received_at")
+  lastSyncedAt     DateTime  @default(now()) @map("last_synced_at")
   /// webhook or pull: how it first arrived.
-  source            String
-  backfill          Boolean   @default(false)
+  source           String
+  backfill         Boolean   @default(false)
   /// First opened in SampForce; until then it is highlighted as new.
-  seenAt            DateTime? @map("seen_at")
-  seenById          String?   @map("seen_by_id")
-  starred           Boolean   @default(false)
-  assigneeId        String?   @map("assignee_id")
-  stage             String?
-  note              String?
+  seenAt           DateTime? @map("seen_at")
+  seenById         String?   @map("seen_by_id")
+  starred          Boolean   @default(false)
+  assigneeId       String?   @map("assignee_id")
+  stage            String?
+  note             String?
   /// The company and employee this enquiry became or was linked to.
-  companyId         String?   @map("company_id")
-  contactId         String?   @map("contact_id")
-  convertedAt       DateTime? @map("converted_at")
-  convertedById     String?   @map("converted_by_id")
+  companyId        String?   @map("company_id")
+  contactId        String?   @map("contact_id")
+  convertedAt      DateTime? @map("converted_at")
+  convertedById    String?   @map("converted_by_id")
   /// Status, stage, owner and note waiting to be sent back to the website (PATCH /leads/:id); null when nothing waits.
-  writeBackAt       DateTime? @map("write_back_at")
-  writeBackTries    Int       @default(0) @map("write_back_tries")
-  writeBackError    String?   @map("write_back_error")
-  writtenBackAt     DateTime? @map("written_back_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  writeBackAt      DateTime? @map("write_back_at")
+  writeBackTries   Int       @default(0) @map("write_back_tries")
+  writeBackError   String?   @map("write_back_error")
+  writtenBackAt    DateTime? @map("written_back_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -5825,28 +5856,28 @@ model AvailabilityEvent {
 /// A real achievement of one person (ADR 0090): recorded once, in the same transaction as the business change that
 /// earned it, so a refresh, an edit or a sync can never record or celebrate it twice.
 model Achievement {
-  id          String    @id @default(uuid()) @map("_id")
-  tenantId    String    @map("tenant_id")
-  userId      String    @map("user_id")
+  id         String    @id @default(uuid()) @map("_id")
+  tenantId   String    @map("tenant_id")
+  userId     String    @map("user_id")
   /// DEAL_CONVERTED, PROSPECT_CONVERTED, RFQ_SUBMITTED, TASK_IMPORTANT, ALL_TASKS_DONE, LEAD_MILESTONE, LEAD_TARGET,
   /// SALES_TARGET, DEALS_WON_MILESTONE, MAJOR_DEAL or CONSISTENCY.
-  kind        String
+  kind       String
   /// deals, rfqs, tasks, leads, sales or consistency (what the person can switch off).
-  category    String
+  category   String
   /// ROUTINE, DAILY, MAJOR or EXCEPTIONAL: how big the celebration is.
-  level       String
+  level      String
   /// What makes it unique for the person, e.g. "company-won:<companyId>" or "leads:DAY:2026-11-26:50".
-  dedupeKey   String    @map("dedupe_key")
+  dedupeKey  String    @map("dedupe_key")
   /// The figures shown: company, deal value, RFQ number, target and actual. Read from the records, never typed.
-  details     Json      @default("{}")
-  entityType  String?   @map("entity_type")
-  entityId    String?   @map("entity_id")
-  link        String?
-  achievedAt  DateTime  @default(now()) @map("achieved_at")
+  details    Json      @default("{}")
+  entityType String?   @map("entity_type")
+  entityId   String?   @map("entity_id")
+  link       String?
+  achievedAt DateTime  @default(now()) @map("achieved_at")
   /// Whether the person's settings asked for a pop-up when it was earned.
-  celebrate   Boolean   @default(true)
+  celebrate  Boolean   @default(true)
   /// When a browser tab took it to show (once, so a second tab or a refresh never replays it).
-  shownAt     DateTime? @map("shown_at")
+  shownAt    DateTime? @map("shown_at")
 
   @@unique([tenantId, userId, dedupeKey])
   @@index([tenantId, userId, achievedAt(sort: Desc)])
@@ -5928,54 +5959,54 @@ model Dialer {
 /// remarks and talk time. Logging it writes a call interaction on the company (activityId) and, when a next call is
 /// chosen, a call follow-up (followUpId).
 model PhoneCall {
-  id            String    @id @default(uuid()) @map("_id")
-  tenantId      String    @map("tenant_id")
-  userId        String    @map("user_id")
-  companyId     String?   @map("company_id")
-  contactId     String?   @map("contact_id")
-  dealId        String?   @map("deal_id")
+  id               String    @id @default(uuid()) @map("_id")
+  tenantId         String    @map("tenant_id")
+  userId           String    @map("user_id")
+  companyId        String?   @map("company_id")
+  contactId        String?   @map("contact_id")
+  dealId           String?   @map("deal_id")
   /// OUTGOING or INCOMING
-  direction     String    @default("OUTGOING")
+  direction        String    @default("OUTGOING")
   /// The number as dialled, and EMPLOYEE, COMPANY or OTHER (typed on the keypad).
-  number        String
-  numberSource  String    @map("number_source")
-  callerId      String?   @map("caller_id")
-  dialerId      String?   @map("dialer_id")
-  dialerName    String    @map("dialer_name")
-  dialerKind    String    @map("dialer_kind")
-  dialerProvider String?  @map("dialer_provider")
+  number           String
+  numberSource     String    @map("number_source")
+  callerId         String?   @map("caller_id")
+  dialerId         String?   @map("dialer_id")
+  dialerName       String    @map("dialer_name")
+  dialerKind       String    @map("dialer_kind")
+  dialerProvider   String?   @map("dialer_provider")
   /// CALL_STATUSES in packages/types/src/calls.ts
-  status        String
+  status           String
   /// An outcome key (CALL_OUTCOMES or a workspace's CUSTOM_ one); null until logged.
-  outcome       String?
+  outcome          String?
   /// The details handed to the dialer: { companyName, companyPhone, employeeName, designation, email, employeePhone }.
-  details       Json
+  details          Json
   /// Lower-case company name, employee name and number, for the history search.
-  searchText    String    @map("search_text")
-  startedAt     DateTime  @default(now()) @map("started_at")
-  answeredAt    DateTime? @map("answered_at")
-  endedAt       DateTime? @map("ended_at")
-  durationSec   Int?      @map("duration_sec")
-  remarks       String?
-  sentiment     String?
-  activityId    String?   @map("activity_id")
-  followUpId    String?   @map("follow_up_id")
+  searchText       String    @map("search_text")
+  startedAt        DateTime  @default(now()) @map("started_at")
+  answeredAt       DateTime? @map("answered_at")
+  endedAt          DateTime? @map("ended_at")
+  durationSec      Int?      @map("duration_sec")
+  remarks          String?
+  sentiment        String?
+  activityId       String?   @map("activity_id")
+  followUpId       String?   @map("follow_up_id")
   /// The webhook delivery: SENT or FAILED, when, and why it failed.
-  webhookStatus String?   @map("webhook_status")
-  webhookAt     DateTime? @map("webhook_at")
-  webhookError  String?   @map("webhook_error")
+  webhookStatus    String?   @map("webhook_status")
+  webhookAt        DateTime? @map("webhook_at")
+  webhookError     String?   @map("webhook_error")
   /// The provider's call id (Twilio's call SID, Exotel's Sid...) and its last status as the provider wrote it.
-  providerCallId String?  @map("twilio_sid")
-  providerStatus String?  @map("twilio_status")
-  muted          Boolean  @default(false)
-  onHold         Boolean  @default(false) @map("on_hold")
-  recordingActive Boolean @default(false) @map("recording_active")
+  providerCallId   String?   @map("twilio_sid")
+  providerStatus   String?   @map("twilio_status")
+  muted            Boolean   @default(false)
+  onHold           Boolean   @default(false) @map("on_hold")
+  recordingActive  Boolean   @default(false) @map("recording_active")
   /// The caller confirmed the other person agreed to be recorded.
-  recordingConsent Boolean @default(false) @map("recording_consent")
-  error         String?
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
-  deletedAt     DateTime? @map("deleted_at")
+  recordingConsent Boolean   @default(false) @map("recording_consent")
+  error            String?
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  deletedAt        DateTime? @map("deleted_at")
 
   @@index([tenantId, userId, startedAt(sort: Desc)])
   @@index([tenantId, startedAt(sort: Desc)])
@@ -6051,27 +6082,27 @@ model TeamApprovalSettings {
 
 /// Deleted items (ADR 0098): what one delete request removed, so it can be restored until purgeAfter.
 model RecycleBatch {
-  id           String    @id @default(uuid()) @map("_id")
-  tenantId     String    @map("tenant_id")
-  actorUserId  String    @map("actor_user_id")
-  actorNodeId  String?   @map("actor_node_id")
-  method       String
-  path         String
+  id            String    @id @default(uuid()) @map("_id")
+  tenantId      String    @map("tenant_id")
+  actorUserId   String    @map("actor_user_id")
+  actorNodeId   String?   @map("actor_node_id")
+  method        String
+  path          String
   /// The main kind of record removed (company, deal...) and its name, or a count for a bulk delete.
-  recordType   String    @map("record_type")
-  label        String
-  count        Int
+  recordType    String    @map("record_type")
+  label         String
+  count         Int
   /// { model: count } of everything the request removed, follow-on records included.
-  models       Json      @default("{}")
+  models        Json      @default("{}")
   /// True when the request removed more than the bin keeps; those extra records cannot come back.
-  partial      Boolean   @default(false)
-  approvalId   String?   @map("approval_id")
-  restoredAt   DateTime? @map("restored_at")
-  restoredById String?   @map("restored_by_id")
+  partial       Boolean   @default(false)
+  approvalId    String?   @map("approval_id")
+  restoredAt    DateTime? @map("restored_at")
+  restoredById  String?   @map("restored_by_id")
   /// Records that could not be put back (a unique value taken again meanwhile).
-  restoreFailed Int      @default(0) @map("restore_failed")
-  purgeAfter   DateTime  @map("purge_after")
-  createdAt    DateTime  @default(now()) @map("created_at")
+  restoreFailed Int       @default(0) @map("restore_failed")
+  purgeAfter    DateTime  @map("purge_after")
+  createdAt     DateTime  @default(now()) @map("created_at")
 
   @@index([tenantId, createdAt(sort: Desc)])
   @@index([purgeAfter])
@@ -6098,25 +6129,25 @@ model RecycleEntry {
 /// A call's recording (ADR 0101): fetched from the provider, uploaded, or recorded in the browser. Audio is kept here
 /// (like company files) or, for a provider that keeps it, fetched from the provider when played.
 model CallRecording {
-  id           String    @id @default(uuid()) @map("_id")
-  tenantId     String    @map("tenant_id")
-  callId       String    @map("call_id")
+  id          String    @id @default(uuid()) @map("_id")
+  tenantId    String    @map("tenant_id")
+  callId      String    @map("call_id")
   /// The caller (the call's userId), for history visibility.
-  userId       String    @map("user_id")
+  userId      String    @map("user_id")
   /// PROVIDER, UPLOAD or BROWSER
-  source       String
+  source      String
   /// PROVIDER: where the provider keeps it (fetched with the dialer's keys when played and stored on first play).
-  providerUrl  String?   @map("provider_url")
-  contentType  String?   @map("content_type")
-  sizeBytes    Int?      @map("size_bytes")
-  data         Bytes?
-  durationSec  Int?      @map("duration_sec")
-  notes        String?
-  createdById  String?   @map("created_by_id")
-  expiresAt    DateTime? @map("expires_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
-  deletedAt    DateTime? @map("deleted_at")
+  providerUrl String?   @map("provider_url")
+  contentType String?   @map("content_type")
+  sizeBytes   Int?      @map("size_bytes")
+  data        Bytes?
+  durationSec Int?      @map("duration_sec")
+  notes       String?
+  createdById String?   @map("created_by_id")
+  expiresAt   DateTime? @map("expires_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
 
   @@index([tenantId, callId])
   @@index([tenantId, userId, createdAt(sort: Desc)])
@@ -6126,18 +6157,18 @@ model CallRecording {
 
 /// A dialer's integration log: tests, calls placed and ended, events received, recordings fetched (ADR 0101).
 model DialerLog {
-  id          String   @id @default(uuid()) @map("_id")
-  tenantId    String   @map("tenant_id")
-  dialerId    String   @map("dialer_id")
-  callId      String?  @map("call_id")
+  id         String   @id @default(uuid()) @map("_id")
+  tenantId   String   @map("tenant_id")
+  dialerId   String   @map("dialer_id")
+  callId     String?  @map("call_id")
   /// TEST, PLACE, HANGUP, EVENT, RECORDING, WEBHOOK or TOKEN
-  action      String
-  ok          Boolean
-  httpStatus  Int?     @map("http_status")
-  message     String
-  attempt     Int      @default(1)
-  durationMs  Int?     @map("duration_ms")
-  createdAt   DateTime @default(now()) @map("created_at")
+  action     String
+  ok         Boolean
+  httpStatus Int?     @map("http_status")
+  message    String
+  attempt    Int      @default(1)
+  durationMs Int?     @map("duration_ms")
+  createdAt  DateTime @default(now()) @map("created_at")
 
   @@index([tenantId, dialerId, createdAt(sort: Desc)])
   @@map("dialer_logs")
@@ -6145,8 +6176,8 @@ model DialerLog {
 
 /// A workspace's call outcomes: changes to SampForce's (by key) and its own (custom, CUSTOM_ keys).
 model CallOutcomeSetting {
-  id                String    @id @default(uuid()) @map("_id")
-  tenantId          String    @map("tenant_id")
+  id                String   @id @default(uuid()) @map("_id")
+  tenantId          String   @map("tenant_id")
   key               String
   label             String
   icon              String
@@ -6154,12 +6185,12 @@ model CallOutcomeSetting {
   tone              String
   reached           Boolean
   action            String
-  followUpInMinutes Int?      @map("follow_up_in_minutes")
-  custom            Boolean   @default(false)
-  active            Boolean   @default(true)
-  sortOrder         Int       @default(0) @map("sort_order")
-  createdAt         DateTime  @default(now()) @map("created_at")
-  updatedAt         DateTime  @updatedAt @map("updated_at")
+  followUpInMinutes Int?     @map("follow_up_in_minutes")
+  custom            Boolean  @default(false)
+  active            Boolean  @default(true)
+  sortOrder         Int      @default(0) @map("sort_order")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
 
   @@unique([tenantId, key])
   @@map("call_outcome_settings")
@@ -6194,86 +6225,86 @@ model CallSettings {
 
 /// The organisation's own company record: one per organisation, shared by every workspace (never copied per workspace).
 model OrgProfile {
-  id                   String    @id @default(uuid()) @map("_id")
-  tenantId             String    @unique @map("tenant_id")
+  id                    String    @id @default(uuid()) @map("_id")
+  tenantId              String    @unique @map("tenant_id")
   /// The name people know the company by; legalName is the registered name.
-  brandName            String    @map("brand_name")
-  legalName            String?   @map("legal_name")
-  tagline              String?
-  description          String?
-  businessActivities   String?   @map("business_activities")
-  services             String[]
-  products             String[]
-  industriesServed     String[]  @map("industries_served")
-  certifications       String[]
-  companyType          String?   @map("company_type")
-  companySize          String?   @map("company_size")
-  employeeCount        Int?      @map("employee_count")
-  foundedYear          Int?      @map("founded_year")
+  brandName             String    @map("brand_name")
+  legalName             String?   @map("legal_name")
+  tagline               String?
+  description           String?
+  businessActivities    String?   @map("business_activities")
+  services              String[]
+  products              String[]
+  industriesServed      String[]  @map("industries_served")
+  certifications        String[]
+  companyType           String?   @map("company_type")
+  companySize           String?   @map("company_size")
+  employeeCount         Int?      @map("employee_count")
+  foundedYear           Int?      @map("founded_year")
   /// Incorporation: YYYY-MM-DD, the country and the body that registered the company.
-  incorporationDate    String?   @map("incorporation_date")
-  incorporationCountry String?   @map("incorporation_country")
-  registrationNumber   String?   @map("registration_number")
-  registrationAuthority String?  @map("registration_authority")
+  incorporationDate     String?   @map("incorporation_date")
+  incorporationCountry  String?   @map("incorporation_country")
+  registrationNumber    String?   @map("registration_number")
+  registrationAuthority String?   @map("registration_authority")
   /// [{ label, value }]: GST, VAT, PAN, EIN...
-  taxIds               Json      @default("[]") @map("tax_ids")
+  taxIds                Json      @default("[]") @map("tax_ids")
   /// The registered office { country, state, city, address, postalCode }.
-  registeredAddress    Json?     @map("registered_address")
+  registeredAddress     Json?     @map("registered_address")
   /// Other offices: [{ label, country, state, city, address, postalCode }].
-  offices              Json      @default("[]")
+  offices               Json      @default("[]")
   /// [{ value, label }]
-  phones               Json      @default("[]")
-  emails               Json      @default("[]")
-  website              String?
+  phones                Json      @default("[]")
+  emails                Json      @default("[]")
+  website               String?
   /// Further pages of the website and other sites: [{ label, url }].
-  websiteLinks         Json      @default("[]") @map("website_links")
+  websiteLinks          Json      @default("[]") @map("website_links")
   /// [{ platform, url }], the same shape as a company's (ADR 0076).
-  socialLinks          Json      @default("[]") @map("social_links")
+  socialLinks           Json      @default("[]") @map("social_links")
   /// [{ name, designation, email, phone, department }].
-  keyContacts          Json      @default("[]") @map("key_contacts")
+  keyContacts           Json      @default("[]") @map("key_contacts")
   /// [{ label, value }]
-  moreDetails          Json      @default("[]") @map("more_details")
-  brandColors          String[]  @map("brand_colors")
+  moreDetails           Json      @default("[]") @map("more_details")
+  brandColors           String[]  @map("brand_colors")
   /// Profile sections approved for clients (ORG_SHARE_SECTIONS); the rest stay inside the organisation.
-  sharedSections       String[]  @map("shared_sections")
-  logoData             Bytes?    @map("logo_data")
-  logoContentType      String?   @map("logo_content_type")
-  logoUpdatedAt        DateTime? @map("logo_updated_at")
-  createdById          String?   @map("created_by_id")
-  updatedById          String?   @map("updated_by_id")
-  createdAt            DateTime  @default(now()) @map("created_at")
-  updatedAt            DateTime  @updatedAt @map("updated_at")
+  sharedSections        String[]  @map("shared_sections")
+  logoData              Bytes?    @map("logo_data")
+  logoContentType       String?   @map("logo_content_type")
+  logoUpdatedAt         DateTime? @map("logo_updated_at")
+  createdById           String?   @map("created_by_id")
+  updatedById           String?   @map("updated_by_id")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
 
   @@map("org_profiles")
 }
 
 /// A document of the organisation (certificate, registration, presentation...). The file lives in its versions.
 model OrgDocument {
-  id               String    @id @default(uuid()) @map("_id")
-  tenantId         String    @map("tenant_id")
-  title            String
+  id              String    @id @default(uuid()) @map("_id")
+  tenantId        String    @map("tenant_id")
+  title           String
   /// ORG_DOCUMENT_CATEGORIES
-  category         String
-  description      String?
-  issuer           String?
-  referenceNumber  String?   @map("reference_number")
+  category        String
+  description     String?
+  issuer          String?
+  referenceNumber String?   @map("reference_number")
   /// YYYY-MM-DD
-  issueDate        String?   @map("issue_date")
-  expiryDate       String?   @map("expiry_date")
-  tags             String[]
+  issueDate       String?   @map("issue_date")
+  expiryDate      String?   @map("expiry_date")
+  tags            String[]
   /// ALL (every workspace), MANAGERS (Super and Manager Workspaces) or SUPER.
-  visibility       String    @default("ALL")
+  visibility      String    @default("ALL")
   /// Approved for sharing with clients. Never set on its own: a person with edit rights approves it.
-  clientShareable  Boolean   @default(false) @map("client_shareable")
-  approvedById     String?   @map("approved_by_id")
-  approvedAt       DateTime? @map("approved_at")
-  currentVersion   Int       @default(1) @map("current_version")
+  clientShareable Boolean   @default(false) @map("client_shareable")
+  approvedById    String?   @map("approved_by_id")
+  approvedAt      DateTime? @map("approved_at")
+  currentVersion  Int       @default(1) @map("current_version")
   /// The expiry date the last reminder was sent for, and which one (30 days, 7 days, expired).
-  remindedFor      String?   @map("reminded_for")
-  createdById      String?   @map("created_by_id")
-  updatedById      String?   @map("updated_by_id")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  remindedFor     String?   @map("reminded_for")
+  createdById     String?   @map("created_by_id")
+  updatedById     String?   @map("updated_by_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
   versions OrgDocumentVersion[]
 
@@ -6309,22 +6340,22 @@ model OrgDocumentVersion {
 
 /// A login, licence or membership number of the organisation. The secret is sealed (AES-256-GCM) and never shared with clients.
 model OrgCredential {
-  id           String    @id @default(uuid()) @map("_id")
-  tenantId     String    @map("tenant_id")
-  label        String
+  id             String    @id @default(uuid()) @map("_id")
+  tenantId       String    @map("tenant_id")
+  label          String
   /// ORG_CREDENTIAL_KINDS
-  kind         String
-  url          String?
-  username     String?
-  secretSealed String?   @map("secret_sealed")
-  notesSealed  String?   @map("notes_sealed")
+  kind           String
+  url            String?
+  username       String?
+  secretSealed   String?   @map("secret_sealed")
+  notesSealed    String?   @map("notes_sealed")
   /// SUPER (Super Workspace only) or MANAGERS (Super and Manager Workspaces).
-  access       String    @default("SUPER")
+  access         String    @default("SUPER")
   lastRevealedAt DateTime? @map("last_revealed_at")
-  createdById  String?   @map("created_by_id")
-  updatedById  String?   @map("updated_by_id")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  createdById    String?   @map("created_by_id")
+  updatedById    String?   @map("updated_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
   @@index([tenantId, createdAt(sort: Desc)])
   @@map("org_credentials")
@@ -6484,37 +6515,37 @@ model LearningFilePart {
 
 /// An assessment question of a module, or a question kept in the organisation's question bank (moduleId null).
 model LearningQuestion {
-  id                String   @id @default(uuid()) @map("_id")
-  tenantId          String   @map("tenant_id")
-  moduleId          String?  @map("module_id")
-  position          Int
+  id               String   @id @default(uuid()) @map("_id")
+  tenantId         String   @map("tenant_id")
+  moduleId         String?  @map("module_id")
+  position         Int
   /// MCQ, MULTI, TRUE_FALSE, FILL_BLANK, MATCHING, SHORT, LONG, SCENARIO, PRACTICAL or FILE_UPLOAD.
-  type              String
-  text              String
-  instructions      String?
+  type             String
+  text             String
+  instructions     String?
   /// [{ id, text }]
-  options           Json     @default("[]")
-  correctOptionIds  String[] @map("correct_option_ids")
-  correctBoolean    Boolean? @map("correct_boolean")
+  options          Json     @default("[]")
+  correctOptionIds String[] @map("correct_option_ids")
+  correctBoolean   Boolean? @map("correct_boolean")
   /// For each blank, the accepted answers.
-  blanks            Json     @default("[]")
+  blanks           Json     @default("[]")
   /// [{ id, left, right }]
-  pairs             Json     @default("[]")
-  acceptedAnswers   String[] @map("accepted_answers")
-  rubric            String?
-  marks             Float    @default(1)
-  difficulty        String   @default("MEDIUM")
-  explanation       String?
-  required          Boolean  @default(true)
-  lessonId          String?  @map("lesson_id")
+  pairs            Json     @default("[]")
+  acceptedAnswers  String[] @map("accepted_answers")
+  rubric           String?
+  marks            Float    @default(1)
+  difficulty       String   @default("MEDIUM")
+  explanation      String?
+  required         Boolean  @default(true)
+  lessonId         String?  @map("lesson_id")
   /// MANUAL, GENERATED, BANK or AI.
-  source            String   @default("MANUAL")
-  sourceExcerpt     String?  @map("source_excerpt")
-  approved          Boolean  @default(true)
-  categoryId        String?  @map("category_id")
-  createdById       String   @map("created_by_id")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  source           String   @default("MANUAL")
+  sourceExcerpt    String?  @map("source_excerpt")
+  approved         Boolean  @default(true)
+  categoryId       String?  @map("category_id")
+  createdById      String   @map("created_by_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   @@index([tenantId, moduleId, position])
   @@index([moduleId])
@@ -6523,38 +6554,38 @@ model LearningQuestion {
 
 /// A module assigned to one person (or taken by them from the open modules), with their progress.
 model LearningAssignment {
-  id               String    @id @default(uuid()) @map("_id")
-  tenantId         String    @map("tenant_id")
-  moduleId         String    @map("module_id")
-  userId           String    @map("user_id")
+  id              String    @id @default(uuid()) @map("_id")
+  tenantId        String    @map("tenant_id")
+  moduleId        String    @map("module_id")
+  userId          String    @map("user_id")
   /// The person's workspace when it was assigned (null = Super Workspace).
-  workspaceNodeId  String?   @map("workspace_node_id")
-  assignedById     String    @map("assigned_by_id")
-  assignedAt       DateTime  @default(now()) @map("assigned_at")
-  dueAt            DateTime? @map("due_at")
-  mandatory        Boolean   @default(true)
-  note             String?
+  workspaceNodeId String?   @map("workspace_node_id")
+  assignedById    String    @map("assigned_by_id")
+  assignedAt      DateTime  @default(now()) @map("assigned_at")
+  dueAt           DateTime? @map("due_at")
+  mandatory       Boolean   @default(true)
+  note            String?
   /// NOT_STARTED, IN_PROGRESS, AWAITING_MARKING, COMPLETED or FAILED.
-  status           String    @default("NOT_STARTED")
-  startedAt        DateTime? @map("started_at")
-  openedAt         DateTime? @map("opened_at")
-  completedAt      DateTime? @map("completed_at")
+  status          String    @default("NOT_STARTED")
+  startedAt       DateTime? @map("started_at")
+  openedAt        DateTime? @map("opened_at")
+  completedAt     DateTime? @map("completed_at")
   /// { [lessonId]: { percent, positionSeconds, doneAt, seconds } }
-  lessonProgress   Json      @default("{}") @map("lesson_progress")
-  lastLessonId     String?   @map("last_lesson_id")
-  progress         Int       @default(0)
-  secondsSpent     Int       @default(0) @map("seconds_spent")
-  attemptsUsed     Int       @default(0) @map("attempts_used")
-  extraAttempts    Int       @default(0) @map("extra_attempts")
-  bestScore        Float?    @map("best_score")
-  lastScore        Float?    @map("last_score")
-  passed           Boolean?
-  certificateId    String?   @map("certificate_id")
+  lessonProgress  Json      @default("{}") @map("lesson_progress")
+  lastLessonId    String?   @map("last_lesson_id")
+  progress        Int       @default(0)
+  secondsSpent    Int       @default(0) @map("seconds_spent")
+  attemptsUsed    Int       @default(0) @map("attempts_used")
+  extraAttempts   Int       @default(0) @map("extra_attempts")
+  bestScore       Float?    @map("best_score")
+  lastScore       Float?    @map("last_score")
+  passed          Boolean?
+  certificateId   String?   @map("certificate_id")
   /// Reminder keys already sent ("before:3:2026-12-01", "due:2026-12-01", "overdue:2026-12-04").
-  remindersSent    String[]  @map("reminders_sent")
-  removedAt        DateTime? @map("removed_at")
+  remindersSent   String[]  @map("reminders_sent")
+  removedAt       DateTime? @map("removed_at")
   /// Days the person learned something, YYYY-MM-DD in the workspace time zone (for the streak).
-  activeDays       String[]  @map("active_days")
+  activeDays      String[]  @map("active_days")
 
   @@unique([moduleId, userId])
   @@index([tenantId, userId, status])
@@ -6645,13 +6676,13 @@ model LearningCertificate {
 
 /// Changes to a module, for its history (who changed what, when).
 model LearningModuleEvent {
-  id        String   @id @default(uuid()) @map("_id")
-  tenantId  String   @map("tenant_id")
-  moduleId  String   @map("module_id")
-  actorId   String?  @map("actor_id")
-  kind      String
-  summary   String
-  at        DateTime @default(now())
+  id       String   @id @default(uuid()) @map("_id")
+  tenantId String   @map("tenant_id")
+  moduleId String   @map("module_id")
+  actorId  String?  @map("actor_id")
+  kind     String
+  summary  String
+  at       DateTime @default(now())
 
   @@index([tenantId, moduleId, at(sort: Desc)])
   @@map("learning_module_events")
@@ -6676,4 +6707,129 @@ model LearningSettings {
   certificateCounter  Int     @default(0) @map("certificate_counter")
 
   @@map("learning_settings")
+}
+
+// ───── API & Integrations (ADR 0104) ─────
+
+/// The Console's settings for one entry of the integration catalogue: switched off for everyone, which plans include
+/// it, paid add-on, default limits, whether it may be shared below the Super Workspace. Shipped entries have a row only
+/// once changed; entries the Console created (key console_*) carry their definition (ConsoleIntegrationTypeInput).
+model PlatformIntegration {
+  key            String   @id @map("_id")
+  enabled        Boolean  @default(true)
+  /// Unset = the entry's default tier decides; otherwise exactly these plan codes include it.
+  plans          String[]
+  plansSet       Boolean  @default(false) @map("plans_set")
+  addOn          Boolean  @default(false) @map("add_on")
+  addOnNote      String?  @map("add_on_note")
+  maxConnections Int?     @map("max_connections")
+  monthlyCalls   Int?     @map("monthly_calls")
+  shareDown      Boolean  @default(true) @map("share_down")
+  definition     Json?
+  updatedById    String?  @map("updated_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_integrations")
+}
+
+/// What the Console allows one client for one catalogue entry beyond its plan: allow, block, a paid add-on, limits.
+/// Written by the Console in the client's own context.
+model TenantIntegrationAccess {
+  id             String   @id @default(uuid()) @map("_id")
+  tenantId       String   @map("tenant_id")
+  key            String
+  /// default | allow | block
+  mode           String   @default("default")
+  addOn          Boolean  @default(false) @map("add_on")
+  maxConnections Int?     @map("max_connections")
+  monthlyCalls   Int?     @map("monthly_calls")
+  note           String?
+  updatedBy      String   @map("updated_by")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, key])
+  @@map("tenant_integration_access")
+}
+
+/// One connection an organisation made from the catalogue (ADR 0104). Keys are sealed with SecretBox and never sent
+/// back; only their last four characters are kept in secretHints. A PREPARED row was laid out by the Console (label and
+/// non-secret values only); the Super Workspace adds the keys, tests and switches it on.
+model OrgIntegration {
+  id                   String               @id @default(uuid()) @map("_id")
+  tenantId             String               @map("tenant_id")
+  key                  String
+  label                String
+  status               OrgIntegrationStatus @default(UNTESTED)
+  /// Non-secret field values.
+  config               Json                 @default("{}")
+  credentialsEncrypted String?              @map("credentials_encrypted")
+  secretHints          Json                 @default("{}") @map("secret_hints")
+  account              String?
+  lastTestedAt         DateTime?            @map("last_tested_at")
+  lastError            String?              @map("last_error")
+  lastUsedAt           DateTime?            @map("last_used_at")
+  /// The Console operator who prepared it, by name, and when.
+  preparedBy           String?              @map("prepared_by")
+  preparedAt           DateTime?            @map("prepared_at")
+  createdById          String?              @map("created_by_id")
+  updatedById          String?              @map("updated_by_id")
+  createdAt            DateTime             @default(now()) @map("created_at")
+  updatedAt            DateTime             @updatedAt @map("updated_at")
+
+  tenant Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  events OrgIntegrationEvent[]
+  usage  OrgIntegrationUsage[]
+
+  @@index([tenantId, key])
+  @@map("org_integrations")
+}
+
+enum OrgIntegrationStatus {
+  PREPARED
+  UNTESTED
+  CONNECTED
+  ERROR
+  DISCONNECTED
+}
+
+/// The activity and error log of a connection: created, tested, changed, disconnected, calls made through it.
+model OrgIntegrationEvent {
+  id            String   @id @default(uuid()) @map("_id")
+  tenantId      String   @map("tenant_id")
+  integrationId String   @map("integration_id")
+  kind          String
+  ok            Boolean
+  summary       String
+  actorUserId   String?  @map("actor_user_id")
+  /// Who acted when it was not a person of the organisation (for example "SampForce: <operator>").
+  actorLabel    String?  @map("actor_label")
+  detail        Json?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  integration OrgIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenantId, integrationId, createdAt])
+  @@map("org_integration_events")
+}
+
+/// Calls made through a connection per month (YYYY-MM): tests and calls, and how many failed.
+model OrgIntegrationUsage {
+  id            String   @id @default(uuid()) @map("_id")
+  tenantId      String   @map("tenant_id")
+  integrationId String   @map("integration_id")
+  month         String
+  calls         Int      @default(0)
+  failures      Int      @default(0)
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  integration OrgIntegration @relation(fields: [integrationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([integrationId, month])
+  @@index([tenantId, month])
+  @@map("org_integration_usage")
 }

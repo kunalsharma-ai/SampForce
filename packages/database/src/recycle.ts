@@ -50,6 +50,7 @@ const NOT_KEPT = new Set([
   'TenantFeatureOverride', 'SupportGrant', 'Invoice', 'BillingEvent', 'SsoConnection', 'SsoIdentity', 'ScimToken', 'ApiKey', 'IntegrationConnection',
   'AppConnection', 'Webhook', 'WebhookDelivery', 'MobileAccess', 'MobileDevice', 'MobilePush', 'ChatSignal', 'ChatPresence', 'AiUsage', 'ProviderUsage',
   'TeamApproval', 'TeamApprovalSettings', 'RecycleBatch', 'RecycleEntry', 'IntegrationSyncLog', 'WorkflowStep', 'AiRun',
+  'TenantIntegrationAccess', 'OrgIntegration', 'OrgIntegrationEvent', 'OrgIntegrationUsage',
 ]);
 
 const isPlatformModel = (model: string) => /^(Platform|Operator|Client(Logo|HealthDaily)$)/.test(model);
