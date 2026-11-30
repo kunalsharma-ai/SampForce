@@ -34,12 +34,13 @@ import {
   type WorkspaceAction,
 } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Copy, CreditCard, History as HistoryIcon, LayoutDashboard, Network } from 'lucide-react';
+import { Blocks, Building2, Copy, CreditCard, History as HistoryIcon, LayoutDashboard, Network } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { ActivityFeed } from '@/components/console/activity-feed';
 import { ClientHealthCard, HealthPill } from '@/components/console/client-health';
+import { ClientIntegrationsCard } from '@/components/console/client-integrations';
 import { ClientLogo, CompanyCard, placeLine } from '@/components/console/client-profile';
 import { SubscriptionHistory } from '@/components/console/subscription-history';
 import { PageHeader } from '@/components/page-header';
@@ -70,6 +71,7 @@ const CLIENT_TABS = [
   { key: 'company', label: 'Company', icon: Building2 },
   { key: 'subscription', label: 'Subscription', icon: CreditCard },
   { key: 'workspaces', label: 'Workspaces & access', icon: Network },
+  { key: 'integrations', label: 'Integrations', icon: Blocks },
   { key: 'activity', label: 'Activity & history', icon: HistoryIcon },
 ] as const;
 type ClientTab = (typeof CLIENT_TABS)[number]['key'];
@@ -343,6 +345,8 @@ export default function ConsoleClientPage() {
             <HelpAccess tenantId={c.id} admin={canHelp} />
           </>
         )}
+
+        {tab === 'integrations' && <ClientIntegrationsCard tenantId={c.id} admin={can(me.data, 'integrations.manage')} />}
 
         {tab === 'activity' && (
           <>
