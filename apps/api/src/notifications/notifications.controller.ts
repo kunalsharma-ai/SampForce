@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import {
   type NotificationPageQuery,
   notificationPageQuerySchema,
@@ -41,8 +42,13 @@ export class NotificationsController {
     return this.notifications.summary(auth);
   }
 
-  /** Held open until something new arrives (or `wait` seconds): the live part of the bell. */
+  /**
+   * Held open until something new arrives (or `wait` seconds): the live part of the bell. Not counted against the
+   * per-address request limit, like team chat's catch-up: everyone behind one office address shares that limit, and a
+   * bell that hits it goes quiet for up to half a minute while it backs off.
+   */
   @Get('wait')
+  @SkipThrottle()
   wait(@Auth() auth: AuthContext, @Query(new ZodPipe(notificationWaitQuerySchema)) q: z.infer<typeof notificationWaitQuerySchema>, @Req() req: Request) {
     return this.notifications.wait(auth, q.after, q.wait, closedOf(req));
   }
