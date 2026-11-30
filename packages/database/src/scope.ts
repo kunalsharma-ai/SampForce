@@ -127,7 +127,8 @@ const WORKER_ALL = new Set([
 // transaction per workspace to find out it is not yet 8:00 there.
 // Contact: the follow-up cadence job (ADR 0096) finds contacts whose period after the first email has passed; it reads ids only and moves each one inside its own workspace.
 // LearningAssignment: learning deadline reminders (ADR 0097) find the workspaces with assignments due; each is sent in its context.
-const WORKER_READ = new Set(['LearningAssignment', 'ChatMessage', 'Contact', 'Contract', 'CrmSettings', 'OrgDocument', 'ProspectImport', 'Rfq', 'Subscription', 'Task', 'Tenant']);
+// OrgIntegration: the website enquiry pull (ADR 0105) finds every organisation's live website connection; each is synced in its own context.
+const WORKER_READ = new Set(['OrgIntegration', 'LearningAssignment', 'ChatMessage', 'Contact', 'Contract', 'CrmSettings', 'OrgDocument', 'ProspectImport', 'Rfq', 'Subscription', 'Task', 'Tenant']);
 /** Collections the operator console may read across workspaces (`operator_scan`). */
 const OPERATOR_READ = new Set([
   'Tenant',
@@ -165,6 +166,9 @@ const OPERATOR_READ = new Set([
   // fields); keys stay sealed. Access rows and prepared connections are written in the client's own context.
   'TenantIntegrationAccess',
   'OrgIntegration',
+  // The integration audit log (ADR 0105): what each client connected, tested and disconnected, by whom and when. The
+  // summaries never hold keys or tokens.
+  'OrgIntegrationEvent',
 ]);
 
 /** Revoked grants: the application may not rewrite these records. */

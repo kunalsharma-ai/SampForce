@@ -33,6 +33,7 @@ export const INTEGRATION_CATEGORIES = [
   'data',
   'ai',
   'research',
+  'leads',
   'sampledge',
   'developer',
   'custom',
@@ -57,6 +58,7 @@ export const INTEGRATION_CATEGORY_LABELS: Record<IntegrationCategory, string> = 
   data: 'Sales intelligence',
   ai: 'AI & automation',
   research: 'Survey & research',
+  leads: 'Lead sources',
   sampledge: 'Sampledge suite',
   developer: 'Webhooks & developer',
   custom: 'Custom integrations',
@@ -95,7 +97,12 @@ export type IntegrationAuth =
   | { type: 'basic'; user: string; pass: string }
   | { type: 'query'; param: string; value: string }
   /** Custom API: chosen by the organisation in the auth_type field. */
-  | { type: 'custom' };
+  | { type: 'custom' }
+  /** Sign-in with the provider's own page (OAuth 2): the Super Workspace signs in with the company account. */
+  | { type: 'oauth2'; provider: OAuthIntegrationProvider };
+
+export const OAUTH_INTEGRATION_PROVIDERS = ['microsoft', 'google'] as const;
+export type OAuthIntegrationProvider = (typeof OAUTH_INTEGRATION_PROVIDERS)[number];
 
 export interface IntegrationTest {
   method: 'GET' | 'POST';
@@ -132,8 +139,14 @@ export interface IntegrationEntry {
   setup?: string[];
   /** The plans that include it unless the Console chooses otherwise: every plan, or Growth / Business and up. */
   tier: IntegrationTier;
-  /** built_in entries: where its setup lives, and the plan feature it belongs to. */
-  builtIn?: { href: string; feature?: FeatureKey; note?: string };
+  /** built_in entries: where its setup lives, and the plan feature it belongs to. action 'connect' = its button says Connect. */
+  builtIn?: { href: string; feature?: FeatureKey; note?: string; action?: 'connect' };
+  /** 'company' = a company-specific provider (its own website, its own API); otherwise a standard integration. */
+  scope?: 'company';
+  /** Where to go once it is connected (shown on the connection page). */
+  afterConnect?: { href: string; label: string };
+  /** An address the provider posts to, below the API's public address; {id} is the connection's id. */
+  webhook?: string;
   /** Created in the Console rather than shipped. */
   consoleMade?: boolean;
   /** Short note on what is not there yet (shown on connect cards and coming-soon cards). */
@@ -151,15 +164,48 @@ const builtIn = (key: string, name: string, category: IntegrationCategory, descr
 });
 const connect = (e: Omit<IntegrationEntry, 'status' | 'tier'> & { tier?: IntegrationTier }): IntegrationEntry => ({ status: 'connect', tier: 'growth', limitation: NO_SYNC, ...e });
 
+/** Optional own OAuth app (client id and secret); empty = SampForce's own app, set up once in the Console. */
+const OWN_APP_FIELDS = (where: string, directory: boolean): IntegrationField[] => [
+  f('client_id', 'Own app: client ID', 'text', { required: false, help: `Only if your company uses its own ${where} app. Leave empty to use SampForce’s.` }),
+  f('client_secret', 'Own app: client secret', 'secret', { required: false }),
+  ...(directory ? [f('directory', 'Own app: directory (tenant) ID', 'text', { required: false, help: 'Your Microsoft Entra directory ID, to allow only your own company’s accounts. Empty = any work account.' })] : []),
+];
+
 const GENERIC_SETUP = (where: string) => [`Sign in to your account and open ${where}.`, 'Create a key for SampForce and copy it.', 'Paste it below and press Test & save.'];
 
 export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   // ───── Communication ─────
   builtIn('smtp', 'Email server (SMTP)', 'communication', 'Send your organisation’s email (portal invitations, replies) from your own address through your own mail server.', '/app/integrations#own-servers'),
-  builtIn('gmail', 'Gmail', 'communication', 'Each person connects their own Gmail mailbox and calendar: email sync, sending and meeting links.', '/app/integrations#mailboxes', undefined, 'Each person connects their own mailbox.'),
-  builtIn('google_workspace', 'Google Workspace', 'communication', 'Company Gmail and Calendar accounts, connected by each person, plus Google single sign-on.', '/app/integrations#mailboxes', undefined, 'Each person connects their own mailbox.'),
-  builtIn('outlook', 'Microsoft Outlook', 'communication', 'Each person connects their own Outlook mailbox and calendar.', '/app/integrations#mailboxes', undefined, 'Each person connects their own mailbox.'),
-  builtIn('microsoft_365', 'Microsoft 365', 'communication', 'Company Outlook and calendar accounts, connected by each person, plus Microsoft single sign-on.', '/app/integrations#mailboxes', undefined, 'Each person connects their own mailbox.'),
+  // Microsoft 365 and Google Workspace are connected once by the Super Workspace with the company's own account
+  // (OAuth sign-in), then each person links their own mailbox under My mailbox (Kunal, 2026-11-30).
+  {
+    key: 'microsoft_365', name: 'Microsoft 365', category: 'productivity', status: 'connect', tier: 'all',
+    description: 'Connect your company’s Microsoft 365 account (Outlook mail, calendar and Teams meetings). Then everyone links their own mailbox.',
+    auth: { type: 'oauth2', provider: 'microsoft' },
+    fields: OWN_APP_FIELDS('Microsoft Entra', true),
+    docsUrl: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade',
+    setup: [
+      'Press Connect Microsoft 365 and sign in with your company’s Microsoft 365 admin account.',
+      'Accept the permissions Microsoft shows. SampForce checks the account and shows it as Connected.',
+      'Everyone in your organisation can then link their own Outlook mailbox and calendar under My mailbox.',
+    ],
+    afterConnect: { href: '/app/integrations?tab=mailbox', label: 'Link my mailbox' },
+    limitation: 'Using your own Microsoft Entra app is optional: add its redirect address {redirect} in Entra first.',
+  },
+  {
+    key: 'google_workspace', name: 'Google Workspace', category: 'productivity', status: 'connect', tier: 'all',
+    description: 'Connect your company’s Google Workspace account (Gmail, Calendar and Meet). Then everyone links their own mailbox.',
+    auth: { type: 'oauth2', provider: 'google' },
+    fields: OWN_APP_FIELDS('Google Cloud', false),
+    docsUrl: 'https://console.cloud.google.com/apis/credentials',
+    setup: [
+      'Press Connect Google Workspace and sign in with your company’s Google Workspace admin account.',
+      'Accept the permissions Google shows. SampForce checks the account and shows it as Connected.',
+      'Everyone in your organisation can then link their own Gmail and Calendar under My mailbox.',
+    ],
+    afterConnect: { href: '/app/integrations?tab=mailbox', label: 'Link my mailbox' },
+    limitation: 'Using your own Google Cloud OAuth client is optional: add its redirect address {redirect} in Google Cloud first.',
+  },
   builtIn('whatsapp', 'WhatsApp Business', 'communication', 'Message contacts on WhatsApp through your own WhatsApp Business (Cloud API) number.', '/app/integrations#app-whatsapp', 'whatsapp'),
   builtIn('twilio_sms', 'SMS (Twilio)', 'communication', 'Text contacts through your own Twilio number; replies and STOP opt-outs come back.', '/app/integrations#app-twilio', 'sms'),
   connect({
@@ -224,7 +270,11 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   }),
 
   // ───── Phone & calls ─────
-  builtIn('cloud_dialer', 'Cloud phone systems', 'telephony', 'Your own cloud dialer (Twilio, Exotel, Knowlarity, Aircall and others) for click-to-call and call logging.', '/app/calls?tab=settings'),
+  {
+    key: 'cloud_dialer', name: 'Dialer', category: 'telephony', status: 'built_in', tier: 'all',
+    description: 'Your company’s own cloud dialer (Twilio, Exotel, Knowlarity, Aircall, RingCentral or any phone system with an API) for click-to-call, call logging and recordings.',
+    builtIn: { href: '/app/calls?tab=settings&company=1', action: 'connect', note: 'A company dialer is shared with everyone in your organisation; people can still add their own.' },
+  },
   soon('twilio_voice', 'Twilio voice calls', 'telephony', 'Calls and recordings through Twilio Voice.', 'growth', 'Needs call recording consent rules first.'),
   connect({
     key: 'aircall', name: 'Aircall', category: 'telephony', description: 'Cloud phone system: check the account and use its API.',
@@ -537,8 +587,6 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   soon('basecamp', 'Basecamp', 'productivity', 'Projects and to-dos in Basecamp.'),
 
   // ───── Calendar & meetings ─────
-  builtIn('google_calendar', 'Google Calendar', 'calendar', 'Meetings from each person’s connected Google account.', '/app/integrations#mailboxes', undefined, 'Each person connects their own calendar.'),
-  builtIn('outlook_calendar', 'Outlook Calendar', 'calendar', 'Meetings from each person’s connected Microsoft account.', '/app/integrations#mailboxes', undefined, 'Each person connects their own calendar.'),
   connect({
     key: 'calendly', name: 'Calendly', category: 'calendar', description: 'Booked meetings from Calendly.', tier: 'all',
     baseUrl: 'https://api.calendly.com', auth: { type: 'bearer', token: '{api_key}' },
@@ -658,7 +706,25 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
 
   // ───── Sampledge suite ─────
   builtIn('sampbidx', 'SampBidx', 'sampledge', 'Send RFQs, companies and deals to your SampBidx bidding tool and follow their status.', '/app/integrations/sampbidx', 'sampbidx'),
-  builtIn('website_enquiries', 'Website enquiries', 'sampledge', 'Every enquiry, download form, chat enquiry, newsletter sign-up and review from your company website.', '/app/website-enquiries', 'website_enquiries', 'Connected by SampForce for your organisation, as it is today.'),
+  connect({
+    key: 'website_enquiries', name: 'Website enquiries', category: 'leads', tier: 'all', scope: 'company',
+    description: 'Every enquiry, download form, chat enquiry, newsletter sign-up and review from your own company website, through its Sampforce API.',
+    baseUrl: '{base_url}', auth: { type: 'bearer', token: '{api_key}' },
+    fields: [
+      f('base_url', 'Website API address', 'url', { placeholder: 'https://www.example.com/api/v1/sampforce', help: 'Your website super admin > System > Sampforce (sales).' }),
+      f('api_key', 'API key (sfk_...)', 'secret'),
+      f('webhook_secret', 'Webhook signing secret', 'secret', { required: false, help: 'Optional. Set the same secret on the website with the webhook address shown after you connect, so enquiries arrive at once.' }),
+    ],
+    test: { method: 'GET', path: '/ping', accountPath: 'key.name' },
+    setup: [
+      'On your website open super admin > System > Sampforce (sales) and create an API key.',
+      'Paste the API address and the key below and press Test & save.',
+      'Optional: copy the webhook address shown after connecting into the website, with a signing secret, so enquiries arrive within seconds. Without it SampForce checks every few minutes.',
+    ],
+    afterConnect: { href: '/app/website-enquiries', label: 'Open Website Enquiry' },
+    webhook: '/api/v1/hooks/website-enquiries/{id}',
+    limitation: 'Each company connects its own website. Enquiries go to your organisation only.',
+  }),
   soon('sampconnect', 'SampConnect', 'sampledge', 'Chat, calls and meetings for the Sampledge suite, linked to your companies and deals.', 'all', 'Arrives in the next update.'),
 
   // ───── Webhooks & developer ─────
@@ -712,9 +778,39 @@ export interface PlatformIntegrationSettings {
   maxConnections: number | null;
   monthlyCalls: number | null;
   shareDown: boolean;
+  /** Limits for one plan, over the ones above (Kunal, 2026-11-30: limits are set apart from the permission). */
+  planLimits: Record<string, IntegrationLimits>;
 }
 
-export const DEFAULT_INTEGRATION_SETTINGS: PlatformIntegrationSettings = { enabled: true, plans: null, addOn: false, addOnNote: null, maxConnections: null, monthlyCalls: null, shareDown: true };
+export interface IntegrationLimits {
+  maxConnections: number | null;
+  monthlyCalls: number | null;
+}
+
+export const DEFAULT_INTEGRATION_SETTINGS: PlatformIntegrationSettings = { enabled: true, plans: null, addOn: false, addOnNote: null, maxConnections: null, monthlyCalls: null, shareDown: true, planLimits: {} };
+
+/** The Console's word for an entry's permission: Enabled (every plan), Available for selected plans, Restricted, Disabled. */
+export type ConsoleIntegrationPermission = 'enabled' | 'selected_plans' | 'restricted' | 'disabled';
+
+export const CONSOLE_INTEGRATION_PERMISSION_LABELS: Record<ConsoleIntegrationPermission, string> = {
+  enabled: 'Enabled',
+  selected_plans: 'Available for selected plans',
+  restricted: 'Restricted',
+  disabled: 'Disabled',
+};
+
+/** Which plans include an entry, given the Console's settings and every plan code. */
+export function plansIncluding(entry: Pick<IntegrationEntry, 'tier' | 'status'>, settings: PlatformIntegrationSettings, planCodes: readonly string[]): string[] {
+  if (entry.status === 'coming_soon' || !settings.enabled) return [];
+  return planCodes.filter((p) => planIncludes(entry, settings, p));
+}
+
+export function consolePermission(entry: Pick<IntegrationEntry, 'tier' | 'status'>, settings: PlatformIntegrationSettings, planCodes: readonly string[]): ConsoleIntegrationPermission {
+  if (entry.status === 'coming_soon' || !settings.enabled) return 'disabled';
+  const n = plansIncluding(entry, settings, planCodes).length;
+  if (n === 0) return 'restricted';
+  return n >= planCodes.length ? 'enabled' : 'selected_plans';
+}
 
 export const CLIENT_INTEGRATION_MODES = ['default', 'allow', 'block'] as const;
 export type ClientIntegrationMode = (typeof CLIENT_INTEGRATION_MODES)[number];
@@ -731,12 +827,15 @@ export type IntegrationAvailabilityState = 'available' | 'add_on' | 'not_in_plan
 
 export const INTEGRATION_AVAILABILITY_LABELS: Record<IntegrationAvailabilityState, string> = {
   available: 'Available',
-  add_on: 'Paid add-on',
+  add_on: 'Not in your plan',
   not_in_plan: 'Not in your plan',
   blocked: 'Not available for your organisation',
   off: 'Switched off by SampForce',
   coming_soon: 'Coming soon',
 };
+
+/** What an organisation sees on an integration it may not use (Kunal's wording, 2026-11-30). */
+export const UNAVAILABLE_INTEGRATION_MESSAGE = 'This integration is not included in your current plan. Contact your administrator.';
 
 export interface IntegrationAvailability {
   state: IntegrationAvailabilityState;
@@ -772,9 +871,10 @@ export function integrationAvailability(
   planCode: string | null,
   featureOk = true,
 ): IntegrationAvailability {
+  const plan = planCode ? settings.planLimits?.[planCode] : undefined;
   const limits = {
-    maxConnections: access?.maxConnections ?? settings.maxConnections,
-    monthlyCalls: access?.monthlyCalls ?? settings.monthlyCalls,
+    maxConnections: access?.maxConnections ?? plan?.maxConnections ?? settings.maxConnections,
+    monthlyCalls: access?.monthlyCalls ?? plan?.monthlyCalls ?? settings.monthlyCalls,
     shareDown: settings.shareDown,
   };
   const out = (state: IntegrationAvailabilityState, via: IntegrationAvailability['via'] = null): IntegrationAvailability => ({ state, via, ...limits });
@@ -944,16 +1044,36 @@ export function readPath(json: unknown, path: string): unknown {
 
 // ───── Wire types and input schemas ─────
 
-export const ORG_INTEGRATION_STATES = ['prepared', 'untested', 'connected', 'error', 'disconnected'] as const;
+/**
+ * Connection states, with the words used everywhere (Kunal, 2026-11-30): Connection required, Connecting, Connected,
+ * Connection failed, Disconnected, Reauthorization required. "prepared" is an old Console-prepared row waiting for keys.
+ */
+export const ORG_INTEGRATION_STATES = ['prepared', 'connecting', 'untested', 'connected', 'error', 'reauth', 'disconnected'] as const;
 export type OrgIntegrationState = (typeof ORG_INTEGRATION_STATES)[number];
 
 export const ORG_INTEGRATION_STATE_LABELS: Record<OrgIntegrationState, string> = {
-  prepared: 'Prepared by SampForce',
-  untested: 'Saved, not tested',
+  prepared: 'Connection required',
+  connecting: 'Connecting',
+  untested: 'Connected, not tested',
   connected: 'Connected',
-  error: 'Needs attention',
+  error: 'Connection failed',
+  reauth: 'Reauthorization required',
   disconnected: 'Disconnected',
 };
+
+/** The database status for each state. */
+export const ORG_INTEGRATION_STATUS_TO_STATE = {
+  PREPARED: 'prepared',
+  CONNECTING: 'connecting',
+  UNTESTED: 'untested',
+  CONNECTED: 'connected',
+  ERROR: 'error',
+  REAUTH: 'reauth',
+  DISCONNECTED: 'disconnected',
+} as const satisfies Record<string, OrgIntegrationState>;
+
+/** States that count as an organisation's live connection (limits, "connected" counts). */
+export const LIVE_ORG_INTEGRATION_STATUSES = ['UNTESTED', 'CONNECTED', 'ERROR', 'REAUTH'] as const;
 
 export interface IntegrationCatalogueRow extends IntegrationEntry {
   availability: IntegrationAvailability;
@@ -983,6 +1103,22 @@ export interface OrgIntegrationRow {
   updatedAt: string;
   callsThisMonth: number;
   monthlyCalls: number | null;
+  /** The address the provider posts to (website enquiries), when the entry has one. */
+  webhookUrl: string | null;
+  /** Connected with the provider's sign-in page (Microsoft 365, Google Workspace). */
+  oauth: boolean;
+}
+
+/** A built-in feature connected outside the catalogue's own connections (company dialers), shown in Connected. */
+export interface BuiltInConnectionRow {
+  key: string;
+  name: string;
+  category: IntegrationCategory;
+  label: string;
+  state: OrgIntegrationState;
+  account: string | null;
+  lastTestedAt: string | null;
+  href: string;
 }
 
 export interface OrgIntegrationEventRow {
@@ -1031,6 +1167,15 @@ export const orgIntegrationCreateSchema = z.object({
 }).strict();
 export type OrgIntegrationCreateInput = z.infer<typeof orgIntegrationCreateSchema>;
 
+/** Starts a sign-in connection (Microsoft 365, Google Workspace): optional own-app values; id = reconnect that one. */
+export const orgIntegrationOAuthStartSchema = z.object({
+  key: z.string().min(1).max(60),
+  label: z.string().trim().min(1).max(80),
+  id: z.string().uuid().optional(),
+  values: valueMap.optional(),
+}).strict();
+export type OrgIntegrationOAuthStartInput = z.infer<typeof orgIntegrationOAuthStartSchema>;
+
 export const orgIntegrationUpdateSchema = z.object({
   label: z.string().trim().min(1).max(80).optional(),
   /** Secret fields left out or empty keep their saved value. */
@@ -1038,22 +1183,35 @@ export const orgIntegrationUpdateSchema = z.object({
 }).strict();
 export type OrgIntegrationUpdateInput = z.infer<typeof orgIntegrationUpdateSchema>;
 
-export const platformIntegrationSettingsSchema = z.object({
+const maxConnections = z.number().int().min(0).max(1000).nullable();
+const monthlyCalls = z.number().int().min(0).max(100_000_000).nullable();
+
+/** The Console's permission for one entry: on or off, and which plans include it (null = the entry's tier). Nothing else. */
+export const integrationPermissionSchema = z.object({
   enabled: z.boolean(),
   plans: z.array(z.string().min(1).max(60)).max(60).nullable(),
-  addOn: z.boolean(),
-  addOnNote: z.string().trim().max(200).nullable(),
-  maxConnections: z.number().int().min(0).max(1000).nullable(),
-  monthlyCalls: z.number().int().min(0).max(100_000_000).nullable(),
-  shareDown: z.boolean(),
 }).strict();
+export type IntegrationPermissionInput = z.infer<typeof integrationPermissionSchema>;
 
+/** One plan in the plan matrix: switch an entry on or off for that plan. */
+export const integrationPlanToggleSchema = z.object({ included: z.boolean() }).strict();
+
+/** Limits, kept apart from the permission: for every plan, and per plan. Empty = no limit. */
+export const integrationLimitsSchema = z.object({
+  maxConnections,
+  monthlyCalls,
+  planLimits: z.record(z.string().min(1).max(60), z.object({ maxConnections, monthlyCalls }).strict()).refine((r) => Object.keys(r).length <= 60, 'Too many plans.'),
+}).strict();
+export type IntegrationLimitsInput = z.infer<typeof integrationLimitsSchema>;
+
+/** One company's override: follow the plan, Enabled or Disabled, with optional own limits. */
 export const clientIntegrationAccessSchema = z.object({
   mode: z.enum(CLIENT_INTEGRATION_MODES),
-  addOn: z.boolean(),
-  maxConnections: z.number().int().min(0).max(1000).nullable(),
-  monthlyCalls: z.number().int().min(0).max(100_000_000).nullable(),
-  note: z.string().trim().max(300).nullable(),
+  addOn: z.boolean().default(false),
+  /** Optional company limits; the permission itself is the mode only (ADR 0105). */
+  maxConnections: maxConnections.default(null),
+  monthlyCalls: monthlyCalls.default(null),
+  note: z.string().trim().max(300).nullable().default(null),
 }).strict();
 
 const fieldSchema = z.object({
@@ -1090,20 +1248,52 @@ export const consoleIntegrationTypeSchema = z.object({
 }).strict();
 export type ConsoleIntegrationTypeInput = z.infer<typeof consoleIntegrationTypeSchema>;
 
-/** A connection the Console prepares for one client: a label and non-secret values only. */
-export const consolePreparedConnectionSchema = z.object({
-  key: z.string().min(1).max(60),
-  label: z.string().trim().min(1).max(80),
-  values: valueMap,
-  note: z.string().trim().max(300).optional(),
-}).strict();
-export type ConsolePreparedConnectionInput = z.infer<typeof consolePreparedConnectionSchema>;
 
 export interface ConsoleIntegrationRow extends IntegrationEntry {
   settings: PlatformIntegrationSettings;
-  /** Clients with at least one active connection of it, and the connections in total. Never the keys. */
+  permission: ConsoleIntegrationPermission;
+  /** The plan codes that include it now. */
+  plansIncluded: string[];
+  /** Clients with at least one live connection of it, and the connections in total. Never the keys. */
   clients: number;
   connections: number;
+  /** Companies with their own Enabled / Disabled choice for it. */
+  overrides: { allowed: number; blocked: number };
+  updatedAt: string | null;
+}
+
+/** One client's connection as the Console sees it: metadata and state only, never keys or settings. */
+export interface ConsoleConnectionRow {
+  id: string;
+  tenantId: string;
+  client: string;
+  planCode: string | null;
+  key: string;
+  integration: string;
+  label: string;
+  state: OrgIntegrationState;
+  account: string | null;
+  connectedBy: string | null;
+  connectedAt: string;
+  lastTestedAt: string | null;
+  updatedAt: string;
+  /** Allowed by the plan, by the company override, or no longer allowed. */
+  permission: IntegrationAvailabilityState;
+}
+
+/** The integration audit log: the Console's permission changes and every company's connection events. */
+export interface ConsoleIntegrationActivityRow {
+  id: string;
+  at: string;
+  source: 'console' | 'workspace';
+  tenantId: string | null;
+  client: string | null;
+  key: string | null;
+  integration: string | null;
+  action: string;
+  summary: string;
+  actor: string | null;
+  ok: boolean;
 }
 
 export interface ConsoleClientIntegrationRow {
@@ -1113,8 +1303,8 @@ export interface ConsoleClientIntegrationRow {
   status: IntegrationStatus;
   availability: IntegrationAvailability;
   access: ClientIntegrationAccess | null;
-  /** Status only: the Console never sees a client's keys or settings, except the ones it prepared. */
-  connections: { id: string; label: string; state: OrgIntegrationState; prepared: boolean; values: Record<string, string> | null; createdAt: string }[];
+  /** Status only: the Console never sees a client's keys or settings. */
+  connections: { id: string; label: string; state: OrgIntegrationState; account: string | null; connectedBy: string | null; lastTestedAt: string | null; createdAt: string; updatedAt: string }[];
 }
 
 /** The fields of an entry that hold secrets. */

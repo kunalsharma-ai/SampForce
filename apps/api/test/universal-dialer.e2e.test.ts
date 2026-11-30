@@ -402,4 +402,42 @@ describe('universal dialer', () => {
     expect(gone).toMatchObject({ secretsEncrypted: null, eventsHookId: null });
     await event(exotel, { CallSid: 'x', Status: 'completed' }).expect(404);
   });
+
+  it('lets the Super Workspace connect a company dialer everyone calls with, once SampForce grants the Dialer', async () => {
+    const admin = api(owner);
+    const settings = (await admin.get('/calls/dialers').expect(200)).body as DialerSettings;
+    expect(settings.companyDialers).toMatchObject({ allowed: true, canManage: true, reason: null });
+    // Only the Super Workspace's integration admins connect a company dialer.
+    expect((await api(manager).post('/calls/dialers', { ...exotelInput('exo-token'), company: true }).expect(403)).body.error.code).toBe('SUPER_WORKSPACE_ONLY');
+    const shared = (await admin.post('/calls/dialers', { ...exotelInput('exo-token'), name: 'Frequent Research Exotel', company: true }).expect(201)).body as DialerRow;
+    expect(shared).toMatchObject({ company: true, canEdit: true, status: 'UNTESTED' });
+    expect(((await admin.post(`/calls/dialers/${shared.id}/test`).expect(200)).body as DialerTestResult).status).toBe('CONNECTED');
+
+    // A teammate sees it and calls with it, but cannot change or remove it.
+    const seenByOther = ((await api(other).get('/calls/dialers').expect(200)).body as DialerSettings).dialers.find((d) => d.id === shared.id)!;
+    expect(seenByOther).toMatchObject({ company: true, canEdit: false });
+    expect(JSON.stringify(seenByOther)).not.toContain('exo-token');
+    await api(other).put(`/calls/dialers/${shared.id}`, exotelInput()).expect(404);
+    await api(other).del(`/calls/dialers/${shared.id}`).expect(404);
+    const before = seen.length;
+    const started = (await api(rep).post('/calls', { companyId, contactId: priyaId, numberSource: 'EMPLOYEE', dialerId: shared.id, callerId: '+91 80 4000 1000' }).expect(201)).body as CallStarted;
+    expect(started.call.dialer).toMatchObject({ id: shared.id, kind: 'API', provider: 'exotel' });
+    expect(seen.slice(before).some((s) => s.path === '/v1/Accounts/acme/Calls/connect.json')).toBe(true);
+    await api(rep).post(`/calls/${started.call.id}/log`, { outcome: 'VOICEMAIL' }).expect(200);
+
+    // When SampForce takes the Dialer out of the plan, no new phone-system dialer can be added; a phone link still can.
+    await asTenant(owner.tenantId, (tx) => tx.tenantIntegrationAccess.create({ data: { tenantId: owner.tenantId, key: 'cloud_dialer', mode: 'block', updatedBy: 'test' } }));
+    try {
+      const blocked = (await admin.get('/calls/dialers').expect(200)).body as DialerSettings;
+      expect(blocked.companyDialers).toMatchObject({ allowed: false });
+      expect(blocked.companyDialers.reason).toContain('Contact your administrator');
+      expect((await admin.post('/calls/dialers', { ...exotelInput('exo-token'), company: true }).expect(403)).body.error.code).toBe('INTEGRATION_NOT_AVAILABLE');
+      expect((await api(rep).post('/calls/dialers', exotelInput('exo-token')).expect(403)).body.error.code).toBe('INTEGRATION_NOT_AVAILABLE');
+      const link = (await api(rep).post('/calls/dialers', { name: 'Zoiper', kind: 'LINK', provider: 'callto', urlTemplate: 'callto:{phoneE164}' }).expect(201)).body as DialerRow;
+      await api(rep).del(`/calls/dialers/${link.id}`).expect(204);
+    } finally {
+      await asTenant(owner.tenantId, (tx) => tx.tenantIntegrationAccess.deleteMany({ where: { tenantId: owner.tenantId, key: 'cloud_dialer' } }));
+    }
+    await admin.del(`/calls/dialers/${shared.id}`).expect(204);
+  });
 });

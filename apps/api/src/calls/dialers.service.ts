@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { Dialer, Prisma, TenantTx } from '@dealflow/database';
 import {
@@ -23,6 +23,8 @@ import { SECRET_BOX, type SecretBox } from '../common/crypto';
 import { API_ENV, type ApiEnv } from '../common/env';
 import { assertPublicUrl, publicFetch, UnsafeTargetError } from '../common/net-guard';
 import { PrismaService } from '../common/prisma.service';
+import { inSuperWorkspace } from '../crm/super-workspace';
+import { availabilityFor } from '../org-integrations/catalogue';
 import type { TwilioKeys } from '../apps/twilio';
 import { configOf, type DialContext, DialerAdapters, type LogFn, signWebhook } from './dialer-adapters';
 
@@ -31,6 +33,10 @@ export const callError = (message: string) => new BadRequestException({ code: 'C
 
 /** Kinds people can add now. SIP (browser phone) and SIM (phone app) come with part 2 of ADR 0101. */
 export const ADDABLE_KINDS = new Set(['LINK', 'API', 'TWILIO']);
+
+/** Kinds that connect to a phone system's API: the Dialer integration the Console grants per plan (ADR 0105). */
+const INTEGRATION_KINDS = new Set(['API', 'TWILIO']);
+const COMPANY_DIALER_LIMIT = 20;
 
 /** A sample call, for testing a dialer without calling anyone. */
 const SAMPLE = { phone: '+44 20 7946 0018', phoneE164: '+442079460018', phoneDigits: '442079460018', phoneNational: '2079460018', companyName: 'Sample Company', companyPhone: '+44 20 7946 0000', employeeName: 'Sam Sample', designation: 'Buyer', email: 'sam@example.com', employeePhone: '+44 20 7946 0018', callId: '00000000-0000-4000-8000-000000000000', companyUrl: null, providerCallId: 'sample' };
@@ -49,15 +55,37 @@ export class DialersService {
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
+  /** Company dialers are added and changed by the Super Workspace's integration admins (ADR 0105). */
+  async mayManageCompany(tx: TenantTx, auth: AuthContext): Promise<boolean> {
+    return auth.permissions.includes('integrations:manage') && (await inSuperWorkspace(tx, auth));
+  }
+
+  /** Refuses a phone-system dialer when SampForce has not granted the Dialer integration to this organisation. */
+  private async checkDialerAllowed(tx: TenantTx, tenantId: string, kind: string): Promise<{ maxConnections: number | null }> {
+    if (!INTEGRATION_KINDS.has(kind)) return { maxConnections: null };
+    const a = await availabilityFor(tx, tenantId, 'cloud_dialer');
+    if (a && a.state !== 'available') throw new ForbiddenException({ code: 'INTEGRATION_NOT_AVAILABLE', message: 'The Dialer integration is not included in your current plan. Contact your administrator.' });
+    return { maxConnections: a?.maxConnections ?? null };
+  }
+
+  /** The dialers a person may call with: their own and the company's. */
+  private visible(auth: AuthContext): Prisma.DialerWhereInput {
+    return { tenantId: auth.tenantId, deletedAt: null, OR: [{ userId: auth.userId, company: false }, { company: true }] };
+  }
+
   settings(auth: AuthContext): Promise<DialerSettings> {
     return this.prisma.run(auth, async (tx) => {
-      const [rows, tw, policy] = await Promise.all([
-        tx.dialer.findMany({ where: { tenantId: auth.tenantId, userId: auth.userId, deletedAt: null }, orderBy: { createdAt: 'asc' } }),
+      const [rows, tw, policy, canManage, allowed] = await Promise.all([
+        tx.dialer.findMany({ where: this.visible(auth), orderBy: { createdAt: 'asc' } }),
         this.twilioConnection(tx, auth.tenantId),
         this.policyIn(tx, auth.tenantId),
+        this.mayManageCompany(tx, auth),
+        availabilityFor(tx, auth.tenantId, 'cloud_dialer'),
       ]);
+      const ok = !allowed || allowed.state === 'available';
       return {
-        dialers: rows.map((d) => this.row(d, null)),
+        companyDialers: { allowed: ok, canManage, reason: ok ? null : 'The Dialer integration is not included in your current plan. Contact your administrator.' },
+        dialers: rows.map((d) => this.row(d, null, canManage)),
         builtIn: { name: PHONE_APP.name, urlTemplate: PHONE_APP.urlTemplate },
         twilio: { connected: !!tw, fromNumber: tw?.fromNumber ?? null },
         devices: [],
@@ -72,15 +100,21 @@ export class DialersService {
     const config = await this.checkedConfig(input);
     const secret = webhookUrl ? randomBytes(24).toString('base64url') : null;
     return this.prisma.run(auth, async (tx) => {
+      const company = input.company === true;
+      if (company && !(await this.mayManageCompany(tx, auth))) throw new ForbiddenException({ code: 'SUPER_WORKSPACE_ONLY', message: 'Company dialers are connected by your organisation’s Super Workspace admin.' });
+      const allowed = await this.checkDialerAllowed(tx, auth.tenantId, input.kind);
       if (input.kind === 'TWILIO' && !(await this.twilioConnection(tx, auth.tenantId))) throw callError('Twilio is not connected. A workspace admin can connect it in Integrations.');
-      const count = await tx.dialer.count({ where: { tenantId: auth.tenantId, userId: auth.userId, deletedAt: null } });
-      if (count >= 20) throw callError('You can keep up to 20 dialers. Remove one first.');
+      const scope = this.scope(auth, company);
+      const count = await tx.dialer.count({ where: scope });
+      const limit = company ? Math.min(COMPANY_DIALER_LIMIT, allowed.maxConnections ?? COMPANY_DIALER_LIMIT) : 20;
+      if (count >= limit) throw callError(company ? `Your organisation can keep up to ${limit} company dialers. Remove one first.` : 'You can keep up to 20 dialers. Remove one first.');
       const isDefault = input.isDefault ?? count === 0;
-      if (isDefault) await tx.dialer.updateMany({ where: { tenantId: auth.tenantId, userId: auth.userId, deletedAt: null }, data: { isDefault: false } });
+      if (isDefault) await tx.dialer.updateMany({ where: scope, data: { isDefault: false } });
       const row = await tx.dialer.create({
         data: {
           tenantId: auth.tenantId,
           userId: auth.userId,
+          company,
           name: input.name,
           kind: input.kind,
           provider: input.provider ?? null,
@@ -97,8 +131,8 @@ export class DialersService {
           isDefault,
         },
       });
-      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'dialer.created', entityType: 'dialer', entityId: row.id, metadata: { kind: row.kind, provider: row.provider, webhook: !!webhookUrl }, meta });
-      return this.row(row, secret);
+      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'dialer.created', entityType: 'dialer', entityId: row.id, metadata: { kind: row.kind, provider: row.provider, webhook: !!webhookUrl, company }, meta });
+      return this.row(row, secret, true);
     });
   }
 
@@ -108,10 +142,11 @@ export class DialersService {
     return this.prisma.run(auth, async (tx) => {
       const before = await this.own(tx, auth, id);
       if (input.kind !== before.kind && !ADDABLE_KINDS.has(input.kind)) throw callError('This kind of dialer is not available yet.');
+      if (input.kind !== before.kind) await this.checkDialerAllowed(tx, auth.tenantId, input.kind);
       if (input.kind === 'TWILIO' && !(await this.twilioConnection(tx, auth.tenantId))) throw callError('Twilio is not connected. A workspace admin can connect it in Integrations.');
       // A webhook keeps its secret while it stays set; a new webhook gets a new one, shown once.
       const secret = webhookUrl && !before.webhookSecretEncrypted ? randomBytes(24).toString('base64url') : null;
-      if (input.isDefault) await tx.dialer.updateMany({ where: { tenantId: auth.tenantId, userId: auth.userId, deletedAt: null, id: { not: id } }, data: { isDefault: false } });
+      if (input.isDefault) await tx.dialer.updateMany({ where: { ...this.scope(auth, before.company), id: { not: id } }, data: { isDefault: false } });
       const row = await tx.dialer.update({
         where: { id },
         data: {
@@ -137,7 +172,7 @@ export class DialersService {
         },
       });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'dialer.updated', entityType: 'dialer', entityId: id, metadata: { kind: row.kind, provider: row.provider, webhook: !!webhookUrl, secrets: Object.keys(input.secrets ?? {}) }, meta });
-      return this.row(row, secret);
+      return this.row(row, secret, true);
     });
   }
 
@@ -146,9 +181,9 @@ export class DialersService {
     return this.prisma.run(auth, async (tx) => {
       const d = await this.own(tx, auth, id);
       const row = await tx.dialer.update({ where: { id }, data: { active, ...(active ? {} : { isDefault: false }) } });
-      if (!active && d.isDefault) await this.promoteNextDefault(tx, auth, id);
+      if (!active && d.isDefault) await this.promoteNextDefault(tx, auth, id, d.company);
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: active ? 'dialer.activated' : 'dialer.deactivated', entityType: 'dialer', entityId: id, meta });
-      return this.row(row, null);
+      return this.row(row, null, true);
     });
   }
 
@@ -156,10 +191,10 @@ export class DialersService {
     return this.prisma.run(auth, async (tx) => {
       const d = await this.own(tx, auth, id);
       if (!d.active) throw callError('Switch the dialer on first.');
-      await tx.dialer.updateMany({ where: { tenantId: auth.tenantId, userId: auth.userId, deletedAt: null }, data: { isDefault: false } });
+      await tx.dialer.updateMany({ where: this.scope(auth, d.company), data: { isDefault: false } });
       const row = await tx.dialer.update({ where: { id }, data: { isDefault: true } });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'dialer.default', entityType: 'dialer', entityId: id, meta });
-      return this.row(row, null);
+      return this.row(row, null, true);
     });
   }
 
@@ -171,7 +206,7 @@ export class DialersService {
       const secret = randomBytes(24).toString('base64url');
       const row = await tx.dialer.update({ where: { id }, data: { webhookSecretEncrypted: this.box.seal(secret) } });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'dialer.secret_renewed', entityType: 'dialer', entityId: id, meta });
-      return this.row(row, secret);
+      return this.row(row, secret, true);
     });
   }
 
@@ -181,7 +216,7 @@ export class DialersService {
       await this.own(tx, auth, id);
       const row = await tx.dialer.update({ where: { id }, data: { eventsHookId: randomBytes(12).toString('hex'), eventsTokenEncrypted: this.box.seal(randomBytes(24).toString('base64url')) } });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'dialer.events_renewed', entityType: 'dialer', entityId: id, meta });
-      return this.row(row, null);
+      return this.row(row, null, true);
     });
   }
 
@@ -189,7 +224,7 @@ export class DialersService {
     return this.prisma.run(auth, async (tx) => {
       const d = await this.own(tx, auth, id);
       await tx.dialer.update({ where: { id }, data: { deletedAt: new Date(), isDefault: false, secretsEncrypted: null, oauthTokenEncrypted: null, eventsHookId: null } });
-      if (d.isDefault) await this.promoteNextDefault(tx, auth, id);
+      if (d.isDefault) await this.promoteNextDefault(tx, auth, id, d.company);
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'dialer.deleted', entityType: 'dialer', entityId: id, meta });
     });
   }
@@ -246,9 +281,18 @@ export class DialersService {
   // ─── For placing calls ───
 
   /** Everything an adapter needs about a dialer: its settings, opened secrets and the Twilio keys when it uses them. */
-  async context(tx: TenantTx, dialer: Dialer): Promise<Pick<DialContext, 'dialer' | 'config' | 'secrets'> & { twilio: TwilioKeys | null; statusCallback: string | null; eventsUrl: string | null }> {
+  /**
+   * The dialer's settings for one call. A company dialer rings the caller's own work phone first (their profile), not
+   * the phone of the admin who connected it; the dialer's own agent phone is the fallback.
+   */
+  async context(tx: TenantTx, dialer: Dialer, callerId?: string): Promise<Pick<DialContext, 'dialer' | 'config' | 'secrets'> & { twilio: TwilioKeys | null; statusCallback: string | null; eventsUrl: string | null }> {
     const twilio = dialer.kind === 'TWILIO' ? await this.twilioConnection(tx, dialer.tenantId) : null;
-    return { dialer, config: configOf(dialer), secrets: this.secretsOf(dialer), twilio: twilio?.keys ?? null, statusCallback: null, eventsUrl: this.eventsUrl(dialer) };
+    let config = configOf(dialer);
+    if (dialer.company && callerId && callerId !== dialer.userId) {
+      const caller = await tx.user.findUnique({ where: { id: callerId }, select: { phone: true } });
+      if (caller?.phone) config = { ...config, agentPhone: caller.phone };
+    }
+    return { dialer, config, secrets: this.secretsOf(dialer), twilio: twilio?.keys ?? null, statusCallback: null, eventsUrl: this.eventsUrl(dialer) };
   }
 
   /** The {placeholder} values for a call. */
@@ -328,10 +372,30 @@ export class DialersService {
     return { hookId: conn.externalAccountId, fromNumber: keys.fromNumber, keys };
   }
 
+  /** A dialer this person may change: their own, or a company dialer when they manage the Super Workspace's integrations. */
   async own(tx: TenantTx, auth: AuthContext, id: string): Promise<Dialer> {
-    const d = await tx.dialer.findFirst({ where: { id, tenantId: auth.tenantId, userId: auth.userId, deletedAt: null } });
+    const d = await tx.dialer.findFirst({ where: { id, ...this.visible(auth) } });
+    if (!d || (d.company && !(await this.mayManageCompany(tx, auth)))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Dialer not found.' });
+    return d;
+  }
+
+  /** A dialer this person may call with: their own or a company dialer. */
+  async usable(tx: TenantTx, auth: AuthContext, id: string): Promise<Dialer> {
+    const d = await tx.dialer.findFirst({ where: { id, ...this.visible(auth) } });
     if (!d) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Dialer not found.' });
     return d;
+  }
+
+  /** The dialer a call uses when none is picked: the person's default, else the company's default. */
+  async defaultFor(tx: TenantTx, auth: AuthContext): Promise<Dialer | null> {
+    const mine = await tx.dialer.findFirst({ where: { tenantId: auth.tenantId, userId: auth.userId, company: false, deletedAt: null, isDefault: true, active: true } });
+    if (mine) return mine;
+    return tx.dialer.findFirst({ where: { tenantId: auth.tenantId, company: true, deletedAt: null, active: true }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] });
+  }
+
+  /** The dialers a default or a limit is counted among: the person's own, or the company's. */
+  private scope(auth: AuthContext, company: boolean): Prisma.DialerWhereInput {
+    return company ? { tenantId: auth.tenantId, company: true, deletedAt: null } : { tenantId: auth.tenantId, userId: auth.userId, company: false, deletedAt: null };
   }
 
   secretsOf(d: Dialer): Partial<Record<DialerSecret, string>> {
@@ -343,7 +407,7 @@ export class DialersService {
     }
   }
 
-  row(d: Dialer, webhookSecret: string | null): DialerRow {
+  row(d: Dialer, webhookSecret: string | null, canManageCompany = false): DialerRow {
     const config = configOf(d);
     const secrets = this.secretsOf(d);
     const provider = providerOf(d);
@@ -367,6 +431,8 @@ export class DialersService {
       device: null,
       active: d.active,
       isDefault: d.isDefault,
+      company: d.company,
+      canEdit: !d.company || canManageCompany,
       lastUsedAt: d.lastUsedAt?.toISOString() ?? null,
       createdAt: d.createdAt.toISOString(),
     };
@@ -374,8 +440,8 @@ export class DialersService {
 
   // ─── Helpers ───
 
-  private async promoteNextDefault(tx: TenantTx, auth: AuthContext, exceptId: string): Promise<void> {
-    const next = await tx.dialer.findFirst({ where: { tenantId: auth.tenantId, userId: auth.userId, deletedAt: null, active: true, id: { not: exceptId } }, orderBy: { createdAt: 'asc' } });
+  private async promoteNextDefault(tx: TenantTx, auth: AuthContext, exceptId: string, company = false): Promise<void> {
+    const next = await tx.dialer.findFirst({ where: { ...this.scope(auth, company), active: true, id: { not: exceptId } }, orderBy: { createdAt: 'asc' } });
     if (next) await tx.dialer.update({ where: { id: next.id }, data: { isDefault: true } });
   }
 

@@ -29,9 +29,8 @@ import {
 } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
-import { API_ENV, type ApiEnv } from '../common/env';
+import { WebsiteSites } from './website-sites';
 import { PrismaService } from '../common/prisma.service';
-import { WebhookReceipts } from '../common/webhook-receipts';
 import { assertRefs } from '../crm/crm-helpers';
 import { CompaniesService } from '../crm/companies.service';
 import { ContactsService } from '../crm/contacts.service';
@@ -65,33 +64,15 @@ export interface IngestOutcome {
 @Injectable()
 export class WebsiteEnquiriesService {
   private readonly log = new Logger(WebsiteEnquiriesService.name);
-  private tenantCache: { slug: string; id: string | null; at: number } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
-    private readonly receipts: WebhookReceipts,
+    private readonly sites: WebsiteSites,
     private readonly companies: CompaniesService,
     private readonly contacts: ContactsService,
-    @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
-
-  // ───────────── the receiving workspace ─────────────
-
-  /** The workspace the Console named to receive the website's enquiries, or null when none (or it does not exist). */
-  async receivingTenant(): Promise<string | null> {
-    const slug = this.env.WEBSITE_ENQUIRY_WORKSPACE?.trim().toLowerCase();
-    if (!slug) return null;
-    if (this.tenantCache && this.tenantCache.slug === slug && Date.now() - this.tenantCache.at < 30_000) return this.tenantCache.id;
-    const row = await this.prisma.run({ workerScan: true }, (tx) => tx.tenant.findFirst({ where: { slug }, select: { id: true } }));
-    this.tenantCache = { slug, id: row?.id ?? null, at: Date.now() };
-    return row?.id ?? null;
-  }
-
-  private async isReceiving(tenantId: string): Promise<boolean> {
-    return (await this.receivingTenant()) === tenantId;
-  }
 
   // ───────────── receiving ─────────────
 
@@ -142,13 +123,16 @@ export class WebsiteEnquiriesService {
    * before anything is read; deliveries arrive again after a timeout, and the upsert by the website's id makes a
    * repeat harmless. Answered quickly: the website retries anything that is not 2xx.
    */
-  async handleWebhook(raw: Buffer | undefined, headers: Record<string, string | string[] | undefined>): Promise<{ ok: true; received: boolean }> {
-    const secret = this.env.WEBSITE_WEBHOOK_SECRET;
-    if (!secret) throw new ServiceUnavailableException({ code: 'PENDING_CONFIGURATION', message: 'Website enquiries are not set up on this server yet.' });
+  async handleWebhook(connectionId: string | null, raw: Buffer | undefined, headers: Record<string, string | string[] | undefined>): Promise<{ ok: true; received: boolean }> {
+    const site = connectionId ? await this.sites.byId(connectionId) : await this.sites.legacy();
+    // 503 makes the website try again later (for up to 12 hours), so nothing is lost while the connection is being set up.
+    if (!site) throw new ServiceUnavailableException({ code: 'PENDING_CONFIGURATION', message: 'This website is not connected in SampForce. Connect it under API & Integrations > Website enquiries.' });
+    const secret = site.webhookSecret;
+    if (!secret) throw new ServiceUnavailableException({ code: 'PENDING_CONFIGURATION', message: 'Add the webhook signing secret to the Website enquiries connection in SampForce.' });
     const header = headers['x-sampforce-signature'];
     const check = verifySignature(secret, Array.isArray(header) ? header[0] : header, raw ?? Buffer.alloc(0));
     if (!raw || !check.ok) {
-      await this.receipts.rejected('website', check.ok ? 'The delivery had no body.' : check.reason);
+      await this.sites.recordReceipt(site.connectionId, { rejected: check.ok ? 'The delivery had no body.' : check.reason });
       throw new UnauthorizedException({ code: 'BAD_SIGNATURE', message: 'Signature check failed.' });
     }
     let parsed: unknown;
@@ -159,14 +143,12 @@ export class WebsiteEnquiriesService {
     }
     const evt = websiteDeliverySchema.safeParse(parsed);
     if (!evt.success) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Not a website delivery.' });
-    await this.receipts.verified('website', evt.data.event);
+    await this.sites.recordReceipt(site.connectionId, { verified: evt.data.event });
     if (evt.data.event === 'ping') return { ok: true, received: false };
     const record = EVENT_RECORD[evt.data.event];
     // An event this release does not know (the website added one): accepted, so the website does not retry it forever.
     if (!record) return { ok: true, received: false };
-    const tenantId = await this.receivingTenant();
-    // 503 makes the website try again later (for up to 12 hours), so nothing is lost while the Console is being set up.
-    if (!tenantId) throw new ServiceUnavailableException({ code: 'PENDING_CONFIGURATION', message: 'No workspace receives website enquiries yet. Set one in the Console under Providers > Website enquiries.' });
+    const tenantId = site.tenantId;
     const out = await this.ingest(tenantId, record, evt.data.data, 'webhook', { notify: true });
     if (!out) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: `The ${record} in this delivery has no id or date.` });
     return { ok: true, received: true };
@@ -175,7 +157,7 @@ export class WebsiteEnquiriesService {
   // ───────────── reading ─────────────
 
   async summary(auth: AuthContext, sync: EnquirySummary['sync']): Promise<EnquirySummary> {
-    const connected = await this.isReceiving(auth.tenantId);
+    const connected = !!(await this.sites.forTenant(auth.tenantId));
     return this.prisma.run(auth, async (tx) => {
       const tenantId = auth.tenantId;
       const where = { tenantId };

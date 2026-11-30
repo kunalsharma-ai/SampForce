@@ -12,6 +12,7 @@ import { hasFeature } from '../billing/entitlements';
 import { PrismaService } from '../common/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { claimDue, errorMessage } from '../worker/queue';
+import { adapterWith, companyApp } from './oauth-apps';
 import { googleAdapter, microsoftAdapter, type ProviderAdapter, type ProviderEmail, ProviderError, ReauthRequiredError, type TokenSet } from './providers';
 
 interface OAuthState {
@@ -32,6 +33,9 @@ export interface SyncResult {
   emails: number;
   meetings: number;
 }
+
+/** Finishes a company connection's sign-in and answers where the browser goes next. */
+export type CompanyCallback = (auth: AuthContext, provider: IntegrationProviderKey, q: { code?: string; state?: string; error?: string }, meta: RequestMeta) => Promise<string>;
 
 /** Runs inside the sync transaction for the connection's tenant. */
 export type InboundHook = (tx: TenantTx, conn: IntegrationConnection, messages: ProviderEmail[]) => Promise<void | (() => Promise<void>)>;
@@ -62,6 +66,32 @@ export class IntegrationsService {
     this.inboundHooks.push(hook);
   }
 
+  private companyCallback: CompanyCallback | null = null;
+
+  /**
+   * Company connections (Microsoft 365, Google Workspace; ADR 0105) come back on the same redirect address as people's
+   * mailboxes, so the app registered with Microsoft and Google needs no new address. Their state says so.
+   */
+  onCompanyCallback(handler: CompanyCallback): void {
+    this.companyCallback = handler;
+  }
+
+  isCompanyState(raw: string | undefined): boolean {
+    if (!raw) return false;
+    return verifyToken<{ k?: string }>(this.stateSecret(), raw)?.k === 'org';
+  }
+
+  completeCompany(auth: AuthContext, provider: IntegrationProviderKey, q: { code?: string; state?: string; error?: string }, meta: RequestMeta): Promise<string> {
+    if (!this.companyCallback) throw new ConflictException({ code: 'NOT_READY', message: 'Company connections are not available.' });
+    return this.companyCallback(auth, provider, q, meta);
+  }
+
+  /** Whether this person may link a mailbox: the permission and the plan feature the mailbox routes need. */
+  async mayLinkMailbox(auth: AuthContext): Promise<boolean> {
+    if (!auth.permissions.includes('activities:write')) return false;
+    return this.prisma.run(auth, (tx) => hasFeature(tx, auth.tenantId, 'email_sync'));
+  }
+
   static parseProvider(raw: string): IntegrationProviderKey {
     const key = raw.toUpperCase();
     if (!(INTEGRATION_PROVIDERS as readonly string[]).includes(key)) {
@@ -74,11 +104,21 @@ export class IntegrationsService {
     return `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/api/v1/integrations/${provider.toLowerCase()}/callback`;
   }
 
+  /**
+   * The adapter for a provider in one organisation: signing in with the company's own app when its Super Workspace
+   * connected Microsoft 365 / Google Workspace with one (ADR 0105), otherwise SampForce's app.
+   */
+  async adapterFor(tx: TenantTx, tenantId: string, provider: IntegrationProviderKey): Promise<ProviderAdapter> {
+    const app = await companyApp(tx, this.box, tenantId, provider);
+    return app ? adapterWith(this.env, provider, app) : this.adapters[provider];
+  }
+
   status(auth: AuthContext): Promise<ProviderStatus[]> {
     return this.prisma.run(auth, async (tx) => {
       const conns = await tx.integrationConnection.findMany({ where: { tenantId: auth.tenantId, userId: auth.userId } });
+      const adapters = { GOOGLE: await this.adapterFor(tx, auth.tenantId, 'GOOGLE'), MICROSOFT: await this.adapterFor(tx, auth.tenantId, 'MICROSOFT') };
       return INTEGRATION_PROVIDERS.map((key) => {
-        const a = this.adapters[key];
+        const a = adapters[key];
         const c = conns.find((x) => x.provider === key && x.status !== 'DISCONNECTED');
         const missing = a.missingConfig();
         return {
@@ -94,13 +134,13 @@ export class IntegrationsService {
     });
   }
 
-  connectUrl(auth: AuthContext, provider: IntegrationProviderKey): { url: string } {
-    const a = this.adapters[provider];
+  async connectUrl(auth: AuthContext, provider: IntegrationProviderKey): Promise<{ url: string }> {
+    const a = await this.prisma.run(auth, (tx) => this.adapterFor(tx, auth.tenantId, provider));
     const missing = a.missingConfig();
     if (missing.length > 0) {
       throw new ConflictException({
         code: 'PROVIDER_NOT_CONFIGURED',
-        message: `${a.name} is not set up on this SampForce installation. An operator must add ${missing.join(' and ')}.`,
+        message: `${a.name} is not connected for your organisation yet. Ask your Super Workspace admin to connect ${provider === 'MICROSOFT' ? 'Microsoft 365' : 'Google Workspace'} under API & Integrations.`,
       });
     }
     const state = signToken(this.stateSecret(), {
@@ -119,7 +159,7 @@ export class IntegrationsService {
     if (!state || state.exp < Date.now() || state.p !== provider || state.t !== auth.tenantId || state.u !== auth.userId) {
       throw new BadRequestException({ code: 'OAUTH_STATE_INVALID', message: 'The sign-in link expired or belongs to another session. Try connecting again.' });
     }
-    const a = this.adapters[provider];
+    const a = await this.prisma.run(auth, (tx) => this.adapterFor(tx, auth.tenantId, provider));
     const tokens = await a.exchangeCode(code, this.redirectUri(provider));
     const accountEmail = await a.accountEmail(tokens.accessToken);
     await this.prisma.run(auth, async (tx) => {
@@ -171,7 +211,7 @@ export class IntegrationsService {
     let tokens = JSON.parse(this.box.open(conn.credentialsEncrypted)) as TokenSet;
     if (tokens.expiresAt - 60_000 < Date.now()) {
       if (!tokens.refreshToken) throw new ReauthRequiredError('No refresh token stored');
-      tokens = await this.adapters[conn.provider].refresh(tokens.refreshToken);
+      tokens = await (await this.adapterFor(tx, conn.tenantId, conn.provider)).refresh(tokens.refreshToken);
       await tx.integrationConnection.update({ where: { id: conn.id }, data: { credentialsEncrypted: this.box.seal(JSON.stringify(tokens)) } });
     }
     return tokens.accessToken;
@@ -351,7 +391,8 @@ export class IntegrationsService {
     this.log.warn({ connectionId, err: errorMessage(err) }, 'integration sync failed');
   }
 
-  private stateSecret(): string {
+  /** The secret OAuth states are signed with (also used by the company connections of ADR 0105). */
+  stateSecret(): string {
     return `${this.env.JWT_ACCESS_SECRET}:oauth-state`;
   }
 }

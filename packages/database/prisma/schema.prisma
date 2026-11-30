@@ -5945,6 +5945,8 @@ model Dialer {
   statusMessage          String?   @map("status_message")
   active                 Boolean   @default(true)
   isDefault              Boolean   @default(false) @map("is_default")
+  /// A company dialer, connected by the Super Workspace and usable by everyone in the organisation (ADR 0105).
+  company                Boolean   @default(false)
   lastUsedAt             DateTime? @map("last_used_at")
   createdAt              DateTime  @default(now()) @map("created_at")
   updatedAt              DateTime  @updatedAt @map("updated_at")
@@ -6727,6 +6729,8 @@ model PlatformIntegration {
   maxConnections Int?     @map("max_connections")
   monthlyCalls   Int?     @map("monthly_calls")
   shareDown      Boolean  @default(true) @map("share_down")
+  /// Per plan code: { maxConnections, monthlyCalls }, over the limits above (ADR 0105).
+  planLimits     Json     @default("{}") @map("plan_limits")
   definition     Json?
   updatedById    String?  @map("updated_by_id")
   createdAt      DateTime @default(now()) @map("created_at")
@@ -6791,9 +6795,13 @@ model OrgIntegration {
 
 enum OrgIntegrationStatus {
   PREPARED
+  /// The Super Workspace started a sign-in (OAuth) that has not come back yet.
+  CONNECTING
   UNTESTED
   CONNECTED
   ERROR
+  /// The provider refused the saved sign-in (revoked or expired): sign in again.
+  REAUTH
   DISCONNECTED
 }
 

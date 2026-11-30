@@ -329,10 +329,10 @@ export class CallsService {
     const prepared = await this.prisma.run(auth, async (tx) => {
       const d = input.companyId || input.contactId ? await this.detailsIn(tx, auth, input) : null;
       const dialer = input.dialerId
-        ? await this.dialers.own(tx, auth, input.dialerId)
+        ? await this.dialers.usable(tx, auth, input.dialerId)
         : input.phoneApp
           ? null
-          : await tx.dialer.findFirst({ where: { tenantId: auth.tenantId, userId: auth.userId, deletedAt: null, isDefault: true, active: true } });
+          : await this.dialers.defaultFor(tx, auth);
       if (dialer && !dialer.active) throw callError(`${dialer.name} is switched off. Switch it on in Dialer settings, or choose another dialer.`);
       const config = dialer ? configOf(dialer) : null;
       const written = input.numberSource === 'EMPLOYEE' ? d?.employee?.phone : input.numberSource === 'COMPANY' ? d?.company?.phone : input.number;
@@ -352,7 +352,7 @@ export class CallsService {
       }
       const callerId = input.callerId ?? config?.callerIds[0] ?? null;
       if (input.callerId && !config?.callerIds.includes(input.callerId)) throw callError('Choose one of the dialer’s caller ids.');
-      const ctx = dialer ? await this.dialers.context(tx, dialer) : null;
+      const ctx = dialer ? await this.dialers.context(tx, dialer, auth.userId) : null;
       if (kind === 'TWILIO' && !ctx?.twilio) throw callError('Twilio is not connected any more. Choose another dialer, or ask a workspace admin to connect Twilio in Integrations.');
       const policy = await this.dialers.policyIn(tx, auth.tenantId);
       const record = !!config && policy.enabled && config.recording === 'ALWAYS' && (!policy.requireConsent || !!input.recordingConsent);
