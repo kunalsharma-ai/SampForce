@@ -81,7 +81,7 @@
   .sf-welcome::after { animation: sf-wb-sheen 6s ease-in-out 1s 2 forwards; }
   .sf-welcome-wave { animation: sf-wb-wave 2.4s ease-in-out 0.4s 2; }
   .sf-welcome-avatar::before { animation: sf-wb-spin 8s linear 2 forwards; }
-  .sf-welcome-scene .wb-rays { animation: sf-wb-spin 40s linear 1 forwards; transform-origin: 60px 60px; }
+  .sf-welcome-scene .wb-rays { animation: sf-wb-spin 40s linear 2 forwards; transform-origin: 60px 60px; }
   .sf-welcome-scene .wb-sun { animation: sf-wb-rise 1.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
   .sf-welcome-scene .wb-cloud-1 { animation: sf-wb-drift 14s ease-in-out 2 alternate forwards; }
   .sf-welcome-scene .wb-cloud-2 { animation: sf-wb-drift 18s ease-in-out -6s 2 alternate-reverse forwards; }
