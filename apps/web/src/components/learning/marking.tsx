@@ -1,6 +1,6 @@
 'use client';
 
-import { QUESTION_TYPE_LABEL } from '@dealflow/types';
+import { passesModule, QUESTION_TYPE_LABEL } from '@dealflow/types';
 import { Button, Input, Label, Skeleton } from '@dealflow/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, ClipboardCheck, Download, PenLine, XCircle } from 'lucide-react';
@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { PageHelp } from '@/components/page-help';
 import { useT } from '@/lib/i18n';
-import { fileUrl, LEARNING_KEY, learningApi, useMarking, useMarkingDetail } from '@/lib/learning';
+import { fileUrl, LEARNING_KEY, learningApi, passMarkText, useMarking, useMarkingDetail } from '@/lib/learning';
 import { dateText, EmptyState, ErrorLine } from './bits';
 
 /** Written answers waiting for a manager to mark them. */
@@ -89,7 +89,7 @@ export function MarkingSheet({ attemptId }: { attemptId: string }) {
           <div>
             <p className="text-xs uppercase tracking-wider text-white/75">{t('Attempt {n}', { n: a.number })} · {dateText(a.submittedAt)}</p>
             <h2 className="text-2xl font-extrabold">{d.user.name}</h2>
-            <p className="text-sm text-white/85">{d.module.title} · {t('Pass mark {score}', { score: `${d.module.passingScore}%` })}</p>
+            <p className="text-sm text-white/85">{d.module.title} · {t('Pass mark {score}', { score: passMarkText({ ...d.module, maxScore: d.attempt.maxScore }, t) })}</p>
           </div>
           <div className="lrn-glass rounded-2xl px-5 py-3 text-center">
             <p className="text-3xl font-extrabold tabular-nums">{waiting ? `${percent}%` : `${a.percent ?? 0}%`}</p>
@@ -153,7 +153,7 @@ export function MarkingSheet({ attemptId }: { attemptId: string }) {
           <div className="space-y-1.5"><Label htmlFor="m-feedback">{t('Overall feedback for {name}', { name: d.user.name })}</Label><textarea id="m-feedback" value={feedback} onChange={(e) => setFeedback(e.target.value)} rows={3} maxLength={4000} className="w-full rounded-md border bg-surface p-2 text-sm" /></div>
           <ErrorLine error={error} />
           <div className="flex items-center justify-end gap-3">
-            <span className="text-sm text-muted-foreground">{t('Result: {percent}% ({verdict})', { percent, verdict: percent >= d.module.passingScore ? t('pass') : t('not a pass') })}</span>
+            <span className="text-sm text-muted-foreground">{t('Result: {score} of {max} marks, {percent}% ({verdict})', { score: Math.round(total * 100) / 100, max: a.maxScore, percent, verdict: passesModule(d.module, total, percent) ? t('pass') : t('not a pass') })}</span>
             <Button onClick={submit} disabled={busy || manual.some((x) => marks[x.id] === undefined || marks[x.id] === '')} data-save-marks><ClipboardCheck className="size-4" aria-hidden />{t('Save marks')}</Button>
           </div>
         </section>

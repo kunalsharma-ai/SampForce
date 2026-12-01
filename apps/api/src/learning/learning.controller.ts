@@ -35,8 +35,12 @@ import {
   markAttemptSchema,
   type MyLearningQuery,
   myLearningQuerySchema,
+  type QuestionImportInput,
+  questionImportSchema,
   type QuestionInput,
   questionInputSchema,
+  type QuestionMarksInput,
+  questionMarksSchema,
   type QuestionReviewInput,
   questionReviewSchema,
   saveAnswersSchema,
@@ -342,6 +346,17 @@ export class LearningController {
   @Delete('modules/:id/questions/:questionId')
   removeQuestion(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Param('questionId', uuid) questionId: string) {
     return this.modules.removeQuestion(auth, id, questionId);
+  }
+
+  @Put('modules/:id/question-marks')
+  setMarks(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(questionMarksSchema)) body: QuestionMarksInput) {
+    return this.modules.setMarks(auth, id, body);
+  }
+
+  @Post('modules/:id/questions/import')
+  @HttpCode(200)
+  importQuestions(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(questionImportSchema)) body: QuestionImportInput, @Meta() meta: RequestMeta) {
+    return this.modules.importQuestions(auth, id, body, meta);
   }
 
   @Put('modules/:id/question-order')

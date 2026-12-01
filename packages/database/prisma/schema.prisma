@@ -6408,8 +6408,10 @@ model LearningModule {
   /// Per organisation, shown as LRN-0001.
   number             Int
   title              String
+  subject            String?
   categoryId         String?   @map("category_id")
   description        String?
+  sourceNote         String?   @map("source_note")
   objectives         String[]
   keyPoints          String[]  @map("key_points")
   instructions       String?
@@ -6421,6 +6423,7 @@ model LearningModule {
   /// ASSIGNED (only the people it is assigned to) or OPEN (anyone in the owner's branch may take it).
   visibility         String    @default("ASSIGNED")
   passingScore       Int       @default(80) @map("passing_score")
+  passMarks          Float?    @map("pass_marks")
   maxAttempts        Int       @default(3) @map("max_attempts")
   timeLimitMinutes   Int?      @map("time_limit_minutes")
   dueAt              DateTime? @map("due_at")
@@ -6463,6 +6466,11 @@ model LearningLesson {
   captionsFileId String?  @map("captions_file_id")
   transcript     String?
   objectives     String[]
+  subject        String?
+  chapters       Json?
+  keyNotes       String[] @map("key_notes")
+  comment        String?
+  source         String?
   minutes        Int?
   required       Boolean  @default(true)
   allowDownload  Boolean  @default(true) @map("allow_download")
@@ -6692,23 +6700,23 @@ model LearningModuleEvent {
 
 /// The organisation's learning settings: certificate look and signatory, defaults and reminders.
 model LearningSettings {
-  id                  String  @id @default(uuid()) @map("_id")
-  tenantId            String  @unique @map("tenant_id")
-  issuerName          String? @map("issuer_name")
-  signatoryName       String? @map("signatory_name")
-  signatoryTitle      String? @map("signatory_title")
-  template            String  @default("CLASSIC")
-  accentColor         String  @default("#2563eb") @map("accent_color")
+  id                  String   @id @default(uuid()) @map("_id")
+  tenantId            String   @unique @map("tenant_id")
+  issuerName          String?  @map("issuer_name")
+  signatoryName       String?  @map("signatory_name")
+  signatoryTitle      String?  @map("signatory_title")
+  template            String   @default("CLASSIC")
+  accentColor         String   @default("#2563eb") @map("accent_color")
   /// Certificates take their colours from My Organization's brand colours (null counts as on); off = accentColor.
   useBrandColors      Boolean? @map("use_brand_colors")
-  defaultPassingScore Int     @default(80) @map("default_passing_score")
-  defaultMaxAttempts  Int     @default(3) @map("default_max_attempts")
-  reminderDaysBefore  Int[]   @map("reminder_days_before")
-  remindOnDueDay      Boolean @default(true) @map("remind_on_due_day")
-  overdueEveryDays    Int?    @default(2) @map("overdue_every_days")
-  managersCreate      Boolean @default(true) @map("managers_create")
-  moduleCounter       Int     @default(0) @map("module_counter")
-  certificateCounter  Int     @default(0) @map("certificate_counter")
+  defaultPassingScore Int      @default(80) @map("default_passing_score")
+  defaultMaxAttempts  Int      @default(3) @map("default_max_attempts")
+  reminderDaysBefore  Int[]    @map("reminder_days_before")
+  remindOnDueDay      Boolean  @default(true) @map("remind_on_due_day")
+  overdueEveryDays    Int?     @default(2) @map("overdue_every_days")
+  managersCreate      Boolean  @default(true) @map("managers_create")
+  moduleCounter       Int      @default(0) @map("module_counter")
+  certificateCounter  Int      @default(0) @map("certificate_counter")
 
   @@map("learning_settings")
 }
