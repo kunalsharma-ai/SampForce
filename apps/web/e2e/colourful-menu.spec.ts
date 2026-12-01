@@ -53,14 +53,14 @@ test('each menu section has its own colours, and the current page is marked in i
   await expect(current.locator('.sf-nav-ico')).toHaveCSS('color', 'rgb(255, 255, 255)');
   await shoot(page, '02-menu-switched-light.png');
 
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations > 1));
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || (a.effect?.getComputedTiming().iterations ?? 1) > 1));
   const a11y = await new AxeBuilder({ page }).include('[data-shell="sidebar"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(a11y.violations.map((v) => `${v.id} ${v.nodes[0]?.target} ${v.nodes[0]?.failureSummary}`)).toEqual([]);
 
   await setTheme(page, 'dark');
   await page.reload();
   await expect(current).toHaveAccessibleName(/Meetings/);
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations > 1));
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || (a.effect?.getComputedTiming().iterations ?? 1) > 1));
   const dark = await new AxeBuilder({ page }).include('[data-shell="sidebar"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(dark.violations.map((v) => `${v.id} ${v.nodes[0]?.target} ${v.nodes[0]?.failureSummary}`)).toEqual([]);
   await shoot(page, '03-menu-dark.png');
