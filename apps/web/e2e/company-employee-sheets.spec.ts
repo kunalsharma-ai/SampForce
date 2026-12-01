@@ -58,7 +58,7 @@ test('exports a company’s employees and imports them back from a spreadsheet',
   expect((await readFile((await file.path())!)).subarray(0, 2).toString()).toBe('PK');
   await shot(page, '03-employees-import-window');
 
-  const lines = exported.replace(/^﻿/, '').trim().split(/\r\n/);
+  const lines = exported.replace(/^\uFEFF/, '').trim().split(/\r\n/);
   const header = lines[0]!.split(',');
   const blank = header.map(() => '');
   const row = (values: Record<string, string>) => header.map((h, i) => values[h] ?? blank[i]).join(',');
