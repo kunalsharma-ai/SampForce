@@ -8,9 +8,9 @@ import { PasswordService } from '../src/auth/password.service';
 import { api, appClient, asTenant, ORIGIN, ownerClient, registerUser, setPlan, startApp, type TestUser, workspacePerson } from './helpers';
 
 /**
- * API & Integrations (ADR 0104): each organisation's Super Workspace connects, tests and disconnects its own
- * integrations; the Console controls the catalogue, availability, add-ons and limits, and can prepare a connection
- * but never add keys or switch one on (Kunal, 2026-11-28).
+ * API & Integrations (ADR 0104, simplified by ADR 0105): each organisation's Super Workspace connects, tests and
+ * disconnects its own integrations; the Console only grants the permission (on/off, which plans, a company override),
+ * sets limits apart from it, and sees connections and their history read-only (Kunal, 2026-11-30).
  */
 
 /** A stand-in provider: GET /me answers 200 for the right token, 401 otherwise. */
@@ -78,7 +78,9 @@ describe('API & Integrations (ADR 0104)', () => {
     expect(rows.length).toBeGreaterThanOrEqual(100);
     expect(rows.find((r) => r.key === 'hubspot')?.availability.state).toBe('available');
     expect(rows.find((r) => r.key === 'quickbooks')?.availability.state).toBe('coming_soon');
-    expect(rows.find((r) => r.key === 'website_enquiries')?.status).toBe('built_in');
+    expect(rows.find((r) => r.key === 'website_enquiries')).toMatchObject({ status: 'connect', category: 'leads' });
+    expect(rows.find((r) => r.key === 'microsoft_365')).toMatchObject({ status: 'connect', auth: { type: 'oauth2', provider: 'microsoft' } });
+    expect(rows.find((r) => r.key === 'cloud_dialer')).toMatchObject({ status: 'built_in', name: 'Dialer' });
     await setPlan(owner.tenantId, 'launch');
     const launch = (await h().get('/org-integrations/catalogue').expect(200)).body as { key: string; availability: { state: string } }[];
     expect(launch.find((r) => r.key === 'hubspot')?.availability.state).toBe('not_in_plan');
@@ -141,38 +143,71 @@ describe('API & Integrations (ADR 0104)', () => {
     await h().post(`/org-integrations/${connId}/test`).expect(409);
   });
 
-  it('lets the Console control availability, add-ons and limits for each client', async () => {
-    const settings = { enabled: true, plans: null, addOn: true, addOnNote: '₹2,000 a month', maxConnections: null, monthlyCalls: 5000, shareDown: true };
-    await op.put('/integrations/hubspot/settings', settings).expect(200);
-    let row = ((await h().get('/org-integrations/catalogue').expect(200)).body as { key: string; availability: { state: string }; addOnNote: string }[]).find((r) => r.key === 'hubspot')!;
-    expect(row.availability.state).toBe('add_on');
-    expect(row.addOnNote).toBe('₹2,000 a month');
+  it('lets the Console grant the permission per plan and per company, with limits set apart', async () => {
+    // The permission asks two things only: on or off, and which plans.
+    await op.put('/integrations/hubspot/permission', { enabled: true, plans: ['enterprise'], maxConnections: 2 }).expect(400);
+    await op.put('/integrations/hubspot/permission', { enabled: true, plans: ['enterprise'] }).expect(200);
+    let row = ((await h().get('/org-integrations/catalogue').expect(200)).body as { key: string; availability: { state: string } }[]).find((r) => r.key === 'hubspot')!;
+    expect(row.availability.state).toBe('not_in_plan');
     const refused = await h().post('/org-integrations', { key: 'hubspot', label: 'HubSpot', values: { access_token: 'pat-x' } }).expect(403);
     expect(refused.body.error.code).toBe('INTEGRATION_NOT_AVAILABLE');
+    expect(refused.body.error.message).toContain('Contact your administrator');
 
-    const access = (await op.put(`/clients/${owner.tenantId}/integrations/hubspot`, { mode: 'default', addOn: true, maxConnections: 1, monthlyCalls: null, note: 'Bought with the Q4 renewal' }).expect(200)).body;
-    expect(access.availability).toMatchObject({ state: 'available', via: 'add_on', maxConnections: 1, monthlyCalls: 5000 });
-    const history = await asTenant(owner.tenantId, (tx) => tx.subscriptionEvent.findMany({ where: { tenantId: owner.tenantId } }));
-    expect(history.some((e) => (e.changes as string[]).some((c) => c.includes('Add-on HubSpot: added')))).toBe(true);
+    // One click in the plan matrix adds the client's plan.
+    const toggled = (await op.put('/integrations/hubspot/plans/enterprise_plus', { included: true }).expect(200)).body;
+    expect(toggled.plansIncluded).toEqual(expect.arrayContaining(['enterprise', 'enterprise_plus']));
+    expect(toggled.permission).toBe('selected_plans');
     row = ((await h().get('/org-integrations/catalogue').expect(200)).body as typeof row[]).find((r) => r.key === 'hubspot')!;
     expect(row.availability.state).toBe('available');
+    await op.put('/integrations/hubspot/plans/nope', { included: true }).expect(400);
 
-    await op.put(`/clients/${owner.tenantId}/integrations/custom_rest`, { mode: 'default', addOn: false, maxConnections: 1, monthlyCalls: null, note: null }).expect(200);
+    // A company override: Enabled for this company even when the plan leaves it out, or Disabled.
+    await op.put('/integrations/hubspot/plans/enterprise_plus', { included: false }).expect(200);
+    const access = (await op.put(`/clients/${owner.tenantId}/integrations/hubspot`, { mode: 'allow', note: 'Agreed with the Q4 renewal' }).expect(200)).body;
+    expect(access.availability.state).toBe('available');
+    expect(access.access).toMatchObject({ mode: 'allow', note: 'Agreed with the Q4 renewal' });
+
+    // Limits live apart from the permission: one for every plan, or per plan.
+    await op.put('/integrations/custom_rest/limits', { maxConnections: null, monthlyCalls: null, planLimits: { enterprise_plus: { maxConnections: 1, monthlyCalls: null } } }).expect(200);
     await h().post('/org-integrations', { key: 'custom_rest', label: 'Second', values: custom(fx.state.token) }).expect(201);
     const limited = await h().post('/org-integrations', { key: 'custom_rest', label: 'Third', values: custom(fx.state.token) }).expect(403);
     expect(limited.body.error.code).toBe('INTEGRATION_LIMIT');
+    await op.put('/integrations/custom_rest/limits', { maxConnections: null, monthlyCalls: null, planLimits: { nope: { maxConnections: 1, monthlyCalls: null } } }).expect(400);
+    await op.put('/integrations/custom_rest/limits', { maxConnections: null, monthlyCalls: null, planLimits: {} }).expect(200);
 
-    await op.put(`/clients/${owner.tenantId}/integrations/custom_rest`, { mode: 'block', addOn: false, maxConnections: null, monthlyCalls: null, note: 'Security review' }).expect(200);
+    await op.put(`/clients/${owner.tenantId}/integrations/custom_rest`, { mode: 'block', note: 'Security review' }).expect(200);
     expect((await h().post('/org-integrations/check', { key: 'custom_rest', values: custom(fx.state.token) }).expect(403)).body.error.code).toBe('INTEGRATION_NOT_AVAILABLE');
-    await op.put(`/clients/${owner.tenantId}/integrations/custom_rest`, { mode: 'default', addOn: false, maxConnections: null, monthlyCalls: null, note: null }).expect(200);
+    await op.put(`/clients/${owner.tenantId}/integrations/custom_rest`, { mode: 'default', note: null }).expect(200);
 
-    await op.put('/integrations/telegram/settings', { ...settings, enabled: false, addOn: false, addOnNote: null }).expect(200);
+    const off = (await op.put('/integrations/telegram/permission', { enabled: false, plans: null }).expect(200)).body;
+    expect(off.permission).toBe('disabled');
     expect(((await api(other).get('/org-integrations/catalogue').expect(200)).body as { key: string; availability: { state: string } }[]).find((r) => r.key === 'telegram')!.availability.state).toBe('off');
-    const cat = (await op.get('/integrations').expect(200)).body as { key: string; clients: number; connections: number }[];
-    expect(cat.find((r) => r.key === 'custom_rest')).toMatchObject({ clients: 1, connections: 1 });
+    await op.put('/integrations/quickbooks/permission', { enabled: true, plans: null }).expect(400);
+
+    const cat = (await op.get('/integrations').expect(200)).body as { key: string; clients: number; connections: number; permission: string; overrides: { allowed: number; blocked: number } }[];
+    expect(cat.find((r) => r.key === 'custom_rest')).toMatchObject({ clients: 1, connections: 1, permission: 'enabled' });
+    expect(cat.find((r) => r.key === 'hubspot')).toMatchObject({ permission: 'selected_plans', overrides: { allowed: 1, blocked: 0 } });
   });
 
-  it('lets the Console add a connection type and prepare it for a client, which only the client switches on', async () => {
+  it('shows the Console every company’s connections and the audit log, without keys', async () => {
+    const rows = (await op.get('/integrations/connections').expect(200)).body as { tenantId: string; client: string; key: string; state: string; connectedBy: string | null; permission: string }[];
+    const mine = rows.filter((r) => r.tenantId === owner.tenantId);
+    expect(mine.length).toBeGreaterThanOrEqual(2);
+    expect(mine.find((r) => r.key === 'custom_rest' && r.state === 'connected')).toMatchObject({ client: 'Integrations Co', permission: 'available' });
+    expect(mine.some((r) => r.state === 'disconnected')).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain(fx.state.token);
+    expect(JSON.stringify(rows)).not.toContain('credentials');
+
+    const log = (await op.get(`/integrations/activity?client=${owner.tenantId}`).expect(200)).body as { source: string; action: string; summary: string; client: string | null }[];
+    expect(log.some((e) => e.source === 'console' && e.summary.includes('HubSpot'))).toBe(true);
+    expect(log.some((e) => e.source === 'workspace')).toBe(true);
+    expect(log.every((e) => e.client === null || e.client === 'Integrations Co')).toBe(true);
+    expect(JSON.stringify(log)).not.toContain(fx.state.token);
+    const all = (await op.get('/integrations/activity').expect(200)).body as unknown[];
+    expect(all.length).toBeGreaterThanOrEqual(log.length);
+  });
+
+  it('lets the Console add a connection type that only the client connects', async () => {
     const type = {
       name: 'Acme Panel', category: 'research', description: 'Acme’s own panel platform.', baseUrl: base,
       auth: { type: 'header', header: 'X-Token', value: '{api_key}' },
@@ -184,41 +219,27 @@ describe('API & Integrations (ADR 0104)', () => {
     expect(made.key).toBe('console_acme_panel');
     expect(((await h().get('/org-integrations/catalogue').expect(200)).body as { key: string; consoleMade?: boolean }[]).find((r) => r.key === made.key)?.consoleMade).toBe(true);
 
-    const keyRefused = await op.post(`/clients/${owner.tenantId}/integrations/prepared`, { key: made.key, label: 'Acme Panel', values: { region: 'eu', api_key: 'sneaky' } }).expect(400);
-    expect(keyRefused.body.error.message).toContain('never enters');
-    const prepared = (await op.post(`/clients/${owner.tenantId}/integrations/prepared`, { key: made.key, label: 'Acme Panel EU', values: { region: 'eu' }, note: 'Agreed on the call' }).expect(201)).body;
-    const pid = prepared.connections[0].id as string;
-    expect(prepared.connections[0]).toMatchObject({ state: 'prepared', prepared: true, values: { region: 'eu' } });
-
-    let mine = (await h().get('/org-integrations').expect(200)).body as { id: string; state: string; preparedBy: string; config: Record<string, string> }[];
-    expect(mine.find((c) => c.id === pid)).toMatchObject({ state: 'prepared', preparedBy: 'Integrations Ops', config: { region: 'eu' } });
-    await h().post(`/org-integrations/${pid}/test`).expect(409);
-    await op.put(`/clients/${owner.tenantId}/integrations/prepared/${pid}`, { key: made.key, label: 'Acme Panel (EU)', values: { region: 'eu' } }).expect(200);
-
-    const on = (await h().patch(`/org-integrations/${pid}`, { values: { region: 'eu', api_key: fx.state.token } }).expect(200)).body;
-    expect(on).toMatchObject({ state: 'connected', account: 'Acme Ops', label: 'Acme Panel (EU)' });
-    expect(on.events.map((e: { kind: string }) => e.kind)).toEqual(expect.arrayContaining(['prepared', 'activated']));
+    const on = (await h().post('/org-integrations', { key: made.key, label: 'Acme Panel EU', values: { region: 'eu', api_key: fx.state.token } }).expect(201)).body;
+    expect(on).toMatchObject({ state: 'connected', account: 'Acme Ops', label: 'Acme Panel EU' });
     expect(fx.state.lastAuth).toBe(fx.state.token);
 
-    // Once the client switched it on, the Console can neither change nor withdraw it, and sees its status only.
-    expect((await op.put(`/clients/${owner.tenantId}/integrations/prepared/${pid}`, { key: made.key, label: 'x', values: {} }).expect(409)).body.error.code).toBe('NOT_PREPARED');
-    await op.del(`/clients/${owner.tenantId}/integrations/prepared/${pid}`).expect(409);
-    const seen = ((await op.get(`/clients/${owner.tenantId}/integrations`).expect(200)).body as { key: string; connections: { id: string; values: unknown; state: string }[] }[]).find((r) => r.key === made.key)!;
-    expect(seen.connections[0]).toMatchObject({ state: 'connected', values: null });
+    const seen = ((await op.get(`/clients/${owner.tenantId}/integrations`).expect(200)).body as { key: string; connections: Record<string, unknown>[] }[]).find((r) => r.key === made.key)!;
+    expect(seen.connections[0]).toMatchObject({ state: 'connected', account: 'Acme Ops', label: 'Acme Panel EU' });
+    expect(Object.keys(seen.connections[0]!)).not.toContain('values');
     expect(JSON.stringify(seen)).not.toContain(fx.state.token);
     expect((await op.del(`/integrations/types/${made.key}`).expect(409)).body.error.code).toBe('IN_USE');
-
-    // A prepared connection the client never switched on can be withdrawn.
-    const again = (await op.post(`/clients/${other.tenantId}/integrations/prepared`, { key: made.key, label: 'For Other', values: {} }).expect(201)).body;
-    await op.del(`/clients/${other.tenantId}/integrations/prepared/${again.connections[0].id}`).expect(204);
-    mine = (await api(other).get('/org-integrations').expect(200)).body;
-    expect(mine).toHaveLength(0);
   });
 
-  it('has no Console route that adds keys or switches a client connection on', async () => {
-    for (const path of [`/clients/${owner.tenantId}/integrations/prepared/${connId}/activate`, `/clients/${owner.tenantId}/integrations/${connId}/test`]) {
-      const res = await op.post(path, {});
+  it('has no Console route that adds keys, prepares or switches a client connection on', async () => {
+    for (const path of [
+      `/clients/${owner.tenantId}/integrations/prepared`,
+      `/clients/${owner.tenantId}/integrations/prepared/${connId}/activate`,
+      `/clients/${owner.tenantId}/integrations/${connId}/test`,
+      `/clients/${owner.tenantId}/integrations/${connId}/connect`,
+    ]) {
+      const res = await op.post(path, { key: 'custom_rest', label: 'x', values: { secret: 'sneaky' } });
       expect([404, 405]).toContain(res.status);
     }
+    expect([404, 405]).toContain((await op.put('/integrations/hubspot/settings', { enabled: true, plans: null, addOn: true }).expect((r) => r)).status);
   });
 });

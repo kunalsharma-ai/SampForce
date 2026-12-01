@@ -11,8 +11,9 @@ import { api, appClient, asTenant, inviteMember, ORIGIN, registerUser, startApp,
 
 /**
  * Website Enquiry (ADR 0095) against a stand-in of the company website's Sampforce API: the signed webhook, the pull
- * sync, the section's counts and filters, opening, status write-back, conversion into a company and employee, and the
- * Console set-up. Website Visitors (ADR 0029) is gone.
+ * sync, the section's counts and filters, opening, status write-back, conversion into a company and employee. Since
+ * ADR 0105 each organisation's Super Workspace connects its own website in API & Integrations; the old one-per-server
+ * Console setup moves into the receiving organisation's connections. Website Visitors (ADR 0029) is gone.
  */
 
 function setEnv(vars: Record<string, string | undefined>): () => void {
@@ -25,11 +26,10 @@ function setEnv(vars: Record<string, string | undefined>): () => void {
 }
 
 const slugOf = async (u: TestUser) => (await asTenant(u.tenantId, (tx) => tx.tenant.findUniqueOrThrow({ where: { id: u.tenantId }, select: { slug: true } }))).slug;
-const grant = (u: TestUser) =>
-  asTenant(u.tenantId, (tx) => tx.tenantFeatureOverride.upsert({ where: { tenantId_feature: { tenantId: u.tenantId, feature: 'website_enquiries' } }, create: { tenantId: u.tenantId, feature: 'website_enquiries', enabled: true, reason: 'test', updatedBy: 'test' }, update: { enabled: true } }));
 const resetSync = async () => {
   const db = appClient();
-  await db.platformSetting.deleteMany({ where: { key: { in: ['website_enquiries:sync', 'webhook_receipt:website'] } } });
+  await db.platformSetting.deleteMany({ where: { key: { startsWith: 'website_enquiries:' } } });
+  await db.platformSetting.deleteMany({ where: { key: { startsWith: 'webhook_receipt:website' } } });
   await db.$disconnect();
 };
 
@@ -39,7 +39,8 @@ describe('Website Enquiry', () => {
   let owner: TestUser;
   let other: TestUser;
   let restore: () => void;
-  const hook = (d: { raw: string; headers: Record<string, string> }) => request(app.getHttpServer()).post('/api/v1/hooks/website-enquiries').set(d.headers).send(d.raw);
+  let connection = '';
+  const hook = (d: { raw: string; headers: Record<string, string> }, id = connection) => request(app.getHttpServer()).post(`/api/v1/hooks/website-enquiries/${id}`).set(d.headers).send(d.raw);
   const summary = async (u = owner) => (await api(u).get('/website-enquiries/summary').expect(200)).body as EnquirySummary;
   const list = async (qs = '', u = owner) => (await api(u).get(`/website-enquiries${qs}`).expect(200)).body as EnquiryPage;
   const sync = () => app.get(WebsiteEnquirySync);
@@ -47,13 +48,10 @@ describe('Website Enquiry', () => {
   beforeAll(async () => {
     site = await startWebsiteFixture();
     await resetSync();
-    restore = setEnv({ WEBSITE_API_BASE_URL: site.url, WEBSITE_API_KEY: WEBSITE_KEY, WEBSITE_WEBHOOK_SECRET: WEBSITE_SECRET, WEBSITE_ENQUIRY_WORKSPACE: undefined, PUBLIC_WEB_URL: 'https://crm.sampforce.test' });
+    restore = setEnv({ WEBSITE_API_BASE_URL: undefined, WEBSITE_API_KEY: undefined, WEBSITE_WEBHOOK_SECRET: undefined, WEBSITE_ENQUIRY_WORKSPACE: undefined, PUBLIC_WEB_URL: 'https://crm.sampforce.test' });
     app = await startApp();
     owner = await registerUser(app, 'Frequent Research');
     other = await registerUser(app, 'Somebody Else');
-    // The receiving workspace is named once it exists, as the Console would (an environment value here).
-    (app.get(API_ENV) as Record<string, unknown>).WEBSITE_ENQUIRY_WORKSPACE = await slugOf(owner);
-    await grant(owner);
   });
 
   afterAll(async () => {
@@ -63,10 +61,19 @@ describe('Website Enquiry', () => {
     restore();
   });
 
-  it('the old Website Visitors API is gone and the section needs its feature', async () => {
+  it('the old Website Visitors API is gone, and the Super Workspace connects its own website', async () => {
     await api(owner).get('/visitors/settings').expect(404);
     await request(app.getHttpServer()).get('/api/v1/public/track/script.js').expect(404);
-    // Not granted: the section is refused as outside the plan.
+    // Not connected yet: the section is refused as outside the plan.
+    expect((await api(owner).get('/website-enquiries/summary').expect(403)).body.error.code).toBe('FEATURE_NOT_IN_PLAN');
+    // A wrong key is refused by the website's /ping and nothing is saved.
+    const refused = await api(owner).post('/org-integrations', { key: 'website_enquiries', label: 'Company website', values: { base_url: site.url, api_key: 'sfk_wrong_key_123456' } }).expect(400);
+    expect(refused.body.error.code).toBe('TEST_FAILED');
+    const made = (await api(owner).post('/org-integrations', { key: 'website_enquiries', label: 'Company website', values: { base_url: `${site.url}/`, api_key: WEBSITE_KEY, webhook_secret: WEBSITE_SECRET } }).expect(201)).body;
+    connection = made.id;
+    expect(made).toMatchObject({ state: 'connected', account: 'Sampforce production', webhookUrl: `https://crm.sampforce.test/api/v1/hooks/website-enquiries/${made.id}` });
+    expect(JSON.stringify(made)).not.toContain(WEBSITE_KEY);
+    // Connecting switched the section on for this organisation only.
     expect((await api(other).get('/website-enquiries/summary').expect(403)).body.error.code).toBe('FEATURE_NOT_IN_PLAN');
     const s = await summary();
     expect(s).toMatchObject({ connected: true, total: 0, unread: 0, sync: { configured: true, lastDelivery: null } });
@@ -250,21 +257,26 @@ describe('Website Enquiry', () => {
     expect((await list('?type=review')).items.map((r) => r.rating)).toEqual([4, 5]);
   });
 
-  it('without a receiving workspace the webhook answers 503 so the website retries later', async () => {
-    const env = app.get(API_ENV) as Record<string, unknown>;
-    const was = env.WEBSITE_ENQUIRY_WORKSPACE;
-    env.WEBSITE_ENQUIRY_WORKSPACE = 'no-such-workspace';
-    try {
-      expect((await hook(delivery('lead.created', site.lead())).expect(503)).body.error.code).toBe('PENDING_CONFIGURATION');
-      expect((await summary()).connected).toBe(false);
-      expect((await api(owner).post('/website-enquiries/sync', {}).expect(200)).body).toMatchObject({ ran: false });
-    } finally {
-      env.WEBSITE_ENQUIRY_WORKSPACE = was;
-    }
+  it('each company has its own website: another organisation connects its own, and an unknown address answers 503', async () => {
+    expect((await hook(delivery('lead.created', site.lead()), randomUUID()).expect(503)).body.error.code).toBe('PENDING_CONFIGURATION');
+    const theirs = (await api(other).post('/org-integrations', { key: 'website_enquiries', label: 'Their website', values: { base_url: site.url, api_key: WEBSITE_KEY, webhook_secret: WEBSITE_SECRET } }).expect(201)).body;
+    const lead = site.lead({ contact: { name: 'Only Theirs', email: 'only@theirs.test', company: 'Theirs Ltd' } });
+    await hook(delivery('lead.created', lead), theirs.id).expect(200);
+    expect(await asTenant(other.tenantId, (tx) => tx.websiteEnquiry.count({ where: { tenantId: other.tenantId, name: 'Only Theirs' } }))).toBe(1);
+    expect((await list('?q=only%20theirs')).total).toBe(0);
+  });
+
+  it('after the Super Workspace disconnects, the webhook answers 503 so the website retries later', async () => {
+    await api(owner).postConfirmed(`/org-integrations/${connection}/disconnect`).expect(200);
+    expect((await hook(delivery('lead.created', site.lead())).expect(503)).body.error.code).toBe('PENDING_CONFIGURATION');
+    expect((await summary()).connected).toBe(false);
+    expect((await api(owner).post('/website-enquiries/sync', {}).expect(200)).body).toMatchObject({ ran: false });
+    // What arrived stays.
+    expect((await summary()).total).toBeGreaterThan(0);
   });
 });
 
-describe('Website enquiries in the operator Console', () => {
+describe('Website enquiries set up in the Console before ADR 0105', () => {
   let app: INestApplication;
   let site: WebsiteFixture;
   let restore: () => void;
@@ -273,7 +285,8 @@ describe('Website enquiries in the operator Console', () => {
 
   beforeAll(async () => {
     site = await startWebsiteFixture();
-    restore = setEnv({ OPERATOR_JWT_SECRET: 'operator-secret-that-is-at-least-32-chars', PUBLIC_WEB_URL: 'https://crm.sampforce.test', WEBSITE_API_BASE_URL: undefined, WEBSITE_API_KEY: undefined, WEBSITE_WEBHOOK_SECRET: undefined, WEBSITE_ENQUIRY_WORKSPACE: undefined, PROVIDER_KEYS_REFRESH_SECONDS: '1' });
+    await resetSync();
+    restore = setEnv({ OPERATOR_JWT_SECRET: 'operator-secret-that-is-at-least-32-chars', PUBLIC_WEB_URL: 'https://crm.sampforce.test', WEBSITE_API_BASE_URL: site.url, WEBSITE_API_KEY: WEBSITE_KEY, WEBSITE_WEBHOOK_SECRET: WEBSITE_SECRET, WEBSITE_ENQUIRY_WORKSPACE: undefined });
     const db = appClient();
     await db.platformOperator.create({ data: { email, name: 'Web Admin', passwordHash: await new PasswordService().hash(password), role: 'ADMIN' } });
     await db.$disconnect();
@@ -281,57 +294,39 @@ describe('Website enquiries in the operator Console', () => {
   });
 
   afterAll(async () => {
-    const db = appClient();
-    await db.platformSecret.deleteMany({ where: { name: { in: ['WEBSITE_API_BASE_URL', 'WEBSITE_API_KEY', 'WEBSITE_WEBHOOK_SECRET', 'WEBSITE_ENQUIRY_WORKSPACE'] } } });
-    await db.platformSetting.deleteMany({ where: { key: 'provider_check:website_enquiries' } });
-    await db.$disconnect();
     await app.close();
     await site.close();
+    await resetSync();
     restore();
   });
 
-  it('is set up from Providers: checks the workspace, switches the section on for it, and tests the key', async () => {
+  it('moves into the receiving organisation’s own connections, keeps the old webhook address working, and leaves Console Providers', async () => {
     const owner = await registerUser(app, 'Receiving Org');
-    const slug = await slugOf(owner);
+    // The receiving workspace, as the Console stored it (its web address name).
+    (app.get(API_ENV) as Record<string, unknown>).WEBSITE_ENQUIRY_WORKSPACE = await slugOf(owner);
+    // The old webhook address (no connection id) still delivers, now to the moved connection.
+    const lead = site.lead({ contact: { name: 'Legacy Lead', email: 'legacy@lead.test', company: 'Legacy Co' } });
+    const d = delivery('lead.created', lead);
+    expect((await request(app.getHttpServer()).post('/api/v1/hooks/website-enquiries').set(d.headers).send(d.raw).expect(200)).body).toEqual({ ok: true, received: true });
+    const conns = (await api(owner).get('/org-integrations').expect(200)).body as { key: string; label: string; state: string; secretHints: Record<string, string>; webhookUrl: string; events: unknown }[];
+    expect(conns).toHaveLength(1);
+    expect(conns[0]).toMatchObject({ key: 'website_enquiries', label: 'Company website', state: 'untested', secretHints: { api_key: expect.stringMatching(/^••••/), webhook_secret: expect.stringMatching(/^••••/) } });
+    expect(JSON.stringify(conns)).not.toContain(WEBSITE_KEY);
+    // The organisation keeps its permission whatever its plan says, and the section works.
+    expect(await asTenant(owner.tenantId, (tx) => tx.tenantIntegrationAccess.findFirst({ where: { tenantId: owner.tenantId, key: 'website_enquiries' } }))).toMatchObject({ mode: 'allow' });
+    await asTenant(owner.tenantId, (tx) => tx.tenantFeatureOverride.upsert({ where: { tenantId_feature: { tenantId: owner.tenantId, feature: 'website_enquiries' } }, create: { tenantId: owner.tenantId, feature: 'website_enquiries', enabled: true, reason: 'Console (before ADR 0105)', updatedBy: 'test' }, update: {} }));
+    const s = (await api(owner).get('/website-enquiries/summary').expect(200)).body as EnquirySummary;
+    expect(s).toMatchObject({ connected: true, total: 1 });
+    // Test again from API & Integrations works with the moved key.
+    const id = ((await api(owner).get('/org-integrations').expect(200)).body as { id: string }[])[0]!.id;
+    expect((await api(owner).post(`/org-integrations/${id}/test`).expect(200)).body).toMatchObject({ ok: true, account: 'Sampforce production' });
+    // The Console's Providers no longer has a Website enquiries card: it is a company connection now.
     const agent = request.agent(app.getHttpServer());
     await agent.post('/api/v1/operator/login').set('origin', ORIGIN).send({ email, password }).expect(200);
-    const post = (u: string, b: object = {}) => agent.post(`/api/v1/operator${u}`).set('origin', ORIGIN).send(b);
-    type Row = { key: string; state: string; setup: { urls: { label: string; url: string }[] }; webhook: { state: string } | null; lastCheck: { ok: boolean; message: string } | null; env: { name: string; input: string; hint: string | null }[] };
-    const row = async () => ((await agent.get('/api/v1/operator/providers').expect(200)).body as Row[]).find((r) => r.key === 'website_enquiries')!;
-    const r0 = await row();
-    expect(r0).toMatchObject({ state: 'not_configured', webhook: { state: 'waiting' } });
-    expect(r0.setup.urls[0]!.url).toBe('https://crm.sampforce.test/api/v1/hooks/website-enquiries');
-    await api(owner).get('/website-enquiries/summary').expect(403);
-
-    const bad = (await post('/providers/website_enquiries/keys', { values: { WEBSITE_API_KEY: 'nope', WEBSITE_ENQUIRY_WORKSPACE: 'missing-workspace' } }).expect(400)).body.error;
-    expect(bad.details.map((d: { path: string }) => d.path)).toEqual(['values.WEBSITE_API_KEY', 'values.WEBSITE_ENQUIRY_WORKSPACE']);
-    await post('/providers/website_enquiries/keys', { values: { WEBSITE_API_BASE_URL: `${site.url}/`, WEBSITE_API_KEY: WEBSITE_KEY, WEBSITE_WEBHOOK_SECRET: WEBSITE_SECRET, WEBSITE_ENQUIRY_WORKSPACE: slug.toUpperCase() } }).expect(200);
-    // The section is on for that workspace now.
-    const s = (await api(owner).get('/website-enquiries/summary').expect(200)).body as EnquirySummary;
-    expect(s).toMatchObject({ connected: true, sync: { configured: true } });
-    // The workspace's full name works too (any case); its web address name is what is stored.
-    expect((await row()).env.find((f: { name: string }) => f.name === 'WEBSITE_ENQUIRY_WORKSPACE')).toMatchObject({ input: 'workspace', hint: slug });
-    await post('/providers/website_enquiries/keys', { values: { WEBSITE_ENQUIRY_WORKSPACE: 'receiving org' } }).expect(200);
-    expect((await row()).env.find((f: { name: string }) => f.name === 'WEBSITE_ENQUIRY_WORKSPACE')).toMatchObject({ hint: slug });
-    const checked = (await post('/providers/website_enquiries/check').expect(200)).body as Row;
-    expect(checked).toMatchObject({ state: 'verified', lastCheck: { ok: true, message: expect.stringContaining('"Sampforce production"') } });
-    expect(checked.lastCheck!.message).toContain('Website Enquiry is on for Receiving Org.');
-    // A section switched off for the receiving workspace is switched back on by Test connection.
-    await asTenant(owner.tenantId, (tx) => tx.tenantFeatureOverride.deleteMany({ where: { tenantId: owner.tenantId, feature: 'website_enquiries' } }));
-    await api(owner).get('/website-enquiries/summary').expect(403);
-    const healed = (await post('/providers/website_enquiries/check').expect(200)).body as Row;
-    expect(healed.lastCheck!.message).toContain('Website Enquiry was off for Receiving Org and is now switched on.');
-    await api(owner).get('/website-enquiries/summary').expect(200);
-    // The key is stored in the database, not shown back in full.
-    const db = appClient();
-    const stored = await db.platformSecret.findFirst({ where: { name: 'WEBSITE_API_KEY' } });
-    await db.$disconnect();
-    expect(stored).not.toBeNull();
-    expect(JSON.stringify(stored)).not.toContain(WEBSITE_KEY);
-    // A signed delivery turns the webhook status green.
-    await request(app.getHttpServer()).post('/api/v1/hooks/website-enquiries').set(delivery('ping', { id: 'test' }).headers).send(delivery('ping', { id: 'test' }).raw);
-    const d = delivery('ping', { id: 'test' });
-    await request(app.getHttpServer()).post('/api/v1/hooks/website-enquiries').set(d.headers).send(d.raw).expect(200);
-    expect((await row()).webhook?.state).toBe('verified');
+    const providers = (await agent.get('/api/v1/operator/providers').expect(200)).body as { key: string }[];
+    expect(providers.map((p) => p.key)).not.toContain('website_enquiries');
+    const seen = ((await agent.get(`/api/v1/operator/clients/${owner.tenantId}/integrations`).expect(200)).body as { key: string; connections: { state: string }[] }[]).find((r) => r.key === 'website_enquiries')!;
+    expect(seen.connections[0]).toMatchObject({ state: 'connected' });
+    expect(JSON.stringify(seen)).not.toContain(WEBSITE_KEY);
   });
 });

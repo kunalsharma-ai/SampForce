@@ -13,7 +13,11 @@ import { useCan } from '@/lib/session';
 import { rich, useT } from '@/lib/i18n';
 import { InfoTip } from '@/components/info-tip';
 
+/** The company connection a person's mailbox signs in through (ADR 0105). */
+const COMPANY_CONNECTION: Record<string, string> = { GOOGLE: 'Google Workspace', MICROSOFT: 'Microsoft 365' };
+
 const OUTCOME: Record<string, string> = {
+  not_allowed: 'Your role cannot link a mailbox. Ask your admin.',
   oauth_state_invalid: 'The sign-in link expired or belonged to another session. Try connecting again.',
   access_denied: 'The connection was canceled at the provider.',
   missing_code: 'The provider did not return an authorization code.',
@@ -91,7 +95,7 @@ function ProviderCard({ p, canConnect, busy, onConnect, onSync, onDisconnect }: 
         <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
           {p.name}
           {!p.configured ? (
-            <Badge>{t('Not set up on this installation')}</Badge>
+            <Badge>{t('Connection required')}</Badge>
           ) : c?.status === 'CONNECTED' ? (
             <Badge tone="success">{t('Connected')}</Badge>
           ) : c?.status === 'ERROR' ? (
@@ -102,7 +106,11 @@ function ProviderCard({ p, canConnect, busy, onConnect, onSync, onDisconnect }: 
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        {!p.configured && <p className="text-muted-foreground">{t('An operator must add {settings} (an OAuth app registered with the provider) before anyone can connect.', { settings: new Intl.ListFormat(t.language, { type: 'conjunction' }).format(p.missingConfig) })}</p>}
+        {!p.configured && (
+          <p className="text-muted-foreground">
+            {t('Your organisation has not connected {name} yet. Your Super Workspace admin connects it under API & Integrations; then everyone can link their own mailbox here.', { name: COMPANY_CONNECTION[p.provider] ?? p.name })}
+          </p>
+        )}
         {c && (
           <div className="space-y-1">
             <p>{c.accountEmail}</p>

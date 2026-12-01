@@ -43,10 +43,12 @@ export class IntegrationsController {
     return this.integrations.connectUrl(auth, IntegrationsService.parseProvider(provider));
   }
 
-  /** OAuth redirect target. Always lands the browser back on the integrations page with an outcome. */
+  /**
+   * OAuth redirect target. Always lands the browser back on the integrations page with an outcome. A company
+   * connection's sign-in (Microsoft 365, Google Workspace; ADR 0105) comes back here too and is finished by its own
+   * service; a person's mailbox needs activities:write and the email_sync plan feature, checked here.
+   */
   @Get(':provider/callback')
-  @RequireFeature('email_sync')
-  @RequirePermissions('activities:write')
   async callback(
     @Auth() auth: AuthContext,
     @Param('provider') rawProvider: string,
@@ -54,18 +56,26 @@ export class IntegrationsController {
     @Meta() meta: RequestMeta,
     @Res() res: Response,
   ): Promise<void> {
-    const back = `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/app/integrations`;
+    const back = `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/app/integrations?tab=mailbox`;
     const provider = IntegrationsService.parseProvider(rawProvider);
+    if (this.integrations.isCompanyState(q.state)) {
+      res.redirect(302, await this.integrations.completeCompany(auth, provider, q, meta));
+      return;
+    }
+    if (!(await this.integrations.mayLinkMailbox(auth))) {
+      res.redirect(302, `${back}&error=not_allowed`);
+      return;
+    }
     if (q.error || !q.code || !q.state) {
-      res.redirect(302, `${back}?error=${encodeURIComponent(q.error ?? 'missing_code')}`);
+      res.redirect(302, `${back}&error=${encodeURIComponent(q.error ?? 'missing_code')}`);
       return;
     }
     try {
       await this.integrations.completeConnect(auth, provider, q.code, q.state, meta);
-      res.redirect(302, `${back}?connected=${provider.toLowerCase()}`);
+      res.redirect(302, `${back}&connected=${provider.toLowerCase()}`);
     } catch (err) {
       const code = (err as { response?: { code?: string } }).response?.code ?? 'connect_failed';
-      res.redirect(302, `${back}?error=${encodeURIComponent(code.toLowerCase())}`);
+      res.redirect(302, `${back}&error=${encodeURIComponent(code.toLowerCase())}`);
     }
   }
 

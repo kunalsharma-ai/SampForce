@@ -251,7 +251,7 @@ function ConnectionCard({ baseUrl, connected }: { baseUrl: string | null; connec
             <li>{t('If the key test passes but a send says SampBidx refused a path (403), SampBidx has not allowed or built that path yet. A new key does not change this: ask the SampBidx team to add it.')}</li>
           </ul>
           <p className="mt-2">
-            <Link href="/app/integrations#app-sampbidx" className="font-medium text-primary hover:underline">
+            <Link href="/app/integrations?tab=apps#app-sampbidx" className="font-medium text-primary hover:underline">
               {t('Status callback URL and signing secret are on the Integrations page')}
             </Link>
           </p>

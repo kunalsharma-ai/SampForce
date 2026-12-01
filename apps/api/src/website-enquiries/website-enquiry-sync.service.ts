@@ -3,12 +3,14 @@ import type { EnquiryRecord, EnquirySyncStatus } from '@dealflow/types';
 import { API_ENV, type ApiEnv } from '../common/env';
 import { PrismaService } from '../common/prisma.service';
 import { fingerprintOf } from '../common/provider-keys';
-import { WebhookReceipts } from '../common/webhook-receipts';
 import { personRefs } from '../crm/visibility';
-import { fetchPage, patchLead, WebsiteApiError, websiteConfigured } from './website-api';
+import { fetchPage, patchLead, WebsiteApiError } from './website-api';
 import { WebsiteEnquiriesService } from './website-enquiries.service';
+import { type WebsiteSite, WebsiteSites } from './website-sites';
 
+/** Per website connection: `website_enquiries:sync:<connection id>` (ADR 0105). */
 export const SYNC_STATE_KEY = 'website_enquiries:sync';
+const stateKey = (site: Pick<WebsiteSite, 'connectionId'>) => `${SYNC_STATE_KEY}:${site.connectionId}`;
 /** A sync that stops halfway (a crash, a deploy) lets another worker take over after this long. */
 const LEASE_MS = 10 * 60_000;
 /** The website's own retry schedule, reused for sending statuses back. After the last one it gives up. */
@@ -53,10 +55,11 @@ export interface SyncResult {
 }
 
 /**
- * The safety net under the website's webhook (ADR 0095): every WEBSITE_ENQUIRY_SYNC_MS the worker asks the website for
- * leads, newsletter sign-ups and reviews made or changed since the last pass (all of them the first time) and upserts
- * them by the website's id. It also sends SampForce status changes back to the website (PATCH /leads/:id), retrying
- * on the website's own schedule. Several workers can run: a lease in platform_settings lets one sync at a time.
+ * The safety net under the website's webhook (ADR 0095): every WEBSITE_ENQUIRY_SYNC_MS the worker asks each
+ * organisation's website (its own connection, ADR 0105) for leads, newsletter sign-ups and reviews made or changed
+ * since the last pass (all of them the first time) and upserts them by the website's id. It also sends SampForce status
+ * changes back to the website (PATCH /leads/:id), retrying on the website's own schedule. Several workers can run: a
+ * lease per website in platform_settings lets one sync it at a time.
  */
 @Injectable()
 export class WebsiteEnquirySync {
@@ -66,31 +69,33 @@ export class WebsiteEnquirySync {
   constructor(
     private readonly prisma: PrismaService,
     private readonly enquiries: WebsiteEnquiriesService,
-    private readonly receipts: WebhookReceipts,
+    private readonly sites: WebsiteSites,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
-  private target(tenantId: string): string {
-    return fingerprintOf(`${(this.env.WEBSITE_API_BASE_URL ?? '').replace(/\/+$/, '')}|${tenantId}`);
+  /** Which website and organisation the cursors belong to (the same formula as before ADR 0105, so moved state matches). */
+  private target(site: WebsiteSite): string {
+    return fingerprintOf(`${site.baseUrl.replace(/\/+$/, '')}|${site.tenantId}`);
   }
 
-  private async state(): Promise<{ raw: string | null; state: SyncState }> {
-    const row = await this.prisma.platformSetting.findUnique({ where: { key: SYNC_STATE_KEY } });
+  private async state(site: WebsiteSite): Promise<{ raw: string | null; state: SyncState }> {
+    const row = await this.prisma.platformSetting.findUnique({ where: { key: stateKey(site) } });
     return { raw: row?.value ?? null, state: readState(row?.value) };
   }
 
   /** Compare-and-set on the stored text, so two workers never both take the lease. */
-  private async swap(raw: string | null, next: SyncState): Promise<boolean> {
+  private async swap(site: WebsiteSite, raw: string | null, next: SyncState): Promise<boolean> {
     const value = JSON.stringify(next);
+    const key = stateKey(site);
     if (raw === null) {
       try {
-        await this.prisma.platformSetting.create({ data: { key: SYNC_STATE_KEY, value } });
+        await this.prisma.platformSetting.create({ data: { key, value } });
         return true;
       } catch {
         return false;
       }
     }
-    const res = await this.prisma.platformSetting.updateMany({ where: { key: SYNC_STATE_KEY, value: raw }, data: { value } });
+    const res = await this.prisma.platformSetting.updateMany({ where: { key, value: raw }, data: { value } });
     return res.count === 1;
   }
 
@@ -99,35 +104,39 @@ export class WebsiteEnquirySync {
     // The tick runs every few seconds; the settings and the state are read at most every 5 seconds.
     if (Date.now() - this.lastCheck < 5_000) return 0;
     this.lastCheck = Date.now();
-    if (!websiteConfigured(this.env)) return 0;
-    const tenantId = await this.enquiries.receivingTenant();
-    if (!tenantId) return 0;
     let n = 0;
-    const { state } = await this.state();
-    const lastAt = state.last ? Date.parse(state.last.at) : 0;
-    const resume = Object.keys(state.cursor).length > 0;
-    if (resume || state.target !== this.target(tenantId) || Date.now() - lastAt >= this.env.WEBSITE_ENQUIRY_SYNC_MS) n += (await this.run(tenantId)).received;
-    n += await this.flushWriteBacks(tenantId);
+    for (const site of await this.sites.all()) {
+      try {
+        const { state } = await this.state(site);
+        const lastAt = state.last ? Date.parse(state.last.at) : 0;
+        const resume = Object.keys(state.cursor).length > 0;
+        if (resume || state.target !== this.target(site) || Date.now() - lastAt >= this.env.WEBSITE_ENQUIRY_SYNC_MS) n += (await this.run(site)).received;
+        n += await this.flushWriteBacks(site.tenantId, site);
+      } catch (err) {
+        this.log.warn({ err: err instanceof Error ? err.message : String(err), tenantId: site.tenantId }, 'website enquiry sweep failed for one website');
+      }
+    }
     return n;
   }
 
   /** "Sync now" on the Website Enquiry page. */
   async syncNow(tenantId: string): Promise<SyncResult> {
-    if (!websiteConfigured(this.env)) return { ran: false, ok: false, message: 'The website API address and key are not set in the Console yet.', received: 0 };
-    if ((await this.enquiries.receivingTenant()) !== tenantId) return { ran: false, ok: false, message: 'This workspace is not the one the Console set to receive website enquiries.', received: 0 };
-    const r = await this.run(tenantId);
-    await this.flushWriteBacks(tenantId);
+    const site = await this.sites.forTenant(tenantId);
+    if (!site) return { ran: false, ok: false, message: 'Your website is not connected yet. Your Super Workspace connects it under API & Integrations > Website enquiries.', received: 0 };
+    const r = await this.run(site);
+    await this.flushWriteBacks(tenantId, site);
     return r;
   }
 
-  private async run(tenantId: string): Promise<SyncResult> {
-    const { raw, state: current } = await this.state();
+  private async run(site: WebsiteSite): Promise<SyncResult> {
+    const tenantId = site.tenantId;
+    const { raw, state: current } = await this.state(site);
     if (current.leaseUntil && Date.parse(current.leaseUntil) > Date.now()) return { ran: false, ok: true, message: 'A sync is already running.', received: 0 };
-    const target = this.target(tenantId);
+    const target = this.target(site);
     // Another website or workspace: start again from the beginning.
     const state: SyncState = current.target === target ? current : { ...EMPTY, last: current.last };
     const startedAt = new Date(Date.now() - 60_000).toISOString();
-    if (!(await this.swap(raw, { ...state, target, leaseUntil: new Date(Date.now() + LEASE_MS).toISOString() }))) return { ran: false, ok: true, message: 'A sync is already running.', received: 0 };
+    if (!(await this.swap(site, raw, { ...state, target, leaseUntil: new Date(Date.now() + LEASE_MS).toISOString() }))) return { ran: false, ok: true, message: 'A sync is already running.', received: 0 };
     let received = 0;
     let message = '';
     let ok = true;
@@ -141,7 +150,7 @@ export class WebsiteEnquirySync {
         do {
           let page;
           try {
-            page = await fetchPage(this.env, c.name, { updatedSince: since[c.name] ?? null, cursor: next, source: c.source });
+            page = await fetchPage(site, c.name, { updatedSince: since[c.name] ?? null, cursor: next, source: c.source });
           } catch (err) {
             // A key without contacts:read or reviews:read skips that collection rather than failing the whole sync.
             if (err instanceof WebsiteApiError && err.status === 403 && c.name !== 'leads') {
@@ -170,14 +179,15 @@ export class WebsiteEnquirySync {
       message = err instanceof Error ? err.message.slice(0, 300) : 'The sync failed.';
       this.log.warn({ err: message }, 'website enquiry sync failed');
     }
-    const { raw: now } = await this.state();
-    await this.swap(now, { target, since, cursor, last: { at: new Date().toISOString(), ok, message, received }, leaseUntil: null });
+    const { raw: now } = await this.state(site);
+    await this.swap(site, now, { target, since, cursor, last: { at: new Date().toISOString(), ok, message, received }, leaseUntil: null });
     return { ran: true, ok, message, received };
   }
 
   /** Sends waiting status changes back to the website: status, stage, owner, SampForce id, link and note. */
-  async flushWriteBacks(tenantId: string): Promise<number> {
-    if (!websiteConfigured(this.env)) return 0;
+  async flushWriteBacks(tenantId: string, known?: WebsiteSite): Promise<number> {
+    const site = known ?? (await this.sites.forTenant(tenantId));
+    if (!site) return 0;
     const due = await this.prisma.run({ tenantId }, (tx) =>
       // On MongoDB `lte` alone also matches null, hence the `not: null`.
       tx.websiteEnquiry.findMany({ where: { tenantId, record: 'lead', writeBackAt: { not: null, lte: new Date() } }, orderBy: { writeBackAt: 'asc' }, take: WRITE_BACKS_PER_PASS }),
@@ -189,7 +199,7 @@ export class WebsiteEnquirySync {
     for (const d of due) {
       const claimedAt = d.writeBackAt!;
       try {
-        await patchLead(this.env, d.externalId, {
+        await patchLead(site, d.externalId, {
           status: d.status,
           stage: (d.stage ?? '').slice(0, 80),
           owner: (d.assigneeId ? (people.get(d.assigneeId)?.name ?? '') : '').slice(0, 120),
@@ -214,9 +224,11 @@ export class WebsiteEnquirySync {
   }
 
   /** What the page shows about how enquiries arrive. */
-  async status(): Promise<EnquirySyncStatus> {
-    const [{ state }, receipt] = await Promise.all([this.state(), this.receipts.read('website')]);
-    const configured = websiteConfigured(this.env);
+  async status(tenantId: string): Promise<EnquirySyncStatus> {
+    const site = await this.sites.forTenant(tenantId);
+    if (!site) return { configured: false, lastDelivery: null, lastRefused: null, lastPull: null, nextPullAt: null };
+    const [{ state }, receipt] = await Promise.all([this.state(site), this.sites.receipt(site.connectionId)]);
+    const configured = true;
     const lastAt = state.last ? Date.parse(state.last.at) : null;
     return {
       configured,

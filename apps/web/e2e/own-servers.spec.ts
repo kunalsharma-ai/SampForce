@@ -16,7 +16,7 @@ const shot = async (page: Page, name: string) => {
  */
 test('a workspace admin adds its own AI key and email server, and both are used first', async ({ page, request }) => {
   await signUp(page, 'Own Servers Ltd');
-  await page.goto('/app/integrations');
+  await page.goto('/app/integrations?tab=apps');
   await expect(page.getByRole('heading', { level: 2, name: 'Your own servers' })).toBeVisible();
 
   const ai = page.getByRole('region', { name: 'Your own AI providers' });

@@ -268,7 +268,7 @@ function Hero({ summary: s, onOpen }: { summary: EnquirySummary; onOpen: (id: st
               ? lastHeard
                 ? t('Last heard from the website {when}.', { when: relativeTime(lastHeard) })
                 : t('Waiting for the first enquiry from the website.')
-              : t('A platform admin connects the website in the Console under Providers > Website enquiries. Until then nothing arrives here.')}
+              : t('Your Super Workspace admin connects the website under API & Integrations > Website enquiries. Until then nothing arrives here.')}
             {s.sync.lastPull && !s.sync.lastPull.ok && <span className="block text-critical">{t('The last sync failed: {reason}', { reason: s.sync.lastPull.message })}</span>}
           </p>
         </div>

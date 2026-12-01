@@ -11,18 +11,20 @@ section 29 of the website's go-live documents), and lists exactly what SampForce
    **+ Make an API key**, keep the four default rights (`leads:read`, `contacts:read`, `reviews:read`,
    `leads:write`), optionally add the SampForce server's IP address, confirm with the authenticator code and copy the
    `sfk_` key at once (it is shown only once).
-2. In the SampForce Console: **Providers > Website enquiries (company website)**. Enter
+2. In SampForce, as your organisation's **Super Workspace** admin (ADR 0105; before that this was in the Console):
+   **API & Integrations > Integrations > Website enquiries > Connect**. Enter
    - **API address**: `https://www.frequentresearch.com/api/v1/sampforce`
    - **API key**: the `sfk_` key
-   - **Webhook signing secret**: a long random text (`openssl rand -hex 32`), the same one as on the website
-   - **Receiving workspace**: pick the workspace from the list (its full name also works if typed through the API)
+   - **Webhook signing secret** (optional, for instant delivery): a long random text (`openssl rand -hex 32`), the
+     same one as on the website
 
-   Save, then press **Test connection**. Saving switches the Website Enquiry section on for that workspace, and Test
-   connection checks it is still on (and switches it back on if not), so the menu item appears there after a reload.
+   Press **Test & save**. SampForce calls `GET /ping`, shows the key's name as the account, saves the keys encrypted
+   and switches the Website Enquiry section on for your organisation. SampForce's Console only has to allow Website
+   enquiries for your plan (it is in every plan by default); it never sees the key.
 3. On the website, for instant delivery: **System > Connections & keys > Sampforce**, set
-   `SAMPFORCE_WEBHOOK_URL` to `https://<your SampForce API>/api/v1/hooks/website-enquiries` (shown in the Console with
-   the full address) and `SAMPFORCE_WEBHOOK_SECRET` to the same secret. Press **Send a test**: the webhook status in
-   the Console turns green.
+   `SAMPFORCE_WEBHOOK_URL` to the **Webhook address** shown on the connection's page in SampForce
+   (`https://<your SampForce>/api/v1/hooks/website-enquiries/<connection id>`) and `SAMPFORCE_WEBHOOK_SECRET` to the
+   same secret. Press **Send a test**: the connection's page shows the webhook as working.
 4. Older leads come in with the first pull, which imports everything. **Send older leads** on the website works too.
 
 Nothing goes in `sampforce.env` (ADR 0059). `WEBSITE_ENQUIRY_SYNC_MS` (default 600000, ten minutes) sets how often
@@ -46,7 +48,10 @@ and never follow redirects.
 
 ## The webhook
 
-`POST /api/v1/hooks/website-enquiries`, no session. The website signs each delivery:
+`POST /api/v1/hooks/website-enquiries/<connection id>`, no session. The id tells SampForce which organisation the
+delivery is for; each organisation has its own address and secret. The old address without an id keeps working for the
+website that was set up in the Console before ADR 0105 (it is moved into that organisation's connections automatically
+the first time it is needed, with its sync position, so nothing is imported twice). The website signs each delivery:
 
 ```
 X-Sampforce-Event: lead.created
@@ -55,8 +60,8 @@ X-Sampforce-Signature: t=1764235200,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with
 ```
 
 SampForce recomputes the signature over the raw body, compares it in constant time and refuses a timestamp more than
-5 minutes away (`401 BAD_SIGNATURE`, recorded in the Console's webhook status). Until a secret and receiving workspace
-are set it answers `503 PENDING_CONFIGURATION`, so the website retries (after 1 m, 5 m, 15 m, 1 h, 3 h, 6 h and 12 h)
+5 minutes away (`401 BAD_SIGNATURE`, recorded on the connection). While the connection has no secret, or after the
+Super Workspace disconnects it, it answers `503 PENDING_CONFIGURATION`, so the website retries (after 1 m, 5 m, 15 m, 1 h, 3 h, 6 h and 12 h)
 and nothing is lost. A repeated delivery changes nothing: rows are upserted by the website's id, and an older copy
 never overwrites a newer one.
 

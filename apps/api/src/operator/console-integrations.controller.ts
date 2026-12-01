@@ -1,12 +1,12 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   clientIntegrationAccessSchema,
   type ConsoleIntegrationTypeInput,
   consoleIntegrationTypeSchema,
-  type ConsolePreparedConnectionInput,
-  consolePreparedConnectionSchema,
-  platformIntegrationSettingsSchema,
+  integrationLimitsSchema,
+  integrationPermissionSchema,
+  integrationPlanToggleSchema,
   z,
 } from '@dealflow/types';
 import { Public } from '../common/auth-context';
@@ -18,10 +18,14 @@ import { Operator, type OperatorContext, OperatorGuard, OperatorPermission } fro
 const ip = (req: Request) => req.ip ?? null;
 const keyPipe = new ZodPipe(z.string().regex(/^[a-z][a-z0-9_]{1,60}$/));
 
+const planPipe = new ZodPipe(z.string().min(1).max(60));
+const activityQuery = z.object({ client: z.string().uuid().optional() });
+
 /**
- * API & Integrations in the Console (ADR 0104): the catalogue and each client's access. Seeing needs clients.view,
- * changing integrations.manage. There is deliberately no route that adds keys, tests or switches on a client's
- * connection: the client's Super Workspace does that.
+ * API & Integrations in the Console (ADR 0104, simplified by ADR 0105): the catalogue, the permission per plan, limits,
+ * company overrides, and a read-only view of every client's connections and their audit log. Seeing needs
+ * clients.view, changing integrations.manage. There is deliberately no route that adds keys, tests, prepares or
+ * switches on a client's connection: the client's Super Workspace does that.
  */
 @Controller('operator')
 @Public()
@@ -35,10 +39,36 @@ export class ConsoleIntegrationsController {
     return this.svc.catalogue();
   }
 
-  @Put('integrations/:key/settings')
+  /** Every client's connections: metadata and state only. */
+  @Get('integrations/connections')
+  @OperatorPermission('clients.view')
+  connections() {
+    return this.svc.connections();
+  }
+
+  /** The integration audit log, optionally for one client. */
+  @Get('integrations/activity')
+  @OperatorPermission('clients.view')
+  activity(@Query(new ZodPipe(activityQuery)) q: z.infer<typeof activityQuery>) {
+    return this.svc.activity(q.client ?? null);
+  }
+
+  @Put('integrations/:key/permission')
   @OperatorPermission('integrations.manage')
-  settings(@Operator() op: OperatorContext, @Param('key', keyPipe) key: string, @Body(new ZodPipe(platformIntegrationSettingsSchema)) body: z.infer<typeof platformIntegrationSettingsSchema>, @Req() req: Request) {
-    return this.svc.saveSettings(op, key, body, ip(req));
+  permission(@Operator() op: OperatorContext, @Param('key', keyPipe) key: string, @Body(new ZodPipe(integrationPermissionSchema)) body: z.infer<typeof integrationPermissionSchema>, @Req() req: Request) {
+    return this.svc.savePermission(op, key, body, ip(req));
+  }
+
+  @Put('integrations/:key/plans/:plan')
+  @OperatorPermission('integrations.manage')
+  plan(@Operator() op: OperatorContext, @Param('key', keyPipe) key: string, @Param('plan', planPipe) plan: string, @Body(new ZodPipe(integrationPlanToggleSchema)) body: z.infer<typeof integrationPlanToggleSchema>, @Req() req: Request) {
+    return this.svc.togglePlan(op, key, plan, body.included, ip(req));
+  }
+
+  @Put('integrations/:key/limits')
+  @OperatorPermission('integrations.manage')
+  limits(@Operator() op: OperatorContext, @Param('key', keyPipe) key: string, @Body(new ZodPipe(integrationLimitsSchema)) body: z.infer<typeof integrationLimitsSchema>, @Req() req: Request) {
+    return this.svc.saveLimits(op, key, body, ip(req));
   }
 
   @Post('integrations/types')
@@ -71,25 +101,5 @@ export class ConsoleIntegrationsController {
   @OperatorPermission('integrations.manage')
   access(@Operator() op: OperatorContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('key', keyPipe) key: string, @Body(new ZodPipe(clientIntegrationAccessSchema)) body: z.infer<typeof clientIntegrationAccessSchema>, @Req() req: Request) {
     return this.svc.saveClientAccess(op, id, key, body, ip(req));
-  }
-
-  @Post('clients/:id/integrations/prepared')
-  @OperatorPermission('integrations.manage')
-  prepare(@Operator() op: OperatorContext, @Param('id', new ParseUUIDPipe()) id: string, @Body(new ZodPipe(consolePreparedConnectionSchema)) body: ConsolePreparedConnectionInput, @Req() req: Request) {
-    return this.svc.prepare(op, id, body, ip(req));
-  }
-
-  @Put('clients/:id/integrations/prepared/:connection')
-  @OperatorPermission('integrations.manage')
-  updatePrepared(@Operator() op: OperatorContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('connection', new ParseUUIDPipe()) connection: string, @Body(new ZodPipe(consolePreparedConnectionSchema)) body: ConsolePreparedConnectionInput, @Req() req: Request) {
-    return this.svc.prepare(op, id, body, ip(req), connection);
-  }
-
-  @Delete('clients/:id/integrations/prepared/:connection')
-  @HttpCode(204)
-  @NoPasswordConfirmation('Withdraws a connection SampForce prepared and the client never switched on; it holds no keys or data.')
-  @OperatorPermission('integrations.manage')
-  withdraw(@Operator() op: OperatorContext, @Param('id', new ParseUUIDPipe()) id: string, @Param('connection', new ParseUUIDPipe()) connection: string, @Req() req: Request) {
-    return this.svc.withdraw(op, id, connection, ip(req));
   }
 }

@@ -5,15 +5,18 @@ import {
   type ClientIntegrationAccess,
   clientIntegrationAccessSchema,
   type ConsoleClientIntegrationRow,
+  type ConsoleConnectionRow,
+  type ConsoleIntegrationActivityRow,
   type ConsoleIntegrationRow,
   type ConsoleIntegrationTypeInput,
-  type ConsolePreparedConnectionInput,
+  consolePermission,
   integrationAvailability,
+  type IntegrationLimitsInput,
+  type IntegrationPermissionInput,
   IntegrationTemplateError,
-  type OrgIntegrationState,
-  type PlatformIntegrationSettings,
-  platformIntegrationSettingsSchema,
-  secretFields,
+  LIVE_ORG_INTEGRATION_STATUSES,
+  ORG_INTEGRATION_STATUS_TO_STATE,
+  plansIncluding,
   type z,
 } from '@dealflow/types';
 import { entitlementsFor, planDefinitions } from '../billing/entitlements';
@@ -24,16 +27,37 @@ import { writePlatformAudit } from './platform-audit';
 import { recordSubscriptionChange } from './subscription-events';
 
 const bad = (message: string) => new BadRequestException({ code: 'VALIDATION_FAILED', message });
-const STATE: Record<string, OrgIntegrationState> = { PREPARED: 'prepared', UNTESTED: 'untested', CONNECTED: 'connected', ERROR: 'error', DISCONNECTED: 'disconnected' };
-const ACTIVE = ['UNTESTED', 'CONNECTED', 'ERROR'] as const;
+const STATE = ORG_INTEGRATION_STATUS_TO_STATE;
+const ACTIVE = [...LIVE_ORG_INTEGRATION_STATUSES];
+const EVENT_ACTION: Record<string, string> = {
+  connecting: 'Connection started',
+  connected: 'Connected',
+  activated: 'Connected',
+  reconnected: 'Reconnected',
+  updated: 'Settings changed',
+  tested: 'Tested',
+  test_failed: 'Test failed',
+  connect_failed: 'Connection failed',
+  disconnected: 'Disconnected',
+  prepared: 'Prepared',
+};
+const CONSOLE_ACTION: Record<string, string> = {
+  'integration.permission_changed': 'Permission changed',
+  'integration.limits_changed': 'Limits changed',
+  'integration.catalogue_changed': 'Permission changed',
+  'integration.type_created': 'Integration added to the catalogue',
+  'integration.type_changed': 'Integration changed',
+  'integration.type_deleted': 'Integration removed from the catalogue',
+  'integration.client_access_changed': 'Company override changed',
+};
 
 const slug = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'connection';
 
 /**
- * The Console's side of API & Integrations (ADR 0104): the master catalogue, which plans and clients may use each
- * entry, add-ons and limits, connection types the Console adds, and connections it prepares for one client. It reads a
- * client's connections for their status only and has no way to add keys, test or switch a connection on: that belongs
- * to the client's Super Workspace (Kunal, 2026-11-28).
+ * The Console's side of API & Integrations (ADR 0104, simplified by ADR 0105): the catalogue, which plans include
+ * each entry (the permission), limits kept apart from it, company overrides, connection types the Console adds, and a
+ * read-only view of every client's connections and their audit log. The Console grants; it never connects, never
+ * sees keys or tokens, and has no route that adds keys, tests or switches a client's connection on (Kunal, 2026-11-30).
  */
 @Injectable()
 export class ConsoleIntegrationsService {
@@ -43,12 +67,32 @@ export class ConsoleIntegrationsService {
     return writePlatformAudit(this.prisma, { operatorId: op.id, action, tenantId: extra.tenantId ?? null, target, before: extra.before, after: extra.after, metadata: extra.metadata ?? {}, ip: extra.ip });
   }
 
+  private async planCodes(): Promise<string[]> {
+    return Object.keys(await this.prisma.run({ system: true }, (tx) => planDefinitions(tx)));
+  }
+
   async catalogue(): Promise<ConsoleIntegrationRow[]> {
     const cat = await this.prisma.run({ system: true }, (tx) => loadCatalogue(tx));
-    const rows = await this.prisma.run({ operatorScan: true }, (tx) => tx.orgIntegration.findMany({ where: { status: { in: [...ACTIVE] } }, select: { key: true, tenantId: true } }));
+    const plans = await this.planCodes();
+    const [rows, access, stored] = await Promise.all([
+      this.prisma.run({ operatorScan: true }, (tx) => tx.orgIntegration.findMany({ where: { status: { in: ACTIVE } }, select: { key: true, tenantId: true } })),
+      this.prisma.run({ operatorScan: true }, (tx) => tx.tenantIntegrationAccess.findMany({ where: { mode: { in: ['allow', 'block'] } }, select: { key: true, mode: true } })),
+      this.prisma.run({ system: true }, (tx) => tx.platformIntegration.findMany({ select: { key: true, updatedAt: true } })),
+    ]);
     return cat.entries.map((e) => {
       const mine = rows.filter((r) => r.key === e.key);
-      return { ...e, settings: cat.settings(e.key), clients: new Set(mine.map((r) => r.tenantId)).size, connections: mine.length };
+      const settings = cat.settings(e.key);
+      const over = access.filter((a) => a.key === e.key);
+      return {
+        ...e,
+        settings,
+        permission: consolePermission(e, settings, plans),
+        plansIncluded: plansIncluding(e, settings, plans),
+        clients: new Set(mine.map((r) => r.tenantId)).size,
+        connections: mine.length,
+        overrides: { allowed: over.filter((a) => a.mode === 'allow').length, blocked: over.filter((a) => a.mode === 'block').length },
+        updatedAt: stored.find((r) => r.key === e.key)?.updatedAt.toISOString() ?? null,
+      };
     });
   }
 
@@ -59,28 +103,54 @@ export class ConsoleIntegrationsService {
     return { cat, entry: e };
   }
 
-  async saveSettings(op: OperatorContext, key: string, input: z.infer<typeof platformIntegrationSettingsSchema>, ip: string | null): Promise<ConsoleIntegrationRow> {
+  private async row(key: string): Promise<ConsoleIntegrationRow> {
+    return (await this.catalogue()).find((r) => r.key === key)!;
+  }
+
+  /** Writes part of an entry's settings, keeping the rest. */
+  private async store(op: OperatorContext, key: string, patch: Partial<Prisma.PlatformIntegrationCreateInput>): Promise<void> {
+    await this.prisma.run({ system: true }, (tx) => tx.platformIntegration.upsert({ where: { key }, create: { key, plans: [], ...patch, updatedById: op.id }, update: { ...patch, updatedById: op.id } }));
+  }
+
+  /**
+   * The permission, and nothing else (Kunal, 2026-11-30): is the integration on, and which plans include it. The
+   * company's connection, its keys and the limits are not asked here.
+   */
+  async savePermission(op: OperatorContext, key: string, input: IntegrationPermissionInput, ip: string | null): Promise<ConsoleIntegrationRow> {
     const { cat, entry } = await this.entryOrThrow(key);
+    if (entry.status === 'coming_soon' && input.enabled) throw bad(`${entry.name} is coming soon and cannot be offered yet.`);
     if (input.plans) {
-      const known = Object.keys(await this.prisma.run({ system: true }, (tx) => planDefinitions(tx)));
+      const known = await this.planCodes();
       const unknown = input.plans.filter((p) => !known.includes(p));
       if (unknown.length) throw bad(`Unknown plan: ${unknown.join(', ')}.`);
     }
     const before = cat.settings(key);
-    const data = {
-      enabled: input.enabled,
-      plans: input.plans ?? [],
-      plansSet: input.plans !== null,
-      addOn: input.addOn,
-      addOnNote: input.addOnNote || null,
-      maxConnections: input.maxConnections,
-      monthlyCalls: input.monthlyCalls,
-      shareDown: input.shareDown,
-      updatedById: op.id,
-    };
-    await this.prisma.run({ system: true }, (tx) => tx.platformIntegration.upsert({ where: { key }, create: { key, ...data }, update: data }));
-    await this.audit(op, 'integration.catalogue_changed', { type: 'integration', id: key, label: entry.name }, { before, after: input satisfies PlatformIntegrationSettings, ip });
-    return (await this.catalogue()).find((r) => r.key === key)!;
+    await this.store(op, key, { enabled: input.enabled, plans: input.plans ?? [], plansSet: input.plans !== null, addOn: false });
+    await this.audit(op, 'integration.permission_changed', { type: 'integration', id: key, label: entry.name }, { before: { enabled: before.enabled, plans: before.plans }, after: input, ip });
+    return this.row(key);
+  }
+
+  /** One click in the plan matrix: include the integration in one plan, or take it out. */
+  async togglePlan(op: OperatorContext, key: string, plan: string, included: boolean, ip: string | null): Promise<ConsoleIntegrationRow> {
+    const { cat, entry } = await this.entryOrThrow(key);
+    const plans = await this.planCodes();
+    if (!plans.includes(plan)) throw bad(`Unknown plan: ${plan}.`);
+    const now = plansIncluding({ ...entry, status: entry.status === 'coming_soon' ? 'connect' : entry.status }, { ...cat.settings(key), enabled: true }, plans);
+    const next = included ? [...new Set([...now, plan])] : now.filter((p) => p !== plan);
+    return this.savePermission(op, key, { enabled: cat.settings(key).enabled || included, plans: plans.filter((p) => next.includes(p)) }, ip);
+  }
+
+  /** Limits, set apart from the permission: for every plan and per plan. */
+  async saveLimits(op: OperatorContext, key: string, input: IntegrationLimitsInput, ip: string | null): Promise<ConsoleIntegrationRow> {
+    const { cat, entry } = await this.entryOrThrow(key);
+    const known = await this.planCodes();
+    const unknown = Object.keys(input.planLimits).filter((p) => !known.includes(p));
+    if (unknown.length) throw bad(`Unknown plan: ${unknown.join(', ')}.`);
+    const planLimits = Object.fromEntries(Object.entries(input.planLimits).filter(([, l]) => l.maxConnections !== null || l.monthlyCalls !== null));
+    const before = cat.settings(key);
+    await this.store(op, key, { maxConnections: input.maxConnections, monthlyCalls: input.monthlyCalls, planLimits });
+    await this.audit(op, 'integration.limits_changed', { type: 'integration', id: key, label: entry.name }, { before: { maxConnections: before.maxConnections, monthlyCalls: before.monthlyCalls, planLimits: before.planLimits }, after: { ...input, planLimits }, ip });
+    return this.row(key);
   }
 
   /** Checks a connection type the Console writes: its address and test must build from its own fields. */
@@ -111,7 +181,7 @@ export class ConsoleIntegrationsService {
     for (let i = 2; cat.byKey.has(key); i++) key = `${CONSOLE_KEY_PREFIX}${slug(input.name)}_${i}`;
     await this.prisma.run({ system: true }, (tx) => tx.platformIntegration.create({ data: { key, definition: input as unknown as Prisma.InputJsonValue, updatedById: op.id, plans: [] } }));
     await this.audit(op, 'integration.type_created', { type: 'integration', id: key, label: input.name }, { after: input, ip });
-    return (await this.catalogue()).find((r) => r.key === key)!;
+    return this.row(key);
   }
 
   async updateType(op: OperatorContext, key: string, input: ConsoleIntegrationTypeInput, ip: string | null): Promise<ConsoleIntegrationRow> {
@@ -120,13 +190,13 @@ export class ConsoleIntegrationsService {
     this.checkType(input);
     await this.prisma.run({ system: true }, (tx) => tx.platformIntegration.update({ where: { key }, data: { definition: input as unknown as Prisma.InputJsonValue, updatedById: op.id } }));
     await this.audit(op, 'integration.type_changed', { type: 'integration', id: key, label: input.name }, { before: { name: entry.name }, after: input, ip });
-    return (await this.catalogue()).find((r) => r.key === key)!;
+    return this.row(key);
   }
 
   async deleteType(op: OperatorContext, key: string, ip: string | null): Promise<void> {
     if (!key.startsWith(CONSOLE_KEY_PREFIX)) throw bad('Shipped integrations cannot be deleted; switch them off instead.');
     const { entry } = await this.entryOrThrow(key);
-    const used = await this.prisma.run({ operatorScan: true }, (tx) => tx.orgIntegration.count({ where: { key, status: { not: 'DISCONNECTED' } } }));
+    const used = await this.prisma.run({ operatorScan: true }, (tx) => tx.orgIntegration.count({ where: { key, status: { in: ACTIVE } } }));
     if (used) throw new ConflictException({ code: 'IN_USE', message: `Client connections using ${entry.name}: ${used}. Switch it off instead; clients disconnect their own connections.` });
     await this.prisma.run({ system: true }, (tx) => tx.platformIntegration.delete({ where: { key } }));
     await this.audit(op, 'integration.type_deleted', { type: 'integration', id: key, label: entry.name }, { ip });
@@ -148,9 +218,10 @@ export class ConsoleIntegrationsService {
         tx.subscription.findUnique({ where: { tenantId }, select: { planCode: true } }),
         entitlementsFor(tx, tenantId),
         tx.tenantIntegrationAccess.findMany({ where: { tenantId } }),
-        // Status, label and prepared values only: never credentials or a client's own settings.
-        tx.orgIntegration.findMany({ where: { tenantId }, select: { id: true, key: true, label: true, status: true, config: true, createdAt: true }, orderBy: { createdAt: 'asc' } }),
+        // Status and metadata only: never credentials or a client's own settings.
+        tx.orgIntegration.findMany({ where: { tenantId }, select: { id: true, key: true, label: true, status: true, account: true, createdById: true, lastTestedAt: true, createdAt: true, updatedAt: true }, orderBy: { createdAt: 'asc' } }),
       ]);
+      const people = await tx.user.findMany({ where: { id: { in: [...new Set(conns.map((c) => c.createdById).filter((x): x is string => !!x))] } }, select: { id: true, name: true } });
       const features = new Set(ent.features);
       return cat.entries.map((e) => {
         const a = accessOf(access.find((x) => x.key === e.key));
@@ -161,7 +232,16 @@ export class ConsoleIntegrationsService {
           status: e.status,
           availability: integrationAvailability(e, cat.settings(e.key), a, sub?.planCode ?? null, e.builtIn?.feature ? features.has(e.builtIn.feature) : true),
           access: a,
-          connections: conns.filter((c) => c.key === e.key).map((c) => ({ id: c.id, label: c.label, state: STATE[c.status]!, prepared: c.status === 'PREPARED', values: c.status === 'PREPARED' ? (c.config as Record<string, string>) : null, createdAt: c.createdAt.toISOString() })),
+          connections: conns.filter((c) => c.key === e.key).map((c) => ({
+            id: c.id,
+            label: c.label,
+            state: STATE[c.status],
+            account: c.account,
+            connectedBy: people.find((p) => p.id === c.createdById)?.name ?? null,
+            lastTestedAt: c.lastTestedAt?.toISOString() ?? null,
+            createdAt: c.createdAt.toISOString(),
+            updatedAt: c.updatedAt.toISOString(),
+          })),
         };
       });
     });
@@ -192,53 +272,126 @@ export class ConsoleIntegrationsService {
   }
 
   /**
-   * Lays out a connection for a client: its name and non-secret values (an address, an account name). It stays
-   * "Prepared by SampForce" until the client's Super Workspace adds the keys, tests and switches it on.
+   * Every client's connections, for the Console's overview: company, integration, plan, permission, state, who
+   * connected it and when. Metadata only; the keys and tokens stay sealed in the client's records.
    */
-  async prepare(op: OperatorContext, tenantId: string, input: ConsolePreparedConnectionInput, ip: string | null, id?: string): Promise<ConsoleClientIntegrationRow> {
-    const t = await this.client(tenantId);
-    const { entry } = await this.entryOrThrow(input.key);
-    if (entry.status === 'built_in') throw bad(`${entry.name} is built into SampForce; the client sets it up on its own screen.`);
-    if (entry.status === 'coming_soon') throw bad(`${entry.name} is coming soon and cannot be prepared yet.`);
-    const secrets = new Set(secretFields(entry));
-    const fields = new Map((entry.fields ?? []).map((f) => [f.key, f]));
-    const values: Record<string, string> = {};
-    for (const [k, raw] of Object.entries(input.values)) {
-      const v = raw.trim();
-      if (!fields.has(k)) throw bad(`${entry.name} has no field "${k}".`);
-      if (secrets.has(k)) {
-        if (v) throw bad('SampForce never enters a client’s keys or passwords. Leave them for the client’s Super Workspace.');
-        continue;
-      }
-      if (v) values[k] = v;
+  async connections(): Promise<ConsoleConnectionRow[]> {
+    const cat = await this.prisma.run({ system: true }, (tx) => loadCatalogue(tx));
+    const rows = await this.prisma.run({ operatorScan: true }, (tx) =>
+      tx.orgIntegration.findMany({
+        where: { status: { not: 'PREPARED' } },
+        select: { id: true, tenantId: true, key: true, label: true, status: true, account: true, createdById: true, createdAt: true, lastTestedAt: true, updatedAt: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 500,
+      }),
+    );
+    const tenantIds = [...new Set(rows.map((r) => r.tenantId))];
+    const [tenants, subs, access] = await Promise.all([
+      this.prisma.run({ operatorScan: true }, (tx) => tx.tenant.findMany({ where: { id: { in: tenantIds } }, select: { id: true, name: true } })),
+      this.prisma.run({ operatorScan: true }, (tx) => tx.subscription.findMany({ where: { tenantId: { in: tenantIds } }, select: { tenantId: true, planCode: true } })),
+      this.prisma.run({ operatorScan: true }, (tx) => tx.tenantIntegrationAccess.findMany({ where: { tenantId: { in: tenantIds } } })),
+    ]);
+    // Names of the people who connected them, read in each client's own context.
+    const names = new Map<string, string>();
+    for (const t of tenantIds) {
+      const ids = [...new Set(rows.filter((r) => r.tenantId === t && r.createdById).map((r) => r.createdById!))];
+      if (!ids.length) continue;
+      const people = await this.prisma.run({ tenantId: t }, (tx) => tx.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }));
+      for (const p of people) names.set(p.id, p.name);
     }
-    await this.prisma.run({ tenantId }, async (tx) => {
-      if (id) {
-        const row = await tx.orgIntegration.findFirst({ where: { tenantId, id }, select: { id: true, status: true, key: true } });
-        if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'There is no such connection.' });
-        if (row.status !== 'PREPARED' || row.key !== input.key) throw new ConflictException({ code: 'NOT_PREPARED', message: 'The client has switched this connection on; only the client can change it now.' });
-        await tx.orgIntegration.update({ where: { id }, data: { label: input.label, config: values, preparedBy: op.name, preparedAt: new Date() } });
-        await tx.orgIntegrationEvent.create({ data: { tenantId, integrationId: id, kind: 'prepared', ok: true, summary: 'SampForce changed the prepared settings.', actorLabel: `SampForce: ${op.name}`, detail: { note: input.note ?? null } } });
-        return;
-      }
-      const row = await tx.orgIntegration.create({ data: { tenantId, key: input.key, label: input.label, status: 'PREPARED', config: values, preparedBy: op.name, preparedAt: new Date() } });
-      await tx.orgIntegrationEvent.create({ data: { tenantId, integrationId: row.id, kind: 'prepared', ok: true, summary: `SampForce prepared this connection${input.note ? `: ${input.note}` : '.'} Add the keys and test to switch it on.`, actorLabel: `SampForce: ${op.name}` } });
+    return rows.map((r) => {
+      const e = cat.byKey.get(r.key);
+      const planCode = subs.find((s) => s.tenantId === r.tenantId)?.planCode ?? null;
+      const a = accessOf(access.find((x) => x.tenantId === r.tenantId && x.key === r.key));
+      return {
+        id: r.id,
+        tenantId: r.tenantId,
+        client: tenants.find((t) => t.id === r.tenantId)?.name ?? 'Unknown client',
+        planCode,
+        key: r.key,
+        integration: e?.name ?? r.key,
+        label: r.label,
+        state: STATE[r.status],
+        account: r.account,
+        connectedBy: r.createdById ? (names.get(r.createdById) ?? null) : null,
+        connectedAt: r.createdAt.toISOString(),
+        lastTestedAt: r.lastTestedAt?.toISOString() ?? null,
+        updatedAt: r.updatedAt.toISOString(),
+        permission: e ? integrationAvailability(e, cat.settings(e.key), a, planCode).state : 'off',
+      };
     });
-    await this.audit(op, id ? 'integration.prepared_changed' : 'integration.prepared', { type: 'client', id: tenantId, label: t.name }, { tenantId, after: { key: input.key, label: input.label, values }, ip });
-    return (await this.clientIntegrations(tenantId)).find((r) => r.key === input.key)!;
   }
 
-  /** Withdraws a prepared connection the client has not switched on. */
-  async withdraw(op: OperatorContext, tenantId: string, id: string, ip: string | null): Promise<void> {
-    const t = await this.client(tenantId);
-    const row = await this.prisma.run({ tenantId }, async (tx) => {
-      const row = await tx.orgIntegration.findFirst({ where: { tenantId, id }, select: { id: true, status: true, key: true, label: true } });
-      if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'There is no such connection.' });
-      if (row.status !== 'PREPARED') throw new ConflictException({ code: 'NOT_PREPARED', message: 'The client has switched this connection on; only the client can disconnect it.' });
-      await tx.orgIntegrationEvent.deleteMany({ where: { tenantId, integrationId: id } });
-      await tx.orgIntegration.delete({ where: { id } });
-      return row;
-    });
-    await this.audit(op, 'integration.prepared_withdrawn', { type: 'client', id: tenantId, label: t.name }, { tenantId, metadata: { key: row.key, label: row.label }, ip });
+  /**
+   * The integration audit log: the Console's permission, limit and override changes, and every client's connection
+   * events (connected, tested, failed, disconnected), newest first. Optionally for one client.
+   */
+  async activity(tenantId: string | null, limit = 200): Promise<ConsoleIntegrationActivityRow[]> {
+    const cat = await this.prisma.run({ system: true }, (tx) => loadCatalogue(tx));
+    const [consoleRows, events] = await Promise.all([
+      this.prisma.run({ system: true }, (tx) =>
+        tx.platformAuditLog.findMany({
+          where: { action: { startsWith: 'integration.' }, ...(tenantId ? { targetTenantId: tenantId } : {}) },
+          orderBy: { createdAt: 'desc' },
+          take: limit,
+          include: { operator: { select: { name: true } } },
+        }),
+      ),
+      this.prisma.run({ operatorScan: true }, (tx) => tx.orgIntegrationEvent.findMany({ where: tenantId ? { tenantId } : {}, orderBy: { createdAt: 'desc' }, take: limit })),
+    ]);
+    const conns = await this.prisma.run({ operatorScan: true }, (tx) => tx.orgIntegration.findMany({ where: { id: { in: [...new Set(events.map((e) => e.integrationId))] } }, select: { id: true, key: true } }));
+    const tenantIds = [...new Set([...events.map((e) => e.tenantId), ...consoleRows.map((r) => r.targetTenantId).filter((x): x is string => !!x)])];
+    const tenants = await this.prisma.run({ operatorScan: true }, (tx) => tx.tenant.findMany({ where: { id: { in: tenantIds } }, select: { id: true, name: true } }));
+    const names = new Map<string, string>();
+    for (const t of [...new Set(events.filter((e) => e.actorUserId && !e.actorLabel).map((e) => e.tenantId))]) {
+      const ids = [...new Set(events.filter((e) => e.tenantId === t && e.actorUserId).map((e) => e.actorUserId!))];
+      const people = await this.prisma.run({ tenantId: t }, (tx) => tx.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }));
+      for (const p of people) names.set(p.id, p.name);
+    }
+    const client = (id: string | null) => (id ? (tenants.find((t) => t.id === id)?.name ?? null) : null);
+    const out: ConsoleIntegrationActivityRow[] = [
+      ...consoleRows.map((r) => {
+        const meta = (r.metadata ?? {}) as { integration?: string };
+        const key = r.targetType === 'integration' ? r.targetId : (meta.integration ?? null);
+        const name = key ? (cat.byKey.get(key)?.name ?? key) : null;
+        const after = (r.after ?? {}) as { enabled?: boolean; plans?: string[] | null; mode?: string };
+        const detail =
+          r.action === 'integration.permission_changed' || r.action === 'integration.catalogue_changed'
+            ? after.enabled === false ? 'Disabled' : after.plans ? (after.plans.length ? `Plans: ${after.plans.join(', ')}` : 'No plans (companies with an override only)') : 'Every plan'
+            : r.action === 'integration.client_access_changed'
+              ? { allow: 'Enabled for this company', block: 'Disabled for this company', default: 'Follows the plan' }[after.mode ?? 'default'] ?? ''
+              : '';
+        return {
+          id: `c-${r.id}`,
+          at: r.createdAt.toISOString(),
+          source: 'console' as const,
+          tenantId: r.targetTenantId,
+          client: client(r.targetTenantId),
+          key,
+          integration: name,
+          action: CONSOLE_ACTION[r.action] ?? r.action,
+          summary: [name, detail].filter(Boolean).join(': '),
+          actor: r.operator?.name ? `SampForce: ${r.operator.name}` : 'SampForce',
+          ok: true,
+        };
+      }),
+      ...events.map((e) => {
+        const key = conns.find((c) => c.id === e.integrationId)?.key ?? null;
+        return {
+          id: `w-${e.id}`,
+          at: e.createdAt.toISOString(),
+          source: 'workspace' as const,
+          tenantId: e.tenantId,
+          client: client(e.tenantId),
+          key,
+          integration: key ? (cat.byKey.get(key)?.name ?? key) : null,
+          action: EVENT_ACTION[e.kind] ?? e.kind,
+          summary: e.summary,
+          actor: e.actorLabel ?? (e.actorUserId ? (names.get(e.actorUserId) ?? 'Workspace admin') : null),
+          ok: e.ok,
+        };
+      }),
+    ];
+    return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
   }
 }

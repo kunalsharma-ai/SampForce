@@ -30,11 +30,11 @@ export const websiteEnquiries = {
   'new enquiries waiting': ['consultas nuevas en espera', 'nouvelles demandes en attente', 'neue Anfragen warten', 'استفسارات جديدة بانتظارك'],
   'Last heard from the website {when}.': ['Última noticia del sitio web {when}.', 'Dernières nouvelles du site web {when}.', 'Zuletzt von der Website gehört: {when}.', 'آخر تواصل من الموقع {when}.'],
   'Waiting for the first enquiry from the website.': ['Esperando la primera consulta del sitio web.', 'En attente de la première demande du site web.', 'Warten auf die erste Anfrage von der Website.', 'بانتظار أول استفسار من الموقع.'],
-  'A platform admin connects the website in the Console under Providers > Website enquiries. Until then nothing arrives here.': [
-    'Un administrador de la plataforma conecta el sitio web en la Consola, en Proveedores > Consultas del sitio web. Hasta entonces no llega nada aquí.',
-    'Un administrateur de la plateforme connecte le site web dans la Console, sous Fournisseurs > Demandes du site web. D’ici là, rien n’arrive ici.',
-    'Ein Plattform-Admin verbindet die Website in der Konsole unter Anbieter > Website-Anfragen. Bis dahin kommt hier nichts an.',
-    'يربط مسؤول المنصة الموقع من وحدة التحكم في المزوّدون > استفسارات الموقع الإلكتروني. وحتى ذلك الحين لن يصل شيء إلى هنا.',
+  'Your Super Workspace admin connects the website under API & Integrations > Website enquiries. Until then nothing arrives here.': [
+    'El administrador de tu Super Workspace conecta el sitio web en API e integraciones > Consultas del sitio web. Hasta entonces no llega nada aquí.',
+    'L’administrateur de votre Super Workspace connecte le site web dans API et intégrations > Demandes du site web. D’ici là, rien n’arrive ici.',
+    'Der Administrator Ihres Super Workspace verbindet die Website unter API & Integrationen > Website-Anfragen. Bis dahin kommt hier nichts an.',
+    'يربط مسؤول Super Workspace الموقع من واجهات API والتكاملات > استفسارات الموقع الإلكتروني. وحتى ذلك الحين لن يصل شيء إلى هنا.',
   ],
   'The last sync failed: {reason}': ['La última sincronización falló: {reason}', 'La dernière synchronisation a échoué : {reason}', 'Die letzte Synchronisierung ist fehlgeschlagen: {reason}', 'فشلت آخر مزامنة: {reason}'],
   'Mark all as read': ['Marcar todo como leído', 'Tout marquer comme lu', 'Alle als gelesen markieren', 'تعليم الكل كمقروء'],

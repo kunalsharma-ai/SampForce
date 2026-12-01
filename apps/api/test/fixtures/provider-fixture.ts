@@ -109,6 +109,7 @@ export async function startProviderFixture(): Promise<ProviderFixture> {
 
     // ── Microsoft Graph ──
     if (p === '/v1.0/me') return authed() && json(200, { mail: null, userPrincipalName: 'rep@seller.test' });
+    if (p === '/v1.0/organization') return authed() && json(200, { value: [{ displayName: 'Frequent Research' }] });
     if (p === '/v1.0/me/mailFolders/inbox/messages') return authed() && json(200, { value: state.graphMessages });
     if (p === '/v1.0/me/calendarView') return authed() && json(200, { value: state.graphEvents });
     if (p === '/v1.0/me/sendMail' && req.method === 'POST') {

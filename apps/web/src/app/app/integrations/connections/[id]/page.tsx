@@ -3,7 +3,7 @@
 import { Badge, Button, Card, cn, Skeleton } from '@dealflow/ui';
 import { INTEGRATION_CATEGORY_LABELS, ORG_INTEGRATION_STATE_LABELS, type IntegrationCatalogueRow, type IntegrationTestResult, type OrgIntegrationDetail } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, ArrowLeft, CheckCircle2, Pencil, PlugZap, RefreshCw, ShieldCheck, Unplug, XCircle } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, CheckCircle2, Copy, LogIn, Pencil, PlugZap, RefreshCw, ShieldCheck, Unplug, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -21,11 +21,14 @@ export default function ConnectionDetailPage() {
   const t = useT();
   const qc = useQueryClient();
   const { id } = useParams<{ id: string }>();
-  const saved = useSearchParams().get('saved') === '1';
+  const params = useSearchParams();
+  const saved = params.get('saved') === '1' || params.get('connected') === '1';
+  const returnedError = params.get('error');
   const q = useQuery({ queryKey: ['org-integrations', id], queryFn: () => api<OrgIntegrationDetail>(`/org-integrations/${id}`) });
   const catalogue = useQuery({ queryKey: ['org-integrations', 'catalogue'], queryFn: () => api<IntegrationCatalogueRow[]>('/org-integrations/catalogue') });
   const [result, setResult] = useState<IntegrationTestResult | null>(null);
-  const refresh = () => qc.invalidateQueries({ queryKey: ['org-integrations'] });
+  // Connecting or disconnecting can switch a section on or off (ADR 0105), so the session's feature list is refreshed too.
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['org-integrations'] }), qc.invalidateQueries({ queryKey: ['me'] })]);
   const test = useMutation({
     mutationFn: () => api<IntegrationTestResult>(`/org-integrations/${id}/test`, { method: 'POST', json: {} }),
     onSuccess: async (r) => {
@@ -33,6 +36,11 @@ export default function ConnectionDetailPage() {
       await refresh();
     },
   });
+  const reconnect = useMutation({
+    mutationFn: () => api<{ id: string; url: string }>('/org-integrations/oauth/start', { method: 'POST', json: { key: q.data!.key, label: q.data!.label, id } }),
+    onSuccess: ({ url }) => window.location.assign(url),
+  });
+  const [copied, setCopied] = useState(false);
   const disconnect = useMutation({
     mutationFn: () => api<OrgIntegrationDetail>(`/org-integrations/${id}/disconnect`, { method: 'POST', json: {} }),
     onSuccess: async () => {
@@ -52,6 +60,8 @@ export default function ConnectionDetailPage() {
     const f = catalogue.data?.find((e) => e.key === c.key)?.fields?.find((x) => x.key === k);
     return f ? t.maybe(f.label) : k;
   };
+  const entry = catalogue.data?.find((e) => e.key === c.key);
+  const live = c.state === 'connected' || c.state === 'untested';
   const limitPct = c.monthlyCalls ? Math.min(100, Math.round((c.callsThisMonth / c.monthlyCalls) * 100)) : null;
 
   return (
@@ -61,7 +71,12 @@ export default function ConnectionDetailPage() {
       </Link>
       {saved && !off && (
         <Card role="status" className="flex items-center gap-2 border-success/40 bg-success/5 p-3 text-sm">
-          <CheckCircle2 aria-hidden className="size-4 text-success" /> {t('Saved. Your keys are stored encrypted.')}
+          <CheckCircle2 aria-hidden className="size-4 text-success" /> {c.oauth ? t('Connected. The sign-in is stored encrypted.') : t('Saved. Your keys are stored encrypted.')}
+        </Card>
+      )}
+      {returnedError && !live && c.lastError && (
+        <Card role="alert" className="flex items-start gap-2 border-critical/40 bg-critical/5 p-3 text-sm">
+          <XCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-critical" /> {t.maybe(c.lastError)}
         </Card>
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -78,7 +93,18 @@ export default function ConnectionDetailPage() {
           </Badge>
         </div>
         <div className="flex flex-wrap gap-2">
-          {off || prepared ? (
+          {c.oauth && (off || c.state === 'reauth' || c.state === 'error' || c.state === 'connecting') ? (
+            <>
+              <Button disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>
+                <LogIn aria-hidden className="size-4" /> {reconnect.isPending ? t('Opening sign-in…') : t('Reconnect')}
+              </Button>
+              {!off && (
+                <Button variant="outline" className="text-critical" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>
+                  <Unplug aria-hidden className="size-4" /> {t('Disconnect')}
+                </Button>
+              )}
+            </>
+          ) : off || prepared ? (
             <Button asChild>
               <Link href={`/app/integrations/connect/${c.key}?id=${c.id}`}>
                 <PlugZap aria-hidden className="size-4" /> {off ? t('Reconnect') : t('Add keys and switch on')}
@@ -91,7 +117,7 @@ export default function ConnectionDetailPage() {
               </Button>
               <Button asChild variant="outline">
                 <Link href={`/app/integrations/connect/${c.key}?id=${c.id}`}>
-                  <Pencil aria-hidden className="size-4" /> {t('Edit')}
+                  {c.oauth ? <LogIn aria-hidden className="size-4" /> : <Pencil aria-hidden className="size-4" />} {c.oauth ? t('Reconnect') : t('Edit')}
                 </Link>
               </Button>
               <Button variant="outline" className="text-critical" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>
@@ -101,7 +127,7 @@ export default function ConnectionDetailPage() {
           )}
         </div>
       </div>
-      <ErrorText error={test.error ?? disconnect.error} />
+      <ErrorText error={test.error ?? disconnect.error ?? reconnect.error} />
       {result && (
         <div role="status" className={cn('flex items-start gap-2 rounded-lg border p-3 text-sm', result.ok ? 'border-success/40 bg-success/5' : 'border-critical/40 bg-critical/5')} data-test-result={result.ok ? 'ok' : 'failed'}>
           {result.ok ? <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success" /> : <XCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-critical" />}
@@ -111,7 +137,35 @@ export default function ConnectionDetailPage() {
           </div>
         </div>
       )}
-      {!result && c.state === 'error' && c.lastError && (
+      {live && entry?.afterConnect && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-primary/30 bg-primary/5 p-3 text-sm" data-after-connect>
+          <p>{t('{name} is connected for your organisation. Next step:', { name: c.name })}</p>
+          <Button asChild size="sm">
+            <Link href={entry.afterConnect.href}>
+              {t.maybe(entry.afterConnect.label)} <ArrowRight aria-hidden className="size-3.5" />
+            </Link>
+          </Button>
+        </Card>
+      )}
+      {c.webhookUrl && !off && (
+        <Card className="space-y-2 p-4" data-webhook-url>
+          <h2 className="text-sm font-semibold">{t('Webhook address')}</h2>
+          <p className="text-sm text-muted-foreground">{t('Paste this address into the other system’s webhook settings, with the same signing secret, so new records arrive within seconds.')}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <code className="min-w-0 flex-1 break-all rounded bg-muted px-2 py-1.5 text-xs">{c.webhookUrl}</code>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                void navigator.clipboard?.writeText(c.webhookUrl!).then(() => setCopied(true));
+              }}
+            >
+              <Copy aria-hidden className="size-3.5" /> {copied ? t('Copied') : t('Copy')}
+            </Button>
+          </div>
+        </Card>
+      )}
+      {!result && (c.state === 'error' || c.state === 'reauth') && c.lastError && !returnedError && (
         <Card className="flex items-start gap-2 border-critical/40 bg-critical/5 p-3 text-sm">
           <XCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-critical" />
           <p>{t.maybe(c.lastError)}</p>
