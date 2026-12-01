@@ -53,6 +53,8 @@ describe('webhooks', () => {
     expect(JSON.stringify(listed)).not.toContain(created.secret);
 
     const lead = (await http.post('/leads', { fullName: 'Hooked Lead' }).expect(201)).body.lead;
+    // The first attempt fails after this moment, so its retry is due a full minute after it at the earliest.
+    const beforeFirstAttempt = Date.now();
     await worker.drain();
     let hook = (await http.get('/webhooks').expect(200)).body[0];
     expect(hook.recentDeliveries[0]).toMatchObject({ eventType: 'lead.created', status: 'PENDING', attempts: 1, responseCode: 500 });
@@ -61,7 +63,8 @@ describe('webhooks', () => {
     await worker.drain();
     expect(received.filter((r) => r.path === '/flaky')).toHaveLength(1);
     const next = await asTenant(owner.tenantId, (tx) => tx.webhookDelivery.findFirstOrThrow({ where: { webhookId: created.id } }));
-    expect(next.nextAttemptAt.getTime()).toBeGreaterThan(Date.now() + 50_000);
+    // Measured from before the attempt, not from now: on a slow runner the drains can take more than ten seconds.
+    expect(next.nextAttemptAt.getTime()).toBeGreaterThanOrEqual(beforeFirstAttempt + 60_000);
 
     await retryNow();
     await worker.drain();
