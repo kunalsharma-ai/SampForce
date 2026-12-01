@@ -112,6 +112,15 @@ export class ContactsService {
   update(auth: AuthContext, id: string, input: Partial<ContactInput>, meta: RequestMeta): Promise<ContactRow> {
     return this.prisma.run(auth, async (tx) => {
       const v = await visibility(tx, auth);
+      const row = await this.updateIn(tx, auth, v, id, input, meta);
+      const ctx = await contactContext(tx, auth.tenantId, [row], v, await this.fields.reader(tx, auth, 'CONTACT'));
+      return toContactRow(row, ctx.owners, ctx);
+    });
+  }
+
+  /** Changes an employee inside the caller's transaction (also used by the company's employee import, ADR 0108). */
+  async updateIn(tx: TenantTx, auth: AuthContext, v: Visibility, id: string, input: Partial<ContactInput>, meta: RequestMeta) {
+    {
       const before = await tx.contact.findFirst({ where: { id, tenantId: auth.tenantId, deletedAt: null, ...contactScope(v) } });
       if (!before) throw notFound('Contact');
       if (!canSeeDetails(v, before.ownerId)) {
@@ -146,9 +155,8 @@ export class ContactsService {
           metadata: { from: before.statusId, to: input.statusId }, meta,
         });
       }
-      const ctx = await contactContext(tx, auth.tenantId, [row], v, await this.fields.reader(tx, auth, 'CONTACT'));
-      return toContactRow(row, ctx.owners, ctx);
-    });
+      return row;
+    }
   }
 
   duplicates(auth: AuthContext, input: ContactDuplicateCheck): Promise<DuplicateMatch[]> {

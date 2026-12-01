@@ -14,6 +14,8 @@ import {
   customFieldUpdateSchema,
   type ImportRequest,
   importRequestSchema,
+  companyEmployeeImportSchema,
+  type CompanyEmployeeImportRequest,
   type Permission,
   type TaskInput,
   taskInputSchema,
@@ -34,6 +36,7 @@ import { EXPORT_ENTITIES, type ExportEntity, ImportExportService, xlsxToCsv } fr
 import { COMPANY_EXPORT_PARTS, CompanyExportService, type ExportFile } from './company-export.service';
 import { companyFiltersSchema } from './records.controller';
 import { IMPORT_FIELDS, ImportService } from './import.service';
+import { CompanyEmployeeImportService } from './company-employee-import.service';
 import { SearchService } from './search.service';
 import { TasksService } from './tasks.service';
 import { ConfirmPassword } from '../common/password-confirmation';
@@ -65,6 +68,7 @@ const companyExportQuery = listQuerySchema
   .pick({ q: true, sort: true, order: true, ownerId: true, status: true, cf: true })
   .merge(companyFiltersSchema)
   .extend({ format: z.enum(EXPORT_FORMATS).default('csv'), part: z.enum(COMPANY_EXPORT_PARTS).optional() });
+const employeeFileQuery = z.object({ format: z.enum(EXPORT_FORMATS).default('xlsx') });
 const singleCompanyExportQuery = z.object({ format: z.enum(EXPORT_FORMATS).default('xlsx'), part: z.enum(COMPANY_EXPORT_PARTS).optional() });
 
 function requirePermission(auth: AuthContext, permission: Permission) {
@@ -254,6 +258,7 @@ export class ImportExportController {
     private readonly io: ImportExportService,
     private readonly importer: ImportService,
     private readonly companyExport: CompanyExportService,
+    private readonly employeeImport: CompanyEmployeeImportService,
   ) {}
 
   @Get('imports/fields')
@@ -320,6 +325,36 @@ export class ImportExportController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<string | StreamableFile> {
     return send(res, await this.companyExport.export(auth, { format: q.format, part: q.part, companyId: id }, meta));
+  }
+
+  /** The Employees / POCs section's Export (ADR 0108): this company's employees only, every column the import reads back. */
+  @Get('companies/:id/employees/export')
+  @RequireAction('export')
+  @RequirePermissions('data:export', 'companies:read', 'contacts:read')
+  async exportEmployees(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Query(new ZodPipe(employeeFileQuery)) q: z.infer<typeof employeeFileQuery>,
+    @Meta() meta: RequestMeta,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<string | StreamableFile> {
+    return send(res, await this.companyExport.export(auth, { format: q.format, part: 'employees', only: ['employees'], companyId: id }, meta));
+  }
+
+  /** An empty sheet with the columns the employee import reads, for people to fill in Excel (ADR 0108). */
+  @Get('companies/:id/employees/template')
+  @RequirePermissions('companies:read', 'contacts:write')
+  async employeeTemplate(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Query(new ZodPipe(employeeFileQuery)) q: z.infer<typeof employeeFileQuery>, @Res({ passthrough: true }) res: Response): Promise<string | StreamableFile> {
+    return send(res, await this.companyExport.employeeTemplate(auth, id, q.format));
+  }
+
+  /** Employees from a spreadsheet into this company (ADR 0108). Excel files are read into CSV by POST /imports/file first. */
+  @Post('companies/:id/employees/import')
+  @AlsoRequireFeature('data_import')
+  @RequirePermissions('companies:read', 'contacts:write')
+  @HttpCode(200)
+  importEmployees(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(companyEmployeeImportSchema)) body: CompanyEmployeeImportRequest, @Meta() meta: RequestMeta) {
+    return this.employeeImport.import(auth, id, body, meta);
   }
 }
 

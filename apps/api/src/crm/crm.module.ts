@@ -37,6 +37,7 @@ import { RevenueRecordsService } from './revenue-records.service';
 import { ImportExportService } from './import-export.service';
 import { CompanyExportService } from './company-export.service';
 import { ImportService } from './import.service';
+import { CompanyEmployeeImportService } from './company-employee-import.service';
 import { LeadsService } from './leads.service';
 import { PipelinesService } from './pipelines.service';
 import { CompaniesController, ContactsController, LeadsController } from './records.controller';
@@ -104,6 +105,7 @@ import {
     ImportExportService,
     CompanyExportService,
     ImportService,
+    CompanyEmployeeImportService,
     TerritoriesService,
     CrmConfigService,
     CompanyLeadsService,

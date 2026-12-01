@@ -57,6 +57,7 @@ import { useCan } from '@/lib/session';
 import { type CompanyAction, useCompanyAction, useCompanyActions } from './company-actions';
 import { AddEmployeeDialog, LinkContactDialog } from './company-parts';
 import { FindPeopleDialog } from './found-people';
+import { EmployeeExportMenu, EmployeeImportButton } from './company-employee-transfer';
 import { api } from '@/lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatDateTime } from './follow-ups';
@@ -477,21 +478,26 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
           {t('Employees / POCs')} {rows.data ? <span className="text-muted-foreground">({rows.data.length})</span> : null}
           <InfoTip topic="crm.employees" />
         </CardTitle>
-        {canWrite && (
-          <div className="flex flex-wrap gap-2">
-            {enrichment && (
-              <Button size="sm" variant="outline" onClick={() => setFinding(true)}>
-                <UserSearch aria-hidden /> {t('Find people')}
+        <div className="flex flex-wrap items-start gap-2">
+          {/* Spreadsheet in and out (ADR 0108): export needs export rights, import needs contacts:write. */}
+          <EmployeeImportButton company={company} />
+          {!company.restricted && <EmployeeExportMenu company={company} count={rows.data?.length ?? 0} />}
+          {canWrite && enrichment && (
+            <Button size="sm" variant="outline" onClick={() => setFinding(true)}>
+              <UserSearch aria-hidden /> {t('Find people')}
+            </Button>
+          )}
+          {canWrite && (
+            <>
+              <Button size="sm" variant="outline" onClick={() => setLinking(true)}>
+                <Link2 aria-hidden /> {t('Add an existing contact')}
               </Button>
-            )}
-            <Button size="sm" variant="outline" onClick={() => setLinking(true)}>
-              <Link2 aria-hidden /> {t('Add an existing contact')}
-            </Button>
-            <Button size="sm" onClick={() => setAdding(true)}>
-              <Plus aria-hidden /> {t('Add employee / POC')}
-            </Button>
-          </div>
-        )}
+              <Button size="sm" onClick={() => setAdding(true)}>
+                <Plus aria-hidden /> {t('Add employee / POC')}
+              </Button>
+            </>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
         {!!rows.data?.length && (
