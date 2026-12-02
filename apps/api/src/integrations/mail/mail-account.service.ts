@@ -211,14 +211,14 @@ export class MailAccountService {
   /** Finishes Microsoft sign-in and answers where the browser goes next. */
   async completeMicrosoft(auth: AuthContext, q: { code?: string; state?: string; error?: string }, meta: RequestMeta): Promise<string> {
     const back = `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/app/mail/connect`;
-    const fail = (code: string, message?: string) => `${back}?error=${encodeURIComponent(code)}${message ? `&message=${encodeURIComponent(message.slice(0, 400))}` : ''}`;
+    const backWith = (code: string, message?: string) => `${back}?error=${encodeURIComponent(code)}${message ? `&message=${encodeURIComponent(message.slice(0, 400))}` : ''}`;
     const state = q.state ? verifyToken<MailState>(this.stateSecret(), q.state) : null;
-    if (!state || state.k !== 'mail' || state.exp < Date.now() || state.t !== auth.tenantId || state.u !== auth.userId) return fail('oauth_state_invalid');
-    if (!(await this.allowed(auth))) return fail('not_allowed');
-    if (q.error || !q.code) return fail(q.error ?? 'missing_code');
+    if (!state || state.k !== 'mail' || state.exp < Date.now() || state.t !== auth.tenantId || state.u !== auth.userId) return backWith('oauth_state_invalid');
+    if (!(await this.allowed(auth))) return backWith('not_allowed');
+    if (q.error || !q.code) return backWith(q.error ?? 'missing_code');
     try {
       const app = await this.prisma.run(auth, (tx) => this.microsoftApp(tx, auth.tenantId));
-      if (!app) return fail('provider_not_configured');
+      if (!app) return backWith('provider_not_configured');
       const tokens = await this.microsoftToken(app, { grant_type: 'authorization_code', code: q.code, redirect_uri: this.redirectUri() });
       const email = tokens.email ?? state.email;
       const preset = MAIL_PRESETS[state.preset];
@@ -238,7 +238,7 @@ export class MailAccountService {
       const secrets: MailSecrets = { microsoft: { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt } };
       const steps = await this.check(settings, secrets);
       const imap = steps.find((s) => s.step === 'imap')!;
-      if (!imap.ok) return fail('imap_failed', imap.message);
+      if (!imap.ok) return backWith('imap_failed', imap.message);
       const smtp = steps.find((s) => s.step === 'smtp')!;
       const now = new Date().toISOString();
       settings.imapOkAt = now;
@@ -249,7 +249,7 @@ export class MailAccountService {
       return `${back}?connected=1${smtp.ok ? '' : '&smtp=blocked'}`;
     } catch (err) {
       this.log.warn({ err: errorMessage(err) }, 'Microsoft mail sign-in failed');
-      return fail('connect_failed', errorMessage(err));
+      return backWith('connect_failed', errorMessage(err));
     }
   }
 
