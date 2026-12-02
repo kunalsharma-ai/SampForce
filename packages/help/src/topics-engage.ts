@@ -74,6 +74,30 @@ export const engageHelp = {
       'ارجع إلى هنا عندما يشير البريد إلى أن صندوقك يحتاج إلى انتباه، أو بعد تغيير كلمة المرور، أو لفصله.',
     ],
   },
+  'page.emailTemplates': {
+    title: 'Email Templates',
+    what: [
+      'Ready-made emails grouped by activity, such as Bids, Project management and Follow-ups. Each activity has its own colour and icon.',
+      'Correos listos para usar agrupados por actividad, como Ofertas, Gestión de proyectos y Seguimientos. Cada actividad tiene su propio color e icono.',
+      'Des e-mails prêts à l’emploi, regroupés par activité, comme Offres, Gestion de projet et Relances. Chaque activité a sa couleur et son icône.',
+      'Fertige E-Mails, nach Tätigkeit gruppiert, etwa Angebote, Projektmanagement und Nachfassen. Jede Tätigkeit hat eigene Farbe und eigenes Symbol.',
+      'رسائل جاهزة مجمّعة حسب النشاط، مثل العروض وإدارة المشاريع والمتابعات. لكل نشاط لونه وأيقونته.',
+    ],
+    how: [
+      'Choose an activity to see its templates. New template writes your own; the field buttons add the recipient’s name. New activity adds a group with a colour and icon.',
+      'Elige una actividad para ver sus plantillas. Nueva plantilla crea la tuya; los botones de campo añaden el nombre del destinatario. Nueva actividad añade un grupo con color e icono.',
+      'Choisissez une activité pour voir ses modèles. Nouveau modèle crée le vôtre ; les boutons de champ ajoutent le nom du destinataire. Nouvelle activité ajoute un groupe avec couleur et icône.',
+      'Wählen Sie eine Tätigkeit, um ihre Vorlagen zu sehen. Neue Vorlage erstellt Ihre eigene; die Feldschaltflächen fügen den Namen des Empfängers ein. Neue Tätigkeit fügt eine Gruppe mit Farbe und Symbol hinzu.',
+      'اختر نشاطًا لرؤية قوالبه. قالب جديد ينشئ قالبك؛ وأزرار الحقول تضيف اسم المستلم. نشاط جديد يضيف مجموعة بلون وأيقونة.',
+    ],
+    where: [
+      'Write email opens Mail with the template. In Mail and on any contact, Templates fills one in for the person you are writing to.',
+      'Escribir correo abre Correo con la plantilla. En Correo y en cualquier contacto, Plantillas rellena una para la persona a la que escribes.',
+      'Écrire un e-mail ouvre la messagerie avec le modèle. Dans la messagerie et sur tout contact, Modèles en remplit un pour votre destinataire.',
+      'E-Mail schreiben öffnet Mail mit der Vorlage. In Mail und bei jedem Kontakt füllt Vorlagen eine für Ihren Empfänger aus.',
+      'كتابة رسالة يفتح البريد بالقالب. في البريد وفي أي جهة اتصال، يملأ زر القوالب قالبًا للشخص الذي تكتب إليه.',
+    ],
+  },
   'page.sequences': {
     title: 'Email Sequences',
     what: [

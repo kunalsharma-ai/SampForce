@@ -17,6 +17,11 @@ import {
   sequenceTestSendSchema,
   suppressionInputSchema,
   templatePreviewSchema,
+  type EmailActivityInput,
+  emailActivityInputSchema,
+  reorderActivitiesSchema,
+  type TemplateUseInput,
+  templateUseSchema,
   z,
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, Public, type RequestMeta, RequirePermissions, RequireFeature } from '../common/auth-context';
@@ -25,6 +30,7 @@ import { EmailAnalyticsService } from './analytics.service';
 import { SequenceRunner } from './sequence-runner.service';
 import { SequencesService } from './sequences.service';
 import { EmailVariablesService, TemplatesService } from './templates.service';
+import { TemplateLibraryService } from './template-library.service';
 import { ConfirmPassword, NoPasswordConfirmation } from '../common/password-confirmation';
 
 const uuid = new ParseUUIDPipe();
@@ -68,7 +74,58 @@ export class EmailVariablesController {
 @Controller('email-templates')
 @RequireFeature('email_templates')
 export class EmailTemplatesController {
-  constructor(private readonly templates: TemplatesService) {}
+  constructor(
+    private readonly templates: TemplatesService,
+    private readonly library: TemplateLibraryService,
+  ) {}
+
+  /** The template library (ADR 0113): activities and templates, with the ready-made ones added on first visit. */
+  @Get('library')
+  @RequirePermissions('sequences:read')
+  libraryView(@Auth() auth: AuthContext) {
+    return this.library.library(auth);
+  }
+
+  @Post('activities')
+  @RequirePermissions('sequences:write')
+  createActivity(@Auth() auth: AuthContext, @Body(new ZodPipe(emailActivityInputSchema)) body: EmailActivityInput, @Meta() meta: RequestMeta) {
+    return this.library.createActivity(auth, body, meta);
+  }
+
+  @Put('activities/order')
+  @HttpCode(204)
+  @RequirePermissions('sequences:write')
+  reorderActivities(@Auth() auth: AuthContext, @Body(new ZodPipe(reorderActivitiesSchema)) body: z.infer<typeof reorderActivitiesSchema>, @Meta() meta: RequestMeta) {
+    return this.library.reorderActivities(auth, body.ids, meta);
+  }
+
+  @Put('activities/:id')
+  @RequirePermissions('sequences:write')
+  updateActivity(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(emailActivityInputSchema)) body: EmailActivityInput, @Meta() meta: RequestMeta) {
+    return this.library.updateActivity(auth, id, body, meta);
+  }
+
+  @ConfirmPassword()
+  @Delete('activities/:id')
+  @HttpCode(204)
+  @RequirePermissions('sequences:write')
+  removeActivity(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.library.removeActivity(auth, id, meta);
+  }
+
+  /** Fills a template for one recipient while writing an email, and counts the use. */
+  @Post(':id/use')
+  @HttpCode(200)
+  @RequirePermissions('sequences:read')
+  use(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(templateUseSchema)) body: TemplateUseInput) {
+    return this.library.use(auth, id, body);
+  }
+
+  @Post(':id/restore')
+  @RequirePermissions('sequences:write')
+  restore(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.library.restore(auth, id, meta);
+  }
 
   @Get()
   @RequirePermissions('sequences:read')

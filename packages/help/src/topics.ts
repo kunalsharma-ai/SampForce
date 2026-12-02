@@ -58,6 +58,7 @@ export const PAGE_HELP: Readonly<Record<string, HelpId>> = {
   '/app/communication': 'page.communication',
   '/app/mail': 'page.mail',
   '/app/mail/connect': 'page.mailConnect',
+  '/app/email-templates': 'page.emailTemplates',
   '/app/sequences': 'page.sequences',
   '/app/sequences/[id]': 'page.sequenceEditor',
   '/app/finder': 'page.finder',

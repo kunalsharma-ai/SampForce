@@ -3,8 +3,10 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
 import { MAIL_ATTACHMENTS_MAX_BYTES, type MailMessageDetail, type MailSendResult } from '@dealflow/types';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Paperclip, Send, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { LayoutTemplate, Loader2, Paperclip, Send, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useCanUseTemplates } from '@/components/email-templates/activity-style';
+import { TemplateFilledNote, TemplatePanel, useTemplateFill } from '@/components/email-templates/template-picker';
 import { Textarea } from '@/components/crm/select';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
@@ -23,7 +25,20 @@ function quoted(m: MailMessageDetail, header: string): string {
  * New email, reply, reply all and forward from your own mailbox (ADR 0111), with attachments. Replies keep the
  * conversation together in Outlook, Gmail and the recipient's mail app.
  */
-export function MailCompose({ mode, original, me, onClose }: { mode: ComposeMode; original?: MailMessageDetail | null; me: string; onClose: () => void }) {
+export function MailCompose({
+  mode,
+  original,
+  me,
+  onClose,
+  templateId,
+}: {
+  mode: ComposeMode;
+  original?: MailMessageDetail | null;
+  me: string;
+  onClose: () => void;
+  /** A library template (ADR 0113) to put in straight away, from "Write email" on the templates page. */
+  templateId?: string | null;
+}) {
   const t = useT();
   const qc = useQueryClient();
   const o = original ?? null;
@@ -59,6 +74,26 @@ export function MailCompose({ mode, original, me, onClose }: { mode: ComposeMode
   const [keep, setKeep] = useState<number[]>(() => (mode === 'forward' && o ? o.attachments.map((a) => a.index) : []));
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const canTemplates = useCanUseTemplates();
+  const [showTemplates, setShowTemplates] = useState(false);
+  // The template is filled for the first To address; a reply knows the sender's display name too.
+  const templates = useTemplateFill({
+    recipient: () => {
+      const first = splitAddresses(to)[0];
+      const known = o && first ? [o.from, ...o.to, ...o.cc].find((a) => a.address.toLowerCase() === first.toLowerCase()) : undefined;
+      return { ...(first ? { to: first } : {}), ...(known?.name ? { toName: known.name } : {}) };
+    },
+    setBody,
+    setSubject,
+    fillSubject: mode === 'new',
+  });
+  const started = useRef(false);
+  useEffect(() => {
+    if (templateId && !started.current) {
+      started.current = true;
+      templates.pick({ id: templateId, name: '' });
+    }
+  }, [templateId, templates]);
   const total = files.reduce((n, f) => n + f.size, 0) + (o ? o.attachments.filter((a) => keep.includes(a.index)).reduce((n, a) => n + a.size, 0) : 0);
 
   const send = useMutation({
@@ -110,7 +145,7 @@ export function MailCompose({ mode, original, me, onClose }: { mode: ComposeMode
           <div className="flex items-end gap-2">
             <div className="flex-1">
               <Field id="compose-to" label={t('To')}>
-                <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@company.com, …" autoComplete="off" autoFocus={mode === 'new' || mode === 'forward'} />
+                <Input value={to} onChange={(e) => setTo(e.target.value)} onBlur={() => templates.recipientChanged(body)} placeholder="name@company.com, …" autoComplete="off" autoFocus={mode === 'new' || mode === 'forward'} />
               </Field>
             </div>
             {!showCc && (
@@ -132,10 +167,21 @@ export function MailCompose({ mode, original, me, onClose }: { mode: ComposeMode
           <Field id="compose-subject" label={t('Subject')}>
             <Input value={subject} maxLength={500} onChange={(e) => setSubject(e.target.value)} />
           </Field>
+          {showTemplates && (
+            <TemplatePanel
+              pending={templates.pending}
+              onClose={() => setShowTemplates(false)}
+              onPick={(tpl) => {
+                templates.pick(tpl);
+                setShowTemplates(false);
+              }}
+            />
+          )}
           <Field id="compose-body" label={t('Message')}>
             <Textarea className="min-h-64 font-[inherit]" value={body} maxLength={200_000} onChange={(e) => setBody(e.target.value)} autoFocus={mode === 'reply' || mode === 'replyAll'} />
           </Field>
 
+          <TemplateFilledNote filled={templates.filled} error={templates.error} />
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">
               {o?.attachments
@@ -167,9 +213,16 @@ export function MailCompose({ mode, original, me, onClose }: { mode: ComposeMode
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button type="button" variant="outline" onClick={() => input.current?.click()}>
-              <Paperclip /> {t('Attach files')}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => input.current?.click()}>
+                <Paperclip /> {t('Attach files')}
+              </Button>
+              {canTemplates && (
+              <Button type="button" variant="outline" aria-expanded={showTemplates} onClick={() => setShowTemplates((v) => !v)} data-testid="compose-templates">
+                {templates.pending ? <Loader2 className="animate-spin" /> : <LayoutTemplate />} {t('Templates')}
+              </Button>
+              )}
+            </div>
             <div className="flex gap-2">
               <Button type="button" variant="ghost" onClick={onClose}>
                 {t('Discard')}

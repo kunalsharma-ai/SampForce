@@ -122,6 +122,8 @@ export const emailTemplateInputSchema = z
     category: z.string().trim().max(40).nullable().default(null),
     /** Optional marketing campaign the template belongs to. */
     campaignId: z.string().uuid().nullable().default(null),
+    /** The activity it is grouped under in the template library (ADR 0113). Its name becomes the category. */
+    activityId: z.string().uuid().nullable().optional(),
   })
   .superRefine((v, ctx) => {
     if (!v.design && !v.body) ctx.addIssue({ code: 'custom', path: ['body'], message: 'Write the email' });
@@ -142,6 +144,13 @@ export interface EmailTemplateRow {
   owner: OwnerRef | null;
   /** Sequences whose steps use it. */
   usedBy: number;
+  /** Template library activity (ADR 0113). */
+  activityId: string | null;
+  /** Set on a ready-made template SampForce added; it can be restored to its original wording. */
+  starterKey: string | null;
+  /** Times it was put into an email from the composer. */
+  useCount: number;
+  lastUsedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

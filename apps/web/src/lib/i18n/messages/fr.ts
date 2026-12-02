@@ -53,6 +53,7 @@ export const fr: Messages = {
   'module.activities': 'Activités commerciales',
   'module.communication': 'E-mail et communication',
   'module.mail': 'Messagerie',
+  'module.email-templates': 'Modèles d’e-mail',
   'module.sequences': 'Séquences d’e-mails',
   'module.finder': 'Recherche d’e-mails',
   'module.prospects': 'Listes de prospection',
@@ -432,6 +433,9 @@ export const fr: Messages = {
   'count.inSequences_one': 'Dans {count} séquence',
   'count.inSequences_many': 'Dans {count} de séquences',
   'count.inSequences_other': 'Dans {count} séquences',
+  'count.timesUsed_one': 'Utilisé {count} fois',
+  'count.timesUsed_many': 'Utilisé {count} de fois',
+  'count.timesUsed_other': 'Utilisé {count} fois',
   // Learning & Development (ADR 0097)
   'learning.streak_one': '{count} jour d’affilée',
   'learning.streak_many': '{count} de jours d’affilée',

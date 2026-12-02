@@ -110,7 +110,11 @@ function Mailbox({ status, t }: { status: MailStatus; t: ReturnType<typeof useT>
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'all' | 'unread' | 'flagged' | 'attachments'>('all');
-  const [compose, setCompose] = useState<{ mode: ComposeMode; original?: MailMessageDetail | null } | null>(null);
+  // "Write email" on the templates page (ADR 0113) opens a new email with that template: /app/mail?template=<id>.
+  const [compose, setCompose] = useState<{ mode: ComposeMode; original?: MailMessageDetail | null; templateId?: string } | null>(() => {
+    const templateId = params.get('template');
+    return templateId ? { mode: 'new', templateId } : null;
+  });
 
   const folder = folders.data?.find((f) => f.id === folderId) ?? folders.data?.find((f) => f.role === 'INBOX') ?? folders.data?.[0] ?? null;
   const messages = useMailMessages(folder ? { folderId: folder.id, filter, q: q || undefined } : null);
@@ -354,7 +358,15 @@ function Mailbox({ status, t }: { status: MailStatus; t: ReturnType<typeof useT>
         </section>
       </div>
 
-      {compose && <MailCompose mode={compose.mode} original={compose.original} me={account.email} onClose={() => setCompose(null)} />}
+      {compose && (
+        <MailCompose
+          mode={compose.mode}
+          original={compose.original}
+          templateId={compose.templateId}
+          me={account.email}
+          onClose={() => setCompose(null)}
+        />
+      )}
     </div>
   );
 }

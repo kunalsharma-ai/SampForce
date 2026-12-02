@@ -601,6 +601,8 @@ model Tenant {
   scimTokens             ScimToken[]
   finderLookups          FinderLookup[]
   emailVariables         EmailVariable[]
+  emailTemplateActivities EmailTemplateActivity[]
+  emailTemplateLibrarySeed EmailTemplateLibrarySeed?
   emailThreads           EmailThread[]
   emailThreadNotes       EmailThreadNote[]
   integrationSyncLogs    IntegrationSyncLog[]
@@ -3854,17 +3856,60 @@ model EmailTemplate {
   category   String?
   campaignId String?  @map("campaign_id")
   ownerId    String?  @map("owner_id")
+  /// Template library activity (ADR 0113); `category` holds its name so older filters keep working.
+  activityId String?  @map("activity_id")
+  /// Set on a ready-made template SampForce added (ADR 0113), so it can be restored to its original wording.
+  starterKey String?  @map("starter_key")
+  /// Times it was put into an email from the composer.
+  useCount   Int      @default(0) @map("use_count")
+  lastUsedAt DateTime? @map("last_used_at")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  campaign Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  tenant   Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  campaign Campaign?              @relation(fields: [campaignId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  activity EmailTemplateActivity? @relation(fields: [activityId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([tenantId, ownerId])
   @@index([tenantId, category])
+  @@index([activityId])
   /// Relation lookups (counts, "has any" filters) match on this field alone, so it needs its own index.
   @@index([campaignId])
   @@map("email_templates")
+}
+
+/// Activities that group email templates in the template library (ADR 0113): Bids, Project management, Follow-ups...
+model EmailTemplateActivity {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @map("tenant_id")
+  name        String
+  description String   @default("")
+  color       String   @default("blue")
+  icon        String   @default("mail")
+  position    Int      @default(0)
+  /// Set on an activity SampForce added at the start.
+  starterKey  String?  @map("starter_key")
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  templates EmailTemplate[]
+
+  @@unique([tenantId, name])
+  @@map("email_template_activities")
+}
+
+/// One row per workspace once its template library got the ready-made activities and templates (ADR 0113),
+/// so deleting them never brings them back.
+model EmailTemplateLibrarySeed {
+  id       String   @id @default(uuid()) @map("_id")
+  tenantId String   @unique @map("tenant_id")
+  seededAt DateTime @default(now()) @map("seeded_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("email_template_library_seeds")
 }
 
 /// Workspace email variables: {{var.key}} in templates and sequences.
