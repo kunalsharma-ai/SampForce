@@ -2,7 +2,7 @@
 
 import type { EmployeeActivityRow, EmployeeStageRow } from '@dealflow/types';
 import { Button, Card, CardContent, CardHeader, CardTitle, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Skeleton } from '@dealflow/ui';
-import { AlarmClock, BadgeCheck, CalendarClock, History, Mail, MessagesSquare, Phone, Send, Sparkles, Trophy, UserRoundX, CircleSlash, type LucideIcon, ExternalLink } from 'lucide-react';
+import { AlarmClock, BadgeCheck, CalendarClock, History, MessagesSquare, Phone, Send, Sparkles, Trophy, UserRoundX, CircleSlash, type LucideIcon, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 import { personLabel } from '@/lib/company-leads';
@@ -14,6 +14,7 @@ import { CadenceStatus } from './cadence-status';
 import { CommunicationTimeline } from './communication-timeline';
 import { ContributorBadge, StageChip, StagePicker, StageSpread, stageStyle, STAGE_DOT } from './stage-chip';
 import { CallButton } from '@/components/calls/call-button';
+import { EmailStatusIcon } from '@/components/email/email-status-icon';
 
 /*
  * The company's employees by RFQ activity and communication stage (ADR 0080, Part 7): who shares RFQs, who needs a
@@ -213,10 +214,12 @@ function EmployeeLine({ row: r, stages, canWrite, onHistory }: { row: EmployeeAc
           {r.jobTitle && <p className="truncate text-xs text-muted-foreground" title={r.jobTitle}>{r.jobTitle}</p>}
           <div className="flex min-w-0 flex-col gap-0.5 text-xs">
             {r.email && (
-              <a href={`mailto:${r.email}`} className="inline-flex min-h-6 min-w-0 items-center gap-1 text-primary hover:underline" title={r.email}>
-                <Mail aria-hidden className="size-3.5 shrink-0" />
-                <span className="truncate">{r.email}</span>
-              </a>
+              <span className="inline-flex min-h-6 min-w-0 items-center gap-1">
+                <EmailStatusIcon email={r.email} />
+                <a href={`mailto:${r.email}`} className="min-w-0 truncate text-primary hover:underline" title={r.email}>
+                  {r.email}
+                </a>
+              </span>
             )}
             {r.phone && (
               <span className="inline-flex min-h-6 items-center gap-1.5">

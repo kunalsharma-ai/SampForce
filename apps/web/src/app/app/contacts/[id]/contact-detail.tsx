@@ -24,6 +24,7 @@ import { api } from '@/lib/api';
 import { formatDate, useRecord } from '@/lib/crm';
 import { useHasFeature } from '@/lib/features';
 import { useT } from '@/lib/i18n';
+import { LiveEmailState } from '@/components/email/email-status-icon';
 
 export function ContactDetail({ id }: { id: string }) {
   const contact = useRecord<ContactRow>('contacts', id);
@@ -84,7 +85,7 @@ function ContactBody({ contact: c }: { contact: ContactRow }) {
                 items={[
                   ['Time zone', c.timezone],
                   ['Marketing consent', consentLabel(c.marketingConsent, c.consentSource, t.maybe)],
-                  ['Email status', c.emailStatus && <EmailStatusBadge status={c.emailStatus} />],
+                  ['Email status', c.email ? <LiveEmailState email={c.email} /> : c.emailStatus && <EmailStatusBadge status={c.emailStatus} />],
                   ['Engagement score', c.engagementScore !== null ? `${c.engagementScore} / 100` : null],
                   ['Owner', c.owner?.name],
                   ['Created', formatDate(c.createdAt)],

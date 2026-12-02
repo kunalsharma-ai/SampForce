@@ -1,0 +1,80 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import {
+  type EmailCheckInput,
+  emailCheckSchema,
+  type EmailLookupInput,
+  emailLookupSchema,
+  type EmailPatternApplyInput,
+  emailPatternApplySchema,
+  type EmailPatternPreviewInput,
+  emailPatternPreviewSchema,
+  type EmailVerifierQuery,
+  emailVerifierQuerySchema,
+  type EmailVerifyInput,
+  emailVerifySchema,
+} from '@dealflow/types';
+import { Auth, type AuthContext, Meta, type RequestMeta, RequirePermissions } from '../common/auth-context';
+import { ZodPipe } from '../common/zod.pipe';
+import { EmailPatternsService } from './email-patterns.service';
+import { EmailVerifierService } from './email-verifier.service';
+
+const uuid = new ParseUUIDPipe();
+
+/**
+ * The Email Verifier (ADR 0110). Part of contact management, so every plan has it: it needs no provider and costs
+ * nothing to run.
+ */
+@Controller('email-verifier')
+export class EmailVerifierController {
+  constructor(private readonly verifier: EmailVerifierService) {}
+
+  @Get()
+  @RequirePermissions('contacts:read')
+  list(@Auth() auth: AuthContext, @Query(new ZodPipe(emailVerifierQuerySchema)) q: EmailVerifierQuery) {
+    return this.verifier.list(auth, q);
+  }
+
+  @Post('lookup')
+  @HttpCode(200)
+  @RequirePermissions('contacts:read')
+  lookup(@Auth() auth: AuthContext, @Body(new ZodPipe(emailLookupSchema)) body: EmailLookupInput) {
+    return this.verifier.lookup(auth, body.emails);
+  }
+
+  @Post('verify')
+  @HttpCode(200)
+  @RequirePermissions('contacts:write')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  verify(@Auth() auth: AuthContext, @Body(new ZodPipe(emailVerifySchema)) body: EmailVerifyInput) {
+    return this.verifier.queue(auth, body);
+  }
+
+  @Post('check')
+  @HttpCode(200)
+  @RequirePermissions('contacts:write')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  check(@Auth() auth: AuthContext, @Body(new ZodPipe(emailCheckSchema)) body: EmailCheckInput) {
+    return this.verifier.checkNow(auth, body.email);
+  }
+}
+
+/** The email pattern builder on a company's Employees / POCs section (ADR 0110). */
+@Controller('companies/:id/email-pattern')
+export class EmailPatternController {
+  constructor(private readonly patterns: EmailPatternsService) {}
+
+  @Post('preview')
+  @HttpCode(200)
+  @RequirePermissions('companies:read', 'contacts:read')
+  preview(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(emailPatternPreviewSchema)) body: EmailPatternPreviewInput) {
+    return this.patterns.preview(auth, id, body);
+  }
+
+  @Post('apply')
+  @HttpCode(200)
+  @RequirePermissions('companies:read', 'contacts:write')
+  apply(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(emailPatternApplySchema)) body: EmailPatternApplyInput, @Meta() meta: RequestMeta) {
+    return this.patterns.apply(auth, id, body, meta);
+  }
+}

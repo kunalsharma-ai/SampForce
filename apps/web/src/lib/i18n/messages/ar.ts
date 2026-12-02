@@ -55,6 +55,7 @@ export const ar: Messages = {
   'module.communication': 'البريد والتواصل',
   'module.sequences': 'تسلسلات البريد',
   'module.finder': 'البحث عن البريد',
+  'module.email-verifier': 'مدقق البريد',
   'module.prospects': 'قوائم العملاء المستهدفين',
   'module.website-enquiries': 'استفسارات الموقع',
   'module.meetings': 'الاجتماعات',

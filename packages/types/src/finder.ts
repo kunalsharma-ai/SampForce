@@ -18,7 +18,11 @@ export const finderSearchSchema = z
 export type FinderSearchInput = z.infer<typeof finderSearchSchema>;
 
 /** Patterns for a person's address, written with {first}, {last}, {f} and {l}. */
-export const EMAIL_PATTERNS = ['{first}.{last}', '{first}', '{f}{last}', '{first}{last}', '{first}_{last}', '{f}.{last}', '{last}.{first}', '{first}{l}', '{last}'] as const;
+export const EMAIL_PATTERNS = [
+  '{first}.{last}', '{first}', '{f}{last}', '{first}{last}', '{first}_{last}', '{f}.{last}', '{last}.{first}', '{first}{l}', '{last}',
+  // Added for the email pattern builder (ADR 0109); appended so the finder's first-match order is unchanged.
+  '{first}-{last}', '{last}{first}', '{last}{f}', '{last}_{first}', '{first}.{l}', '{f}_{last}', '{last}.{f}',
+] as const;
 export type EmailPattern = (typeof EMAIL_PATTERNS)[number];
 
 export type DomainSource = 'given' | 'dealflow' | 'website' | 'provider';

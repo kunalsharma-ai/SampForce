@@ -24,6 +24,7 @@ export * from './security';
 export * from './sequences';
 export * from './extension';
 export * from './finder';
+export * from './email-verifier';
 export * from './intelligence';
 export * from './meetings';
 export * from './portal';

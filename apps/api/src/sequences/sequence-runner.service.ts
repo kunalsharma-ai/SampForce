@@ -1,3 +1,4 @@
+import { recordBounce } from '../email-verifier/bounce';
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { createHmac } from 'node:crypto';
 import { Prisma, type IntegrationConnection, type Sequence, type SequenceEnrollment, type TenantTx } from '@dealflow/database';
@@ -351,7 +352,8 @@ export class SequenceRunner implements OnModuleInit {
       if (type === 'BOUNCED') {
         // Flag the address for a check before anyone writes to it again (scenario 4).
         await tx.lead.updateMany({ where: { tenantId, email: { equals: msg.toAddress, mode: 'insensitive' }, deletedAt: null }, data: { emailStatus: 'bounced' } });
-        await tx.contact.updateMany({ where: { tenantId, email: { equals: msg.toAddress, mode: 'insensitive' }, deletedAt: null }, data: { emailStatus: 'bounced' } });
+        await tx.contact.updateMany({ where: { tenantId, email: { equals: msg.toAddress, mode: 'insensitive' }, deletedAt: null }, data: { emailStatus: 'bounced' } });        // The Email Verifier shows the same state (ADR 0110).
+        await recordBounce(tx, tenantId, msg.toAddress);
       }
       if (type === 'OPENED') await tx.sequenceMessage.update({ where: { id: msg.id }, data: { openCount: { increment: 1 }, openedAt: msg.openedAt ?? now } });
       if (type === 'CLICKED') await tx.sequenceMessage.update({ where: { id: msg.id }, data: { clickCount: { increment: 1 }, clickedAt: msg.clickedAt ?? now, openedAt: msg.openedAt ?? now } });

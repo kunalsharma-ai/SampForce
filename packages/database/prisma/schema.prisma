@@ -624,6 +624,7 @@ model Tenant {
   leadOwnerChanges       LeadOwnerChange[]
   companyFiles           CompanyFile[]
   companyLogos           CompanyLogo[]
+  emailChecks            EmailCheck[]
   companyEnrichments     CompanyEnrichment[]
   leadDrafts             LeadDraft[]
   sampbidxTransfers      SampbidxTransfer[]
@@ -1547,6 +1548,46 @@ model CompanyEnrichment {
   /// Relation lookups (counts, "has any" filters) match on this field alone, so it needs its own index.
   @@index([companyId])
   @@map("company_enrichments")
+}
+
+/// The Email Verifier's state of one address in a workspace (ADR 0110). One document per address, so every page that
+/// shows the address shows the same status. Addresses themselves stay on contacts, companies and leads.
+model EmailCheck {
+  id           String    @id @default(uuid()) @map("_id")
+  tenantId     String    @map("tenant_id")
+  /// Lower case.
+  email        String
+  domain       String
+  /// valid, invalid, catch_all, unknown, risky or bounced (EMAIL_STATUSES); null = queued, never checked.
+  status       String?
+  /// EMAIL_CHECK_REASONS.
+  reason       String?
+  mx           String?
+  smtpCode     Int?      @map("smtp_code")
+  smtpMessage  String?   @map("smtp_message")
+  role         Boolean   @default(false)
+  disposable   Boolean   @default(false)
+  free         Boolean   @default(false)
+  checkedAt    DateTime? @map("checked_at")
+  /// Set while the address waits for the worker; cleared when it is checked.
+  queuedAt     DateTime? @map("queued_at")
+  /// When the worker may claim it (also its lease while being checked).
+  nextRunAt    DateTime? @map("next_run_at")
+  attempts     Int       @default(0)
+  requestedById String?  @map("requested_by_id")
+  /// Built by the email pattern builder: the pattern and the known address it was learned from.
+  guessed      Boolean   @default(false)
+  guessPattern String?   @map("guess_pattern")
+  guessFrom    String?   @map("guess_from")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, email])
+  @@index([nextRunAt])
+  @@index([tenantId, status])
+  @@map("email_checks")
 }
 
 model CompanyLogo {
