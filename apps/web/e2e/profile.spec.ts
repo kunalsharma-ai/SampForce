@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { signUp } from './helpers';
+import { signUp, legacyInvite } from './helpers';
 
 /**
  * Personal profiles (ADR 0087): a person adds and crops a photo, writes a headline, quote and bio, adds contact
  * details and "ask me about" topics, picks a cover and sets a mood. Teammates see the photo and mood on avatars and
- * open the profile card from Team Management and team chat.
+ * open the profile card from Settings > Workspaces and team chat.
  */
 const ORIGIN = { origin: 'http://localhost:3000' };
 /** Set PREVIEW_DIR to save screenshots of each screen (used for previews). */
@@ -28,7 +28,7 @@ async function shot(page: Page, name: string) {
 
 /** A teammate in the signed-in workspace, with their own profile and mood set through the API. */
 async function teammate(browser: Browser, page: Page, name: string) {
-  const inv = await (await page.request.post('/api/v1/tenants/current/invitations', { headers: ORIGIN, data: { email: `${name.split(' ')[0]!.toLowerCase()}-${Date.now()}@example.com`, roleKey: 'member' } })).json();
+  const inv = await legacyInvite(page, `${name.split(' ')[0]!.toLowerCase()}-${Date.now()}@example.com`);
   const ctx = await browser.newContext();
   const res = await ctx.request.post('/api/v1/auth/invitations/accept', { headers: ORIGIN, data: { token: inv.inviteUrl.split('/invite/')[1], name, password: 'a-long-password-1' } });
   expect(res.ok(), await res.text()).toBe(true);
@@ -127,9 +127,9 @@ test('a person builds a profile with a cropped photo, quote, bio and mood, and t
   await page.getByRole('dialog').getByRole('button', { name: 'Clear mood' }).click();
   await expect(page.locator('[data-mood-button]')).toContainText('Set your mood');
 
-  // Teammates: Priya's avatar carries her mood, and her card opens from Team Management.
-  await page.goto('/app/team');
-  const row = page.getByRole('row', { name: /Priya Nair/ });
+  // Teammates: Priya's avatar carries her mood, and her card opens from Settings > Workspaces (ADR 0112).
+  await page.goto('/app/settings/workspaces');
+  const row = page.locator('[data-super-person^="priya-"]');
   await expect(row.locator('[data-mood]')).toHaveText('☕');
   await row.getByRole('button', { name: 'View the profile of Priya Nair' }).click();
   const card = page.locator('[data-person-card]');

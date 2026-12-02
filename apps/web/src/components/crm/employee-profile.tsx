@@ -13,6 +13,7 @@ import { type MessageKey, useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
 import { DetailList } from './record-detail';
 import { CountryFlag, StatusChip } from './status-chip';
+import { EmailStatusIcon } from '@/components/email/email-status-icon';
 
 /** The employee's relationship with the team at a glance (section 3.2 of the specification). */
 export function EmployeeRelationship({ contact: c }: { contact: ContactRow }) {
@@ -95,7 +96,8 @@ export function EmployeeDetails({ contact: c }: { contact: ContactRow }) {
     list.length ? (
       <ul className="space-y-1">
         {list.map((p) => (
-          <li key={p.value}>
+          <li key={p.value} className="flex min-w-0 flex-wrap items-center gap-1">
+            {scheme === 'mailto' && <EmailStatusIcon email={p.value} />}
             <a className="inline-flex min-h-6 items-center break-all text-primary hover:underline" href={`${scheme}:${p.value}`}>
               {p.value}
             </a>

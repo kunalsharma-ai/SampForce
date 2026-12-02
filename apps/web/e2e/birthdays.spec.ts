@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { approveMobile, E2E_DATABASE_URL, signUp } from './helpers';
+import { approveMobile, E2E_DATABASE_URL, signUp, legacyInvite } from './helpers';
 
 /**
  * Birthdays (ADR 0087): a person adds their date of birth on My profile, keeps or shares the year, and on the day
@@ -29,7 +29,7 @@ async function axe(page: Page) {
 
 /** A teammate in the signed-in workspace; returns their browser context and user id. */
 async function teammate(browser: Browser, page: Page, name: string) {
-  const inv = await (await page.request.post('/api/v1/tenants/current/invitations', { headers: ORIGIN, data: { email: `${name.split(' ')[0]!.toLowerCase()}-${Date.now()}@example.com`, roleKey: 'member' } })).json();
+  const inv = await legacyInvite(page, `${name.split(' ')[0]!.toLowerCase()}-${Date.now()}@example.com`);
   const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 }, deviceScaleFactor: PREVIEW_DIR ? 2 : 1 });
   const res = await ctx.request.post('/api/v1/auth/invitations/accept', { headers: ORIGIN, data: { token: inv.inviteUrl.split('/invite/')[1], name, password: 'a-long-password-1' } });
   expect(res.ok(), await res.text()).toBe(true);

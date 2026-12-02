@@ -189,6 +189,11 @@ export const validation = {
   'Import up to 25 people at a time': ['Importa hasta 25 personas a la vez', 'Importez jusqu’à 25 personnes à la fois', 'Importieren Sie bis zu 25 Personen auf einmal', 'استورد حتى 25 شخصًا في كل مرة'],
   'Choose at least one person': ['Elige al menos una persona', 'Choisissez au moins une personne', 'Wählen Sie mindestens eine Person', 'اختر شخصًا واحدًا على الأقل'],
   'Enter both first and last name, or neither': ['Introduce nombre y apellido, o ninguno de los dos', 'Saisissez le prénom et le nom, ou aucun des deux', 'Geben Sie Vor- und Nachnamen ein oder keines von beiden', 'أدخل الاسم الأول واسم العائلة معًا أو لا تدخل أيًا منهما'],
+  // Email Verifier and email pattern builder (ADR 0110)
+  'Choose the addresses to check, or check all': ['Elige las direcciones que quieres comprobar, o compruébalas todas', 'Choisissez les adresses à vérifier, ou vérifiez-les toutes', 'Wählen Sie die zu prüfenden Adressen oder prüfen Sie alle', 'اختر العناوين المراد التحقق منها، أو تحقق منها كلها'],
+  'Enter a domain like company.com': ['Introduce un dominio como empresa.com', 'Saisissez un domaine comme entreprise.com', 'Geben Sie eine Domain wie firma.com ein', 'أدخل نطاقًا مثل company.com'],
+  'Enter the first name': ['Introduce el nombre', 'Saisissez le prénom', 'Geben Sie den Vornamen ein', 'أدخل الاسم الأول'],
+  'Choose at least one employee': ['Elige al menos un empleado', 'Choisissez au moins un employé', 'Wählen Sie mindestens einen Mitarbeiter', 'اختر موظفًا واحدًا على الأقل'],
   'Enter a company name or website': ['Introduce un nombre de empresa o un sitio web', 'Saisissez un nom d’entreprise ou un site web', 'Geben Sie einen Firmennamen oder eine Website ein', 'أدخل اسم شركة أو موقعًا إلكترونيًا'],
   'Use YYYY, YYYY-Qn or YYYY-MM': ['Usa AAAA, AAAA-Tn o AAAA-MM', 'Utilisez AAAA, AAAA-Tn ou AAAA-MM', 'Verwenden Sie JJJJ, JJJJ-Qn oder JJJJ-MM', 'استخدم YYYY أو YYYY-Qn أو YYYY-MM'],
   'Best case must start below commit': ['El mejor caso debe empezar por debajo del compromiso', 'Le meilleur scénario doit commencer sous l’engagement', 'Best Case muss unter Commit beginnen', 'يجب أن تبدأ أفضل حالة أقل من الالتزام'],

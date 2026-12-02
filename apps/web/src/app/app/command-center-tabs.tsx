@@ -7,6 +7,7 @@ import { ExecutiveDashboard } from '@/components/command-center/executive-dashbo
 import { OnboardingChecklist } from '@/components/command-center/onboarding';
 import { ManagerDashboard } from '@/components/command-center/manager-dashboard';
 import { SeniorDashboard } from '@/components/command-center/senior-dashboard';
+import { LearningOnDashboard } from '@/components/learning/dashboard-card';
 import { HomeNotifications } from '@/components/notifications/home-notifications';
 import { PageHeader } from '@/components/page-header';
 import { YourTargets } from '@/components/workspace-work/targets';
@@ -50,6 +51,7 @@ export function CommandCenter() {
   const hasTargets = useHasFeature('sales_target_management');
   const hasNotifications = useHasFeature('notifications');
   const hasChat = useHasFeature('team_chat');
+  const hasLearning = useHasFeature('learning');
   const ctx = useCommandCenterContext(!!session && !session.restriction && canDashboard);
   if (!session || (canDashboard && ctx.isPending && !session.restriction))
     return <Skeleton className="h-96" aria-label={t('Loading')} />;
@@ -119,12 +121,13 @@ export function CommandCenter() {
         </div>
       )}
       {view === 'overview' && <LevelDashboard level={level} />}
-      {(hasTasks || hasTargets || hasNotifications) && (
+      {(hasTasks || hasTargets || hasNotifications || hasLearning) && (
         <div className={view === 'workspace' || view === 'overview' ? 'mt-4 space-y-4' : 'mb-4 space-y-4'}>
           {/* The home dashboard's way to notifications (ADR 0075). The role dashboard draws its own target rings. */}
           {hasNotifications && <HomeNotifications />}
           {hasTasks && <TodayTasksStrip />}
           {hasTasks && <TasksForYou />}
+          {hasLearning && <LearningOnDashboard />}
           {hasTargets && view !== 'workspace' && <YourTargets />}
         </div>
       )}

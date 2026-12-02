@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { signUp } from './helpers';
+import { signUp, legacyInvite } from './helpers';
 
 const ORIGIN = { origin: 'http://localhost:3000' };
 
@@ -99,8 +99,8 @@ test('saved views keep the layout, can be shared, and reopen next time', async (
   await expect(page.getByLabel('Filter by status')).toHaveValue('QUALIFIED');
 
   // A teammate sees the shared view but cannot change it.
-  const inv = await page.request.post('/api/v1/tenants/current/invitations', { data: { email: `mate-${Date.now()}@example.com`, roleKey: 'member' }, headers: ORIGIN });
-  const url = (await inv.json()).inviteUrl as string;
+  const inv = await legacyInvite(page, `mate-${Date.now()}@example.com`);
+  const url = inv.inviteUrl;
   const ctx = await browser.newContext();
   const p2 = await ctx.newPage();
   await p2.goto(url.replace(/^https?:\/\/[^/]+/, ''));

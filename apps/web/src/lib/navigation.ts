@@ -23,9 +23,12 @@ import {
   HeartHandshake,
   KanbanSquare,
   LayoutDashboard,
+  LayoutTemplate,
   LineChart,
   type LucideIcon,
   Mail,
+  MailCheck,
+  MailOpen,
   Mails,
   MailSearch,
   Megaphone,
@@ -65,6 +68,8 @@ export interface ModuleDef {
    * finds them.
    */
   inMenu?: false;
+  /** Where the menu entry leads when it is not /app/<slug> (Team Management became Workspaces, ADR 0112). */
+  href?: string;
 }
 
 /** The 30 sidebar modules. Every entry routes to a real page: either the module or its roadmap. */
@@ -125,6 +130,12 @@ export const MODULES: ModuleDef[] = [
   { slug: 'activities', label: 'Sales Activities', icon: Activity, group: 'Engage', status: 'available', phase: 2,
     summary: 'Calls, emails, meetings, notes and tasks.',
     capabilities: ['Task management with reminders', 'Activity logging from any record', 'Team activity reporting'] },
+  { slug: 'mail', label: 'Mail', icon: MailOpen, group: 'Engage', status: 'available', phase: 9,
+    summary: 'Your own mailbox in SampForce: every email you receive and send, over IMAP and SMTP (Outlook, Microsoft 365, Gmail and others).',
+    capabilities: ['Inbox, Sent and every folder', 'Compose, reply, reply all and forward with attachments', 'Microsoft sign-in or app password', 'Emails with your contacts logged in the CRM'] },
+  { slug: 'email-templates', label: 'Email Templates', icon: LayoutTemplate, group: 'Engage', status: 'available', phase: 9,
+    summary: 'Ready-made emails grouped by activity (Bids, Project management, Follow-ups and your own), filled in for the recipient when you write.',
+    capabilities: ['Activities with their own colour and icon', 'Ready-made Bids and Project management templates', 'Recipient name filled in from the CRM or the To address', 'Pick a template in Mail and on any contact'] },
   { slug: 'communication', label: 'Email & Communication', icon: Mail, group: 'Engage', status: 'available', phase: 3,
     summary: 'Email with your contacts, synced from Gmail or Microsoft 365.',
     capabilities: ['Gmail and Microsoft 365 sync (requires OAuth app credentials)', 'Send from your own mailbox', 'Templates and sequences (see Email Sequences)', 'Shared inboxes (later phase)'] },
@@ -134,6 +145,9 @@ export const MODULES: ModuleDef[] = [
   { slug: 'finder', label: 'Email Finder', icon: MailSearch, group: 'Engage', status: 'available', phase: 9,
     summary: 'Find work email addresses for a company or a person from their public website, with an optional data provider.',
     capabilities: ['Company website lookup', 'Address pattern detection', 'Mail server check', 'Optional Hunter.io key'] },
+  { slug: 'email-verifier', label: 'Email Verifier', icon: MailCheck, group: 'Engage', status: 'available', phase: 9,
+    summary: 'Every email address in your CRM with a status icon: valid, invalid, accept-all, unknown or risky. Free and rule-based (ADR 0110).',
+    capabilities: ['Verify all in the background', 'Domain, mail server and mailbox checks', 'Accept-all detection', 'Same icon on every page'] },
   { slug: 'prospects', label: 'Prospect Lists', icon: ListChecks, group: 'Engage', status: 'available', phase: 9,
     summary: 'Lists of people to contact, from files, the browser extension or Apollo.io, kept out of the CRM until you add them.',
     capabilities: ['CSV and Excel import with column mapping', 'Filters by industry, country, size and title', 'Duplicate removal, move and copy', 'Send a list to a sequence and track results'] },
@@ -178,8 +192,8 @@ export const MODULES: ModuleDef[] = [
     capabilities: ['Admin-chosen scoring rules with daily limits', 'Personal and team leaderboards', 'Badges and target progress', 'Competitions and team challenges'], inMenu: false },
   { slug: 'my-organization', label: 'My Organization', icon: Landmark, group: 'Organization', status: 'available', phase: 1,
     summary: 'Your own company profile, documents, credentials and the links you share with clients.', capabilities: [] },
-  { slug: 'team', label: 'Team Management', icon: Users, group: 'Organization', status: 'available', phase: 1,
-    summary: 'Members, roles and permissions.', capabilities: [] },
+  { slug: 'team', label: 'Workspaces', icon: Users, group: 'Organization', status: 'available', phase: 1, href: '/app/settings/workspaces',
+    summary: 'Create Manager and Executive Workspaces, invite their people and choose what each may use.', capabilities: [] },
   { slug: 'integrations', label: 'Integrations', icon: Plug, group: 'Organization', status: 'available', phase: 1,
     summary: 'Connection status for every integration.', capabilities: [] },
   { slug: 'marketplace', label: 'Marketplace', icon: Store, group: 'Organization', status: 'planned', phase: LATER,
@@ -212,7 +226,7 @@ export function phaseLabel(phase: number, short = false): string {
 }
 
 export function moduleHref(m: ModuleDef): string {
-  return m.slug ? `/app/${m.slug}` : '/app';
+  return m.href ?? (m.slug ? `/app/${m.slug}` : '/app');
 }
 
 export function findModule(slug: string): ModuleDef | undefined {

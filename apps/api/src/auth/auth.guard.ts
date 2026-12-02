@@ -23,7 +23,8 @@ import { featureNotIncluded, hasFeature, ssoEnforcedNow } from '../billing/entit
 import { PrismaService } from '../common/prisma.service';
 import { ACCESS_COOKIE } from './cookies';
 import { TokenService } from './token.service';
-import { deactivatedAbove, levelOf } from '../workspaces/access';
+import { deactivatedAbove, levelOf, resolveWorkspaceAccess } from '../workspaces/access';
+import { permissionsFromGrants } from '../workspaces/route-access';
 import { workspaceRulesFor } from '../workspaces/workspace-rules';
 
 /**
@@ -98,7 +99,7 @@ export class AuthGuard implements CanActivate {
           sessionId: claims.sid,
           membershipId: membership.id,
           roleKey: membership.role.key,
-          permissions: membership.role.permissions,
+          permissions: await this.permissionsOf(claims.tid, membership.role.permissions, membership.workspaceNodeId ?? null),
           recordScope: membership.role.recordScope,
           viewOthersDetails: membership.role.viewOthersDetails,
           workspaceNodeId: membership.workspaceNodeId ?? null,
@@ -220,6 +221,18 @@ export class AuthGuard implements CanActivate {
 
   /** A browser extension connection: a session of its own, limited to the extension scopes. */
   /** Whether the person's workspace, or one above it, is deactivated, deleted (W4) or blacklisted for now. */
+  /**
+   * A person below the Super Workspace holds their level's role plus whatever their workspace was given (ADR 0112),
+   * so the Super Workspace's ticks in the Permission Center are what they may do. People in the Super Workspace keep
+   * their role's permissions.
+   */
+  private async permissionsOf(tenantId: string, rolePermissions: string[], nodeId: string | null): Promise<string[]> {
+    if (!nodeId) return rolePermissions;
+    const access = await this.prisma.run({ tenantId }, (tx) => resolveWorkspaceAccess(tx, tenantId, nodeId));
+    if (access.level === 'SUPER') return rolePermissions;
+    return [...new Set([...rolePermissions, ...permissionsFromGrants(access.features, access.actions)])];
+  }
+
   private async workspaceBlock(tenantId: string, userId: string, nodeId: string | null): Promise<{ until: Date | null } | null> {
     return this.prisma.run({ tenantId, userId }, (tx) => deactivatedAbove(tx, tenantId, nodeId));
   }

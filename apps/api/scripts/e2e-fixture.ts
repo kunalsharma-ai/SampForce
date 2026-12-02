@@ -11,8 +11,12 @@
  *   { "action": "featureOverride", "tenantId": "...", "feature": "sampbidx_chat", "enabled": true }
  *   { "action": "featureOverrides", "tenantId": "...", "features": { "leads_section": true, "accounts_section": true } }
  *   { "action": "workspaceRules", "tenantId": "...", "override": { "managerHiddenSections": ["quotes"] } | null }
+ *   { "action": "legacyInvite", "tenantId": "...", "invitedById": "...", "email": "...", "roleKey": "member" }
+ *     prints {"token":"..."}: an invitation into the Super Workspace as companies had before ADR 0112 made it one
+ *     person's. The app no longer creates these, but existing ones still join; suites that need a second person at
+ *     Super level (a viewer, an admin) arrange one this way.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createPrismaClient, type TenantTx, withDbContext } from '@dealflow/database';
 import { storeEmail } from '../src/integrations/threading';
 
@@ -24,7 +28,8 @@ type Fixture =
   | { action: 'featureOverride'; tenantId: string; feature: string; enabled: boolean }
   | { action: 'featureOverrides'; tenantId: string; features: Record<string, boolean> }
   | { action: 'backdateWorkSession'; tenantId: string; userId: string; hours: number; breakMinutes: number }
-  | { action: 'workspaceRules'; tenantId: string; override: Record<string, unknown> | null };
+  | { action: 'workspaceRules'; tenantId: string; override: Record<string, unknown> | null }
+  | { action: 'legacyInvite'; tenantId: string; invitedById: string; email: string; roleKey: string };
 
 const MAILBOX = 'me@seller.test';
 
@@ -113,6 +118,15 @@ async function main(): Promise<void> {
       await withDbContext(prisma, { tenantId: f.tenantId }, (tx) =>
         tx.subscription.updateMany({ where: { tenantId: f.tenantId }, data: { workspaceRules: (f.override ?? null) as never } }),
       );
+    } else if (f.action === 'legacyInvite') {
+      const token = randomBytes(32).toString('base64url');
+      await withDbContext(prisma, { tenantId: f.tenantId }, async (tx) => {
+        const role = await tx.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: f.tenantId, key: f.roleKey } } });
+        await tx.invitation.create({
+          data: { tenantId: f.tenantId, email: f.email.toLowerCase(), roleId: role.id, tokenHash: createHash('sha256').update(token).digest('hex'), invitedById: f.invitedById, workspaceNodeId: null, expiresAt: new Date(Date.now() + 7 * 86_400_000) },
+        });
+      });
+      process.stdout.write(JSON.stringify({ token }));
     } else {
       throw new Error(`Unknown fixture ${(f as { action?: string }).action}`);
     }

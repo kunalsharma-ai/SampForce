@@ -189,7 +189,7 @@ export class TenantsController {
   @Post('invitations')
   @RequirePermissions('members:manage')
   invite(@Auth() auth: AuthContext, @Body(new ZodPipe(invitationInputSchema)) body: InvitationInput, @Meta() meta: RequestMeta) {
-    return this.invitations.create(auth, body, meta);
+    return this.invitations.create(auth, { email: body.email, roleKey: body.roleKey, workspaceNodeId: body.workspaceId ?? null }, meta);
   }
 
   @NoPasswordConfirmation('Cancels an invitation; withdrawing access must stay quick')

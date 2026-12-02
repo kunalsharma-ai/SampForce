@@ -109,6 +109,17 @@ export const learningText = {
   'Choose who to assign it to': ['Elige a quién asignarlo', 'Choisissez à qui l’assigner', 'Wählen Sie, wem es zugewiesen wird', 'اختر من تُسنده إليه'],
   'Write a note or add a bookmark': ['Escribe una nota o añade un marcador', 'Rédigez une note ou ajoutez un signet', 'Schreiben Sie eine Notiz oder setzen Sie ein Lesezeichen', 'اكتب ملاحظة أو أضف إشارة مرجعية'],
   'Give the category a name': ['Ponle un nombre a la categoría', 'Donnez un nom à la catégorie', 'Geben Sie der Kategorie einen Namen', 'أعطِ الفئة اسمًا'],
+  // Library, playlists, feedback and notes (ADR 0109)
+  'One of the chosen workspaces does not exist any more. Reload and choose again.': ['Uno de los espacios elegidos ya no existe. Recarga y vuelve a elegir.', 'L’un des espaces choisis n’existe plus. Rechargez et choisissez à nouveau.', 'Einer der gewählten Arbeitsbereiche existiert nicht mehr. Laden Sie neu und wählen Sie erneut.', 'إحدى مساحات العمل المختارة لم تعد موجودة. أعد التحميل واختر مجددًا.'],
+  'One of the chosen courses is not one you can add. Reload and choose again.': ['Uno de los cursos elegidos no se puede añadir. Recarga y vuelve a elegir.', 'L’un des cours choisis ne peut pas être ajouté. Rechargez et choisissez à nouveau.', 'Einer der gewählten Kurse kann nicht hinzugefügt werden. Laden Sie neu und wählen Sie erneut.', 'لا يمكنك إضافة إحدى الدورات المختارة. أعد التحميل واختر مجددًا.'],
+  'Publish at least one course of the playlist before sending it.': ['Publica al menos un curso de la lista antes de enviarla.', 'Publiez au moins un cours de la playlist avant de l’envoyer.', 'Veröffentlichen Sie mindestens einen Kurs der Playlist, bevor Sie sie senden.', 'انشر دورة واحدة على الأقل من قائمة التشغيل قبل إرسالها.'],
+  'Only the workspace that made this playlist can change it.': ['Solo el espacio que creó esta lista puede cambiarla.', 'Seul l’espace qui a créé cette playlist peut la modifier.', 'Nur der Arbeitsbereich, der diese Playlist erstellt hat, kann sie ändern.', 'مساحة العمل التي أنشأت قائمة التشغيل هذه وحدها يمكنها تغييرها.'],
+  'Only the Super Workspace and managers can see other people’s learning.': ['Solo el espacio Super y los responsables pueden ver el aprendizaje de otras personas.', 'Seuls l’espace Super et les managers peuvent voir la formation des autres.', 'Nur der Super-Arbeitsbereich und Manager können das Lernen anderer sehen.', 'المساحة الرئيسية والمديرون وحدهم يمكنهم رؤية تعلّم الآخرين.'],
+  'Playlist not found.': ['Lista no encontrada.', 'Playlist introuvable.', 'Playlist nicht gefunden.', 'قائمة التشغيل غير موجودة.'],
+  'Choose 1 to 5 stars': ['Elige de 1 a 5 estrellas', 'Choisissez de 1 à 5 étoiles', 'Wählen Sie 1 bis 5 Sterne', 'اختر من 1 إلى 5 نجوم'],
+  'Add at least one course': ['Añade al menos un curso', 'Ajoutez au moins un cours', 'Fügen Sie mindestens einen Kurs hinzu', 'أضف دورة واحدة على الأقل'],
+  'Choose at least one course': ['Elige al menos un curso', 'Choisissez au moins un cours', 'Wählen Sie mindestens einen Kurs', 'اختر دورة واحدة على الأقل'],
+  'New feedback on a course': ['Nueva opinión sobre un curso', 'Nouvel avis sur un cours', 'Neues Feedback zu einem Kurs', 'ملاحظات جديدة على دورة'],
 } as const satisfies TextTable;
 
 /** Learning notifications: stored in English and translated when opened. */

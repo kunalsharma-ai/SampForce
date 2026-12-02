@@ -270,7 +270,13 @@ export class ConsoleService {
     for (const t of missing) {
       const counter = await this.prisma.counter.upsert({ where: { id: CUSTOMER_COUNTER }, create: { id: CUSTOMER_COUNTER, value: 1 }, update: { value: { increment: 1 } } });
       // Two Console requests at once may both try; the second finds the number already set and changes nothing.
-      await this.prisma.run({ tenantId: t.id }, (tx) => tx.tenant.updateMany({ where: { id: t.id, OR: [{ customerNumber: null }, { customerNumber: { isSet: false } }] }, data: { customerNumber: counter.value } }));
+      // If both write the client in the same moment, MongoDB refuses the later one as a write conflict: the other
+      // writer is giving it a number, and a listing that still finds it missing tries again (a number is skipped).
+      try {
+        await this.prisma.run({ tenantId: t.id }, (tx) => tx.tenant.updateMany({ where: { id: t.id, OR: [{ customerNumber: null }, { customerNumber: { isSet: false } }] }, data: { customerNumber: counter.value } }));
+      } catch (e) {
+        if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2034')) throw e;
+      }
     }
   }
 

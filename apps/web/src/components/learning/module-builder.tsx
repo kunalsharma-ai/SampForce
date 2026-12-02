@@ -31,6 +31,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BarChart3,
   BookOpenCheck,
   Check,
   CheckCircle2,
@@ -70,13 +71,16 @@ import { PageHelp } from '@/components/page-help';
 import { useT } from '@/lib/i18n';
 import { clockText, LEARNING_KEY, learningApi, parseClock, passMarkText, uploadLearningFile, useAssignees, useBank, useCategories, useModule, useModuleAssignments } from '@/lib/learning';
 import { CategoryChip, EmptyState, ErrorLine, pct, StatusBadge } from './bits';
+import { CourseProgress } from './course-progress';
 import { QuestionEditor } from './question-editor';
 
-type Step = 'details' | 'lessons' | 'questions' | 'marking' | 'assign' | 'history';
+type Step = 'details' | 'lessons' | 'questions' | 'marking' | 'assign' | 'progress' | 'history';
 const STEPS: Step[] = ['details', 'lessons', 'questions', 'marking', 'assign'];
+/** The step bar: the building steps, then who attempted the course and how they did (ADR 0109). */
+const BAR: Step[] = [...STEPS, 'progress'];
 
 /** Which steps are finished, for the step bar and to open the module where work is left. */
-function stepsDone(m: LearningModuleDetail): Record<Exclude<Step, 'history'>, boolean> {
+function stepsDone(m: LearningModuleDetail): Record<Exclude<Step, 'history' | 'progress'>, boolean> {
   const approved = m.questionList.filter((q) => q.approved);
   return {
     details: m.title.length >= 3 && !!(m.subject || m.description),
@@ -100,13 +104,14 @@ export function ModuleBuilder({ id }: { id: string }) {
   const [step, setStep] = useState<Step | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const m = q.data;
 
   useEffect(() => {
     if (!m || step) return;
     const asked = search.get('step') ?? search.get('tab');
     if (asked === 'people') return setStep('assign');
-    if (asked && (STEPS as string[]).includes(asked)) return setStep(asked as Step);
+    if (asked && (BAR as string[]).includes(asked)) return setStep(asked as Step);
     const done = stepsDone(m);
     setStep(STEPS.find((k) => !done[k as keyof typeof done]) ?? 'assign');
   }, [m, step, search]);
@@ -139,15 +144,15 @@ export function ModuleBuilder({ id }: { id: string }) {
     setError(null);
     try {
       await learningApi.removeModule(id);
-      void qc.invalidateQueries({ queryKey: [...LEARNING_KEY, 'manage'] });
-      router.push('/app/learning/manage');
+      void qc.invalidateQueries({ queryKey: LEARNING_KEY });
+      router.push('/app/learning');
     } catch (e) {
       setError(e);
       setBusy(false);
     }
   };
 
-  const done = stepsDone(m);
+  const done: Record<Exclude<Step, 'history'>, boolean> = { ...stepsDone(m), progress: m.stats.completed > 0 };
   const pending = m.questionList.filter((x) => !x.approved).length;
   const approvedCount = m.questionList.length - pending;
   const steps: [Exclude<Step, 'history'>, string, string, typeof Video][] = [
@@ -156,9 +161,10 @@ export function ModuleBuilder({ id }: { id: string }) {
     ['questions', t('Assignment'), pending ? t('{n} to review', { n: pending }) : t.plural('learning.questions', approvedCount), ClipboardList],
     ['marking', t('Marking'), t('Pass mark {score}', { score: passMarkText(m, t) }), Scale],
     ['assign', t('Send to'), t.plural('learning.people', m.stats.assigned), Send],
+    ['progress', t('Progress'), t('{done} of {all} completed', { done: m.stats.completed, all: m.stats.assigned }), BarChart3],
   ];
-  const at = STEPS.indexOf(current);
-  const next = at >= 0 && at < STEPS.length - 1 ? STEPS[at + 1]! : null;
+  const at = BAR.indexOf(current);
+  const next = at >= 0 && at < BAR.length - 1 ? BAR[at + 1]! : null;
   const go = (k: Step) => {
     setStep(k);
     const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -199,24 +205,36 @@ export function ModuleBuilder({ id }: { id: string }) {
                 <Archive className="size-4" aria-hidden /> {t('Archive')}
               </Button>
             )}
-            {m.canEdit && m.status === 'DRAFT' && m.stats.assigned === 0 && (
-              <Button onClick={remove} disabled={busy} variant="outline" className="border-white/40 bg-white/10 text-white hover:bg-rose-500/40">
+            {m.canEdit && (
+              <Button onClick={() => setConfirmDelete(true)} disabled={busy} variant="outline" className="border-white/40 bg-white/10 text-white hover:bg-rose-500/40" data-delete-course>
                 <Trash2 className="size-4" aria-hidden /> {t('Delete')}
               </Button>
             )}
           </div>
         </div>
       </section>
+      {confirmDelete && (
+        <div role="alertdialog" aria-labelledby="lrn-del-title" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-950 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100" data-confirm-delete>
+          <div className="min-w-0 flex-1">
+            <p id="lrn-del-title" className="font-semibold">{t('Delete this course?')}</p>
+            <p>{m.stats.assigned ? t('{n} people have it. Their progress, answers and notes on it are deleted too. Certificates already issued stay valid.', { n: m.stats.assigned }) : t('Its lessons, questions and files are deleted. This cannot be undone.')}</p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={() => setConfirmDelete(false)}>{t('Cancel')}</Button>
+            <Button onClick={remove} disabled={busy} className="bg-rose-600 text-white hover:bg-rose-700" data-confirm-delete-yes><Trash2 className="size-4" aria-hidden />{t('Delete course')}</Button>
+          </div>
+        </div>
+      )}
 
       <nav aria-label={t('Steps')} className="lrn-steps" data-steps>
-        <ol role="tablist" className="grid gap-2 sm:grid-cols-5">
+        <ol role="tablist" className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
           {steps.map(([key, label, sub, Icon], i) => (
             <li key={key} className="min-w-0">
-              <button role="tab" aria-selected={current === key} onClick={() => go(key)} className="lrn-step" data-step={key} data-done={done[key]} data-active={current === key}>
+              <button role="tab" aria-selected={current === key} onClick={() => go(key)} className="lrn-step h-full" data-step={key} data-done={done[key]} data-active={current === key}>
                 <span className="lrn-step-dot" aria-hidden>{done[key] ? <Check className="size-4" /> : i + 1}</span>
-                <span className="min-w-0 text-start">
-                  <span className="flex items-center gap-1.5 text-sm font-semibold"><Icon className="size-4 shrink-0" aria-hidden /><span className="truncate">{label}</span></span>
-                  <span className="block truncate text-xs text-muted-foreground">{sub}</span>
+                <span className="min-w-0 flex-1 text-start">
+                  <span className="flex items-start gap-1.5 text-sm font-semibold leading-snug"><Icon className="mt-0.5 size-4 shrink-0" aria-hidden /><span className="break-words">{label}</span></span>
+                  <span className="mt-0.5 block break-words text-xs leading-snug text-muted-foreground">{sub}</span>
                 </span>
               </button>
             </li>
@@ -241,6 +259,7 @@ export function ModuleBuilder({ id }: { id: string }) {
       {current === 'questions' && <Questions m={m} busy={busy} change={change} quiet={quiet} />}
       {current === 'marking' && <Marking m={m} busy={busy} change={change} />}
       {current === 'assign' && <Assign m={m} change={change} />}
+      {current === 'progress' && <CourseProgress moduleId={m.id} />}
       {current === 'history' && (
         <ol className="relative space-y-4 border-s ps-6">
           {m.history.map((h) => (
@@ -334,7 +353,7 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
   );
   return (
     <form onSubmit={submit} className="space-y-6" data-details-form>
-      <fieldset disabled={!m.canEdit} className="grid gap-6 lg:grid-cols-2">
+      <fieldset disabled={!m.canEdit} className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section className="lrn-tile space-y-4">
           <h3 className="font-semibold">{t('About the module')}</h3>
           <div className="space-y-1.5"><Label htmlFor="d-title">{t('Title')}</Label><Input id="d-title" value={f.title} onChange={(e) => set('title', e.target.value)} required minLength={3} maxLength={160} /></div>
@@ -362,13 +381,21 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
         <section className="space-y-4">
           <div className="lrn-tile space-y-4">
             <h3 className="font-semibold">{t('Who and when')}</h3>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5"><Label htmlFor="d-vis">{t('Visibility')}</Label>
-                <select id="d-vis" className={sel} value={f.visibility} onChange={(e) => set('visibility', e.target.value as typeof f.visibility)}>
-                  <option value="ASSIGNED">{t('Only people it is assigned to')}</option>
-                  <option value="OPEN">{t('Open to everyone below this workspace')}</option>
-                </select>
-              </div>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">{t('Visibility')}</legend>
+              {(
+                [
+                  ['OPEN', t('In the course library for everyone'), t('Every workspace in your organisation can see and take it.')],
+                  ['ASSIGNED', t('Only people it is sent to'), t('Hidden from the library for everyone else.')],
+                ] as const
+              ).map(([k, label, hint]) => (
+                <label key={k} className="lrn-option flex cursor-pointer items-start gap-2 p-3 text-sm" data-visibility={k}>
+                  <input type="radio" name="d-vis" checked={f.visibility === k} onChange={() => set('visibility', k)} className="mt-0.5 accent-violet-600" />
+                  <span className="min-w-0"><span className="block font-medium">{label}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="space-y-3">
               <div className="space-y-1.5"><Label htmlFor="d-resp">{t('Responsible manager')}</Label>
                 <select id="d-resp" className={sel} value={f.responsibleUserId} onChange={(e) => set('responsibleUserId', e.target.value)}>
                   <option value="">{m.responsible ? m.responsible.name : t('The creator')}</option>
@@ -393,7 +420,7 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
               {f.deadline === 'date' && <Input type="date" aria-label={t('Deadline')} value={f.dueAt} onChange={(e) => set('dueAt', e.target.value)} />}
               {f.deadline === 'days' && <Input type="number" min={1} max={365} aria-label={t('Days after assigning')} value={f.dueInDays} onChange={(e) => set('dueInDays', e.target.value)} />}
             </fieldset>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-3">
               <div className="space-y-1.5"><Label htmlFor="d-rem">{t('Reminders, days before the deadline')}</Label><Input id="d-rem" value={f.reminderDaysBefore} onChange={(e) => set('reminderDaysBefore', e.target.value)} placeholder="3, 1" /></div>
               <div className="space-y-1.5"><Label htmlFor="d-over">{t('After the deadline, remind every (days)')}</Label><Input id="d-over" type="number" min={1} max={30} placeholder={t('Never')} value={f.overdueEveryDays} onChange={(e) => set('overdueEveryDays', e.target.value)} /></div>
             </div>
@@ -964,7 +991,7 @@ function EditLesson({ m, lesson, change, onClose }: { m: LearningModuleDetail; l
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="top-[5%] max-h-[90dvh] max-w-2xl overflow-y-auto p-5 sm:p-6">
         <form onSubmit={save} className="space-y-3">
           <DialogTitle className="text-lg font-semibold">{t('Edit lesson')}</DialogTitle>
           <DialogDescription className="sr-only">{lesson.title}</DialogDescription>
@@ -1375,7 +1402,7 @@ function BankDialog({ m, change, onClose }: { m: LearningModuleDetail; change: C
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="top-[7%] max-h-[86dvh] max-w-2xl overflow-y-auto p-5 sm:p-6">
         <DialogTitle className="text-lg font-semibold">{t('Question bank')}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">{t('Questions saved from other modules. Copies are added; the bank keeps the original.')}</DialogDescription>
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search questions')} aria-label={t('Search questions')} className="my-3" />

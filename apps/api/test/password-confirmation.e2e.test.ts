@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { PASSWORD_CONFIRMATION_HEADER } from '@dealflow/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { api, asTenant, confirmationFor, inviteMember, ORIGIN, ownerClient, registerUser, startApp, type TestUser } from './helpers';
+import { api, asTenant, confirmationFor, inviteMember, ORIGIN, ownerClient, registerUser, startApp, type TestUser, teamWorkspace } from './helpers';
 
 /*
  * Password confirmation before destructive actions (workspace redesign W1, spec sections 6, 13, 14 and 17). The server
@@ -89,7 +89,7 @@ describe('password confirmation before deleting', () => {
   it('keeps quick removals quick: a saved view and an invitation need no password', async () => {
     const view = (await api(owner).post('/views', { entity: 'leads', name: 'Mine', filters: {}, columns: ['name'] })).body as { id?: string };
     if (view.id) await api(owner).delUnconfirmed(`/views/${view.id}`).expect((r) => expect([200, 204]).toContain(r.status));
-    const inv = (await api(owner).post('/tenants/current/invitations', { email: 'quick@buyer.test', roleKey: 'member' }).expect(201)).body as { id: string };
+    const inv = (await api(owner).post('/tenants/current/invitations', { email: 'quick@buyer.test', roleKey: 'member', workspaceId: await teamWorkspace(owner) }).expect(201)).body as { id: string };
     await api(owner).delUnconfirmed(`/tenants/current/invitations/${inv.id}`).expect((r) => expect([200, 204]).toContain(r.status));
   });
 

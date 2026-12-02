@@ -36,6 +36,12 @@ export class OrgIntegrationsController {
     return this.svc.builtIn(auth);
   }
 
+  /** Every connection the organisation has, in one list (ADR 0110). */
+  @Get('overview')
+  overview(@Auth() auth: AuthContext) {
+    return this.svc.overview(auth);
+  }
+
   @Get()
   list(@Auth() auth: AuthContext) {
     return this.svc.list(auth);

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
-import { signUp } from './helpers';
+import { signUp, legacyInvite } from './helpers';
 
 const ORIGIN = { origin: 'http://localhost:3000' };
 /** Set PREVIEW_DIR to save full-page screenshots of each screen (used for phase previews). */
@@ -35,7 +35,7 @@ test('an executive works from their dashboard, asks for a lead transfer, and the
 
   // Rahul is an executive reporting to the signed-in manager.
   const email = `rahul-${Date.now()}@example.com`;
-  const inv = await post(page.request, '/tenants/current/invitations', { email, roleKey: 'member' });
+  const inv = await legacyInvite(page, email);
   const rahulCtx = await browser.newContext({ baseURL: 'http://localhost:3000', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: PREVIEW_DIR ? 2 : 1 });
   await rahulCtx.request.post('/api/v1/auth/invitations/accept', { data: { token: inv.inviteUrl.split('/invite/')[1], name: 'Rahul Verma', password: 'a-long-password-1' }, headers: ORIGIN });
   const members = (await (await page.request.get('/api/v1/tenants/current/members')).json()) as Array<{ membershipId: string; userId: string; name: string }>;

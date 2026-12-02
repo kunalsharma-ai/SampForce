@@ -12,6 +12,7 @@ import { useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
 import { flagOf, initialsOf, useEnquiry, useEnquiryMutations } from '@/lib/website-enquiries';
 import { STATUS_TONE, TYPE_STYLE } from './enquiry-style';
+import { EmailWithStatus } from '@/components/email/email-status-icon';
 
 /** The panel that opens over the list (`?open=<id>`): everything the website sent, the follow-up and conversion. */
 export function EnquirySheet({ id, onClose }: { id: string | null; onClose: () => void }) {
@@ -71,7 +72,7 @@ function Detail({ d, onClose }: { d: EnquiryDetail; onClose: () => void }) {
           <h3 id="enq-contact" className="sr-only">
             {t('Contact details')}
           </h3>
-          {d.email && <Fact icon={Mail} label={t('Email')} value={<a className="text-primary underline-offset-4 hover:underline" href={`mailto:${d.email}`}>{d.email}</a>} />}
+          {d.email && <Fact icon={Mail} label={t('Email')} value={<EmailWithStatus email={d.email} />} />}
           {d.phone && <Fact icon={Phone} label={t('Phone')} value={<a className="text-primary underline-offset-4 hover:underline" href={`tel:${d.phone.replace(/\s+/g, '')}`}>{d.phone}</a>} />}
           {d.company && <Fact icon={Building2} label={t('Company')} value={d.company} />}
           {d.country && <Fact icon={Globe} label={t('Country')} value={`${flagOf(d.countryCode)} ${d.country}`.trim()} />}

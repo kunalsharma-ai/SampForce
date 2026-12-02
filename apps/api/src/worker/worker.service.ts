@@ -7,6 +7,7 @@ import { FollowUpCadenceService } from '../crm/follow-up-cadence.service';
 import { OrgExpiryRemindersService } from '../my-organization/org-expiry-reminders.service';
 import { LearningRemindersService } from '../learning/reminders.service';
 import { CompanyLogosService } from '../crm/company-logos.service';
+import { EmailVerifierService } from '../email-verifier/email-verifier.service';
 import { CompanyEnrichmentService } from '../crm/company-enrichment.service';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { AiRunner } from '../ai/ai-runner.service';
@@ -19,6 +20,7 @@ import { WorkflowExecutor } from '../automation/executor.service';
 import { ContractsService } from '../commercial/contracts.service';
 import { API_ENV, type ApiEnv } from '../common/env';
 import { IntegrationsService } from '../integrations/integrations.service';
+import { MailSyncService } from '../integrations/mail/mail-sync.service';
 import { SuccessService } from '../revenue/success.service';
 import { GamificationService } from '../gamification/gamification.service';
 import { WebsiteEnquirySync } from '../website-enquiries/website-enquiry-sync.service';
@@ -62,6 +64,8 @@ export interface WorkerTick {
   logos: number;
   /** Company auto-fill runs (ADR 0076). */
   autofills: number;
+  /** Addresses checked by the Email Verifier (ADR 0110). */
+  emailChecks: number;
   /** Phone notifications sent through Expo (ADR 0072, M8). */
   pushes: number;
   /** Closed companies whose 30 days passed, erased (workspace redesign W7). */
@@ -103,6 +107,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     private readonly teamApprovals: TeamApprovalsService,
     private readonly recycleBin: RecycleBinService,
     private readonly integrations: IntegrationsService,
+    private readonly mailSync: MailSyncService,
     private readonly aiRunner: AiRunner,
     private readonly contracts: ContractsService,
     private readonly success: SuccessService,
@@ -119,6 +124,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     private readonly reminders: CrmRemindersService,
     private readonly cadence: FollowUpCadenceService,
     private readonly logos: CompanyLogosService,
+    private readonly emailChecks: EmailVerifierService,
     private readonly autofill: CompanyEnrichmentService,
     private readonly pushes: MobilePushService,
     private readonly closures: CompanyClosureService,
@@ -168,7 +174,9 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
   }
 
   /** One pass over every queue. Relays first so new events start their workflows in the same tick. */
-  private lastConsoleSweep = 0;
+  // Counted from start-up: the Console sweeps read across every client (seconds on a large platform), so a freshly
+  // started worker does its own queues first and the first cross-client sweep waits one interval.
+  private lastConsoleSweep = Date.now();
   private lastLearningSweep = 0;
 
   async tick(): Promise<WorkerTick> {
@@ -178,7 +186,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const approvalsExpired = await this.approvals.expireDue();
     const teamApprovals = await this.teamApprovals.sweep();
     const deletedItemsPurged = await this.recycleBin.sweep();
-    const syncs = await this.integrations.syncDue();
+    const syncs = (await this.integrations.syncDue()) + (await this.mailSync.syncDue());
     const aiRuns = await this.aiRunner.runDue();
     const contracts = await this.contracts.runDue();
     const health = (await this.success.sweep()) + (await this.dealHealth.sweep());
@@ -192,6 +200,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const reminders = await this.reminders.sweep();
     const logos = await this.logos.runDue();
     const autofills = await this.autofill.runDue();
+    // New addresses anywhere in the CRM are queued first, so they are checked in the same pass (ADR 0110).
+    const emailChecks = (await this.emailChecks.discover()) + (await this.emailChecks.runDue());
     // After everything that notifies, so a reminder written in this pass reaches phones in the same pass.
     const pushes = await this.pushes.sendDue();
     const erasures = await this.closures.eraseDue();
@@ -215,7 +225,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       // The Overview's KPI values for today (C5b), once a day.
       await this.overview.snapshot();
     }
-    return { teamApprovals, deletedItemsPurged, events, executions, deliveries, approvalsExpired, syncs, aiRuns, contracts, health, billing, sequences, badges, websiteEnquiries, prospectImports, reminders, cadenceMoves, logos, autofills, pushes, erasures, consoleNotifications, clientHealth, sampbidxChat, taskPlans, recognition, orgDocuments, learningReminders };
+    return { teamApprovals, deletedItemsPurged, events, executions, deliveries, approvalsExpired, syncs, aiRuns, contracts, health, billing, sequences, badges, websiteEnquiries, prospectImports, reminders, cadenceMoves, logos, autofills, emailChecks, pushes, erasures, consoleNotifications, clientHealth, sampbidxChat, taskPlans, recognition, orgDocuments, learningReminders };
   }
 
   /** Runs ticks until the queues are idle (tests and the "run now" paths use this). */
@@ -236,5 +246,6 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     await this.running;
     await this.logos.settle();
     await this.autofill.settle();
+    await this.emailChecks.settle();
   }
 }

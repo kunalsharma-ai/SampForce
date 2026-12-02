@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { api, inviteMember, ownerClient, registerUser, setPlan, startApp, type TestUser } from './helpers';
+import { api, inviteMember, legacyInvitation, ownerClient, registerUser, setPlan, startApp, teamWorkspace, type TestUser } from './helpers';
 
 /*
  * Removing a person from the workspace completely (Team Management). The owner sees what moves first, types their
@@ -78,7 +78,7 @@ describe('removing people and deleting invitations', () => {
     expect(audit?.metadata).toMatchObject({ email: rep.email, handoverToId: ownerId });
 
     // They can be invited again cleanly.
-    await api(owner).post('/tenants/current/invitations', { email: rep.email, roleKey: 'member' }).expect(201);
+    await api(owner).post('/tenants/current/invitations', { email: rep.email, roleKey: 'member', workspaceId: await teamWorkspace(owner) }).expect(201);
   });
 
   it('removes someone with nothing to hand over without choosing a receiver', async () => {
@@ -120,8 +120,10 @@ describe('removing people and deleting invitations', () => {
 
   it('deletes accepted, revoked and pending invitation rows for good, with the password', async () => {
     const accepted = await inviteMember(app, owner, 'member');
-    const pending = (await api(owner).post('/tenants/current/invitations', { email: 'pending@removal.test', roleKey: 'member' }).expect(201)).body as { id: string };
-    const revoked = (await api(owner).post('/tenants/current/invitations', { email: 'revoked@removal.test', roleKey: 'owner' }).expect(201)).body as { id: string };
+    const pending = (await api(owner).post('/tenants/current/invitations', { email: 'pending@removal.test', roleKey: 'member', workspaceId: await teamWorkspace(owner) }).expect(201)).body as { id: string };
+    // An owner invitation from before the Super Workspace became one person's (ADR 0112): only those exist now.
+    await legacyInvitation(owner, 'revoked@removal.test', 'owner');
+    const revoked = ((await api(owner).get('/tenants/current/invitations').expect(200)).body as { id: string; email: string }[]).find((i) => i.email === 'revoked@removal.test')!;
     await api(owner).delUnconfirmed(`/tenants/current/invitations/${revoked.id}`).expect(204);
 
     const list = (await api(owner).get('/tenants/current/invitations').expect(200)).body as { id: string; email: string; status: string }[];

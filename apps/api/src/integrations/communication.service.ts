@@ -2,7 +2,7 @@ import { storeEmail } from './threading';
 import { ConflictException, HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { EmailMessage, IntegrationConnection, Meeting, TenantTx } from '@dealflow/database';
-import { type EmailRow, type IntegrationProviderKey, type MeetingRow, meetingPlatform, type SendEmailInput } from '@dealflow/types';
+import { type EmailRow, type MailboxProviderKey, type MeetingRow, meetingPlatform, type SendEmailInput } from '@dealflow/types';
 import { FollowUpCadenceService } from '../crm/follow-up-cadence.service';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
@@ -12,6 +12,7 @@ import { ActivitiesService } from '../crm/activities.service';
 import { assertRefs, notFound } from '../crm/crm-helpers';
 import { IntegrationsService, matchPeople } from './integrations.service';
 import { ProviderError, ReauthRequiredError } from './providers';
+import { MailService } from './mail/mail.service';
 
 export interface EmailQuery {
   contactId?: string;
@@ -28,6 +29,7 @@ export class CommunicationService {
     private readonly audit: AuditService,
     @Inject(API_ENV) private readonly env: ApiEnv,
     private readonly cadence: FollowUpCadenceService,
+    private readonly mail: MailService,
   ) {}
 
   listEmails(auth: AuthContext, q: EmailQuery): Promise<EmailRow[]> {
@@ -84,7 +86,7 @@ export class CommunicationService {
     const conn = await this.prisma.run(auth, async (tx) => {
       await assertRefs(tx, auth.tenantId, { contactId: input.contactId, leadId: input.leadId });
       const c = await this.mailboxFor(tx, auth.tenantId, auth.userId);
-      if (!c) throw new ConflictException({ code: 'NOT_CONNECTED', message: 'Connect your Google or Microsoft mailbox before sending email.' });
+      if (!c) throw new ConflictException({ code: 'NOT_CONNECTED', message: 'Connect your mailbox before sending email: Mail > Connect your mailbox (Outlook, Gmail or any IMAP mailbox), or Google / Microsoft 365 under Integrations.' });
       if ((await this.sentInLastDay(tx, c.id)) >= this.env.EMAIL_DAILY_SEND_LIMIT) {
         throw new HttpException(
           { code: 'SEND_LIMIT_REACHED', message: `You have reached the limit of ${this.env.EMAIL_DAILY_SEND_LIMIT} emails per day from SampForce.` },
@@ -127,9 +129,14 @@ export class CommunicationService {
   ): Promise<WithProvider<EmailMessage>> {
     let result: { providerMessageId: string | null; threadId: string | null };
     try {
-      const token = await this.prisma.run(auth, (tx) => this.integrations.accessToken(tx, conn));
       const providerThread = links.threadKey && !links.threadKey.startsWith('msg:') ? links.threadKey : undefined;
-      result = await this.integrations.adapters[conn.provider].sendMail(token, { from: conn.accountEmail, ...mail, ...(providerThread ? { threadId: providerThread } : {}) });
+      if (conn.provider === 'IMAP') {
+        // A person's own mailbox over SMTP (ADR 0111).
+        result = await this.mail.sendForCrm(conn, { from: conn.accountEmail, ...mail, ...(providerThread ? { threadId: providerThread } : {}) });
+      } else {
+        const token = await this.prisma.run(auth, (tx) => this.integrations.accessToken(tx, conn));
+        result = await this.integrations.adapters[conn.provider].sendMail(token, { from: conn.accountEmail, ...mail, ...(providerThread ? { threadId: providerThread } : {}) });
+      }
     } catch (err) {
       if (err instanceof ReauthRequiredError) throw new ConflictException({ code: 'REAUTH_REQUIRED', message: 'Your mailbox sign-in expired. Reconnect it in Integrations.' });
       if (err instanceof ProviderError) throw new ConflictException({ code: 'PROVIDER_ERROR', message: err.message });
@@ -196,7 +203,7 @@ export class CommunicationService {
   }
 }
 
-export type WithProvider<T> = T & { connection: { provider: IntegrationProviderKey } };
+export type WithProvider<T> = T & { connection: { provider: MailboxProviderKey } };
 
 export function toEmailRow(r: WithProvider<EmailMessage>): EmailRow {
   return {

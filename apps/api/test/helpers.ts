@@ -131,12 +131,38 @@ function confirmed(user: TestUser, build: () => request.Test) {
 export async function inviteMember(app: INestApplication, owner: TestUser, roleKey: string): Promise<TestUser & { userId: string }> {
   const email = `m-${randomUUID().slice(0, 8)}@example.com`;
   const password = 'a-long-password-1';
-  const inv = (await api(owner).post('/tenants/current/invitations', { email, roleKey }).expect(201)).body as { inviteUrl: string };
-  const token = inv.inviteUrl.split('/invite/')[1]!;
+  const token = await legacyInvitation(owner, email, roleKey);
   const agent = request.agent(app.getHttpServer());
   await agent.post('/api/v1/auth/invitations/accept').set('origin', ORIGIN).send({ token, name: `Member ${roleKey}`, password }).expect(200);
   const me = (await agent.get('/api/v1/auth/me').expect(200)).body as { user: { id: string } };
   return { agent, email, password, tenantId: owner.tenantId, userId: me.user.id };
+}
+
+/**
+ * An empty Manager Workspace to invite people into (ADR 0112: nobody is invited into the Super Workspace any more).
+ * `actions` narrows what it may do, for suites that check a refused action.
+ */
+export async function teamWorkspace(owner: TestUser, opts: { name?: string; actions?: Record<string, string[]> } = {}): Promise<string> {
+  const body = { level: 'MANAGER', name: opts.name ?? `Team ${randomUUID().slice(0, 6)}`, ...(opts.actions ? { actions: opts.actions } : {}) };
+  return ((await api(owner).post('/workspaces', body).expect(201)).body as { id: string }).id;
+}
+
+/**
+ * An invitation into the Super Workspace, written straight to the database as companies had them before ADR 0112 made
+ * the Super Workspace one person's. The API no longer creates these (it refuses with SUPER_WORKSPACE_ONE_PERSON), but
+ * existing ones still join, and most suites need a second person at Super level with a given role. Returns the token.
+ */
+export async function legacyInvitation(owner: TestUser, email: string, roleKey: string): Promise<string> {
+  const { randomBytes, createHash } = await import('node:crypto');
+  const me = (await owner.agent.get('/api/v1/auth/me').expect(200)).body as { user: { id: string } };
+  const token = randomBytes(32).toString('base64url');
+  await asTenant(owner.tenantId, async (tx) => {
+    const role = await tx.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: owner.tenantId, key: roleKey } } });
+    await tx.invitation.create({
+      data: { tenantId: owner.tenantId, email: email.toLowerCase(), roleId: role.id, tokenHash: createHash('sha256').update(token).digest('hex'), invitedById: me.user.id, workspaceNodeId: null, expiresAt: new Date(Date.now() + 7 * 86_400_000) },
+    });
+  });
+  return token;
 }
 
 /** Runs `fn` through the guarded client inside one workspace's context (for arranging test state). */

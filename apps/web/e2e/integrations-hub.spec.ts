@@ -45,17 +45,22 @@ test('the Console grants, the Super Workspace connects', async ({ browser, page 
   await signUp(page, 'Frequent Research');
   const me = (await (await page.request.get('/api/v1/auth/me')).json()) as { tenant: { id: string } };
 
-  // The Integrations tab: Connected, Available (Microsoft 365, Google Workspace, Dialer, Website enquiries first), and
-  // what is not in the plan, folded away.
+  // The Integrations tab (ADR 0110): one list of the organisation's connections, empty at first, and Add a connection
+  // opens a panel on the same page with what the plan includes (Microsoft 365, Google Workspace, Dialer, Website
+  // enquiries first in their groups).
   await page.goto('/app/integrations');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: 'API & Integrations' })).toBeVisible();
   await expect(main.getByRole('tab', { name: 'Integrations' })).toHaveAttribute('aria-selected', 'true');
   const hub = main.locator('[data-integrations-hub]');
-  await expect(hub.getByText('Nothing connected yet. Start with one of the integrations below.')).toBeVisible();
-  const available = hub.getByRole('list', { name: 'Available integrations' });
-  await expect(available.locator('[data-integration]').first()).toHaveAttribute('data-integration', 'microsoft_365');
-  for (const key of ['microsoft_365', 'google_workspace', 'cloud_dialer', 'website_enquiries']) await expect(available.locator(`[data-integration="${key}"]`)).toBeVisible();
+  await expect(hub.getByRole('heading', { name: 'Nothing connected yet' })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await hub.getByRole('button', { name: 'Add a connection' }).first().click();
+  const panel = page.getByRole('dialog');
+  await expect(page).toHaveURL(/\/app\/integrations\?open=add$/);
+  const available = panel.locator('[data-add-connection]');
+  await expect(available.getByRole('list', { name: 'Email' }).locator('[data-integration]').first()).toHaveAttribute('data-integration', 'microsoft_365');
+  for (const key of ['microsoft_365', 'google_workspace', 'cloud_dialer', 'website_enquiries', 'smtp']) await expect(available.locator(`[data-integration="${key}"]`)).toBeVisible();
   await expectNoA11yViolations(page);
   await shot(page, '01-super-integrations-tab', true);
 
@@ -95,20 +100,24 @@ test('the Console grants, the Super Workspace connects', async ({ browser, page 
   await expect(main.locator('[data-test-result="ok"]')).toContainText('It works');
   await shot(page, '05-super-custom-integration', true);
   await main.getByRole('button', { name: 'Test & save' }).click();
-  await expect(page).toHaveURL(/\/app\/integrations\/connections\/.+\?saved=1/);
-  await expect(main.getByRole('heading', { level: 1, name: 'Ops API' })).toBeVisible();
-  await expect(main.locator('[data-connection-state="connected"]')).toBeVisible();
+  // Saved: back on the Integrations page with the new connection open in the panel.
+  await expect(page).toHaveURL(/\/app\/integrations\?open=org:.+&saved=1/);
+  await expect(panel.getByRole('heading', { level: 2, name: 'Ops API' })).toBeVisible();
+  await expect(panel.locator('[data-connection-state="connected"]')).toBeVisible();
   await expect(page.locator('body')).not.toContainText(TOKEN);
-  await expect(main.getByText('••••1234')).toBeVisible();
-  await main.getByRole('button', { name: 'Test again' }).click();
-  await expect(main.locator('[data-test-result="ok"]')).toBeVisible();
+  await expect(panel.getByText('••••1234')).toBeVisible();
+  await panel.getByRole('button', { name: 'Test again' }).click();
+  await expect(panel.locator('[data-test-result="ok"]')).toBeVisible();
   await expectNoA11yViolations(page);
   await shot(page, '06-super-connection-page', true);
 
-  // Connected table on the Integrations tab.
-  await page.goto('/app/integrations');
-  const table = hub.getByRole('table', { name: 'Connected integrations' });
-  await expect(table.locator('[data-connection="custom_rest"]')).toContainText('Connected');
+  // Closing the panel shows the list: the connection, whether it works, and what was entered.
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/app\/integrations$/);
+  const row = hub.locator('[data-connection="custom_rest"]');
+  await expect(row).toHaveAttribute('data-connection-state', 'connected');
+  await row.getByRole('button', { name: /Ops API/ }).click();
+  await expect(row.getByText('••••1234')).toBeVisible();
   await shot(page, '07-super-connected-table', true);
 
   // The Console: permission only.
@@ -138,10 +147,11 @@ test('the Console grants, the Super Workspace connects', async ({ browser, page 
   await editor.getByLabel(/^Disabled/).check();
   await editor.getByRole('button', { name: 'Save permission' }).click();
   await expect(hubspot.locator('[data-permission="disabled"]')).toBeVisible();
-  await page.goto('/app/integrations');
-  await hub.locator('[data-unavailable] summary').click();
-  await expect(hub.getByRole('list', { name: 'Integrations not in your plan' }).locator('[data-integration="hubspot"]')).toBeVisible();
-  await expect(hub.getByText('This integration is not included in your current plan. Contact your administrator.')).toBeVisible();
+  // A disabled integration is no longer offered when adding a connection.
+  await page.goto('/app/integrations?open=add');
+  await panel.getByRole('searchbox', { name: 'Search integrations' }).fill('HubSpot');
+  await expect(panel.locator('[data-integration="hubspot"]')).toHaveCount(0);
+  await expect(panel.getByText('Nothing matches.', { exact: false })).toBeVisible();
   await shot(page, '08-super-not-in-plan', true);
 
   // Enabled for this one company, on the client's page.
@@ -196,14 +206,14 @@ test('the Console grants, the Super Workspace connects', async ({ browser, page 
   await main.getByRole('link', { name: `Connect ${name}` }).click();
   await main.getByLabel('API key').fill(TOKEN);
   await main.getByRole('button', { name: 'Test & save' }).click();
-  await expect(main.locator('[data-connection-state="connected"]')).toBeVisible();
-  await expect(main.getByText('Acme Ops', { exact: true })).toBeVisible();
+  await expect(panel.locator('[data-connection-state="connected"]')).toBeVisible();
+  await expect(panel.getByText('Acme Ops', { exact: true })).toBeVisible();
 
   // Disconnecting wipes the keys and keeps the history.
-  await main.getByRole('button', { name: 'Disconnect' }).click();
-  await expect(main.locator('[data-connection-state="disconnected"]')).toBeVisible();
-  await expect(main.getByRole('link', { name: 'Reconnect' })).toBeVisible();
-  await expect(main.locator('[data-event="disconnected"]')).toBeVisible();
+  await panel.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(panel.locator('[data-connection-state="disconnected"]')).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Reconnect' })).toBeVisible();
+  await expect(panel.locator('[data-event="disconnected"]')).toBeVisible();
 
   // The company dialer: connected once in Calls > Dialer settings, for everyone.
   await page.goto('/app/calls?tab=settings&dialer=company');

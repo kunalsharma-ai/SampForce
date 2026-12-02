@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { api, ORIGIN, registerUser, startApp, type TestUser } from './helpers';
+import { api, ORIGIN, registerUser, startApp, teamWorkspace, type TestUser } from './helpers';
 
 describe('CSV import and export', () => {
   let app: INestApplication;
@@ -68,6 +68,8 @@ describe('invitations', () => {
   let app: INestApplication;
   let owner: TestUser;
   let http: ReturnType<typeof api>;
+  /** Invitations go into a Manager or Executive Workspace (ADR 0112); this one may only view CRM records. */
+  let team: string;
 
   beforeAll(async () => {
     app = await startApp();
@@ -79,6 +81,7 @@ describe('invitations', () => {
     const db = appClient();
     await withDbContext(db, { tenantId: owner.tenantId }, (tx) => tx.subscription.update({ where: { tenantId: owner.tenantId }, data: { planCode: 'growth', seats: 10 } }));
     await db.$disconnect();
+    team = await teamWorkspace(owner, { name: 'Viewers', actions: { CRM: ['view'] } });
   });
   afterAll(async () => {
     await app.close();
@@ -87,20 +90,20 @@ describe('invitations', () => {
   const tokenOf = (url: string) => url.split('/invite/')[1]!;
 
   it('lets a new person join with the role they were invited to, once', async () => {
-    const inv = (await http.post('/tenants/current/invitations', { email: 'New.Person@example.com', roleKey: 'viewer' }).expect(201)).body;
+    const inv = (await http.post('/tenants/current/invitations', { email: 'New.Person@example.com', roleKey: 'viewer', workspaceId: team }).expect(201)).body;
     expect(inv).toMatchObject({ email: 'new.person@example.com', roleKey: 'viewer', status: 'pending', emailDelivery: 'not_configured' });
     const token = tokenOf(inv.inviteUrl);
 
     const anon = request.agent(app.getHttpServer());
     const preview = (await anon.get(`/api/v1/auth/invitations/${token}`).expect(200)).body;
-    expect(preview).toEqual({ tenantName: 'Inviter', email: 'new.person@example.com', roleName: 'Viewer', hasAccount: false });
+    expect(preview).toEqual({ tenantName: 'Inviter', email: 'new.person@example.com', roleName: 'Sales Manager', hasAccount: false });
 
     await anon.post('/api/v1/auth/invitations/accept').set('origin', ORIGIN).send({ token, name: 'New Person', password: 'short' }).expect(400);
     await anon.post('/api/v1/auth/invitations/accept').set('origin', ORIGIN).send({ token, name: 'New Person', password: 'a-long-password-1' }).expect(200);
     const me = (await anon.get('/api/v1/auth/me').expect(200)).body;
     expect(me).toMatchObject({ role: 'viewer', tenant: { id: owner.tenantId } });
 
-    // Viewers can read but not write.
+    // Its workspace may only view CRM records: reading works, writing does not.
     await anon.get('/api/v1/leads').expect(200);
     await anon.post('/api/v1/leads').set('origin', ORIGIN).send({ fullName: 'x' }).expect(403);
 
@@ -109,12 +112,12 @@ describe('invitations', () => {
 
     const members = (await http.get('/tenants/current/members').expect(200)).body;
     expect(members.map((m: { email: string }) => m.email)).toContain('new.person@example.com');
-    await http.post('/tenants/current/invitations', { email: 'new.person@example.com', roleKey: 'member' }).expect(409);
+    await http.post('/tenants/current/invitations', { email: 'new.person@example.com', roleKey: 'member', workspaceId: team }).expect(409);
   });
 
   it('requires the existing account password when the invitee already has an account', async () => {
     const other = await registerUser(app, 'Elsewhere');
-    const inv = (await http.post('/tenants/current/invitations', { email: other.email, roleKey: 'member' }).expect(201)).body;
+    const inv = (await http.post('/tenants/current/invitations', { email: other.email, roleKey: 'member', workspaceId: team }).expect(201)).body;
     const token = tokenOf(inv.inviteUrl);
     const anon = request(app.getHttpServer());
     await anon.post('/api/v1/auth/invitations/accept').set('origin', ORIGIN).send({ token, name: 'Hijack', password: 'wrong-password-123' }).expect(401);
@@ -124,7 +127,7 @@ describe('invitations', () => {
   });
 
   it('revokes pending invitations and blocks non-managers', async () => {
-    const inv = (await http.post('/tenants/current/invitations', { email: 'revoke@example.com', roleKey: 'member' }).expect(201)).body;
+    const inv = (await http.post('/tenants/current/invitations', { email: 'revoke@example.com', roleKey: 'member', workspaceId: team }).expect(201)).body;
     await http.del(`/tenants/current/invitations/${inv.id}`).expect(204);
     await request(app.getHttpServer()).get(`/api/v1/auth/invitations/${tokenOf(inv.inviteUrl)}`).expect(404);
     const list = (await http.get('/tenants/current/invitations').expect(200)).body;
@@ -135,16 +138,18 @@ describe('invitations', () => {
   });
 
   it('enforces the free plan user limit, counting pending invitations', async () => {
-    const free = api(await registerUser(app, 'Free Plan', { plan: 'free' }));
-    await free.post('/tenants/current/invitations', { email: 'one@example.com', roleKey: 'member' }).expect(201);
-    const res = await free.post('/tenants/current/invitations', { email: 'two@example.com', roleKey: 'member' }).expect(403);
+    const freeOwner = await registerUser(app, 'Free Plan', { plan: 'free' });
+    const free = api(freeOwner);
+    const ws = await teamWorkspace(freeOwner);
+    await free.post('/tenants/current/invitations', { email: 'one@example.com', roleKey: 'member', workspaceId: ws }).expect(201);
+    const res = await free.post('/tenants/current/invitations', { email: 'two@example.com', roleKey: 'member', workspaceId: ws }).expect(403);
     expect(res.body.error.code).toBe('PLAN_LIMIT');
     // Re-inviting the same address replaces the pending invitation instead of taking another seat.
-    await free.post('/tenants/current/invitations', { email: 'one@example.com', roleKey: 'viewer' }).expect(201);
+    await free.post('/tenants/current/invitations', { email: 'one@example.com', roleKey: 'viewer', workspaceId: ws }).expect(201);
   });
 
   it('never stores the raw token', async () => {
-    const inv = (await http.post('/tenants/current/invitations', { email: 'hash@example.com', roleKey: 'member' }).expect(201)).body;
+    const inv = (await http.post('/tenants/current/invitations', { email: 'hash@example.com', roleKey: 'member', workspaceId: team }).expect(201)).body;
     const { appClient } = await import('./helpers');
     const { withDbContext } = await import('@dealflow/database');
     const db = appClient();

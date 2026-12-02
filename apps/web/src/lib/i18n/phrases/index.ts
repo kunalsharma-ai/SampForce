@@ -19,6 +19,7 @@ import { automation } from './automation';
 import { integrations } from './integrations';
 import { integrationsHub } from './integrations-hub';
 import { integrationsSimple } from './integrations-simple';
+import { connectionsOverview } from './connections-overview';
 import { growth } from './growth';
 import { help } from './help';
 import { engagement } from './engagement';
@@ -43,12 +44,14 @@ import { importPhrases } from './import';
 import { ownServers } from './own-servers';
 import { mobile } from './mobile';
 import { workspaces } from './workspaces';
+import { workspaceCreation } from './workspace-creation';
 import { levelDashboards } from './level-dashboards';
 import { audit } from './audit';
 import { security } from './security';
 import { notifications } from './notifications';
 import { site } from './site';
 import { employeeStages } from './employee-stages';
+import { emailVerifier } from './email-verifier';
 import { journey } from './journey';
 import { redesign } from './redesign';
 import { roleDashboards } from './role-dashboards';
@@ -58,6 +61,7 @@ import { tasksTargets } from './tasks-targets';
 import { achievements } from './achievements';
 import { learning } from './learning';
 import { learningStudio } from './learning-studio';
+import { learningLibrary } from './learning-library';
 import { calls } from './calls';
 import { websiteEnquiries } from './website-enquiries';
 import { callsDialer } from './calls-dialer';
@@ -71,11 +75,13 @@ import { teamApprovals } from './team-approvals';
 import { taskPlans } from './task-plans';
 import { onScreen } from './on-screen';
 import { recognition } from './recognition';
+import { mail } from './mail';
+import { emailTemplates } from './email-templates';
 
 /** Every page phrase table. A phrase lives in exactly one table (src/lib/i18n/i18n.test.ts checks for repeats). */
 
-export const PHRASE_TABLES = { activities, auth, crm, dashboard, deals, dealsRedesign, sequences, communication, meetings, messaging, sampbidxChat, quotes, contracts, reports, revenue, administration, automation, integrations, integrationsHub, integrationsSimple, growth, help, engagement, publicPages, settings, table, territories, plans, companyCrm, companyLeads, companyWork, commandCenter, crmAdmin, sampbidx, chat, edit, companyLogos, profiles, companyAutofill, companyEmail, importPhrases, ownServers, mobile, workspaces, levelDashboards, audit, security, notifications, site, employeeStages, journey, redesign, roleDashboards, welcome, teamChat, tasksTargets, achievements, learning, learningStudio, calls, websiteEnquiries, callsDialer, myOrganization, clientTime, companyExport, bulkSelect, firstEmail, sampbidxBulk, teamApprovals, taskPlans, onScreen, recognition } as const satisfies Record<string, PhraseTable>;
+export const PHRASE_TABLES = { activities, auth, crm, dashboard, deals, dealsRedesign, sequences, communication, meetings, messaging, sampbidxChat, quotes, contracts, reports, revenue, administration, automation, integrations, integrationsHub, integrationsSimple, growth, help, engagement, publicPages, settings, table, territories, plans, companyCrm, companyLeads, companyWork, commandCenter, crmAdmin, sampbidx, chat, edit, companyLogos, profiles, companyAutofill, companyEmail, importPhrases, ownServers, mobile, workspaces, levelDashboards, audit, security, notifications, site, employeeStages, journey, redesign, roleDashboards, welcome, teamChat, tasksTargets, achievements, learning, learningStudio, calls, websiteEnquiries, callsDialer, myOrganization, clientTime, companyExport, bulkSelect, firstEmail, sampbidxBulk, teamApprovals, taskPlans, onScreen, recognition, emailVerifier, connectionsOverview, mail, emailTemplates, learningLibrary, workspaceCreation } as const satisfies Record<string, PhraseTable>;
 
-export const PHRASES = { ...activities, ...auth, ...crm, ...dashboard, ...deals, ...dealsRedesign, ...sequences, ...communication, ...meetings, ...messaging, ...sampbidxChat, ...quotes, ...contracts, ...reports, ...revenue, ...administration, ...automation, ...integrations, ...integrationsHub, ...integrationsSimple, ...growth, ...help, ...engagement, ...publicPages, ...settings, ...table, ...territories, ...plans, ...companyCrm, ...companyLeads, ...companyWork, ...commandCenter, ...crmAdmin, ...sampbidx, ...chat, ...edit, ...companyLogos, ...profiles, ...companyAutofill, ...companyEmail, ...importPhrases, ...ownServers, ...mobile, ...workspaces, ...levelDashboards, ...audit, ...security, ...notifications, ...site, ...employeeStages, ...journey, ...redesign, ...roleDashboards, ...welcome, ...teamChat, ...tasksTargets, ...achievements, ...learning, ...learningStudio, ...calls, ...websiteEnquiries, ...callsDialer, ...myOrganization, ...clientTime, ...companyExport, ...bulkSelect, ...firstEmail, ...sampbidxBulk, ...teamApprovals, ...taskPlans, ...onScreen, ...recognition } as const;
+export const PHRASES = { ...activities, ...auth, ...crm, ...dashboard, ...deals, ...dealsRedesign, ...sequences, ...communication, ...meetings, ...messaging, ...sampbidxChat, ...quotes, ...contracts, ...reports, ...revenue, ...administration, ...automation, ...integrations, ...integrationsHub, ...integrationsSimple, ...growth, ...help, ...engagement, ...publicPages, ...settings, ...table, ...territories, ...plans, ...companyCrm, ...companyLeads, ...companyWork, ...commandCenter, ...crmAdmin, ...sampbidx, ...chat, ...edit, ...companyLogos, ...profiles, ...companyAutofill, ...companyEmail, ...importPhrases, ...ownServers, ...mobile, ...workspaces, ...levelDashboards, ...audit, ...security, ...notifications, ...site, ...employeeStages, ...journey, ...redesign, ...roleDashboards, ...welcome, ...teamChat, ...tasksTargets, ...achievements, ...learning, ...learningStudio, ...calls, ...websiteEnquiries, ...callsDialer, ...myOrganization, ...clientTime, ...companyExport, ...bulkSelect, ...firstEmail, ...sampbidxBulk, ...teamApprovals, ...taskPlans, ...onScreen, ...recognition, ...emailVerifier, ...connectionsOverview, ...mail, ...emailTemplates, ...learningLibrary, ...workspaceCreation } as const;
 export type PhraseKey = keyof typeof PHRASES;
 export type { PhraseRow, PhraseTable } from './types';

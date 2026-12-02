@@ -110,6 +110,8 @@ const WORKER_ALL = new Set([
   'CompanyLogo',
   // Company auto-fill runs (ADR 0076): the worker claims PENDING runs across workspaces.
   'CompanyEnrichment',
+  // Email Verifier checks (ADR 0110): the worker claims queued addresses across workspaces.
+  'EmailCheck',
   'ApprovalRequest',
   'DomainEvent',
   'GamificationSettings',

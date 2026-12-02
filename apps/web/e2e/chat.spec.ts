@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { E2E_DATABASE_URL, signUp } from './helpers';
+import { E2E_DATABASE_URL, signUp, legacyInvite } from './helpers';
 
 const ORIGIN = { origin: 'http://localhost:3000' };
 /** Set PREVIEW_DIR to save screenshots of each screen (used for phase previews). */
@@ -28,7 +28,7 @@ async function shot(page: Page, name: string) {
 
 /** A teammate in the signed-in workspace, signed in in their own browser. */
 async function teammate(browser: Browser, page: Page, name: string, roleKey = 'member') {
-  const inv = await post(page, '/tenants/current/invitations', { email: `${name.split(' ')[0]!.toLowerCase()}-${Date.now()}@example.com`, roleKey });
+  const inv = await legacyInvite(page, `${name.split(' ')[0]!.toLowerCase()}-${Date.now()}@example.com`, roleKey);
   const ctx = await browser.newContext();
   const res = await ctx.request.post('/api/v1/auth/invitations/accept', { headers: ORIGIN, data: { token: inv.inviteUrl.split('/invite/')[1], name, password: 'a-long-password-1' } });
   expect(res.ok(), await res.text()).toBe(true);

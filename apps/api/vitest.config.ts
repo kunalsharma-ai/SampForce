@@ -22,6 +22,12 @@ export default defineConfig({
       // Team chat: relay between API servers and re-check open sockets quickly.
       CHAT_RELAY_MS: '200',
       CHAT_SOCKET_RECHECK_MS: '500',
+      // Email Verifier (ADR 0110): no automatic checks of every test's addresses (they would ask real DNS); the
+      // verifier's own tests turn them on against a local mail server.
+      EMAIL_VERIFIER_AUTO: 'false',
+      // The Console's cross-client sweeps (notifications, client health, Overview snapshot) read every workspace the
+      // suite has made so far; their tests call them directly, so a test file's worker never runs them on its own.
+      CONSOLE_NOTIFY_INTERVAL_MS: '3600000',
     },
     hookTimeout: 30_000,
   },

@@ -130,6 +130,9 @@ test('a manager builds and assigns a module, the executive fails, retries, passe
   // ── The executive learns ──
   await exec.goto('/app/learning');
   await expect(exec.locator('[data-learning-home]')).toBeVisible();
+  // The course library opens first; what was sent to the learner is under My learning (ADR 0109).
+  await expect(exec.locator('[data-library-card]').filter({ hasText: 'Sales communication essentials' })).toBeVisible();
+  await exec.getByRole('tab', { name: /My learning/ }).click();
   const card = exec.locator('[data-module-card]').first();
   await expect(card).toContainText('Sales communication essentials');
   await shot(exec, '01-learning-home');

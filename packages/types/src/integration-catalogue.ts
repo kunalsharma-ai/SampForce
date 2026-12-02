@@ -1125,6 +1125,64 @@ export interface BuiltInConnectionRow {
   href: string;
 }
 
+/**
+ * "Your connections" (ADR 0110): every connection the organisation has, wherever it was set up. Catalogue connections,
+ * the built-in apps and own servers (email server, AI keys, WhatsApp, SMS, card payments, DocuSign, SampBidx), company
+ * dialers, everyone's linked mailboxes, API keys and outgoing webhooks, in one list. Secrets never leave the server:
+ * a secret detail is only "Saved" or its last four characters.
+ */
+export const CONNECTION_SOURCES = ['catalogue', 'app', 'own_server', 'dialer', 'mailbox', 'api_key', 'webhook'] as const;
+export type ConnectionSource = (typeof CONNECTION_SOURCES)[number];
+
+/** The panel that opens on the Integrations page to manage a connection (no jump to another page or tab). */
+export const CONNECTION_PANELS = ['org', 'smtp', 'ai', 'whatsapp', 'twilio', 'payments', 'docusign', 'sampbidx', 'api_keys', 'webhooks', 'mailbox', 'extension'] as const;
+export type ConnectionPanel = (typeof CONNECTION_PANELS)[number];
+
+export interface ConnectionDetailItem {
+  label: string;
+  value: string;
+  /** A saved secret: value is only "Saved" or "••••1234". */
+  secret?: boolean;
+}
+
+export interface ConnectionSummary {
+  /** Unique across sources, e.g. "org:<id>", "app:SMTP", "dialer:<id>". */
+  id: string;
+  source: ConnectionSource;
+  /** Catalogue key where there is one (smtp, whatsapp, website_enquiries, cloud_dialer...). */
+  key: string;
+  name: string;
+  category: IntegrationCategory;
+  /** The organisation's own name for it, or the account it reaches. */
+  label: string;
+  state: OrgIntegrationState;
+  account: string | null;
+  /** What was entered, secrets masked. */
+  details: ConnectionDetailItem[];
+  /** Something still to do, in words (e.g. waiting for the provider's first webhook). */
+  note: string | null;
+  lastCheckedAt: string | null;
+  lastError: string | null;
+  connectedAt: string | null;
+  connectedBy: string | null;
+  /** A personal connection (mailbox): whose it is. */
+  owner: string | null;
+  /** Opens a panel on the Integrations page. */
+  panel: { kind: ConnectionPanel; id?: string } | null;
+  /** Or, for a connection managed in its own module (company dialer, email inbox), that page. */
+  href: string | null;
+  /** POST here to test it now, where a test exists. */
+  testPath: string | null;
+}
+
+export interface ConnectionsOverview {
+  connections: ConnectionSummary[];
+  totals: { all: number; working: number; attention: number; untested: number };
+}
+
+/** States that need someone to act. */
+export const ATTENTION_STATES: readonly OrgIntegrationState[] = ['error', 'reauth', 'prepared'];
+
 export interface OrgIntegrationEventRow {
   id: string;
   kind: string;

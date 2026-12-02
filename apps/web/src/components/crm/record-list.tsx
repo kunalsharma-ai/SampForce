@@ -24,6 +24,7 @@ import { CountryFlag, StatusChip } from './status-chip';
 import { Select } from './select';
 import { PriorityBadge, RiskIndicator } from '@/components/deals/deal-badges';
 import { CompanyExportMenu } from './company-export';
+import { EmailStatusIcon } from '@/components/email/email-status-icon';
 
 /** Column headers are catalogue phrases; the table translates them when it renders. */
 const h = (key: MessageKey): string => key;
@@ -32,11 +33,14 @@ const owner = <T extends { owner: { name: string } | null }>(): TableColumn<T> =
 const created = <T extends { createdAt: string }>(): TableColumn<T> => ({ id: 'createdAt', header: h('Created'), sortKey: 'createdAt', cell: (r) => formatDate(r.createdAt), size: 130 });
 const updated = <T extends { updatedAt?: string }>(): TableColumn<T> => ({ id: 'updatedAt', header: h('Updated'), sortKey: 'updatedAt', cell: (r) => (r.updatedAt ? formatDate(r.updatedAt) : '—'), size: 130, defaultHidden: true });
 
+/** The Email Verifier status icon in front of an address (ADR 0110); the text stays searchable and highlighted. */
+const emailIcon = (email: string | null | undefined) => (email ? <EmailStatusIcon email={email} /> : null);
+
 const COLUMNS = {
   leads: [
     { id: 'fullName', header: h('Name'), sortKey: 'fullName', cell: (r) => r.fullName, text: (r) => r.fullName, size: 200 },
     { id: 'company', header: h('Company'), sortKey: 'companyName', cell: (r) => r.companyName ?? '—', text: (r) => r.companyName, size: 180 },
-    { id: 'email', header: h('Email'), cell: (r) => r.email ?? '—', text: (r) => r.email, size: 220 },
+    { id: 'email', header: h('Email'), cell: (r) => r.email ?? '—', text: (r) => r.email, icon: (r) => emailIcon(r.email), size: 220 },
     { id: 'status', header: h('Status'), sortKey: 'status', cell: (r) => <Badge tone={LEAD_STATUS_TONE[r.status]}><Tr text={titleCase(r.status)} /></Badge>, size: 130 },
     { id: 'value', header: h('Est. value'), sortKey: 'estimatedValue', cell: (r) => formatMoney(r.estimatedValue, r.currency ?? 'USD'), align: 'right', size: 130 },
     owner<LeadRow>(),
@@ -48,7 +52,7 @@ const COLUMNS = {
     { id: 'title', header: h('Job title'), sortKey: 'jobTitle', cell: (r) => r.jobTitle ?? '—', text: (r) => r.jobTitle, size: 180 },
     { id: 'company', header: h('Company'), cell: (r) => r.company?.name ?? '—', text: (r) => r.company?.name ?? null, size: 180 },
     { id: 'status', header: h('Status'), cell: (r) => <StatusChip status={r.status} />, size: 170 },
-    { id: 'email', header: h('Email'), sortKey: 'email', cell: (r) => r.email ?? '—', text: (r) => r.email, size: 220 },
+    { id: 'email', header: h('Email'), sortKey: 'email', cell: (r) => r.email ?? '—', text: (r) => r.email, icon: (r) => emailIcon(r.email), size: 220 },
     { id: 'phone', header: h('Phone'), cell: (r) => r.phone ?? '—', text: (r) => r.phone, size: 150 },
     owner<ContactRow>(),
     created<ContactRow>(),

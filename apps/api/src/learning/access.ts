@@ -16,6 +16,10 @@ import { assertAction, callerOf, may, type Org } from '../workspace-work/hierarc
  *    itself), assigns its own and the Super Workspace's published modules to the people in its branch, marks their
  *    answers and sees their records. Nothing outside its branch.
  *  - Executives only ever see their own learning.
+ *  - Workspaces the Super Workspace names as course creators (an HR workspace, say) build courses and send them to
+ *    anyone in the organisation (ADR 0109).
+ *  - Every published course that is open is offered to everyone in the organisation, whichever workspace made it,
+ *    and every author or manager can see and send every published course (ADR 0109).
  */
 
 export const FEATURE = 'learning' as const;
@@ -43,6 +47,8 @@ export interface LearningCaller {
   manager: boolean;
   /** Changes the organisation's learning settings and categories. */
   configure: boolean;
+  /** A workspace the Super Workspace named as a course creator (ADR 0109). */
+  creator: boolean;
   /** Workspace ids whose people the caller may assign to and see the records of (null = everyone). */
   scope: Set<string | null> | null;
 }
@@ -55,10 +61,11 @@ export async function learningCaller(tx: TenantTx, auth: AuthContext): Promise<L
   assertAction(me, FEATURE, 'view');
   const level = me.level;
   const nodeId = me === org.root ? null : me.node.id;
-  const settings = await tx.learningSettings.findUnique({ where: { tenantId: auth.tenantId }, select: { managersCreate: true } });
+  const settings = await tx.learningSettings.findUnique({ where: { tenantId: auth.tenantId }, select: { managersCreate: true, creatorWorkspaceIds: true } });
   let author = false;
   let manager = false;
   let scope: Set<string | null> | null = new Set([nodeId]);
+  const creator = level !== 'SUPER' && !!nodeId && (settings?.creatorWorkspaceIds ?? []).includes(nodeId);
   if (level === 'SUPER') {
     const admin = auth.permissions.some((p) => ADMIN_PERMISSIONS.includes(p));
     author = admin && may(me, FEATURE, 'create');
@@ -70,8 +77,14 @@ export async function learningCaller(tx: TenantTx, auth: AuthContext): Promise<L
     const nodes = [...org.byId.values()].filter((a) => !a.node.archivedAt).map((a) => a.node);
     scope = branchIds(nodes, me.node.id) as Set<string | null>;
   }
+  if (creator) {
+    // Named by the Super Workspace: builds courses and sends them to anyone, whatever the workspace's level.
+    author = true;
+    manager = true;
+    scope = null;
+  }
   const configure = level === 'SUPER' && author && may(me, FEATURE, 'configure');
-  return { auth, org, me, level, nodeId, author, manager, configure, scope };
+  return { auth, org, me, level, nodeId, author, manager, configure, creator, scope };
 }
 
 export function assertAuthor(c: LearningCaller): void {
@@ -92,11 +105,11 @@ export function inScope(c: LearningCaller, nodeId: string | null | undefined): b
   return c.scope.has(nodeId ?? null);
 }
 
-/** Modules the caller may open as an author or manager: all for the Super Workspace, the manager's own plus the Super Workspace's published ones. */
+/** Modules the caller may open as an author or manager: all for the Super Workspace; otherwise their own plus every published one. */
 export function manageableModules(c: LearningCaller): Prisma.LearningModuleWhereInput {
   const base = { tenantId: c.auth.tenantId };
   if (c.level === 'SUPER') return base;
-  return { ...base, OR: [{ ownerNodeId: c.nodeId }, { AND: [{ OR: [{ ownerNodeId: null }, { ownerNodeId: { isSet: false } }] }, { status: { in: ['PUBLISHED', 'ARCHIVED'] } }] }] };
+  return { ...base, OR: [{ ownerNodeId: c.nodeId }, { status: { in: ['PUBLISHED', 'ARCHIVED'] } }] };
 }
 
 /** Whether the caller may change a module (not only assign it). */
@@ -117,13 +130,11 @@ export async function moduleForManager(tx: TenantTx, c: LearningCaller, id: stri
 }
 
 /**
- * Whether an open module is offered to a person in `nodeId`: one the Super Workspace made is offered to everyone, one
- * a manager made to that manager's branch.
+ * Whether an open module is offered to a person in `nodeId`. Every open course is offered to everyone in the
+ * organisation, whichever workspace made it (ADR 0109; before, a manager's open course reached only their branch).
  */
-export function openModuleReaches(org: Org, ownerNodeId: string | null, nodeId: string | null): boolean {
-  if (!ownerNodeId) return true;
-  const nodes = [...org.byId.values()].map((a) => a.node);
-  return branchIds(nodes, ownerNodeId).has(nodeId ?? '');
+export function openModuleReaches(_org: Org, _ownerNodeId: string | null, _nodeId: string | null): boolean {
+  return true;
 }
 
 /** Everyone the caller may assign to (and see the learning of), with their workspace. */

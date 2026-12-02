@@ -61,6 +61,7 @@ import { BRAND_MARKS } from './brand-marks';
 import { INSTAGRAM_GRADIENT, profileLinks } from './social-icons';
 import { CountryFlag } from './status-chip';
 import { focusSection, useCompanyActions } from './company-actions';
+import { EmailStatusIcon } from '@/components/email/email-status-icon';
 
 type T = ReturnType<typeof useT>;
 type Icon = typeof Globe;
@@ -242,6 +243,7 @@ export function BusinessInformation({ company: c }: { company: CompanyRow }) {
     <ul className="space-y-1">
       {list.map((p) => (
         <li key={p.value} className="flex flex-wrap items-center gap-1.5">
+          {kind === 'mailto' && <EmailStatusIcon email={p.value} />}
           <a className="inline-flex min-h-6 items-center break-all font-medium text-primary hover:underline" href={`${kind}:${p.value}`}>
             {p.value}
           </a>

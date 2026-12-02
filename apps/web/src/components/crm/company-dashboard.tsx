@@ -41,6 +41,7 @@ import {
   UserMinus,
   UserSearch,
   Trash2,
+  Wand2,
 } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
@@ -57,6 +58,8 @@ import { useCan } from '@/lib/session';
 import { type CompanyAction, useCompanyAction, useCompanyActions } from './company-actions';
 import { AddEmployeeDialog, LinkContactDialog } from './company-parts';
 import { FindPeopleDialog } from './found-people';
+import { EmailStatusIcon, EmailWithStatus } from '@/components/email/email-status-icon';
+import { EmailPatternDialog } from '@/components/email/email-pattern-builder';
 import { EmployeeExportMenu, EmployeeImportButton } from './company-employee-transfer';
 import { api } from '@/lib/api';
 import { useQueryClient } from '@tanstack/react-query';
@@ -177,7 +180,8 @@ export function CompanyHero({ company: c, actions }: { company: CompanyRow; acti
           {contact.length > 0 && (
           <ul className="flex flex-wrap gap-2" aria-label={t('Contact details')}>
             {contact.map((x) => (
-              <li key={x.href}>
+              <li key={x.href} className="inline-flex max-w-full items-center gap-1">
+                {x.name === 'Email' && <EmailStatusIcon email={x.label} className="size-6" />}
                 <a
                   href={x.href}
                   {...(x.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
@@ -434,6 +438,7 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
   const [status, setStatus] = React.useState('');
   const [sort, setSort] = React.useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false });
   useCompanyAction('addEmployee', canWrite ? () => setAdding(true) : null);
+  const [building, setBuilding] = React.useState(false);
   useCompanyAction('findPeople', canWrite && enrichment ? () => setFinding(true) : null);
   const statuses = [...new Map((rows.data ?? []).filter((r) => r.status).map((r) => [r.status!.id, r.status!])).values()];
   const list = React.useMemo(() => {
@@ -485,6 +490,12 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
           {canWrite && enrichment && (
             <Button size="sm" variant="outline" onClick={() => setFinding(true)}>
               <UserSearch aria-hidden /> {t('Find people')}
+            </Button>
+          )}
+          {/* Email pattern builder (ADR 0110): addresses for employees without one, in the company's own pattern. */}
+          {canWrite && !!rows.data?.length && (
+            <Button size="sm" variant="outline" onClick={() => setBuilding(true)}>
+              <Wand2 aria-hidden /> {t('Build emails from pattern')}
             </Button>
           )}
           {canWrite && (
@@ -619,9 +630,9 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                     </td>
                     <td className="space-y-0.5 px-2 py-2 text-xs">
                       {r.email && (
-                        <a className="flex min-h-6 items-center gap-1 break-all text-primary hover:underline" href={`mailto:${r.email}`}>
-                          <Mail aria-hidden className="size-3.5 shrink-0" /> {r.email}
-                        </a>
+                        <span className="flex min-h-6 items-center">
+                          <EmailWithStatus email={r.email} />
+                        </span>
                       )}
                       {r.phone && (
                         <span className="flex min-h-6 items-center gap-1.5">
@@ -687,6 +698,7 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
       <AddEmployeeDialog company={company} open={adding} onOpenChange={setAdding} />
       <AddEmployeeDialog company={company} open={!!editId} contactId={editId} onOpenChange={(o) => !o && setEditId(null)} />
       <LinkContactDialog company={company} open={linking} onOpenChange={setLinking} />
+      {canWrite && <EmailPatternDialog company={company} open={building} onOpenChange={setBuilding} />}
       {enrichment && <FindPeopleDialog company={company} open={finding} onOpenChange={setFinding} knownNames={(rows.data ?? []).map((r) => r.name)} />}
     </Card>
   );

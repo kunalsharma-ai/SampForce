@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Learning & Development' };
 export default function LearningPage() {
   return (
     <div className="max-w-7xl">
-      <PageHeader title="Learning & Development" description="Your assigned training, open modules to explore, your scores, achievements and certificates." />
+      <PageHeader title="Learning & Development" description="Every course in your organisation, playlists, what was sent to you, your scores, achievements and certificates." />
       <LearningHome />
     </div>
   );

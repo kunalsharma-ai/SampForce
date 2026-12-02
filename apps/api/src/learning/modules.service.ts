@@ -31,7 +31,7 @@ import type { AuthContext, RequestMeta } from '../common/auth-context';
 import { API_ENV, type ApiEnv } from '../common/env';
 import { PrismaService } from '../common/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { assertAuthor, assertCanEdit, assertConfigure, type LearningCaller, learningCaller, moduleForManager, openModuleReaches, peopleById, peopleInScope } from './access';
+import { assertAuthor, assertCanEdit, assertConfigure, canEdit, type LearningCaller, learningCaller, manageableModules, moduleForManager, openModuleReaches, peopleById, peopleInScope } from './access';
 import { captionsText, extractText, type Extracted } from './content/extract';
 import { lookUpVideo, videoFetcher } from './content/video';
 import { LearningFilesService } from './files.service';
@@ -64,6 +64,7 @@ export async function settingsView(tx: TenantTx, tenantId: string): Promise<Lear
     remindOnDueDay: s.remindOnDueDay,
     overdueEveryDays: s.overdueEveryDays ?? null,
     managersCreate: s.managersCreate,
+    creatorWorkspaceIds: s.creatorWorkspaceIds ?? [],
   };
 }
 
@@ -177,7 +178,8 @@ export class LearningModulesService {
           level: input.level ?? 'BEGINNER',
           estimatedMinutes: input.estimatedMinutes ?? null,
           mandatory: input.mandatory ?? true,
-          visibility: input.visibility ?? 'ASSIGNED',
+          // Open to everyone in the organisation unless the author keeps it to the people it is sent to (ADR 0109).
+          visibility: input.visibility ?? 'OPEN',
           passingScore: input.passingScore ?? s.defaultPassingScore,
           passMarks: input.passMarks ?? null,
           maxAttempts: input.maxAttempts ?? s.defaultMaxAttempts,
@@ -299,20 +301,59 @@ export class LearningModulesService {
     });
   }
 
-  /** Deletes a draft nobody was ever assigned. Anything with learning history is archived instead. */
+  /**
+   * Deletes a course, whatever its status (ADR 0109): its lessons and their files, questions, assignments, attempts,
+   * notes, feedback and history go with it, and it leaves every playlist. Certificates already issued are kept, so they
+   * still verify on their public page.
+   */
   remove(auth: AuthContext, id: string, meta: RequestMeta): Promise<void> {
     return this.prisma.run(auth, async (tx) => {
       const c = await learningCaller(tx, auth);
       const m = await moduleForManager(tx, c, id);
       assertCanEdit(c, m);
-      const used = await tx.learningAssignment.count({ where: { tenantId: auth.tenantId, moduleId: id } });
-      if (m.status !== 'DRAFT' || used > 0) throw new ConflictException({ code: 'LEARNING_MODULE_IN_USE', message: 'This module has learning history. Archive it instead, so results and certificates are kept.' });
-      await tx.learningQuestion.deleteMany({ where: { tenantId: auth.tenantId, moduleId: id } });
-      await tx.learningLesson.deleteMany({ where: { tenantId: auth.tenantId, moduleId: id } });
-      await tx.learningModuleEvent.deleteMany({ where: { tenantId: auth.tenantId, moduleId: id } });
-      await tx.learningModule.delete({ where: { id } });
-      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'learning.module_deleted', entityType: 'learning_module', entityId: id, metadata: { title: m.title }, meta });
+      await this.erase(tx, c, [m], meta);
     });
+  }
+
+  /** Deletes several courses at once; the ones the caller may not change are left and counted. */
+  removeMany(auth: AuthContext, ids: string[], meta: RequestMeta): Promise<{ deleted: number; skipped: number }> {
+    return this.prisma.run(auth, async (tx) => {
+      const c = await learningCaller(tx, auth);
+      assertAuthor(c);
+      const found = await tx.learningModule.findMany({ where: { AND: [{ id: { in: [...new Set(ids)] } }, manageableModules(c)] } });
+      const mine = found.filter((m) => canEdit(c, m));
+      await this.erase(tx, c, mine, meta);
+      return { deleted: mine.length, skipped: new Set(ids).size - mine.length };
+    });
+  }
+
+  private async erase(tx: TenantTx, c: LearningCaller, modules: ModuleRec[], meta: RequestMeta): Promise<void> {
+    if (!modules.length) return;
+    const tenantId = c.auth.tenantId;
+    const ids = modules.map((m) => m.id);
+    const lessons = await tx.learningLesson.findMany({ where: { tenantId, moduleId: { in: ids } }, select: { fileId: true, captionsFileId: true } });
+    const fileIds = [...new Set(lessons.flatMap((l) => [l.fileId, l.captionsFileId]).filter((f): f is string => !!f))];
+    // A file another course still uses stays.
+    const shared = fileIds.length ? await tx.learningLesson.findMany({ where: { tenantId, moduleId: { notIn: ids }, OR: [{ fileId: { in: fileIds } }, { captionsFileId: { in: fileIds } }] }, select: { fileId: true, captionsFileId: true } }) : [];
+    const keep = new Set(shared.flatMap((l) => [l.fileId, l.captionsFileId]));
+    const drop = fileIds.filter((f) => !keep.has(f));
+    if (drop.length) {
+      await tx.learningFilePart.deleteMany({ where: { tenantId, fileId: { in: drop } } });
+      await tx.learningFile.deleteMany({ where: { tenantId, id: { in: drop } } });
+    }
+    await tx.learningAttempt.deleteMany({ where: { tenantId, moduleId: { in: ids } } });
+    await tx.learningAssignment.deleteMany({ where: { tenantId, moduleId: { in: ids } } });
+    await tx.learningNote.deleteMany({ where: { tenantId, moduleId: { in: ids } } });
+    await tx.learningFeedback.deleteMany({ where: { tenantId, moduleId: { in: ids } } });
+    await tx.learningQuestion.deleteMany({ where: { tenantId, moduleId: { in: ids } } });
+    await tx.learningLesson.deleteMany({ where: { tenantId, moduleId: { in: ids } } });
+    await tx.learningModuleEvent.deleteMany({ where: { tenantId, moduleId: { in: ids } } });
+    const lists = await tx.learningPlaylist.findMany({ where: { tenantId, moduleIds: { hasSome: ids } }, select: { id: true, moduleIds: true } });
+    for (const p of lists) await tx.learningPlaylist.update({ where: { id: p.id }, data: { moduleIds: p.moduleIds.filter((x) => !ids.includes(x)) } });
+    await tx.learningModule.deleteMany({ where: { tenantId, id: { in: ids } } });
+    for (const m of modules) {
+      await this.audit.record(tx, { tenantId, actorUserId: c.auth.userId, action: 'learning.module_deleted', entityType: 'learning_module', entityId: m.id, metadata: { title: m.title, status: m.status }, meta });
+    }
   }
 
   // ───────────── Video links ─────────────
@@ -864,6 +905,10 @@ export class LearningModulesService {
       const c = await learningCaller(tx, auth);
       assertConfigure(c);
       await settingsOf(tx, auth.tenantId);
+      if (input.creatorWorkspaceIds) {
+        const unknown = input.creatorWorkspaceIds.filter((id) => !c.org.byId.get(id) || c.org.byId.get(id)!.node.archivedAt);
+        if (unknown.length) throw new BadRequestException({ code: 'LEARNING_UNKNOWN_WORKSPACE', message: 'One of the chosen workspaces does not exist any more. Reload and choose again.' });
+      }
       await tx.learningSettings.update({
         where: { tenantId: auth.tenantId },
         data: {
@@ -879,6 +924,7 @@ export class LearningModulesService {
           ...(input.remindOnDueDay !== undefined ? { remindOnDueDay: input.remindOnDueDay } : {}),
           ...(input.overdueEveryDays !== undefined ? { overdueEveryDays: input.overdueEveryDays } : {}),
           ...(input.managersCreate !== undefined ? { managersCreate: input.managersCreate } : {}),
+          ...(input.creatorWorkspaceIds !== undefined ? { creatorWorkspaceIds: [...new Set(input.creatorWorkspaceIds)] } : {}),
         },
       });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'learning.settings_updated', entityType: 'learning_settings', entityId: auth.tenantId, metadata: { changed: Object.keys(input) }, meta });

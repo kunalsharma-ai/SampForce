@@ -15,7 +15,6 @@ import {
   SlidersHorizontal,
   Smartphone,
   Upload,
-  UserCog,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -47,7 +46,7 @@ const SECTIONS: SettingsSection[] = [
     text: 'Who works here and where: the workspace structure, the people and their invitations.',
     links: [
       { href: '/app/settings/workspaces', icon: Network, title: 'Workspaces', text: 'Manager and Executive Workspaces, and what each may use and do.' },
-      { href: '/app/team', icon: Users, title: 'Team and invitations', text: 'Members of this workspace, invitations and sales teams.' },
+      { href: '/app/gamification', icon: Users, title: 'Sales teams', text: 'Groups of people for leaderboards and team challenges.' },
     ],
   },
   {
@@ -55,7 +54,6 @@ const SECTIONS: SettingsSection[] = [
     title: 'Roles & Permissions',
     text: 'What each person and each workspace below yours is allowed to see and do.',
     links: [
-      { href: '/app/team#roles', icon: UserCog, title: 'Roles', text: 'Built-in and custom roles, and the permissions in each.' },
       { href: '/app/settings/workspaces#structure', icon: KeyRound, title: 'Permission Center', text: 'Open Actions, then Permissions, on a workspace below yours.' },
     ],
   },

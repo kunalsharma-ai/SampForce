@@ -136,6 +136,11 @@ import {
   extensionLookupSchema,
   extensionTokenCreateSchema,
   finderSaveSchema,
+  emailCheckSchema,
+  emailLookupSchema,
+  emailPatternApplySchema,
+  emailPatternPreviewSchema,
+  emailVerifySchema,
   finderSearchSchema,
   suppressionInputSchema,
   templatePreviewSchema,
@@ -777,6 +782,13 @@ export function buildOpenApiDocument(): object {
   action('get', '/finder/lookups', 'Email finder', 'Your 20 most recent lookups (leads:read)');
   action('get', '/finder/lookups/{id}', 'Email finder', 'One of your lookups, with current "already in SampForce" marks (leads:read)');
   action('post', '/finder/lookups/{id}/save', 'Email finder', 'Save chosen people as leads (source "Email finder"), optionally enrolling them (leads:write)', finderSaveSchema);
+  // ADR 0110: Email Verifier and email pattern builder (rule-based, no provider).
+  action('get', '/email-verifier', 'Email verifier', 'Every address on the contacts, companies and inbound leads you can see, with its last check and counts by status (contacts:read)');
+  action('post', '/email-verifier/lookup', 'Email verifier', 'Status of up to 500 addresses, for the icons shown next to addresses (contacts:read)', emailLookupSchema);
+  action('post', '/email-verifier/verify', 'Email verifier', 'Queue addresses for the background checker: listed ones, or all / unchecked / retry (contacts:write)', emailVerifySchema);
+  action('post', '/email-verifier/check', 'Email verifier', 'Check one address now: spelling, domain, mail server, mailbox (SMTP RCPT, nothing sent) and accept-all test (contacts:write)', emailCheckSchema);
+  action('post', '/companies/{id}/email-pattern/preview', 'Email verifier', 'Learn the company’s address pattern from known employee addresses and show the address each employee without one would get (companies:read, contacts:read)', emailPatternPreviewSchema);
+  action('post', '/companies/{id}/email-pattern/apply', 'Email verifier', 'Save the pattern’s addresses for the chosen employees, marked as guessed, and optionally queue them for checking (companies:read, contacts:write)', emailPatternApplySchema);
   action('post', '/extension/find', 'Browser extension', 'Run the email finder for the domain the extension is on (leads:read, extension token)', z.object({ domain: z.string() }));
   r.registerPath({ method: 'get', path: '/t/o/{token}', tags: ['Sequences'], summary: 'Public: open-tracking image (signed token, no auth)', request: { params: z.object({ token: z.string() }) }, responses: { 200: { description: 'GIF', content: { 'image/gif': { schema: z.string() } } } } });
   r.registerPath({ method: 'get', path: '/t/c/{token}', tags: ['Sequences'], summary: 'Public: signed click redirect (no auth)', request: { params: z.object({ token: z.string() }), query: z.object({ u: z.string(), s: z.string() }) }, responses: { 302: { description: 'Redirect to the signed URL' }, 400: json(error, 'Invalid link') } });

@@ -2,7 +2,7 @@
 
 import { CALL_SORTS, CALL_STATUS_LABELS, CALL_STATUSES, type CallListQuery, type CallRow, type CallStatus, providerOf } from '@dealflow/types';
 import { Badge, Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input, Skeleton } from '@dealflow/ui';
-import { ArrowDownLeft, ArrowUpRight, CalendarClock, Disc, Handshake, LayoutList, Mail, Pencil, Table2, Timer } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CalendarClock, Disc, Handshake, LayoutList, Pencil, Table2, Timer } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 import { ProviderMark } from '@/components/calls/dialer-settings';
@@ -13,6 +13,7 @@ import { DeleteAllButton } from '@/components/delete-all-button';
 import { Select, Textarea } from '@/components/crm/select';
 import { talkTime, useCallMutations, useCalls, useDialers } from '@/lib/calls';
 import { type MessageKey, useT } from '@/lib/i18n';
+import { EmailWithStatus } from '@/components/email/email-status-icon';
 
 export type Target = { companyId: string | null; contactId: string | null };
 type Scope = 'mine' | 'team' | 'all';
@@ -269,9 +270,7 @@ function HistoryTable({ rows, scope, onLog, onPick, onEdit, onRecording }: RowPr
                 )}
                 {c.employee?.designation && <span className="block text-xs text-muted-foreground">{c.employee.designation}</span>}
                 {c.employee?.email && (
-                  <a href={`mailto:${c.employee.email}`} className="flex items-center gap-1 text-xs text-primary hover:underline">
-                    <Mail aria-hidden className="size-3" /> {c.employee.email}
-                  </a>
+                  <EmailWithStatus email={c.employee.email} className="flex text-xs" />
                 )}
               </td>
               <td className="whitespace-nowrap px-3 py-2 font-mono text-xs">

@@ -66,7 +66,7 @@ export function OwnServers() {
   );
 }
 
-function OwnAiCard() {
+export function OwnAiCard() {
   const t = useT();
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['own-servers', 'ai'], queryFn: () => api<OwnAiStatus>('/own-servers/ai') });
@@ -273,7 +273,7 @@ function OwnAiCard() {
 
 const DEFAULT_PORT = { tls: 465, starttls: 587, none: 25 } as const;
 
-function OwnEmailCard() {
+export function OwnEmailCard() {
   const t = useT();
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['own-servers', 'email'], queryFn: () => api<OwnEmailStatus>('/own-servers/email') });

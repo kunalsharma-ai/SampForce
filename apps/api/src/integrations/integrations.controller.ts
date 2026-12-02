@@ -7,6 +7,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { CommunicationService } from './communication.service';
 import { InboxService } from './inbox.service';
 import { IntegrationsService } from './integrations.service';
+import { MailAccountService } from './mail/mail-account.service';
 import { ConfirmPassword } from '../common/password-confirmation';
 
 const callbackQuery = z.object({ code: z.string().max(4000).optional(), state: z.string().max(4000).optional(), error: z.string().max(200).optional() });
@@ -26,6 +27,7 @@ const meetingQuery = z.object({
 export class IntegrationsController {
   constructor(
     private readonly integrations: IntegrationsService,
+    private readonly mailAccounts: MailAccountService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -58,6 +60,11 @@ export class IntegrationsController {
   ): Promise<void> {
     const back = `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/app/integrations?tab=mailbox`;
     const provider = IntegrationsService.parseProvider(rawProvider);
+    // A person's own IMAP mailbox signed in with Microsoft (ADR 0111) comes back here too.
+    if (provider === 'MICROSOFT' && this.mailAccounts.isMailState(q.state)) {
+      res.redirect(302, await this.mailAccounts.completeMicrosoft(auth, q, meta));
+      return;
+    }
     if (this.integrations.isCompanyState(q.state)) {
       res.redirect(302, await this.integrations.completeCompany(auth, provider, q, meta));
       return;

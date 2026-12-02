@@ -29,7 +29,7 @@ const PAGES = [
   '/app/quotes',
   '/app/contracts',
   '/app/reports',
-  '/app/team',
+  '/app/settings/workspaces',
   '/app/integrations',
   '/app/notifications',
   '/app/approvals',

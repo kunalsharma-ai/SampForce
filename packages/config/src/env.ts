@@ -77,6 +77,24 @@ export const apiEnvSchema = z.object({
    * this server instead of the internet, as GET /site/<host>/<path> and GET /mx/<domain>.
    */
   FINDER_FIXTURE_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)),
+  /**
+   * Email Verifier (ADR 0110). True (default): ask each domain's mail server whether a mailbox exists (SMTP RCPT on
+   * port 25, nothing is sent). False: only spelling, domain and mail-server (DNS) checks; mailboxes stay Unknown.
+   */
+  EMAIL_VERIFIER_SMTP: bool.default('true'),
+  /**
+   * True (default): every address that enters the CRM (typed, edited, imported, found by auto-fill or Find people,
+   * built from a pattern, from the API) is queued for checking by itself. False: only the Verify buttons check.
+   */
+  EMAIL_VERIFIER_AUTO: bool.default('true'),
+  /** Name the verifier gives mail servers (EHLO). Unset: the host of PUBLIC_WEB_URL. */
+  EMAIL_VERIFIER_HELO: z.string().regex(/^[a-z0-9.-]+$/i, 'Use a host name like mail.example.com').optional().or(z.literal('').transform(() => undefined)),
+  /** Sender address the verifier gives mail servers (MAIL FROM). Unset: verify@ the EHLO name. */
+  EMAIL_VERIFIER_MAIL_FROM: z.string().email().optional().or(z.literal('').transform(() => undefined)),
+  /** Mail server port the verifier connects to. Mail servers listen on 25; tests use a local one. */
+  EMAIL_VERIFIER_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(25),
+  /** Tests only (refused in production): JSON {"domain": ["mx host", ...]} answering the verifier's DNS look-ups. */
+  EMAIL_VERIFIER_DNS_FIXTURE: z.string().optional().or(z.literal('').transform(() => undefined)),
   /** Tests only: company logo look-ups (ADR 0070) read https://<host>/<path> from <fixture>/site/<host>/<path>. */
   LOGO_FIXTURE_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)),
   /** Tests only: learning video look-ups (ADR 0097) read https://<host>/<path> from <fixture>/site/<host>/<path>. */
@@ -142,6 +160,12 @@ export const apiEnvSchema = z.object({
   GMAIL_API_BASE_URL: z.string().url().default('https://gmail.googleapis.com'),
   MICROSOFT_LOGIN_BASE_URL: z.string().url().default('https://login.microsoftonline.com'),
   MICROSOFT_GRAPH_BASE_URL: z.string().url().default('https://graph.microsoft.com'),
+  /**
+   * Override the IMAP and SMTP servers of Microsoft sign-in mailboxes (ADR 0111), as host:port:security
+   * (tls, starttls or none). Tests point these at local fixtures; leave empty in production.
+   */
+  MICROSOFT_IMAP_SERVER: z.string().regex(/^[^:]+:\d+:(tls|starttls|none)$/).optional().or(z.literal('')).transform((v) => v || undefined),
+  MICROSOFT_SMTP_SERVER: z.string().regex(/^[^:]+:\d+:(tls|starttls|none)$/).optional().or(z.literal('')).transform((v) => v || undefined),
   /** Claude API key for the AI gateway. Empty or missing means AI features say they are not configured. */
   ANTHROPIC_API_KEY: z.string().optional().transform((v) => v || undefined),
   /** Claude API endpoint (tests point this at a local fixture). Deliberately not ANTHROPIC_BASE_URL. */
@@ -240,6 +264,9 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.FINDER_FIXTURE_URL) {
     throw new Error('FINDER_FIXTURE_URL is for tests only and cannot be used in production');
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.EMAIL_VERIFIER_DNS_FIXTURE) {
+    throw new Error('EMAIL_VERIFIER_DNS_FIXTURE is for tests only and cannot be used in production');
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.LOGO_FIXTURE_URL) {
     throw new Error('LOGO_FIXTURE_URL is for tests only and cannot be used in production');

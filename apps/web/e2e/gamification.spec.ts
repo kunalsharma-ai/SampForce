@@ -24,8 +24,8 @@ test('admin sets the scoring rules, then the team sees points, badges and a team
   const deal = await apiCall(page, 'post', '/deals', { name: 'Acme pilot', amount: 4000, stageId: stages[0]!.id, companyId: company.id });
   await apiCall(page, 'post', `/deals/${deal.id}/move`, { stageId: stages.find((s) => s.category === 'WON')!.id });
 
-  // A sales team, made in Team Management.
-  await page.goto('/app/team');
+  // A sales team, made on the Sales Gamification page (it moved there from Team Management, ADR 0112).
+  await page.goto('/app/gamification');
   await page.getByRole('button', { name: 'New team' }).click();
   const teamDialog = page.getByRole('dialog', { name: 'New team' });
   await teamDialog.getByLabel('Team name').fill('North');

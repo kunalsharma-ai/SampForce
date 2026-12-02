@@ -19,7 +19,10 @@ export interface CapturedMail {
 
 export interface SmtpFixture {
   url: string;
+  port: number;
   messages: CapturedMail[];
+  /** Sign-ins the server accepted (AUTH PLAIN / LOGIN / XOAUTH2), as "user" or "user:bearer". */
+  logins: string[];
   close(): Promise<void>;
 }
 
@@ -42,8 +45,24 @@ function decode(raw: string): { subject: string; text: string } {
   return { subject, text: body.replace(/\r\n/g, '\n').replace(/\n$/, '') };
 }
 
-function session(socket: Socket, store: CapturedMail[]): void {
+/** With `auth`, AUTH must match it (XOAUTH2 accepts any token in `tokens`); without it, any sign-in is accepted. */
+export interface SmtpAuthRule {
+  user: string;
+  pass?: string;
+  tokens?: Set<string>;
+  /** XOAUTH2 tokens starting with this are accepted too (set it during a test to switch sign-in on). */
+  tokenPrefix?: string | null;
+}
+
+function session(socket: Socket, store: CapturedMail[], logins: string[], auth: SmtpAuthRule | null): void {
   let from = '';
+  let pendingAuth: 'LOGIN_USER' | 'LOGIN_PASS' | null = null;
+  let loginUser = '';
+  const accept = (user: string, secret: string, bearer: boolean): boolean => {
+    if (auth && (user !== auth.user || (bearer ? !(auth.tokens?.has(secret) || (!!auth.tokenPrefix && secret.startsWith(auth.tokenPrefix))) : secret !== auth.pass))) return false;
+    logins.push(bearer ? `${user}:bearer` : user);
+    return true;
+  };
   let to: string[] = [];
   let data: string[] | null = null;
   let buffer = '';
@@ -55,6 +74,17 @@ function session(socket: Socket, store: CapturedMail[]): void {
     while ((at = buffer.indexOf('\r\n')) >= 0) {
       const line = buffer.slice(0, at);
       buffer = buffer.slice(at + 2);
+      if (pendingAuth === 'LOGIN_USER') {
+        loginUser = Buffer.from(line, 'base64').toString();
+        pendingAuth = 'LOGIN_PASS';
+        reply('334 UGFzc3dvcmQ6');
+        continue;
+      }
+      if (pendingAuth === 'LOGIN_PASS') {
+        pendingAuth = null;
+        reply(accept(loginUser, Buffer.from(line, 'base64').toString(), false) ? '235 2.7.0 Authenticated' : '535 5.7.8 Authentication failed');
+        continue;
+      }
       if (data) {
         if (line === '.') {
           const raw = data.join('\r\n');
@@ -67,7 +97,21 @@ function session(socket: Socket, store: CapturedMail[]): void {
         continue;
       }
       const cmd = line.slice(0, 4).toUpperCase();
-      if (cmd === 'EHLO') socket.write('250-smtp-fixture\r\n250-8BITMIME\r\n250 SMTPUTF8\r\n');
+      if (cmd === 'EHLO') socket.write('250-smtp-fixture\r\n250-8BITMIME\r\n250-AUTH PLAIN LOGIN XOAUTH2\r\n250 SMTPUTF8\r\n');
+      else if (cmd === 'AUTH') {
+        const [, mech = '', initial] = line.split(' ');
+        if (mech.toUpperCase() === 'LOGIN') {
+          pendingAuth = 'LOGIN_USER';
+          reply('334 VXNlcm5hbWU6');
+        } else if (mech.toUpperCase() === 'PLAIN') {
+          const [, user = '', pass = ''] = Buffer.from(initial ?? '', 'base64').toString().split('\u0000');
+          reply(accept(user, pass, false) ? '235 2.7.0 Authenticated' : '535 5.7.8 Authentication failed');
+        } else if (mech.toUpperCase() === 'XOAUTH2') {
+          // eslint-disable-next-line no-control-regex -- XOAUTH2 separates fields with \x01
+          const m = /^user=([^\u0001]*)\u0001auth=Bearer ([^\u0001]*)\u0001\u0001$/.exec(Buffer.from(initial ?? '', 'base64').toString());
+          reply(m && accept(m[1]!, m[2]!, true) ? '235 2.7.0 Authenticated' : '535 5.7.8 Authentication failed');
+        } else reply('504 5.5.4 Unrecognized authentication type');
+      }
       else if (cmd === 'HELO') reply('250 smtp-fixture');
       else if (cmd === 'MAIL') { from = /<(.*)>/.exec(line)?.[1] ?? ''; reply('250 2.1.0 OK'); }
       else if (cmd === 'RCPT') { to.push(/<(.*)>/.exec(line)?.[1] ?? ''); reply('250 2.1.5 OK'); }
@@ -81,14 +125,17 @@ function session(socket: Socket, store: CapturedMail[]): void {
   socket.on('error', () => undefined);
 }
 
-export async function startSmtpFixture(port = 0): Promise<SmtpFixture> {
+export async function startSmtpFixture(port = 0, auth: SmtpAuthRule | null = null): Promise<SmtpFixture> {
   const messages: CapturedMail[] = [];
-  const server: Server = createServer((s) => session(s, messages));
+  const logins: string[] = [];
+  const server: Server = createServer((s) => session(s, messages, logins, auth));
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   const { port: actual } = server.address() as AddressInfo;
   return {
     url: `smtp://127.0.0.1:${actual}`,
+    port: actual,
     messages,
+    logins,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }

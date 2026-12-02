@@ -104,6 +104,22 @@ export default defineConfig({
       env: { SMTP_FIXTURE_PORT: '4400' },
     },
     {
+      // Local stand-in mail server for the Email Verifier's mailbox checks (ADR 0110).
+      command: 'npx tsx test/fixtures/mx-fixture.ts',
+      cwd: '../api',
+      url: 'http://127.0.0.1:4411/health',
+      reuseExistingServer: !process.env.CI,
+      env: { MX_FIXTURE_PORT: '4410' },
+    },
+    {
+      // Local stand-in for someone's own mailbox over IMAP (ADR 0111); sending goes to the SMTP stand-in above.
+      command: 'npx tsx test/fixtures/imap-fixture.ts',
+      cwd: '../api',
+      url: 'http://127.0.0.1:4421/health',
+      reuseExistingServer: !process.env.CI,
+      env: { IMAP_FIXTURE_PORT: '4420' },
+    },
+    {
       // Local stand-in for the company website's Sampforce API, with a few weeks of made-up enquiries (ADR 0095).
       command: 'npx tsx test/fixtures/website-fixture.ts',
       cwd: '../api',
@@ -163,6 +179,12 @@ export default defineConfig({
         WHATSAPP_API_BASE_URL: 'http://127.0.0.1:4950',
         // SMS uses each workspace's own Twilio credentials; this sends its REST calls to the stand-in above.
         TWILIO_API_BASE_URL: 'http://127.0.0.1:4960',
+        // Email Verifier (ADR 0110): made-up domains answered locally; their mail server is the stand-in above.
+        EMAIL_VERIFIER_DNS_FIXTURE: JSON.stringify({ 'acme.test': ['127.0.0.1'], 'catchall.test': ['127.0.0.1'], 'nomail.test': [] }),
+        EMAIL_VERIFIER_SMTP_PORT: '4410',
+        // No automatic checks here: other specs' addresses would be marked invalid by the DNS fixture. The API tests
+        // cover automatic checks.
+        EMAIL_VERIFIER_AUTO: 'false',
       },
     },
     {

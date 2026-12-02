@@ -51,6 +51,8 @@ const NOT_KEPT = new Set([
   'AppConnection', 'Webhook', 'WebhookDelivery', 'MobileAccess', 'MobileDevice', 'MobilePush', 'ChatSignal', 'ChatPresence', 'AiUsage', 'ProviderUsage',
   'TeamApproval', 'TeamApprovalSettings', 'RecycleBatch', 'RecycleEntry', 'IntegrationSyncLog', 'WorkflowStep', 'AiRun',
   'TenantIntegrationAccess', 'OrgIntegration', 'OrgIntegrationEvent', 'OrgIntegrationUsage',
+  // A person's IMAP mailbox (ADR 0111): synced copies; the mail server keeps the real mail and its own Deleted Items.
+  'MailFolder', 'MailMessage',
 ]);
 
 const isPlatformModel = (model: string) => /^(Platform|Operator|Client(Logo|HealthDaily)$)/.test(model);

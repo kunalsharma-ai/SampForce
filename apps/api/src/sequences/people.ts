@@ -60,6 +60,32 @@ export async function loadPerson(tx: TenantTx, tenantId: string, ref: { leadId?:
   return null;
 }
 
+/**
+ * The contact (else the lead) with this email address, for filling a template typed to an address in Mail.
+ * Matching ignores case; when several records share the address, the most recently updated wins.
+ */
+export async function findPersonByEmail(tx: TenantTx, tenantId: string, email: string): Promise<Person | null> {
+  const address = email.trim();
+  if (!/^[^@\s]+@[^@\s]+$/.test(address)) return null;
+  const match = { equals: address, mode: 'insensitive' as const };
+  const contact = await tx.contact.findFirst({ where: { tenantId, deletedAt: null, email: match }, orderBy: { updatedAt: 'desc' }, select: { id: true } });
+  if (contact) return (await loadContacts(tx, tenantId, [contact.id]))[0] ?? null;
+  const lead = await tx.lead.findFirst({ where: { tenantId, deletedAt: null, email: match }, orderBy: { updatedAt: 'desc' }, select: { id: true } });
+  return lead ? ((await loadLeads(tx, tenantId, [lead.id]))[0] ?? null) : null;
+}
+
+/** First and last name from a display name such as "Priya Shah" or "Shah, Priya" (an email address gives nothing). */
+export function namesFromDisplay(display: string | null | undefined): { first_name?: string; last_name?: string; full_name?: string } {
+  let name = (display ?? '').replace(/["']/g, '').replace(/<[^>]*>/g, '').trim();
+  if (!name || name.includes('@')) return {};
+  if (/^[^,]+,\s*[^,]+$/.test(name)) {
+    const [last, first] = name.split(',').map((x) => x.trim());
+    name = `${first} ${last}`;
+  }
+  const [first = '', ...rest] = name.split(/\s+/);
+  return { first_name: first, last_name: rest.join(' '), full_name: name };
+}
+
 export function senderValues(user: { name: string; email: string } | null, mailbox?: string | null): MergeValues {
   if (!user) return {};
   return { sender_name: user.name, sender_first_name: firstOf(user.name), sender_email: mailbox ?? user.email };
