@@ -19,6 +19,7 @@ import {
   type MyLearningView,
   type PlayerView,
   type VideoInfo,
+  passesModule,
 } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
@@ -276,7 +277,10 @@ export class LearningLearnerService {
         category: cat ? { id: cat.id, name: cat.name, color: cat.color } : null,
         level: m.level as LearningLevel,
         estimatedMinutes: moduleMinutes(m, lessons, questions.length),
+        subject: m.subject ?? null,
+        sourceNote: m.sourceNote ?? null,
         passingScore: m.passingScore,
+        passMarks: m.passMarks ?? null,
         maxAttempts: allowed,
         timeLimitMinutes: m.timeLimitMinutes ?? null,
         certificate: m.certificate,
@@ -550,7 +554,7 @@ export class LearningLearnerService {
     const snap = t.questions as unknown as SnapQuestion[];
     const tot = totals(snap, results);
     const percent = tot.percent ?? 0;
-    const passed = percent >= m.passingScore;
+    const passed = passesModule({ passingScore: m.passingScore, passMarks: m.passMarks ?? null }, tot.score ?? 0, percent);
     const now = new Date();
     const updated = await tx.learningAttempt.update({
       where: { id: t.id },
@@ -586,7 +590,7 @@ export class LearningLearnerService {
       await this.notifications.send(tx, c.auth.tenantId, [a.userId], {
         type: 'learning.failed',
         title: 'Learning result: not passed yet',
-        body: `${m.title}: ${r1(percent)}% of ${m.passingScore}% needed. ${left > 0 ? `${left} attempt${left === 1 ? '' : 's'} left.` : 'No attempts left; ask your manager for another.'}`,
+        body: `${m.title}: ${m.passMarks != null ? `${r1(tot.score ?? 0)} of ${r1(tot.maxScore)} marks, ${r1(m.passMarks)} needed` : `${r1(percent)}% of ${m.passingScore}% needed`}. ${left > 0 ? `${left} attempt${left === 1 ? '' : 's'} left.` : 'No attempts left; ask your manager for another.'}`,
         link,
         eventId: `learning.failed:${t.id}`,
       });
@@ -627,6 +631,8 @@ export class LearningLearnerService {
       markedBy: marker2 ? { id: marker2.userId, name: marker2.name } : null,
       markedAt: t.markedAt?.toISOString() ?? null,
       improve: tot && finished ? improve : [],
+      passingScore: m.passingScore,
+      passMarks: m.passMarks ?? null,
     };
   }
 
@@ -681,7 +687,7 @@ export class LearningLearnerService {
       return {
         attempt: await this.attemptView(tx, c, t, m, true),
         user: { id: a.userId, name: person?.name ?? 'Former member' },
-        module: { id: m.id, title: m.title, passingScore: m.passingScore },
+        module: { id: m.id, title: m.title, passingScore: m.passingScore, passMarks: m.passMarks ?? null },
         questions: snap.map((q) =>
           questionView({
             id: q.id, tenantId: auth.tenantId, moduleId: m.id, position: q.position, type: q.type, text: q.text, instructions: q.instructions, options: q.options, correctOptionIds: q.correctOptionIds,
@@ -720,7 +726,7 @@ export class LearningLearnerService {
       return {
         attempt: await this.attemptView(tx, c, fresh, m, true),
         user: { id: a.userId, name: person?.name ?? 'Former member' },
-        module: { id: m.id, title: m.title, passingScore: m.passingScore },
+        module: { id: m.id, title: m.title, passingScore: m.passingScore, passMarks: m.passMarks ?? null },
         questions: [],
         files: {},
       };

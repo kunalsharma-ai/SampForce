@@ -146,8 +146,12 @@ const uuid = z.string().uuid();
 export const learningModuleInputSchema = z
   .object({
     title,
+    /** What the module is about in a few words, for example "Objection handling". */
+    subject: longText(160).optional(),
     categoryId: uuid.nullable().optional(),
     description: longText(4000).optional(),
+    /** Where the material comes from: a source, a reference or the owner of the original. */
+    sourceNote: longText(500).optional(),
     objectives: z.array(z.string().trim().min(2).max(300)).max(20).optional(),
     keyPoints: z.array(z.string().trim().min(2).max(400)).max(30).optional(),
     instructions: longText(2000).optional(),
@@ -157,6 +161,8 @@ export const learningModuleInputSchema = z
     mandatory: z.boolean().optional(),
     visibility: z.enum(LEARNING_VISIBILITIES).optional(),
     passingScore: z.number().int().min(1).max(100).optional(),
+    /** Pass by marks instead of a percentage: for example 40 (of 50). null passes by the percentage. */
+    passMarks: z.number().min(0.5).max(10_000).nullable().optional(),
     maxAttempts: z.number().int().min(1).max(20).optional(),
     timeLimitMinutes: z.number().int().min(1).max(600).nullable().optional(),
     /** A fixed deadline for everyone, or days after each person is assigned. */
@@ -178,6 +184,16 @@ export type LearningModuleInput = z.infer<typeof learningModuleInputSchema>;
 export const learningModuleUpdateSchema = learningModuleInputSchema.partial().strict().refine((v) => Object.keys(v).length > 0, 'Change at least one thing');
 export type LearningModuleUpdate = z.infer<typeof learningModuleUpdateSchema>;
 
+/** A moment in a video or audio lesson. */
+export const lessonChapterSchema = z
+  .object({
+    seconds: z.number().int().min(0).max(86_400),
+    title: z.string().trim().min(1, 'Give the moment a title').max(160),
+    note: longText(500).optional(),
+  })
+  .strict();
+export type LessonChapter = z.infer<typeof lessonChapterSchema>;
+
 export const lessonInputSchema = z
   .object({
     title,
@@ -191,6 +207,16 @@ export const lessonInputSchema = z
     /** A transcript or notes the manager pastes when the video's captions cannot be read. */
     transcript: longText(200_000).nullable().optional(),
     objectives: z.array(z.string().trim().min(2).max(300)).max(10).optional(),
+    /** The lesson's subject, for example "Handling price objections". */
+    subject: longText(160).nullable().optional(),
+    /** Moments in a video or audio lesson, each a time and what happens there. */
+    chapters: z.array(lessonChapterSchema).max(50).optional(),
+    /** Key notes shown beside the lesson. */
+    keyNotes: z.array(z.string().trim().min(1).max(400)).max(30).optional(),
+    /** A comment from the manager to the learners. */
+    comment: longText(2000).nullable().optional(),
+    /** Where the material comes from. */
+    source: longText(500).nullable().optional(),
     minutes: z.number().int().min(1).max(1000).nullable().optional(),
     required: z.boolean().optional(),
     allowDownload: z.boolean().optional(),
@@ -254,6 +280,35 @@ export const questionInputSchema = z
     if (q.type === 'MATCHING' && (q.pairs?.length ?? 0) < 2) issue('Give at least two pairs to match', 'pairs');
   });
 export type QuestionInput = z.infer<typeof questionInputSchema>;
+
+/** Marks for questions: the same for every question in the assessment, or one by one. */
+export const questionMarksSchema = z
+  .object({
+    all: z.number().min(0.5).max(100).optional(),
+    each: z.record(uuid, z.number().min(0.5).max(100)).optional(),
+  })
+  .strict()
+  .refine((v) => v.all !== undefined || (v.each && Object.keys(v.each).length > 0), 'Give the marks');
+export type QuestionMarksInput = z.infer<typeof questionMarksSchema>;
+
+/** Questions read from a pasted assignment (see parseAssignment), added in one go. */
+export const questionImportSchema = z
+  .object({
+    questions: z.array(questionInputSchema).min(1, 'Paste at least one question').max(200),
+    /** Take out the questions already in the assessment first. */
+    replace: z.boolean().optional(),
+  })
+  .strict();
+export type QuestionImportInput = z.infer<typeof questionImportSchema>;
+
+/** Text for the optional AI tidy-up of a pasted assignment. */
+export const assignmentAiSchema = z.object({ text: z.string().trim().min(20, 'Paste the assignment first').max(50_000) }).strict();
+export type AssignmentAiInput = z.infer<typeof assignmentAiSchema>;
+
+/** Whether a score passes: by marks when the module has a pass mark in marks, else by the percentage. */
+export function passesModule(m: { passingScore: number; passMarks: number | null }, score: number, percent: number): boolean {
+  return m.passMarks !== null && m.passMarks !== undefined ? score + 1e-9 >= m.passMarks : percent + 1e-9 >= m.passingScore;
+}
 
 /** Draft questions from readable lesson text, without AI. */
 export const generateQuestionsSchema = z
@@ -467,6 +522,11 @@ export interface LessonView {
   file: LearningFileRef | null;
   captionsFile: LearningFileRef | null;
   objectives: string[];
+  subject: string | null;
+  chapters: LessonChapter[];
+  keyNotes: string[];
+  comment: string | null;
+  source: string | null;
   minutes: number;
   required: boolean;
   allowDownload: boolean;
@@ -515,6 +575,7 @@ export interface LearningModuleRow {
   /** The module ID people see, like LRN-0007. */
   number: string;
   title: string;
+  subject: string | null;
   category: { id: string; name: string; color: string } | null;
   level: LearningLevel;
   materialType: LearningMaterialType;
@@ -528,6 +589,8 @@ export interface LearningModuleRow {
   pendingQuestions: number;
   totalMarks: number;
   passingScore: number;
+  /** The pass mark in marks (for example 40 of 50), or null when it is a percentage. */
+  passMarks: number | null;
   maxAttempts: number;
   certificate: boolean;
   dueAt: string | null;
@@ -554,6 +617,7 @@ export interface ModuleHistoryRow {
 
 export interface LearningModuleDetail extends LearningModuleRow {
   description: string | null;
+  sourceNote: string | null;
   objectives: string[];
   keyPoints: string[];
   instructions: string | null;
@@ -716,6 +780,9 @@ export interface AttemptView {
   markedAt: string | null;
   /** Lesson titles of the questions answered wrongly: what to look at again. */
   improve: string[];
+  /** What it takes to pass: a percentage, or marks when passMarks is set. */
+  passingScore: number;
+  passMarks: number | null;
 }
 
 export interface PlayerView {
@@ -730,7 +797,10 @@ export interface PlayerView {
     category: { id: string; name: string; color: string } | null;
     level: LearningLevel;
     estimatedMinutes: number;
+    subject: string | null;
+    sourceNote: string | null;
     passingScore: number;
+    passMarks: number | null;
     maxAttempts: number;
     timeLimitMinutes: number | null;
     certificate: boolean;
@@ -831,7 +901,7 @@ export interface MarkingRow {
 export interface MarkingDetail {
   attempt: AttemptView;
   user: LearningPersonRef;
-  module: { id: string; title: string; passingScore: number };
+  module: { id: string; title: string; passingScore: number; passMarks: number | null };
   /** The full questions with the answer key and rubric for the marker. */
   questions: QuestionView[];
   files: Record<string, LearningFileRef>;

@@ -1,16 +1,17 @@
 'use client';
 
-import { type AnswerInput, type AttemptView, BLANK, type LearnerQuestion, QUESTION_TYPE_LABEL } from '@dealflow/types';
+import { type AnswerInput, type AttemptView, BLANK, type CertificateRow, type LearnerQuestion, QUESTION_TYPE_LABEL } from '@dealflow/types';
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Skeleton } from '@dealflow/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Award, BookOpen, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, Hourglass, Paperclip, RotateCcw, Send, Sparkles, Trophy, X, XCircle } from 'lucide-react';
+import { ArrowLeft, Award, BookOpen, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, Hourglass, Medal, Paperclip, RotateCcw, Send, Sparkles, Star, Trophy, X, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Confetti } from '@/components/achievements/confetti';
 import { PageHelp } from '@/components/page-help';
 import { useT } from '@/lib/i18n';
-import { certificatePdfUrl, LEARNING_KEY, learningApi, uploadLearningFile, useAttempt, usePlayer } from '@/lib/learning';
+import { certificatePdfUrl, LEARNING_KEY, learningApi, passMarkText, uploadLearningFile, useAttempt, usePlayer } from '@/lib/learning';
+import { CertificateView } from './certificates';
 import { dateText, ErrorLine, pct, Ring } from './bits';
 
 /** The assessment: answers are saved as they are given; the score and the pass come from the API. */
@@ -455,6 +456,7 @@ function Result({ moduleId, a }: { moduleId: string; a: AttemptView }) {
                   : t('You scored {score} of {max} marks. Look at the lessons below again, then try again.', { score: a.score ?? 0, max: a.maxScore })}
             </p>
             {!waiting && a.results && <p className="text-sm text-white/85">{t('{right} of {all} questions right', { right, all: a.results.length })}</p>}
+            {!waiting && !passed && <p className="text-sm font-medium text-white" data-pass-needed>{t('You need {pass} to pass and get the certificate.', { pass: passMarkText(a, t) })}</p>}
           </div>
           <div className="flex flex-col gap-2">
             {passed && certificate && (
@@ -512,7 +514,7 @@ function Result({ moduleId, a }: { moduleId: string; a: AttemptView }) {
         })}
       </section>
 
-      {celebrate && <Celebration onClose={() => setCelebrate(false)} title={p?.module.title ?? ''} percent={a.percent ?? 0} certificate={certificate} />}
+      {celebrate && <Celebration onClose={() => setCelebrate(false)} title={p?.module.title ?? ''} score={a.score ?? 0} max={a.maxScore} percent={a.percent ?? 0} right={right} all={a.results?.length ?? 0} certificate={certificate} />}
     </div>
   );
 }
@@ -528,36 +530,87 @@ function answerText(q: LearnerQuestion, a: AnswerInput | undefined, t: ReturnTyp
   return text.length > 240 ? `${text.slice(0, 240)}…` : text;
 }
 
-/** The completion celebration, only after the API says the module was passed. */
-function Celebration({ onClose, title, percent, certificate }: { onClose: () => void; title: string; percent: number; certificate: { id: string; number: string } | null }) {
+/** Counts up to a number over about a second, for the score in the celebration. */
+function useCountUp(target: number, start: boolean): number {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!start) return;
+    if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return setN(target);
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / 1100);
+      setN(target * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, start]);
+  return n;
+}
+
+/**
+ * The completion celebration, only after the API says the module was passed: a trophy, the score counting up, then
+ * the organisation's branded certificate rising into view, ready to open or download.
+ */
+function Celebration({ onClose, title, score, max, percent, right, all, certificate }: { onClose: () => void; title: string; score: number; max: number; percent: number; right: number; all: number; certificate: CertificateRow | null }) {
   const t = useT();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [stage, setStage] = useState(0);
+  const shown = useCountUp(score, stage >= 1);
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const timers = [setTimeout(() => setStage(1), 650), setTimeout(() => setStage(2), 1900)];
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      timers.forEach(clearTimeout);
+    };
   }, [onClose]);
+  const first = certificate?.recipientName.split(/\s+/)[0];
   return (
-    <div className="lrn-celebrate" role="dialog" aria-modal="true" aria-labelledby="lrn-celebrate-title" data-celebration>
-      <Confetti style="gold" colors={['#fde68a', '#f59e0b', '#a855f7', '#ec4899', '#ffffff']} origin={{ x: 0.5, y: 0.6 }} />
-      <div className="lrn-celebrate-card p-7 text-center sm:p-9">
-        <button ref={closeRef} onClick={onClose} className="absolute end-3 top-3 rounded-full p-2 text-white/80 hover:bg-white/15" aria-label={t('Close')}>
+    <div className="lrn-celebrate" role="dialog" aria-modal="true" aria-labelledby="lrn-celebrate-title" data-celebration data-stage={stage}>
+      <Confetti style="gold" colors={['#fde68a', '#f59e0b', '#a855f7', '#ec4899', '#ffffff']} origin={{ x: 0.5, y: 0.35 }} />
+      <div className="lrn-celebrate-card lrn-celebrate-wide max-h-[94vh] overflow-y-auto p-6 text-center sm:p-8">
+        <span className="lrn-rays" aria-hidden />
+        <button ref={closeRef} onClick={onClose} className="absolute end-3 top-3 z-10 rounded-full p-2 text-white/80 hover:bg-white/15" aria-label={t('Close')}>
           <X className="size-5" aria-hidden />
         </button>
-        <div className="lrn-badge"><Trophy className="size-12 text-amber-950" aria-hidden /></div>
-        <p className="mt-5 text-xs font-bold uppercase tracking-[0.25em] text-amber-200">{t('Module complete')}</p>
-        <h2 id="lrn-celebrate-title" className="mt-2 text-3xl font-extrabold">{t('Congratulations!')}</h2>
-        <p className="mt-2 text-sm text-white/90">{t('You passed “{title}” with {score}.', { title, score: pct(percent) })}</p>
+        <div className="relative">
+          <div className="lrn-badge"><Trophy className="size-12 text-amber-950" aria-hidden /></div>
+          <Star className="lrn-twinkle absolute start-[30%] top-1 size-5 text-amber-200" aria-hidden />
+          <Star className="lrn-twinkle absolute end-[28%] top-10 size-4 text-pink-200 [animation-delay:0.4s]" aria-hidden />
+          <Sparkles className="lrn-twinkle absolute end-[33%] -top-1 size-5 text-white [animation-delay:0.8s]" aria-hidden />
+        </div>
+        <p className="mt-4 text-xs font-bold uppercase tracking-[0.25em] text-amber-200">{t('Module complete')}</p>
+        <h2 id="lrn-celebrate-title" className="mt-1 text-3xl font-extrabold sm:text-4xl">{first ? t('Congratulations, {name}!', { name: first }) : t('Congratulations!')}</h2>
+        <p className="mt-1 text-sm text-white/90">{t('You passed “{title}”.', { title })}</p>
+        <div className={cn('lrn-rise mt-4 flex flex-wrap items-center justify-center gap-2', stage >= 1 && 'is-in')}>
+          <span className="rounded-2xl bg-white/15 px-4 py-2 text-start" data-celebration-score>
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-white/70">{t('Your score')}</span>
+            <span className="text-2xl font-extrabold tabular-nums">{Math.round(shown * 10) / 10}</span> <span className="text-sm text-white/80">/ {max} · {pct(percent)}</span>
+          </span>
+          {all > 0 && <span className="lrn-chip"><CheckCircle2 className="size-4 text-emerald-300" aria-hidden />{t('{right} of {all} questions right', { right, all })}</span>}
+          <span className="lrn-chip"><Medal className="size-4 text-amber-300" aria-hidden />{t('Passed')}</span>
+          {certificate && <span className="lrn-chip"><Award className="size-4 text-pink-200" aria-hidden />{t('Certificate unlocked')}</span>}
+        </div>
         {certificate ? (
-          <div className="mt-6 space-y-3">
-            <p className="text-sm text-white/85">{t('Your certificate {number} is ready.', { number: certificate.number })}</p>
-            <div className="flex flex-wrap justify-center gap-2">
+          <div className={cn('lrn-cert-reveal mt-6', stage >= 2 && 'is-in')} data-certificate-reveal>
+            <div className="lrn-cert-frame">
+              <CertificateView c={certificate} />
+              <span className="lrn-shine" aria-hidden />
+            </div>
+            <p className="mt-3 text-sm text-white/85">{t('Your certificate {number} is ready.', { number: certificate.number })}</p>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
               <Button asChild className="bg-white text-violet-700 hover:bg-white/90">
                 <a href={certificatePdfUrl(certificate.id)} target="_blank" rel="noreferrer"><Award className="size-4" aria-hidden />{t('Open certificate')}</a>
               </Button>
               <Button asChild variant="outline" className="border-white/50 bg-transparent text-white hover:bg-white/15">
                 <a href={certificatePdfUrl(certificate.id, true)}><Download className="size-4" aria-hidden />{t('Download PDF')}</a>
+              </Button>
+              <Button asChild variant="ghost" className="text-white hover:bg-white/15">
+                <Link href="/app/learning/certificates">{t('All my certificates')}</Link>
               </Button>
             </div>
           </div>

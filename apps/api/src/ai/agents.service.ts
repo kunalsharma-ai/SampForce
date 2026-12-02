@@ -428,6 +428,7 @@ function promptVersionOf(agent: AiAgentKey): string {
     voice_assistant: PROMPTS.voiceNote.version,
     retention_advisor: PROMPTS.retentionBrief.version,
     company_summary: PROMPTS.companySummary.version,
+    learning_assignment: PROMPTS.learningAssignment.version,
   };
   return map[agent] ?? PROMPTS.copilot.version;
 }

@@ -19,7 +19,9 @@ import {
   LESSON_TEXT_MAX_CHARS,
   MIN_TEXT_FOR_QUESTIONS,
   parseVideoUrl,
+  type QuestionImportInput,
   type QuestionInput,
+  type QuestionMarksInput,
   type QuestionView,
   type VideoInfo,
   type CertificateTemplate,
@@ -124,6 +126,7 @@ export class LearningModulesService {
     return {
       ...row!,
       description: m.description ?? null,
+      sourceNote: m.sourceNote ?? null,
       objectives: m.objectives,
       keyPoints: m.keyPoints,
       instructions: m.instructions ?? null,
@@ -164,8 +167,10 @@ export class LearningModulesService {
           tenantId: auth.tenantId,
           number,
           title: input.title,
+          subject: input.subject || null,
           categoryId: input.categoryId ?? null,
           description: input.description || null,
+          sourceNote: input.sourceNote || null,
           objectives: input.objectives ?? [],
           keyPoints: input.keyPoints ?? [],
           instructions: input.instructions || null,
@@ -174,6 +179,7 @@ export class LearningModulesService {
           mandatory: input.mandatory ?? true,
           visibility: input.visibility ?? 'ASSIGNED',
           passingScore: input.passingScore ?? s.defaultPassingScore,
+          passMarks: input.passMarks ?? null,
           maxAttempts: input.maxAttempts ?? s.defaultMaxAttempts,
           timeLimitMinutes: input.timeLimitMinutes ?? null,
           dueAt: input.dueAt ? new Date(input.dueAt) : null,
@@ -220,6 +226,8 @@ export class LearningModulesService {
         changed.push(label);
       };
       if (input.title !== undefined) set('title', input.title, 'title');
+      if (input.subject !== undefined) set('subject', input.subject || null, 'subject');
+      if (input.sourceNote !== undefined) set('sourceNote', input.sourceNote || null, 'source');
       if (input.categoryId !== undefined) set('categoryId', input.categoryId, 'category');
       if (input.description !== undefined) set('description', input.description || null, 'description');
       if (input.objectives !== undefined) set('objectives', input.objectives, 'objectives');
@@ -230,6 +238,7 @@ export class LearningModulesService {
       if (input.mandatory !== undefined) set('mandatory', input.mandatory, 'mandatory');
       if (input.visibility !== undefined) set('visibility', input.visibility, 'who can find it');
       if (input.passingScore !== undefined) set('passingScore', input.passingScore, `passing score (${input.passingScore}%)`);
+      if (input.passMarks !== undefined) set('passMarks', input.passMarks, input.passMarks === null ? 'pass mark (by percentage)' : `pass mark (${input.passMarks} marks)`);
       if (input.maxAttempts !== undefined) set('maxAttempts', input.maxAttempts, `attempts (${input.maxAttempts})`);
       if (input.timeLimitMinutes !== undefined) set('timeLimitMinutes', input.timeLimitMinutes, 'time limit');
       if (input.dueAt !== undefined) set('dueAt', input.dueAt ? new Date(input.dueAt) : null, 'deadline');
@@ -403,6 +412,7 @@ export class LearningModulesService {
           captionsFileId: l.captionsFileId,
           transcript: l.transcript,
           objectives: input.objectives ?? [],
+          ...lessonExtras(input),
           minutes: input.minutes ?? null,
           required: input.required ?? true,
           allowDownload: input.allowDownload ?? true,
@@ -445,6 +455,7 @@ export class LearningModulesService {
           video: (video ?? null) as object | undefined,
           ...(input.title !== undefined ? { title: input.title } : {}),
           ...(input.objectives !== undefined ? { objectives: input.objectives } : {}),
+          ...lessonExtras(input),
           ...(input.minutes !== undefined ? { minutes: input.minutes } : {}),
           ...(input.required !== undefined ? { required: input.required } : {}),
           ...(input.allowDownload !== undefined ? { allowDownload: input.allowDownload } : {}),
@@ -571,6 +582,50 @@ export class LearningModulesService {
       await tx.learningQuestion.delete({ where: { id: questionId } });
       await this.renumber(tx, auth.tenantId, moduleId, 'question');
       await this.event(tx, c, moduleId, 'question_removed', `Removed a question: “${q.text.slice(0, 80)}”.`);
+      return this.detail(tx, c, m);
+    });
+  }
+
+  /** Sets the marks of the assessment's questions: the same for all, or one by one. */
+  setMarks(auth: AuthContext, moduleId: string, input: QuestionMarksInput): Promise<LearningModuleDetail> {
+    return this.prisma.run(auth, async (tx) => {
+      const c = await learningCaller(tx, auth);
+      const m = await moduleForManager(tx, c, moduleId);
+      assertCanEdit(c, m);
+      if (input.all !== undefined) {
+        const n = (await tx.learningQuestion.updateMany({ where: { tenantId: auth.tenantId, moduleId }, data: { marks: input.all } })).count;
+        await this.event(tx, c, moduleId, 'marks_changed', `Set every question to ${input.all} mark${input.all === 1 ? '' : 's'} (${n} question${n === 1 ? '' : 's'}).`);
+      }
+      const each = Object.entries(input.each ?? {});
+      if (each.length) {
+        const found = await tx.learningQuestion.findMany({ where: { tenantId: auth.tenantId, moduleId, id: { in: each.map(([id]) => id) } }, select: { id: true } });
+        const ok = new Set(found.map((q) => q.id));
+        if (ok.size !== each.length) throw notFound('Question');
+        for (const [id, marks] of each) await tx.learningQuestion.update({ where: { id }, data: { marks } });
+        await this.event(tx, c, moduleId, 'marks_changed', `Changed the marks of ${each.length} question${each.length === 1 ? '' : 's'}.`);
+      }
+      await tx.learningModule.update({ where: { id: moduleId }, data: { updatedAt: new Date() } });
+      return this.detail(tx, c, await moduleForManager(tx, c, moduleId));
+    });
+  }
+
+  /** Adds the questions read from a pasted assignment, after the manager has checked the preview. */
+  importQuestions(auth: AuthContext, moduleId: string, input: QuestionImportInput, meta: RequestMeta): Promise<LearningModuleDetail> {
+    return this.prisma.run(auth, async (tx) => {
+      const c = await learningCaller(tx, auth);
+      const m = await moduleForManager(tx, c, moduleId);
+      assertCanEdit(c, m);
+      let removed = 0;
+      if (input.replace) removed = (await tx.learningQuestion.deleteMany({ where: { tenantId: auth.tenantId, moduleId } })).count;
+      const last = await tx.learningQuestion.findFirst({ where: { tenantId: auth.tenantId, moduleId }, orderBy: { position: 'desc' }, select: { position: true } });
+      let position = last?.position ?? 0;
+      for (const q of input.questions) {
+        await tx.learningQuestion.create({ data: { tenantId: auth.tenantId, moduleId, position: ++position, ...this.questionData({ ...q, lessonId: null }), source: 'MANUAL', approved: true, createdById: auth.userId } });
+      }
+      const n = input.questions.length;
+      await this.event(tx, c, moduleId, 'questions_pasted', `Added ${n} question${n === 1 ? '' : 's'} from a pasted assignment${removed ? `, replacing ${removed}` : ''}.`);
+      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'learning.questions_pasted', entityType: 'learning_module', entityId: moduleId, metadata: { added: n, replaced: removed }, meta });
+      await tx.learningModule.update({ where: { id: moduleId }, data: { updatedAt: new Date() } });
       return this.detail(tx, c, m);
     });
   }
@@ -833,7 +888,20 @@ export class LearningModulesService {
 }
 
 /** What is still missing before a module can be published. */
-export function publishProblems(m: Pick<ModuleRec, 'title'>, lessons: { kind: string; videoUrl: string | null; fileId: string | null; body: string | null; title: string }[], questions: QuestionView[]): string[] {
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The lesson's subject, moments, key notes, comment and source, as stored. */
+function lessonExtras(input: Pick<LessonUpdate, 'subject' | 'chapters' | 'keyNotes' | 'comment' | 'source'>) {
+  return {
+    ...(input.subject !== undefined ? { subject: input.subject || null } : {}),
+    ...(input.chapters !== undefined ? { chapters: [...input.chapters].sort((a, b) => a.seconds - b.seconds) } : {}),
+    ...(input.keyNotes !== undefined ? { keyNotes: input.keyNotes } : {}),
+    ...(input.comment !== undefined ? { comment: input.comment || null } : {}),
+    ...(input.source !== undefined ? { source: input.source || null } : {}),
+  };
+}
+
+export function publishProblems(m: Pick<ModuleRec, 'title' | 'passMarks'>, lessons: { kind: string; videoUrl: string | null; fileId: string | null; body: string | null; title: string }[], questions: QuestionView[]): string[] {
   const out: string[] = [];
   if (!lessons.length) out.push('Add at least one lesson.');
   const approved = questions.filter((q) => q.approved);
@@ -845,7 +913,8 @@ export function publishProblems(m: Pick<ModuleRec, 'title'>, lessons: { kind: st
     else if (l.kind === 'TEXT' && !l.body?.trim()) out.push(`The lesson “${l.title}” has no text.`);
     else if (l.kind !== 'VIDEO' && l.kind !== 'TEXT' && !l.fileId) out.push(`The lesson “${l.title}” has no file.`);
   }
-  if (approved.length && approved.reduce((s, q) => s + q.marks, 0) <= 0) out.push('The questions need marks.');
-  void m;
+  const total = approved.reduce((s, q) => s + q.marks, 0);
+  if (approved.length && total <= 0) out.push('The questions need marks.');
+  if (m.passMarks != null && approved.length && m.passMarks > total + 1e-9) out.push(`The pass mark (${r2(m.passMarks)}) is more than the total marks (${r2(total)}). Lower it or add marks.`);
   return out;
 }

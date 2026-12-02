@@ -93,6 +93,7 @@ test('a manager builds and assigns a module, the executive fails, retries, passe
   const moduleId = manager.url().split('/').pop()!;
   await expect(manager.locator('[data-module-status="DRAFT"]')).toBeVisible();
 
+  await manager.locator('[data-step="lessons"]').click();
   await manager.locator('[data-add-lesson="text"]').click();
   await manager.getByLabel('Lesson title').fill('Read: running a good sales conversation');
   await manager.getByLabel('Lesson text').fill(LESSON);
@@ -100,7 +101,8 @@ test('a manager builds and assigns a module, the executive fails, retries, passe
   await expect(manager.locator('[data-lesson-row="Read: running a good sales conversation"]')).toBeVisible();
   await shot(manager, '03-module-builder-lessons');
 
-  await manager.locator('[data-tab="questions"]').click();
+  await manager.locator('[data-step="questions"]').click();
+  await manager.locator('[data-question-way="draft"]').click();
   await manager.locator('[data-run-generate]').click();
   await expect(manager.locator('[data-generate-result]')).toBeVisible();
   await expect(manager.locator('[data-review-queue]')).toBeVisible();
@@ -117,7 +119,7 @@ test('a manager builds and assigns a module, the executive fails, retries, passe
   await manager.locator('[data-publish]').click();
   await expect(manager.locator('[data-module-status="PUBLISHED"]')).toBeVisible();
 
-  await manager.locator('[data-tab="assign"]').click();
+  await manager.locator('[data-step="assign"]').click();
   await manager.locator('[data-assignee="Ravi Patel"]').check();
   const due = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
   await manager.locator('#a-due').fill(due);

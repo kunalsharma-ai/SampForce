@@ -7,7 +7,7 @@ import { PLAN_ENTITLEMENTS, type PlanCode } from './plans';
 /** Model tier an agent asks for. The gateway maps a tier to a model and an effort level. */
 export type AiTier = 'fast' | 'balanced' | 'deep';
 
-export const AI_AGENT_KEYS = ['copilot', 'lead_qualification', 'deal_intelligence', 'meeting_notes', 'proposal_draft', 'workflow_builder', 'forecast_explainer', 'email_assistant', 'voice_assistant', 'retention_advisor', 'company_summary'] as const;
+export const AI_AGENT_KEYS = ['copilot', 'lead_qualification', 'deal_intelligence', 'meeting_notes', 'proposal_draft', 'workflow_builder', 'forecast_explainer', 'email_assistant', 'voice_assistant', 'retention_advisor', 'company_summary', 'learning_assignment'] as const;
 export type AiAgentKey = (typeof AI_AGENT_KEYS)[number];
 
 export interface AiAgentDef {
@@ -134,6 +134,16 @@ export const AI_AGENTS: Record<AiAgentKey, AiAgentDef> = {
     withoutModel: 'Business Information and auto-fill still work; only the written summary needs the AI provider.',
     can: ['Read the company’s Business Information', 'Save a summary labelled as AI on the company'],
     cannot: ['Change any Business Information', 'Look anything up outside the company record', 'Contact the company'],
+  },
+  learning_assignment: {
+    key: 'learning_assignment',
+    name: 'Learning Assignment',
+    purpose: 'Tidies an assignment pasted into a learning module into numbered questions with options, answers and marks, for the manager to check before anything is added.',
+    tier: 'fast',
+    permission: 'ai:use',
+    withoutModel: 'Pasting an assignment still works without AI: SampForce reads numbered questions, options, answers and marks by rules.',
+    can: ['Read the assignment text you paste', 'Rewrite it in the question format for you to preview'],
+    cannot: ['Add questions without your review', 'Change marks, pass marks or who the module is assigned to', 'Read other modules or people’s answers'],
   },
 };
 
