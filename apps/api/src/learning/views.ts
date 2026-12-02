@@ -10,6 +10,7 @@ import {
   type LearningModuleRow,
   type LearningModuleStatus,
   type LearningVisibility,
+  type LessonChapter,
   type LessonKind,
   type LessonTextSource,
   type LessonTextStatus,
@@ -75,11 +76,25 @@ export function lessonView(l: LessonRec, files: Map<string, FileRec>): LessonVie
     file: file ? fileRef(file) : null,
     captionsFile: captions ? fileRef(captions) : null,
     objectives: l.objectives,
+    subject: l.subject ?? null,
+    chapters: chaptersOf(l.chapters),
+    keyNotes: l.keyNotes ?? [],
+    comment: l.comment ?? null,
+    source: l.source ?? null,
     minutes: lessonMinutes(l),
     required: l.required,
     allowDownload: l.allowDownload,
     text: { status: l.textStatus as LessonTextStatus, source: (l.textSource as LessonTextSource | null) ?? null, chars: l.text?.length ?? 0, parts: l.textParts ?? null, note: l.textNote ?? null },
   };
+}
+
+/** A lesson's moments in time order; anything malformed is left out. */
+export function chaptersOf(v: unknown): LessonChapter[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((c): c is LessonChapter => !!c && typeof c === 'object' && typeof (c as LessonChapter).seconds === 'number' && typeof (c as LessonChapter).title === 'string')
+    .map((c) => ({ seconds: c.seconds, title: c.title, ...(c.note ? { note: c.note } : {}) }))
+    .sort((a, b) => a.seconds - b.seconds);
 }
 
 export function questionView(q: QuestionRec): QuestionView {
@@ -196,6 +211,7 @@ export async function moduleRows(tx: TenantTx, c: LearningCaller, modules: Modul
       id: m.id,
       number: learningModuleNumber(m.number),
       title: m.title,
+      subject: m.subject ?? null,
       category: cat ? { id: cat.id, name: cat.name, color: cat.color } : null,
       level: m.level as LearningLevel,
       materialType: materialType(ls),
@@ -208,6 +224,7 @@ export async function moduleRows(tx: TenantTx, c: LearningCaller, modules: Modul
       pendingQuestions: qs.length - approved.length,
       totalMarks: r1(approved.reduce((s, q) => s + q.marks, 0)),
       passingScore: m.passingScore,
+      passMarks: m.passMarks ?? null,
       maxAttempts: m.maxAttempts,
       certificate: m.certificate,
       dueAt: iso(m.dueAt),

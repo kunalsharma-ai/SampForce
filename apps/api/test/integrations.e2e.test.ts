@@ -53,7 +53,7 @@ describe('email and calendar integrations', () => {
       ['MICROSOFT', true, null],
     ]);
     const { location, state } = await connect('google');
-    expect(location).toBe('http://localhost:3000/app/integrations?connected=google');
+    expect(location).toBe('http://localhost:3000/app/integrations?tab=mailbox&connected=google');
 
     const after = (await http.get('/integrations').expect(200)).body.find((p: { provider: string }) => p.provider === 'GOOGLE');
     expect(after.connection).toMatchObject({ accountEmail: 'rep@seller.test', status: 'CONNECTED' });

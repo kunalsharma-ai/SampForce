@@ -30,7 +30,7 @@ export class WebsiteEnquiriesController {
   @Get('summary')
   @RequirePermissions('enquiries:read')
   async summary(@Auth() auth: AuthContext) {
-    return this.enquiries.summary(auth, await this.sync.status());
+    return this.enquiries.summary(auth, await this.sync.status(auth.tenantId));
   }
 
   @Get('record')
@@ -97,11 +97,21 @@ export class WebsiteEnquiriesController {
 export class WebsiteEnquiryHookController {
   constructor(private readonly enquiries: WebsiteEnquiriesService) {}
 
+  /** Each organisation's website posts to its own address, with its connection's id (ADR 0105). */
+  @Post('website-enquiries/:connectionId')
+  @Public()
+  @SkipThrottle()
+  @HttpCode(200)
+  receiveFor(@Param('connectionId', uuid) connectionId: string, @Req() req: RawBodyRequest<Request>) {
+    return this.enquiries.handleWebhook(connectionId, req.rawBody, req.headers);
+  }
+
+  /** The address used before ADR 0105: it now belongs to the website moved from the Console. */
   @Post('website-enquiries')
   @Public()
   @SkipThrottle()
   @HttpCode(200)
   receive(@Req() req: RawBodyRequest<Request>) {
-    return this.enquiries.handleWebhook(req.rawBody, req.headers);
+    return this.enquiries.handleWebhook(null, req.rawBody, req.headers);
   }
 }

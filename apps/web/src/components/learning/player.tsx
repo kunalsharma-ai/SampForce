@@ -16,7 +16,9 @@ import {
   Clock,
   Download,
   ExternalLink,
+  Lightbulb,
   Lock,
+  MessageSquare,
   NotebookPen,
   PlayCircle,
   Target,
@@ -27,7 +29,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHelp } from '@/components/page-help';
 import { useT } from '@/lib/i18n';
-import { fileUrl, LEARNING_KEY, learningApi, minutesText, useLessonText, usePlayer } from '@/lib/learning';
+import { clockText, fileUrl, LEARNING_KEY, learningApi, minutesText, passMarkText, useLessonText, usePlayer } from '@/lib/learning';
 import { Bar, dateText, dueText, ErrorLine, MATERIAL_ICON, pct, StatusBadge, useErrorText } from './bits';
 
 type PlayerLesson = PlayerView['lessons'][number];
@@ -98,13 +100,13 @@ export function LearningPlayer({ moduleId }: { moduleId: string }) {
       <section className="lrn-hero p-6">
         <div className="relative z-10 flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0 space-y-2">
-            <p className="font-mono text-xs text-white/75">{v.module.number}</p>
+            <p className="flex flex-wrap items-center gap-2 font-mono text-xs text-white/75">{v.module.number}{v.module.subject && <span className="lrn-glass rounded-full px-2 py-0.5 font-sans font-semibold text-white" data-player-subject>{v.module.subject}</span>}</p>
             <h2 className="text-2xl font-extrabold tracking-tight">{v.module.title}</h2>
             {v.module.description && <p className="max-w-2xl text-sm text-white/85">{v.module.description}</p>}
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="lrn-glass inline-flex items-center gap-1 rounded-full px-2.5 py-1"><Clock className="size-3.5" aria-hidden />{minutesText(v.module.estimatedMinutes, t)}</span>
               <span className="lrn-glass rounded-full px-2.5 py-1">{t.plural('learning.lessons', v.lessons.length)}</span>
-              <span className="lrn-glass rounded-full px-2.5 py-1">{t('Pass mark {score}', { score: `${v.module.passingScore}%` })}</span>
+              <span className="lrn-glass rounded-full px-2.5 py-1">{t('Pass mark {score}', { score: passMarkText(v.module, t) })}</span>
               {v.module.certificate && <span className="lrn-glass inline-flex items-center gap-1 rounded-full px-2.5 py-1"><Award className="size-3.5" aria-hidden />{t('Certificate on passing')}</span>}
               {v.assignment?.dueAt && <span className="lrn-glass rounded-full px-2.5 py-1">{dueText(t, v.assignment.dueAt, v.assignment.overdue)}</span>}
             </div>
@@ -217,7 +219,7 @@ function AssessmentCard({ v, busy, onStart }: { v: PlayerView; busy: boolean; on
         <>
           <ul className="space-y-1 text-xs text-muted-foreground">
             <li>{t.plural('learning.questions', v.module.questions)} · {t.plural('learning.marks', v.module.totalMarks)}</li>
-            <li>{t('Pass mark {score}', { score: `${v.module.passingScore}%` })}</li>
+            <li>{t('Pass mark {score}', { score: passMarkText(v.module, t) })}</li>
             {v.module.timeLimitMinutes && <li>{t('Time limit {time}', { time: minutesText(v.module.timeLimitMinutes, t) })}</li>}
             <li>{t.plural('learning.attemptsLeft', left)}</li>
           </ul>
@@ -306,6 +308,8 @@ function useLessonTracking(moduleId: string, lesson: PlayerLesson, enabled: bool
 function LessonPane({ moduleId, lesson, tracking, onChanged }: { moduleId: string; lesson: PlayerLesson; tracking: boolean; onChanged: () => void }) {
   const t = useT();
   const track = useLessonTracking(moduleId, lesson, tracking, onChanged);
+  const [seek, setSeek] = useState<{ seconds: number; n: number } | null>(null);
+  const timed = lesson.kind === 'VIDEO' || lesson.kind === 'AUDIO';
   const file = lesson.file;
   const isPdf = file?.contentType === 'application/pdf';
   const needsManualDone = (lesson.kind === 'VIDEO' && lesson.video && lesson.video.provider !== 'FILE_LINK') || lesson.kind === 'IMAGE' || ((lesson.kind === 'DOCUMENT' || lesson.kind === 'PRESENTATION' || lesson.kind === 'SPREADSHEET' || lesson.kind === 'FILE') && (isPdf || !file?.viewable));
@@ -315,7 +319,8 @@ function LessonPane({ moduleId, lesson, tracking, onChanged }: { moduleId: strin
       <header className="flex flex-wrap items-center justify-between gap-2 border-b p-4">
         <div className="min-w-0">
           <h3 className="font-semibold">{lesson.title}</h3>
-          <p className="text-xs text-muted-foreground">{t.maybe(LESSON_KIND_LABEL[lesson.kind])} · {minutesText(lesson.minutes, t)}</p>
+          {lesson.subject && <p className="text-sm font-medium text-violet-700 dark:text-violet-300" data-lesson-subject>{lesson.subject}</p>}
+          <p className="text-xs text-muted-foreground">{t.maybe(LESSON_KIND_LABEL[lesson.kind])} · {minutesText(lesson.minutes, t)}{lesson.source ? ` · ${t('Source: {source}', { source: lesson.source })}` : ''}</p>
         </div>
         <div className="flex gap-2">
           {file && lesson.allowDownload && (
@@ -336,8 +341,39 @@ function LessonPane({ moduleId, lesson, tracking, onChanged }: { moduleId: strin
         </div>
       </header>
       <div className="bg-black/[0.02]">
-        <LessonBody moduleId={moduleId} lesson={lesson} onProgress={track.report} />
+        <LessonBody moduleId={moduleId} lesson={lesson} onProgress={track.report} seek={seek} />
       </div>
+      {lesson.comment && (
+        <div className="flex gap-3 border-t bg-violet-50/60 p-4 dark:bg-violet-950/20" data-lesson-comment>
+          <MessageSquare className="mt-0.5 size-4 shrink-0 text-violet-600" aria-hidden />
+          <div><p className="text-xs font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">{t('From your manager')}</p><p className="whitespace-pre-wrap text-sm">{lesson.comment}</p></div>
+        </div>
+      )}
+      {(lesson.chapters.length > 0 || lesson.keyNotes.length > 0) && (
+        <div className="grid gap-4 border-t p-4 md:grid-cols-2">
+          {lesson.chapters.length > 0 && (
+            <div data-lesson-chapters>
+              <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><Clock className="size-3.5" aria-hidden />{t('Timestamps')}</p>
+              <ol className="space-y-1">
+                {lesson.chapters.map((c, i) => (
+                  <li key={i}>
+                    <button onClick={() => timed && setSeek({ seconds: c.seconds, n: Date.now() })} disabled={!timed} className="lrn-chapter flex w-full items-start gap-3 rounded-lg p-2 text-start hover:bg-muted" data-chapter={clockText(c.seconds)}>
+                      <span className="rounded-md bg-violet-600 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">{clockText(c.seconds)}</span>
+                      <span className="min-w-0"><span className="block text-sm font-medium">{c.title}</span>{c.note && <span className="block text-xs text-muted-foreground">{c.note}</span>}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+          {lesson.keyNotes.length > 0 && (
+            <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/30" data-lesson-keynotes>
+              <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-200"><Lightbulb className="size-3.5" aria-hidden />{t('Key notes')}</p>
+              <ul className="space-y-1.5 text-sm">{lesson.keyNotes.map((n, i) => <li key={i} className="flex gap-2"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />{n}</li>)}</ul>
+            </div>
+          )}
+        </div>
+      )}
       {lesson.objectives.length > 0 && (
         <div className="border-t p-4">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('In this lesson')}</p>
@@ -348,10 +384,16 @@ function LessonPane({ moduleId, lesson, tracking, onChanged }: { moduleId: strin
   );
 }
 
-function LessonBody({ moduleId, lesson, onProgress }: { moduleId: string; lesson: PlayerLesson; onProgress: (p: number, pos?: number) => void }) {
+function LessonBody({ moduleId, lesson, onProgress, seek }: { moduleId: string; lesson: PlayerLesson; onProgress: (p: number, pos?: number) => void; seek: { seconds: number; n: number } | null }) {
   const file = lesson.file;
   const media = useRef<HTMLMediaElement | null>(null);
   const resumed = useRef(false);
+  useEffect(() => {
+    const m = media.current;
+    if (!seek || !m) return;
+    m.currentTime = seek.seconds;
+    void m.play?.().catch(() => undefined);
+  }, [seek]);
   const onTime = () => {
     const m = media.current;
     if (!m || !m.duration || !Number.isFinite(m.duration)) return;
@@ -366,7 +408,7 @@ function LessonBody({ moduleId, lesson, onProgress }: { moduleId: string; lesson
   if (lesson.kind === 'VIDEO' && lesson.video && lesson.video.provider !== 'FILE_LINK') {
     return (
       <div className="aspect-video w-full bg-black">
-        <iframe src={lesson.video.embedUrl} title={lesson.title} className="size-full" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+        <iframe key={seek?.n ?? 0} src={seek ? embedAt(lesson.video.embedUrl, seek.seconds) : lesson.video.embedUrl} title={lesson.title} className="size-full" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
       </div>
     );
   }
@@ -395,6 +437,38 @@ function LessonBody({ moduleId, lesson, onProgress }: { moduleId: string; lesson
     return <iframe src={fileUrl(file.id)} title={lesson.title} className="h-[75vh] w-full bg-white" />;
   }
   return <ReadingView moduleId={moduleId} lesson={lesson} onProgress={onProgress} />;
+}
+
+/** The provider's player, opened at a moment: YouTube and Dailymotion take start, Vimeo and Loom a time fragment. */
+function embedAt(url: string, seconds: number): string {
+  try {
+    const u = new URL(url);
+    const s = Math.max(0, Math.floor(seconds));
+    if (/youtube(-nocookie)?\.com$/.test(u.hostname)) {
+      u.searchParams.set('start', String(s));
+      u.searchParams.set('autoplay', '1');
+      return u.toString();
+    }
+    if (/dailymotion\.com$/.test(u.hostname)) {
+      u.searchParams.set('start', String(s));
+      u.searchParams.set('autoplay', '1');
+      return u.toString();
+    }
+    if (/wistia/.test(u.hostname)) {
+      u.searchParams.set('time', `${s}s`);
+      u.searchParams.set('autoPlay', 'true');
+      return u.toString();
+    }
+    if (/loom\.com$/.test(u.hostname)) {
+      u.searchParams.set('t', String(s));
+      return u.toString();
+    }
+    u.searchParams.set('autoplay', '1');
+    u.hash = `t=${s}s`;
+    return u.toString();
+  } catch {
+    return url;
+  }
 }
 
 /** Documents, presentations and spreadsheets the browser cannot show: the text SampForce read from them. */

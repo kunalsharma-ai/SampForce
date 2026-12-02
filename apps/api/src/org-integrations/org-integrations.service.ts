@@ -1,7 +1,13 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { type OrgIntegration, Prisma, type TenantTx } from '@dealflow/database';
 import {
+  grantOptInFeature,
+} from '../billing/opt-in-features';
+import {
+  type BuiltInConnectionRow,
   type IntegrationAvailability,
+  LIVE_ORG_INTEGRATION_STATUSES,
+  ORG_INTEGRATION_STATUS_TO_STATE,
   integrationAvailability,
   type IntegrationCatalogueRow,
   type IntegrationEntry,
@@ -18,6 +24,7 @@ import { AuditService } from '../audit/audit.service';
 import { entitlementsFor } from '../billing/entitlements';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
 import { SECRET_BOX, type SecretBox } from '../common/crypto';
+import { API_ENV, type ApiEnv } from '../common/env';
 import { PrismaService } from '../common/prisma.service';
 import { inSuperWorkspace } from '../crm/super-workspace';
 import { accessOf, type LiveCatalogue, loadCatalogue } from './catalogue';
@@ -26,7 +33,11 @@ import { IntegrationRunner } from './runner';
 const bad = (message: string, code = 'VALIDATION_FAILED') => new BadRequestException({ code, message });
 const hint = (v: string) => (v.length >= 8 ? `••••${v.slice(-4)}` : '••••');
 const month = (d = new Date()) => d.toISOString().slice(0, 7);
-const STATE: Record<OrgIntegration['status'], OrgIntegrationState> = { PREPARED: 'prepared', UNTESTED: 'untested', CONNECTED: 'connected', ERROR: 'error', DISCONNECTED: 'disconnected' };
+const STATE: Record<OrgIntegration['status'], OrgIntegrationState> = ORG_INTEGRATION_STATUS_TO_STATE;
+export const LIVE = [...LIVE_ORG_INTEGRATION_STATUSES];
+
+/** Tests a saved sign-in (OAuth) connection; set by CompanyOAuthService. */
+export type OAuthTester = (auth: AuthContext, row: OrgIntegration, entry: IntegrationEntry) => Promise<IntegrationTestResult>;
 
 export interface OrgContext {
   catalogue: LiveCatalogue;
@@ -74,10 +85,23 @@ export class OrgIntegrationsService {
     private readonly audit: AuditService,
     private readonly runner: IntegrationRunner,
     @Inject(SECRET_BOX) private readonly box: SecretBox,
+    @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
+  private oauthTester: OAuthTester | null = null;
+
+  onOAuthTest(tester: OAuthTester): void {
+    this.oauthTester = tester;
+  }
+
+  /** The public address a provider posts to for one connection (website enquiries' webhook). */
+  webhookUrl(entry: IntegrationEntry | undefined, id: string): string | null {
+    if (!entry?.webhook) return null;
+    return `${this.env.PUBLIC_WEB_URL.replace(/\/+$/, '')}${entry.webhook.replace('{id}', id)}`;
+  }
+
   /** Connections are set up in the Super Workspace only; Manager and Executive workspaces use what it shares (I2). */
-  private async superOnly(tx: TenantTx, auth: AuthContext): Promise<void> {
+  async superOnly(tx: TenantTx, auth: AuthContext): Promise<void> {
     if (!(await inSuperWorkspace(tx, auth))) throw new ForbiddenException({ code: 'SUPER_WORKSPACE_ONLY', message: 'Integrations are set up in your organisation’s Super Workspace.' });
   }
 
@@ -96,37 +120,37 @@ export class OrgIntegrationsService {
     return integrationAvailability(entry, ctx.catalogue.settings(entry.key), ctx.access.get(entry.key) ?? null, ctx.planCode, feature ? ctx.features.has(feature) : true);
   }
 
-  private entry(ctx: OrgContext, key: string): IntegrationEntry {
+  entry(ctx: OrgContext, key: string): IntegrationEntry {
     const e = ctx.catalogue.byKey.get(key);
     if (!e) throw new NotFoundException({ code: 'NOT_FOUND', message: 'There is no such integration.' });
     return e;
   }
 
   /** Throws unless the organisation may connect this entry now. */
-  private usable(ctx: OrgContext, entry: IntegrationEntry): IntegrationAvailability {
-    if (entry.status === 'built_in') throw bad(`${entry.name} is built into SampForce and has its own setup screen.`, 'BUILT_IN');
+  usable(ctx: OrgContext, entry: IntegrationEntry, opts: { builtIn?: boolean } = {}): IntegrationAvailability {
+    if (entry.status === 'built_in' && !opts.builtIn) throw bad(`${entry.name} is built into SampForce and has its own setup screen.`, 'BUILT_IN');
     const a = this.availability(ctx, entry);
     if (a.state !== 'available') {
       const why: Record<string, string> = {
         coming_soon: `${entry.name} is coming soon and cannot be connected yet.`,
         off: `${entry.name} is switched off by SampForce for now.`,
-        blocked: `${entry.name} is not available for your organisation. Ask SampForce if you need it.`,
-        add_on: `${entry.name} is a paid add-on. Ask SampForce to add it to your subscription.`,
-        not_in_plan: `${entry.name} is not included in your plan. Ask SampForce or upgrade on the Billing page.`,
+        blocked: `${entry.name} is not available for your organisation. Contact your administrator.`,
+        add_on: `${entry.name} is not included in your current plan. Contact your administrator.`,
+        not_in_plan: `${entry.name} is not included in your current plan. Contact your administrator.`,
       };
       throw new ForbiddenException({ code: 'INTEGRATION_NOT_AVAILABLE', message: why[a.state] ?? `${entry.name} is not available.` });
     }
     return a;
   }
 
-  private open(row: OrgIntegration): { config: Record<string, string>; secrets: Record<string, string> } {
+  open(row: OrgIntegration): { config: Record<string, string>; secrets: Record<string, string> } {
     return {
       config: (row.config ?? {}) as Record<string, string>,
       secrets: row.credentialsEncrypted ? (JSON.parse(this.box.open(row.credentialsEncrypted)) as Record<string, string>) : {},
     };
   }
 
-  private async bump(tx: TenantTx, row: { id: string; tenantId: string }, ok: boolean): Promise<void> {
+  async bump(tx: TenantTx, row: { id: string; tenantId: string }, ok: boolean): Promise<void> {
     const m = month();
     await tx.orgIntegrationUsage.upsert({
       where: { integrationId_month: { integrationId: row.id, month: m } },
@@ -135,7 +159,7 @@ export class OrgIntegrationsService {
     });
   }
 
-  private async event(tx: TenantTx, row: { id: string; tenantId: string }, e: { kind: string; ok: boolean; summary: string; actorUserId: string | null; actorLabel?: string | null; detail?: object }): Promise<void> {
+  async event(tx: TenantTx, row: { id: string; tenantId: string }, e: { kind: string; ok: boolean; summary: string; actorUserId: string | null; actorLabel?: string | null; detail?: object }): Promise<void> {
     await tx.orgIntegrationEvent.create({
       data: { tenantId: row.tenantId, integrationId: row.id, kind: e.kind, ok: e.ok, summary: e.summary.slice(0, 500), actorUserId: e.actorUserId, actorLabel: e.actorLabel ?? null, ...(e.detail ? { detail: e.detail as Prisma.InputJsonValue } : {}) },
     });
@@ -165,6 +189,8 @@ export class OrgIntegrationsService {
         updatedAt: r.updatedAt.toISOString(),
         callsThisMonth: usage.find((u) => u.integrationId === r.id)?.calls ?? 0,
         monthlyCalls: e ? this.availability(ctx, e).monthlyCalls : null,
+        webhookUrl: r.status === 'DISCONNECTED' ? null : this.webhookUrl(e, r.id),
+        oauth: e?.auth?.type === 'oauth2',
       };
     });
   }
@@ -175,7 +201,7 @@ export class OrgIntegrationsService {
     return this.prisma.run(auth, async (tx) => {
       await this.superOnly(tx, auth);
       const ctx = await this.context(tx, auth.tenantId);
-      const counts = await tx.orgIntegration.groupBy({ by: ['key'], where: { tenantId: auth.tenantId, status: { not: 'DISCONNECTED' } }, _count: { _all: true } });
+      const counts = await tx.orgIntegration.groupBy({ by: ['key'], where: { tenantId: auth.tenantId, status: { in: LIVE } }, _count: { _all: true } });
       return ctx.catalogue.entries.map((e) => ({
         ...e,
         availability: this.availability(ctx, e),
@@ -190,8 +216,18 @@ export class OrgIntegrationsService {
       await this.superOnly(tx, auth);
       const ctx = await this.context(tx, auth.tenantId);
       const list = await tx.orgIntegration.findMany({ where: { tenantId: auth.tenantId }, orderBy: [{ createdAt: 'desc' }] });
-      const order: Record<OrgIntegration['status'], number> = { ERROR: 0, PREPARED: 1, UNTESTED: 2, CONNECTED: 3, DISCONNECTED: 4 };
+      const order: Record<OrgIntegration['status'], number> = { ERROR: 0, REAUTH: 0, CONNECTING: 1, PREPARED: 1, UNTESTED: 2, CONNECTED: 3, DISCONNECTED: 4 };
       return this.rows(tx, ctx, list.sort((a, b) => order[a.status] - order[b.status]));
+    });
+  }
+
+  /** Built-in features the organisation connected on their own screens: its company dialers. */
+  async builtIn(auth: AuthContext): Promise<BuiltInConnectionRow[]> {
+    return this.prisma.run(auth, async (tx) => {
+      await this.superOnly(tx, auth);
+      const dialers = await tx.dialer.findMany({ where: { tenantId: auth.tenantId, company: true, deletedAt: null }, orderBy: { createdAt: 'asc' } });
+      const state = (d: (typeof dialers)[number]): OrgIntegrationState => (!d.active ? 'disconnected' : d.status === 'CONNECTED' ? 'connected' : d.status === 'FAILED' ? 'error' : 'untested');
+      return dialers.map((d) => ({ key: 'cloud_dialer', name: 'Dialer', category: 'telephony' as const, label: d.name, state: state(d), account: d.provider, lastTestedAt: d.statusAt?.toISOString() ?? null, href: '/app/calls?tab=settings' }));
     });
   }
 
@@ -212,7 +248,7 @@ export class OrgIntegrationsService {
     });
   }
 
-  private async find(tx: TenantTx, tenantId: string, id: string): Promise<OrgIntegration> {
+  async find(tx: TenantTx, tenantId: string, id: string): Promise<OrgIntegration> {
     const row = await tx.orgIntegration.findFirst({ where: { tenantId, id } });
     if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'There is no such connection.' });
     return row;
@@ -227,6 +263,7 @@ export class OrgIntegrationsService {
       const ctx = await this.context(tx, auth.tenantId);
       const entry = this.entry(ctx, input.key);
       this.usable(ctx, entry);
+      if (entry.auth?.type === 'oauth2') throw bad(`${entry.name} is connected by signing in. Press Connect ${entry.name}.`, 'SIGN_IN_REQUIRED');
       const saved = input.id ? this.open(await this.find(tx, auth.tenantId, input.id)) : null;
       const { config, secrets } = splitValues(entry, input.values, saved, true);
       return { entry, values: { ...config, ...secrets } };
@@ -239,11 +276,9 @@ export class OrgIntegrationsService {
       await this.superOnly(tx, auth);
       const ctx = await this.context(tx, auth.tenantId);
       const entry = this.entry(ctx, input.key);
+      if (entry.auth?.type === 'oauth2') throw bad(`${entry.name} is connected by signing in. Press Connect ${entry.name}.`, 'SIGN_IN_REQUIRED');
       const a = this.usable(ctx, entry);
-      if (a.maxConnections !== null) {
-        const n = await tx.orgIntegration.count({ where: { tenantId: auth.tenantId, key: entry.key, status: { not: 'DISCONNECTED' } } });
-        if (n >= a.maxConnections) throw new ForbiddenException({ code: 'INTEGRATION_LIMIT', message: `Your organisation has reached its limit of ${a.maxConnections} for ${entry.name}. Disconnect one first, or ask SampForce for more.` });
-      }
+      await this.checkLimit(tx, auth.tenantId, entry, a);
       return { entry, ...splitValues(entry, input.values, null, true) };
     });
     const result = await this.testOrSkip(prep.entry, { ...prep.config, ...prep.secrets });
@@ -265,11 +300,24 @@ export class OrgIntegrationsService {
         },
       });
       await this.event(tx, row, { kind: 'connected', ok: true, summary: result ? `Connected. ${result.message}` : 'Saved without a test.', actorUserId: auth.userId, detail: result ? { request: result.request } : {} });
+      await this.afterConnect(tx, auth.tenantId, row.key);
       if (result) await this.bump(tx, row, true);
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'integration.connected', entityType: 'org_integration', entityId: row.id, metadata: { key: prep.entry.key, label: input.label }, meta });
       return row.id;
     });
     return this.detail(auth, id);
+  }
+
+  /** Refuses a new connection over the plan's (or the company's) limit. */
+  async checkLimit(tx: TenantTx, tenantId: string, entry: IntegrationEntry, a: IntegrationAvailability): Promise<void> {
+    if (a.maxConnections === null) return;
+    const n = await tx.orgIntegration.count({ where: { tenantId, key: entry.key, status: { in: [...LIVE, 'CONNECTING'] } } });
+    if (n >= a.maxConnections) throw new ForbiddenException({ code: 'INTEGRATION_LIMIT', message: `Your organisation has reached its limit of ${a.maxConnections} for ${entry.name}. Disconnect one first, or contact your administrator for more.` });
+  }
+
+  /** What connecting some entries switches on in SampForce: the Website Enquiry section for its organisation. */
+  async afterConnect(tx: TenantTx, tenantId: string, key: string): Promise<void> {
+    if (key === 'website_enquiries') await grantOptInFeature(tx, tenantId, 'website_enquiries');
   }
 
   private async testOrSkip(entry: IntegrationEntry, values: IntegrationValues): Promise<IntegrationTestResult | null> {
@@ -284,9 +332,20 @@ export class OrgIntegrationsService {
       const row = await this.find(tx, auth.tenantId, id);
       const entry = this.entry(ctx, row.key);
       this.usable(ctx, entry);
+      if (entry.auth?.type === 'oauth2' && input.values && Object.keys(input.values).length) throw bad(`To change ${entry.name}, press Reconnect and sign in again.`, 'SIGN_IN_REQUIRED');
       const saved = this.open(row);
-      return { row, entry, ...splitValues(entry, input.values ?? {}, saved, true) };
+      if (entry.auth?.type === 'oauth2') return { row, entry, oauthLabelOnly: true, ...saved };
+      return { row, entry, oauthLabelOnly: false, ...splitValues(entry, input.values ?? {}, saved, true) };
     });
+    if (prep.oauthLabelOnly) {
+      await this.prisma.run(auth, async (tx) => {
+        if (input.label && input.label !== prep.row.label) {
+          await tx.orgIntegration.update({ where: { id }, data: { label: input.label, updatedById: auth.userId } });
+          await this.event(tx, prep.row, { kind: 'updated', ok: true, summary: `Renamed to ${input.label}.`, actorUserId: auth.userId });
+        }
+      });
+      return this.detail(auth, id);
+    }
     const result = await this.testOrSkip(prep.entry, { ...prep.config, ...prep.secrets });
     if (result && !result.ok) throw bad(result.message, 'TEST_FAILED');
     await this.prisma.run(auth, async (tx) => {
@@ -309,6 +368,7 @@ export class OrgIntegrationsService {
       const kind = prep.row.status === 'PREPARED' ? 'activated' : prep.row.status === 'DISCONNECTED' ? 'reconnected' : 'updated';
       const word = { activated: 'Switched on', reconnected: 'Reconnected', updated: 'Changed' }[kind];
       await this.event(tx, row, { kind, ok: true, summary: result ? `${word}. ${result.message}` : `${word} without a test.`, actorUserId: auth.userId });
+      await this.afterConnect(tx, auth.tenantId, row.key);
       if (result) await this.bump(tx, row, true);
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: `integration.${kind}`, entityType: 'org_integration', entityId: id, metadata: { key: row.key, label: row.label }, meta });
     });
@@ -321,12 +381,16 @@ export class OrgIntegrationsService {
       await this.superOnly(tx, auth);
       const ctx = await this.context(tx, auth.tenantId);
       const row = await this.find(tx, auth.tenantId, id);
-      if (row.status === 'PREPARED' || row.status === 'DISCONNECTED') throw new ConflictException({ code: 'NOT_CONNECTED', message: 'Add the keys and save first.' });
+      if (row.status === 'PREPARED' || row.status === 'DISCONNECTED' || row.status === 'CONNECTING') throw new ConflictException({ code: 'NOT_CONNECTED', message: 'Connect it first.' });
       const entry = this.entry(ctx, row.key);
       this.usable(ctx, entry);
       const { config, secrets } = this.open(row);
       return { row, entry, values: { ...config, ...secrets } };
     });
+    if (prep.entry.auth?.type === 'oauth2') {
+      if (!this.oauthTester) throw new ConflictException({ code: 'NOT_READY', message: 'Sign-in connections cannot be tested right now.' });
+      return this.oauthTester(auth, prep.row, prep.entry);
+    }
     const result = this.runner.testable(prep.entry, prep.values) ? await this.runner.test(prep.entry, prep.values) : { ok: false, status: null, message: 'This connection has no test. Add a test path to check it.', account: null, request: null };
     await this.prisma.run(auth, async (tx) => {
       if (result.request) {

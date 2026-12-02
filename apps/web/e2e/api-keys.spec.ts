@@ -4,7 +4,7 @@ import { signUp } from './helpers';
 
 test('creates a scoped API key, shows it once, enforces its scopes and revokes it', async ({ page, playwright, baseURL }) => {
   await signUp(page, 'Keys Flow');
-  await page.goto('/app/integrations');
+  await page.goto('/app/integrations?tab=developer');
   const zapier = page.getByRole('region', { name: /^Zapier/ });
   await expect(zapier.getByText('Pending Configuration')).toBeVisible();
   await expect(zapier.getByText(/not published on this installation yet/)).toBeVisible();

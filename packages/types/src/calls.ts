@@ -359,6 +359,8 @@ export const dialerInputSchema = z
     secrets: z.object(Object.fromEntries(DIALER_SECRETS.map((k) => [k, z.string().max(4000).nullable().optional()])) as Record<DialerSecret, z.ZodOptional<z.ZodNullable<z.ZodString>>>).partial().optional(),
     active: z.boolean().optional(),
     isDefault: z.boolean().optional(),
+    /** A company dialer (ADR 0105): connected by the Super Workspace and usable by everyone in the organisation. */
+    company: z.boolean().optional(),
   })
   .superRefine((d, ctx) => {
     const c = d.config ?? {};
@@ -424,6 +426,10 @@ export interface DialerRow {
   device: CallDeviceRow | null;
   active: boolean;
   isDefault: boolean;
+  /** A company dialer shared with everyone in the organisation (ADR 0105). */
+  company: boolean;
+  /** Whether this person may change it: their own dialer, or a company dialer for its Super Workspace admins. */
+  canEdit: boolean;
   lastUsedAt: string | null;
   createdAt: string;
 }
@@ -450,6 +456,8 @@ export interface DialerSettings {
   /** The caller's linked phones. Empty until they sign in to the phone app. */
   devices: CallDeviceRow[];
   recordingPolicy: RecordingPolicy;
+  /** Company dialers (ADR 0105): whether the SampForce plan includes the Dialer integration, and whether this person may add one. */
+  companyDialers: { allowed: boolean; canManage: boolean; reason: string | null };
 }
 
 export interface DialerTestResult {

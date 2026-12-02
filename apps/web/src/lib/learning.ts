@@ -19,6 +19,7 @@ import type {
   MarkingRow,
   MyLearningView,
   PlayerView,
+  QuestionInput,
   QuestionView,
   VideoInfo,
 } from '@dealflow/types';
@@ -144,6 +145,9 @@ export const learningApi = {
   removeQuestion: (id: string, qid: string) => api<LearningModuleDetail>(`/learning/modules/${id}/questions/${qid}`, { method: 'DELETE' }),
   reorderQuestions: (id: string, ids: string[]) => api<LearningModuleDetail>(`/learning/modules/${id}/question-order`, { method: 'PUT', json: { ids } }),
   review: (id: string, ids: string[], approve: boolean) => api<LearningModuleDetail>(`/learning/modules/${id}/questions/review`, { method: 'POST', json: { ids, approve } }),
+  setMarks: (id: string, input: { all?: number; each?: Record<string, number> }) => api<LearningModuleDetail>(`/learning/modules/${id}/question-marks`, { method: 'PUT', json: input }),
+  importQuestions: (id: string, questions: QuestionInput[], replace: boolean) => api<LearningModuleDetail>(`/learning/modules/${id}/questions/import`, { method: 'POST', json: { questions, replace } }),
+  tidyAssignment: (id: string, text: string) => api<{ text: string }>(`/learning/modules/${id}/assignment-ai`, { method: 'POST', json: { text } }),
   generate: (id: string, input: GenerateQuestionsInput) => api<GenerateResult & { module: LearningModuleDetail }>(`/learning/modules/${id}/generate`, { method: 'POST', json: input }),
   saveToBank: (id: string, questionIds: string[]) => api<{ saved: number }>(`/learning/modules/${id}/bank`, { method: 'POST', json: { questionIds } }),
   copyFromBank: (id: string, questionIds: string[]) => api<LearningModuleDetail>(`/learning/modules/${id}/questions/from-bank`, { method: 'POST', json: { questionIds } }),
@@ -201,3 +205,33 @@ export function minutesText(n: number, t: (s: MessageKey, v?: Record<string, str
   const m = n % 60;
   return m ? t('{h} h {m} min', { h, m }) : t('{h} h', { h });
 }
+
+/** "1:05" or "1:02:05" for a lesson moment. */
+export function clockText(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
+}
+
+/** Reads "5", "1:05", "01:02:05" or "2m 30s" as seconds; null when it is not a time. */
+export function parseClock(text: string): number | null {
+  const v = text.trim();
+  if (!v) return null;
+  const units = /^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?\s*(?:(\d+)\s*s(?:ec)?)?$/i.exec(v);
+  if (units && (units[1] || units[2] || units[3])) return Number(units[1] ?? 0) * 3600 + Number(units[2] ?? 0) * 60 + Number(units[3] ?? 0);
+  if (!/^\d{1,3}(:\d{1,2}){0,2}$/.test(v)) return null;
+  const parts = v.split(':').map(Number);
+  if (parts.slice(1).some((p) => p > 59)) return null;
+  return parts.reduce((s, p) => s * 60 + p, 0);
+}
+
+/** "40 of 50 marks" or "80%": what it takes to pass. */
+export function passMarkText(m: { passingScore: number; passMarks: number | null; totalMarks?: number; maxScore?: number }, t: (s: MessageKey, v?: Record<string, string | number>) => string): string {
+  const total = m.totalMarks ?? m.maxScore;
+  if (m.passMarks !== null && m.passMarks !== undefined) return total ? t('{pass} of {total} marks', { pass: round2(m.passMarks), total: round2(total) }) : t('{pass} marks', { pass: round2(m.passMarks) });
+  return `${m.passingScore}%`;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;

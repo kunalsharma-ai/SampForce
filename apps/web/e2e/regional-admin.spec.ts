@@ -68,7 +68,7 @@ test('Arabic creates an API key on the integrations page, right to left', async 
   await chooseLanguage(page, 'ar');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 
-  await page.goto('/app/integrations');
+  await page.goto('/app/integrations?tab=developer');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: 'واجهات API والتكاملات' })).toBeVisible();
   const keys = main.getByRole('region', { name: 'مفاتيح API' });
@@ -77,7 +77,6 @@ test('Arabic creates an API key on the integrations page, right to left', async 
   await keys.getByLabel('قراءة الصفقات').uncheck();
   await keys.getByRole('button', { name: 'إنشاء مفتاح' }).click();
   await expect(keys.getByLabel('مفتاحك الجديد. انسخه الآن: لن يُعرض مرة أخرى.')).toHaveValue(/^dfk_/);
-  await expect(main.getByRole('heading', { name: 'عمليات التكامل المخططة' })).toBeVisible();
   await axe(page);
 
   await page.goto('/app/administration/security');

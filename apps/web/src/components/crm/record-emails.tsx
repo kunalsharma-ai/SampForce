@@ -78,7 +78,7 @@ export function RecordEmails({
               <>
                 {' '}
                 <Link
-                  href="/app/integrations"
+                  href="/app/integrations?tab=mailbox"
                   className="text-primary underline underline-offset-2"
                 >
                   {t('Connect a mailbox')}

@@ -351,6 +351,8 @@ export const en = {
   'learning.certificates_other': '{count} certificates',
   'learning.lessons_one': '{count} lesson',
   'learning.lessons_other': '{count} lessons',
+  'learning.people_one': '{count} person',
+  'learning.people_other': '{count} people',
   'learning.marks_one': '{count} mark',
   'learning.marks_other': '{count} marks',
   'learning.questions_one': '{count} question',

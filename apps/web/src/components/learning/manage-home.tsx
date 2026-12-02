@@ -368,6 +368,8 @@ function NewModuleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
   const router = useRouter();
   const categories = useCategories();
   const [title, setTitle] = useState('');
+  const [subject, setSubject] = useState('');
+  const [about, setAbout] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -376,7 +378,7 @@ function NewModuleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
     setBusy(true);
     setError(null);
     try {
-      const m = await learningApi.createModule({ title: title.trim(), ...(categoryId ? { categoryId } : {}) });
+      const m = await learningApi.createModule({ title: title.trim(), ...(subject.trim() ? { subject: subject.trim() } : {}), ...(about.trim() ? { description: about.trim() } : {}), ...(categoryId ? { categoryId } : {}) });
       router.push(`/app/learning/manage/${m.id}`);
     } catch (err) {
       setError(err);
@@ -388,10 +390,18 @@ function NewModuleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
       <DialogContent className="max-w-md">
         <form onSubmit={create} className="space-y-4">
           <DialogTitle className="text-lg font-semibold">{t('New learning module')}</DialogTitle>
-          <DialogDescription className="text-sm text-muted-foreground">{t('Give it a title. You add lessons, questions and settings next.')}</DialogDescription>
+          <DialogDescription className="text-sm text-muted-foreground">{t('Start with what it is about. Next you add the learning material, the assignment, the marking and who it goes to.')}</DialogDescription>
           <div className="space-y-1.5">
             <Label htmlFor="lrn-new-title">{t('Title')}</Label>
             <Input id="lrn-new-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required minLength={3} autoFocus />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="lrn-new-subject">{t('Subject')}</Label>
+            <Input id="lrn-new-subject" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={160} placeholder={t('For example: Handling price objections')} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="lrn-new-about">{t('About')}</Label>
+            <textarea id="lrn-new-about" value={about} onChange={(e) => setAbout(e.target.value)} maxLength={4000} rows={3} className="w-full rounded-md border bg-surface p-2 text-sm" placeholder={t('What people learn and why it matters.')} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="lrn-new-cat">{t('Category')}</Label>

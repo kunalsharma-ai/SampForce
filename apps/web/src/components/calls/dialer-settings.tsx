@@ -20,7 +20,8 @@ import {
   providerOf,
 } from '@dealflow/types';
 import { Badge, Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
-import { Check, CheckCircle2, ChevronDown, CircleHelp, Copy, ExternalLink, KeyRound, Loader2, Pencil, PlugZap, Plus, RefreshCw, ScrollText, Star, Trash2, X, XCircle } from 'lucide-react';
+import { Building2, Check, CheckCircle2, ChevronDown, CircleHelp, Copy, ExternalLink, KeyRound, Loader2, Pencil, PlugZap, Plus, RefreshCw, ScrollText, Star, Trash2, X, XCircle } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import { Select, Textarea } from '@/components/crm/select';
 import { formatDateTime } from '@/components/crm/follow-ups';
@@ -98,17 +99,29 @@ export function ProviderMark({ provider, size = 'md' }: { provider: Pick<DialerP
   );
 }
 
-/** The Dialer settings tab: the person's dialers, and adding another. */
+/** The Dialer settings tab: the company's dialers (ADR 0105), the person's own, and adding another. */
 export function DialerSettingsPanel() {
   const t = useT();
   const settings = useDialers();
-  const [picking, setPicking] = React.useState(false);
-  const [editing, setEditing] = React.useState<{ provider: DialerProvider; row: DialerRow | null } | null>(null);
+  const params = useSearchParams();
+  const [picking, setPicking] = React.useState<false | 'mine' | 'company'>(false);
+  const [editing, setEditing] = React.useState<{ provider: DialerProvider; row: DialerRow | null; company: boolean } | null>(null);
   const [secret, setSecret] = React.useState<{ name: string; value: string } | null>(null);
   const [logsFor, setLogsFor] = React.useState<DialerRow | null>(null);
   const dialers = settings.data?.dialers ?? [];
+  const company = settings.data?.companyDialers ?? { allowed: true, canManage: false, reason: null };
+  const companyRows = dialers.filter((d) => d.company);
+  const mine = dialers.filter((d) => !d.company);
+  const opened = React.useRef(false);
+  React.useEffect(() => {
+    // From API & Integrations > Dialer > Connect: open the provider list for a company dialer.
+    if (opened.current || !settings.data || params.get('dialer') !== 'company') return;
+    opened.current = true;
+    if (company.canManage && company.allowed) setPicking('company');
+  }, [settings.data, params, company.canManage, company.allowed]);
+  const card = (d: DialerRow) => <DialerCard key={d.id} d={d} onEdit={() => setEditing({ provider: providerOf(d), row: d, company: d.company })} onLogs={() => setLogsFor(d)} onSecret={(value) => setSecret({ name: d.name, value })} />;
   return (
-    <section aria-labelledby="dialer-settings" className="space-y-4">
+    <section aria-labelledby="dialer-settings" className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="dialer-settings" className="text-base font-semibold">
@@ -116,37 +129,63 @@ export function DialerSettingsPanel() {
           </h2>
           <p className="text-sm text-muted-foreground">{t('Add the phone systems you call with. Each one says what it can and cannot do.')}</p>
         </div>
-        <Button onClick={() => setPicking(true)}>
+        <Button onClick={() => setPicking('mine')}>
           <Plus aria-hidden /> {t('Add a dialer')}
         </Button>
       </div>
       {secret && <SecretNotice secret={secret} onClose={() => setSecret(null)} />}
-      <ul className="grid gap-3 lg:grid-cols-2" aria-label={t('My dialers')}>
-        <li className="flex items-center gap-3 rounded-2xl border border-dashed border-border p-4">
-          <ProviderMark provider={providerOf({ provider: 'phone', kind: 'LINK' })} />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">{t('Phone app')}</p>
-            <p className="text-xs text-muted-foreground">{dialers.some((d) => d.isDefault && d.active) ? t('Used when you choose it for a call.') : t('Used for your calls until you add a dialer.')}</p>
+      <div className="space-y-3" data-company-dialers>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <Building2 aria-hidden className="size-4 text-primary" /> {t('Company dialers')}
+            </h3>
+            <p className="text-xs text-muted-foreground">{t('Connected once by your Super Workspace admin; everyone in your organisation can call with them. Calls ring each caller’s own work phone.')}</p>
           </div>
-          <Badge tone="neutral">{t('Built in')}</Badge>
-        </li>
-        {dialers.map((d) => (
-          <DialerCard key={d.id} d={d} onEdit={() => setEditing({ provider: providerOf(d), row: d })} onLogs={() => setLogsFor(d)} onSecret={(value) => setSecret({ name: d.name, value })} />
-        ))}
-      </ul>
+          {company.canManage && company.allowed && (
+            <Button variant="outline" onClick={() => setPicking('company')}>
+              <Plus aria-hidden /> {t('Add a company dialer')}
+            </Button>
+          )}
+        </div>
+        {!company.allowed && company.reason && <p className="rounded-xl border border-border bg-muted/40 p-3 text-sm text-muted-foreground">{t.maybe(company.reason)}</p>}
+        {companyRows.length > 0 ? (
+          <ul className="grid gap-3 lg:grid-cols-2" aria-label={t('Company dialers')}>
+            {companyRows.map(card)}
+          </ul>
+        ) : (
+          company.allowed && <p className="text-sm text-muted-foreground">{company.canManage ? t('None yet. Add one to let everyone call through your company’s phone system.') : t('None yet. Your Super Workspace admin can connect one under API & Integrations.')}</p>
+        )}
+      </div>
+      <div className="space-y-3">
+        <h3 className="text-sm font-semibold">{t('My dialers')}</h3>
+        <ul className="grid gap-3 lg:grid-cols-2" aria-label={t('My dialers')}>
+          <li className="flex items-center gap-3 rounded-2xl border border-dashed border-border p-4">
+            <ProviderMark provider={providerOf({ provider: 'phone', kind: 'LINK' })} />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">{t('Phone app')}</p>
+              <p className="text-xs text-muted-foreground">{dialers.some((d) => d.isDefault && d.active) ? t('Used when you choose it for a call.') : t('Used for your calls until you add a dialer.')}</p>
+            </div>
+            <Badge tone="neutral">{t('Built in')}</Badge>
+          </li>
+          {mine.map(card)}
+        </ul>
+      </div>
       <ProviderGallery
-        open={picking}
+        open={!!picking}
         twilio={settings.data?.twilio ?? { connected: false, fromNumber: null }}
-        onOpenChange={setPicking}
+        onOpenChange={(o) => !o && setPicking(false)}
         onPick={(provider) => {
+          const forCompany = picking === 'company';
           setPicking(false);
-          setEditing({ provider, row: null });
+          setEditing({ provider, row: null, company: forCompany });
         }}
       />
       <DialerDialog
         open={!!editing}
         provider={editing?.provider ?? null}
         editing={editing?.row ?? null}
+        company={editing?.company ?? false}
         onOpenChange={(o) => !o && setEditing(null)}
         onSaved={(d) => {
           setEditing(null);
@@ -181,6 +220,7 @@ function DialerCard({ d, onEdit, onLogs, onSecret }: { d: DialerRow; onEdit: () 
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
             {d.name}
+            {d.company && <Badge tone="accent">{t('Company')}</Badge>}
             {d.isDefault && <Badge tone="primary">{t('Default')}</Badge>}
             {!d.active && <Badge tone="neutral">{t('Switched off')}</Badge>}
           </p>
@@ -192,6 +232,7 @@ function DialerCard({ d, onEdit, onLogs, onSecret }: { d: DialerRow; onEdit: () 
           </p>
           {d.status === 'FAILED' && d.statusMessage && <p className="mt-1 text-xs text-critical">{d.statusMessage}</p>}
         </div>
+        {d.canEdit && (
         <label className="flex shrink-0 items-center gap-2 text-xs font-medium">
           <span className="sr-only sm:not-sr-only">{d.active ? t('On') : t('Off')}</span>
           <button
@@ -205,6 +246,7 @@ function DialerCard({ d, onEdit, onLogs, onSecret }: { d: DialerRow; onEdit: () 
             <span className={cn('absolute top-0.5 size-5 rounded-full bg-white shadow transition-all', d.active ? 'start-[1.375rem]' : 'start-0.5')} />
           </button>
         </label>
+        )}
       </div>
       <ul className="flex flex-wrap gap-1" aria-label={t('What {name} can do', { name: d.name })}>
         {can.map((k) => (
@@ -215,7 +257,7 @@ function DialerCard({ d, onEdit, onLogs, onSecret }: { d: DialerRow; onEdit: () 
           </li>
         ))}
       </ul>
-      {d.eventsUrl && <CopyRow label={t('Events address for the provider')} value={d.eventsUrl} onRenew={() => m.renewEvents.mutate(d.id)} />}
+      {d.eventsUrl && d.canEdit && <CopyRow label={t('Events address for the provider')} value={d.eventsUrl} onRenew={() => m.renewEvents.mutate(d.id)} />}
       {result && <TestResult r={result} onClose={() => setResult(null)} />}
       {error && (
         <p role="alert" className="text-sm text-critical">
@@ -223,29 +265,38 @@ function DialerCard({ d, onEdit, onLogs, onSecret }: { d: DialerRow; onEdit: () 
         </p>
       )}
       <div className="flex flex-wrap gap-1.5 border-t border-border pt-3">
+        {d.canEdit && (
         <Button size="sm" variant="outline" onClick={() => void run()} disabled={m.test.isPending}>
           {m.test.isPending && m.test.variables === d.id ? <Loader2 aria-hidden className="animate-spin" /> : <PlugZap aria-hidden />} {t('Test connection')}
         </Button>
-        {!d.isDefault && d.active && (
+        )}
+        {!d.isDefault && d.active && d.canEdit && (
           <Button size="sm" variant="ghost" onClick={() => m.makeDefault.mutate(d.id)}>
             <Star aria-hidden /> {t('Make default')}
           </Button>
         )}
+        {d.canEdit && (
         <Button size="sm" variant="ghost" onClick={onLogs}>
           <ScrollText aria-hidden /> {t('Log')}
         </Button>
-        {d.webhookUrl && (
+        )}
+        {d.webhookUrl && d.canEdit && (
           <Button size="sm" variant="ghost" onClick={async () => onSecret((await m.renewSecret.mutateAsync(d.id)).webhookSecret ?? '')}>
             <KeyRound aria-hidden /> {t('New webhook secret')}
           </Button>
         )}
         <span className="flex-1" />
+        {!d.canEdit && <span className="text-xs text-muted-foreground">{t('Managed by your Super Workspace admin')}</span>}
+        {d.canEdit && (
+        <>
         <Button size="icon" variant="ghost" className="size-8" aria-label={t('Edit {name}', { name: d.name })} onClick={onEdit}>
           <Pencil aria-hidden className="size-3.5" />
         </Button>
         <Button size="icon" variant="ghost" className="size-8 text-critical" aria-label={t('Remove {name}', { name: d.name })} onClick={() => window.confirm(t('Remove the dialer “{name}”? Calls placed with it stay in the history.', { name: d.name })) && m.remove.mutate(d.id)}>
           <Trash2 aria-hidden className="size-3.5" />
         </Button>
+        </>
+        )}
       </div>
     </li>
   );
@@ -394,7 +445,7 @@ function ProviderGallery({ open, twilio, onOpenChange, onPick }: { open: boolean
 type Draft = { name: string; webhookUrl: string; isDefault: boolean; config: Partial<DialerConfig> & Record<string, unknown>; secrets: Partial<Record<DialerSecret, string | null>> };
 
 /** Setting a dialer up: only the settings its provider uses, in sections, with a header and buttons that stay in view. */
-export function DialerDialog({ open, provider, editing, onOpenChange, onSaved }: { open: boolean; provider: DialerProvider | null; editing: DialerRow | null; onOpenChange: (o: boolean) => void; onSaved: (d: DialerRow) => void }) {
+export function DialerDialog({ open, provider, editing, company = false, onOpenChange, onSaved }: { open: boolean; provider: DialerProvider | null; editing: DialerRow | null; company?: boolean; onOpenChange: (o: boolean) => void; onSaved: (d: DialerRow) => void }) {
   const t = useT();
   const m = useDialerMutations();
   const p = provider ?? DIALER_PROVIDERS[0]!;
@@ -445,6 +496,7 @@ export function DialerDialog({ open, provider, editing, onOpenChange, onSaved }:
       config,
       secrets: Object.keys(v.secrets).length ? v.secrets : undefined,
       isDefault: v.isDefault,
+      ...(!editing && company ? { company: true } : {}),
     };
     const parsed = dialerInputSchema.safeParse(input);
     if (!parsed.success) {
@@ -471,7 +523,7 @@ export function DialerDialog({ open, provider, editing, onOpenChange, onSaved }:
         <header className="flex items-start gap-3 border-b border-border px-5 pb-3 pt-5 pe-12">
           <ProviderMark provider={p} />
           <div className="min-w-0">
-            <DialogTitle className="text-lg font-semibold">{editing ? t('Edit dialer') : t('Add {provider}', { provider: t.maybe(p.name) })}</DialogTitle>
+            <DialogTitle className="text-lg font-semibold">{editing ? t('Edit dialer') : company ? t('Add {provider} for the whole company', { provider: t.maybe(p.name) }) : t('Add {provider}', { provider: t.maybe(p.name) })}</DialogTitle>
             <DialogDescription id="dialer-dialog-description" className="text-sm text-muted-foreground">
               {t.maybe(p.description)}
             </DialogDescription>

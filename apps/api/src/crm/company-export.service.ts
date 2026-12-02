@@ -46,6 +46,8 @@ export interface CompanyExportRequest {
   part?: CompanyExportPart;
   /** One company (from its page) instead of the filtered list. */
   companyId?: string;
+  /** Excel only: just these sheets (the Employees section's export holds only the Employees sheet). */
+  only?: CompanyExportPart[];
   q?: Pick<ListQuery, 'q' | 'sort' | 'order' | 'ownerId' | 'status'>;
   f?: CompanyFilters;
 }
@@ -122,7 +124,10 @@ export class CompanyExportService {
         if (part && !(await allowed(part))) {
           throw new ForbiddenException({ code: 'EXPORT_NOT_ALLOWED', message: 'Your role cannot export these records in this format.', details: [{ path: 'part', message: part }] });
         }
-        const wanted = part ? [part] : (await Promise.all(COMPANY_EXPORT_PARTS.map(async (p) => ((await allowed(p)) ? p : null)))).filter((p): p is CompanyExportPart => !!p);
+        const wanted = part ? [part] : (await Promise.all((req.only ?? COMPANY_EXPORT_PARTS).map(async (p) => ((await allowed(p)) ? p : null)))).filter((p): p is CompanyExportPart => !!p);
+        if (!wanted.length) {
+          throw new ForbiddenException({ code: 'EXPORT_NOT_ALLOWED', message: 'Your role cannot export these records in this format.', details: [{ path: 'part', message: (req.only ?? []).join(',') }] });
+        }
         const noContact = policy?.withoutContactDetails === true;
 
         const v = await visibility(tx, auth);
@@ -162,7 +167,8 @@ export class CompanyExportService {
         const one = req.companyId ? companies[0]! : null;
         const base = one ? `sampforce-${[one.leadNumber, slug(one.name)].filter(Boolean).join('-')}` : 'sampforce-companies';
         if (format === 'xlsx') {
-          return { data: await toWorkbook(sheets), rows, contentType: XLSX_TYPE, extension: 'xlsx', filename: `${base}-${day}.xlsx` };
+          const tag = req.only?.length === 1 ? `-${req.only[0]}` : '';
+          return { data: await toWorkbook(sheets), rows, contentType: XLSX_TYPE, extension: 'xlsx', filename: `${base}${tag}-${day}.xlsx` };
         }
         const sheet = sheets[0]!;
         const suffix = part === 'companies' ? '' : `-${part}`;
@@ -172,11 +178,41 @@ export class CompanyExportService {
     );
   }
 
-  private async customFieldColumns<T>(tx: TenantTx, auth: AuthContext, entity: 'COMPANY' | 'CONTACT', values: (r: T) => Record<string, unknown>, taken: Set<string>): Promise<Column<T>[]> {
+  /**
+   * An empty Employees sheet for one company (ADR 0108): the columns its employee export has that the import reads
+   * back, in the same order and with the same headings, plus a sheet that explains each column.
+   */
+  employeeTemplate(auth: AuthContext, companyId: string, format: ExportFormat): Promise<ExportFile> {
+    return this.prisma.run(auth, async (tx) => {
+      const v = await visibility(tx, auth);
+      const [company] = await this.companies.rowsForExport(tx, auth, v, { order: 'desc' }, {}, 1, companyId);
+      if (!company) throw notFound('Company');
+      const full = await this.employeeSheet(tx, auth, [], new Map(), true);
+      const headers = full.headers.filter((h) => !EMPLOYEE_EXPORT_ONLY.has(h));
+      const base = `sampforce-${[company.leadNumber, slug(company.name)].filter(Boolean).join('-')}-employees-template`;
+      if (format === 'csv') return { data: toCsvWithBom(headers, []), rows: 0, contentType: 'text/csv; charset=utf-8', extension: 'csv', filename: `${base}.csv` };
+      const help = headers.map((h) => [h, EMPLOYEE_COLUMN_HELP[h] ?? 'Your own field. Type the value as you would in the form.']);
+      const sheets: Sheet[] = [
+        { name: 'Employees', headers, rows: [] },
+        {
+          name: 'How to fill',
+          headers: ['Column', 'What to type'],
+          rows: [
+            ['', `One row per employee of ${company.name}. Keep the headings in row 1. Only First name (or Full name) is needed.`],
+            ['', 'Rows whose email, phone, LinkedIn or SampForce employee ID match an employee already saved update that employee. Blank cells never clear a saved value.'],
+            ...help,
+          ],
+        },
+      ];
+      return { data: await toWorkbook(sheets), rows: 0, contentType: XLSX_TYPE, extension: 'xlsx', filename: `${base}.xlsx` };
+    });
+  }
+
+  private async customFieldColumns<T>(tx: TenantTx, auth: AuthContext, entity: 'COMPANY' | 'CONTACT', values: (r: T) => Record<string, unknown>, taken: Set<string>, editableOnly = false): Promise<Column<T>[]> {
     // Only fields the person may see; the rows already carry only visible values (hidden conditions left out).
     const { defs } = await this.fields.accessFor(tx, auth, entity);
     return defs
-      .filter((d) => d.access.view)
+      .filter((d) => d.access.view && (!editableOnly || (d.access.edit && d.type !== 'FORMULA' && d.type !== 'FILE')))
       .map((d: CustomFieldDef) => ({ header: uniqueHeader(d.label, taken), value: (r: T) => customFieldText(d.type, values(r)[d.key]) || null }));
   }
 
@@ -279,7 +315,7 @@ export class CompanyExportService {
     return rows.map((r) => toContactRow(r, ctx.owners, ctx)).sort((a, b) => (order.get(a.company?.id ?? '') ?? 0) - (order.get(b.company?.id ?? '') ?? 0));
   }
 
-  private async employeeSheet(tx: TenantTx, auth: AuthContext, rows: ContactRow[], companies: Map<string, CompanyRow>): Promise<Sheet> {
+  private async employeeSheet(tx: TenantTx, auth: AuthContext, rows: ContactRow[], companies: Map<string, CompanyRow>, template = false): Promise<Sheet> {
     const company = (r: ContactRow) => (r.company ? companies.get(r.company.id) : undefined);
     const fixed: Column<ContactRow>[] = [
       { header: 'Company number', value: (r) => company(r)?.leadNumber },
@@ -306,7 +342,7 @@ export class CompanyExportService {
       { header: 'Marketing consent', value: (r) => r.marketingConsent },
     ];
     const taken = new Set(fixed.map((c) => c.header));
-    const cf = await this.customFieldColumns<ContactRow>(tx, auth, 'CONTACT', (r) => r.customFields, taken);
+    const cf = await this.customFieldColumns<ContactRow>(tx, auth, 'CONTACT', (r) => r.customFields, taken, template);
     const after: Column<ContactRow>[] = [
       { header: uniqueHeader('Owner', taken), value: (r) => r.ownerPerson?.name ?? r.owner?.name },
       { header: uniqueHeader('Created by', taken), value: (r) => r.createdBy?.name },
@@ -319,6 +355,32 @@ export class CompanyExportService {
     return sheetOf('Employees', [...fixed, ...cf, ...after], rows);
   }
 }
+
+/** Employee export columns the import does not read back: the template leaves them out (ADR 0108). */
+export const EMPLOYEE_EXPORT_ONLY = new Set(['Company number', 'Company name', 'Email check', 'Owner', 'Created by', 'Created at', 'Updated at', 'Details hidden', 'SampForce company ID']);
+
+const EMPLOYEE_COLUMN_HELP: Record<string, string> = {
+  'Full name': 'First and last name together, e.g. Priya Nair. Used when First name is blank.',
+  'First name': 'Needed for a new employee (or fill Full name).',
+  'Last name': 'Optional.',
+  Designation: 'Job title, e.g. Head of Procurement.',
+  Department: 'e.g. Procurement.',
+  Status: 'An employee status from Settings, e.g. Active. Leave blank for the default.',
+  Email: 'Main email address.',
+  'All emails': 'More addresses, separated by ";". A label can follow in brackets: sales@acme.com (Sales); priya@acme.com',
+  Phone: 'Main phone number with country code, e.g. +91 98200 12345.',
+  'All phones': 'More numbers, separated by ";", with an optional label in brackets.',
+  LinkedIn: 'Profile address, e.g. https://www.linkedin.com/in/priya-nair',
+  'Country code': 'Two letters, e.g. IN or US. Or fill Country with the name.',
+  Country: 'Country name, e.g. India. Used when Country code is blank.',
+  'State or region': 'Optional.',
+  City: 'Optional.',
+  'Time zone': 'e.g. Asia/Kolkata.',
+  Remarks: 'Free notes about this person.',
+  'Next follow-up': 'Date (and time), e.g. 2026-12-15 10:00.',
+  'Marketing consent': 'OPTED_IN, OPTED_OUT or UNKNOWN (Yes / No also work).',
+  'SampForce employee ID': 'Filled in by the export. Keep it to update that employee; leave blank for new people.',
+};
 
 /** Hides emails, phones and profile links when the role exports without contact details (ADR 0062). */
 function withoutContactDetails(c: CompanyRow): CompanyRow {

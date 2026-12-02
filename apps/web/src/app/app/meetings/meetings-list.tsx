@@ -32,7 +32,7 @@ export function MeetingsList() {
       {!connected && !integrations.isPending && (
         <p className="text-sm text-muted-foreground">
           {t('No calendar connected.')}{' '}
-          <Link href="/app/integrations" className="text-primary underline underline-offset-2">
+          <Link href="/app/integrations?tab=mailbox" className="text-primary underline underline-offset-2">
             {t('Connect Google or Microsoft 365 to see meetings here.')}
           </Link>
         </p>

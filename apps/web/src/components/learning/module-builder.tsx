@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ASSIGNMENT_PASTE_PROMPT,
   GENERATABLE_TYPES,
   LEARNING_LEVEL_LABEL,
   LEARNING_LEVELS,
@@ -11,6 +12,7 @@ import {
   LESSON_TEXT_SOURCE_LABEL,
   QUESTION_DIFFICULTIES,
   QUESTION_DIFFICULTY_LABEL,
+  parseAssignment,
   QUESTION_TYPE_LABEL,
   VIDEO_PROVIDER_LABEL,
   type GenerateResult,
@@ -32,17 +34,24 @@ import {
   BookOpenCheck,
   Check,
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
+  ClipboardPaste,
+  Clock,
   Eye,
   FileUp,
   History,
   Library,
   Link2,
+  MessageSquare,
   Pencil,
   Plus,
   Rocket,
+  RotateCcw,
   Save,
+  Scale,
   Search,
+  Send,
   Settings2,
   Sparkles,
   Trash2,
@@ -54,27 +63,53 @@ import {
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
 import { formatBytes } from '@/components/forms/upload-zone';
 import { PageHelp } from '@/components/page-help';
 import { useT } from '@/lib/i18n';
-import { LEARNING_KEY, learningApi, uploadLearningFile, useAssignees, useBank, useCategories, useModule, useModuleAssignments } from '@/lib/learning';
+import { clockText, LEARNING_KEY, learningApi, parseClock, passMarkText, uploadLearningFile, useAssignees, useBank, useCategories, useModule, useModuleAssignments } from '@/lib/learning';
 import { CategoryChip, EmptyState, ErrorLine, pct, StatusBadge } from './bits';
 import { QuestionEditor } from './question-editor';
 
-type Tab = 'details' | 'lessons' | 'questions' | 'assign' | 'history';
+type Step = 'details' | 'lessons' | 'questions' | 'marking' | 'assign' | 'history';
+const STEPS: Step[] = ['details', 'lessons', 'questions', 'marking', 'assign'];
 
-/** Builds one module: details, lessons, questions (written or drafted from the material), assignments and history. */
+/** Which steps are finished, for the step bar and to open the module where work is left. */
+function stepsDone(m: LearningModuleDetail): Record<Exclude<Step, 'history'>, boolean> {
+  const approved = m.questionList.filter((q) => q.approved);
+  return {
+    details: m.title.length >= 3 && !!(m.subject || m.description),
+    lessons: m.lessonList.length > 0,
+    questions: approved.length > 0 && approved.length === m.questionList.length,
+    marking: approved.length > 0 && m.totalMarks > 0 && (m.passMarks === null || m.passMarks <= m.totalMarks),
+    assign: m.stats.assigned > 0,
+  };
+}
+
+/**
+ * Builds one module, step by step: details, learning material, the assignment, marking and who it goes to, then
+ * publishing. Every step saves to the API as it goes, so a manager can stop and come back.
+ */
 export function ModuleBuilder({ id }: { id: string }) {
   const t = useT();
   const qc = useQueryClient();
   const router = useRouter();
+  const search = useSearchParams();
   const q = useModule(id);
-  const [tab, setTab] = useState<Tab>('lessons');
+  const [step, setStep] = useState<Step | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const m = q.data;
+
+  useEffect(() => {
+    if (!m || step) return;
+    const asked = search.get('step') ?? search.get('tab');
+    if (asked === 'people') return setStep('assign');
+    if (asked && (STEPS as string[]).includes(asked)) return setStep(asked as Step);
+    const done = stepsDone(m);
+    setStep(STEPS.find((k) => !done[k as keyof typeof done]) ?? 'assign');
+  }, [m, step, search]);
 
   /** Runs a change and keeps the fresh module the API sends back. */
   const change = async (fn: () => Promise<LearningModuleDetail | (GenerateResult & { module: LearningModuleDetail })>) => {
@@ -95,8 +130,9 @@ export function ModuleBuilder({ id }: { id: string }) {
   };
   const quiet = (fn: () => Promise<LearningModuleDetail | (GenerateResult & { module: LearningModuleDetail })>) => change(fn).catch(() => undefined);
 
-  if (q.isLoading) return <Skeleton className="h-[34rem] rounded-3xl" />;
+  if (q.isLoading || (m && !step)) return <Skeleton className="h-[34rem] rounded-3xl" />;
   if (q.error || !m) return <ErrorLine error={q.error ?? new Error()} />;
+  const current: Step = step ?? 'details';
 
   const remove = async () => {
     setBusy(true);
@@ -111,14 +147,23 @@ export function ModuleBuilder({ id }: { id: string }) {
     }
   };
 
+  const done = stepsDone(m);
   const pending = m.questionList.filter((x) => !x.approved).length;
-  const tabs: [Tab, string, typeof Video, number | null][] = [
-    ['lessons', t('Lessons'), BookOpenCheck, m.lessonList.length],
-    ['questions', t('Assessment'), ClipboardList, m.questionList.length],
-    ['details', t('Details and rules'), Settings2, null],
-    ['assign', t('Assign'), UserPlus, m.stats.assigned],
-    ['history', t('History'), History, null],
+  const approvedCount = m.questionList.length - pending;
+  const steps: [Exclude<Step, 'history'>, string, string, typeof Video][] = [
+    ['details', t('Details'), m.subject || t('Title, subject and about'), Settings2],
+    ['lessons', t('Learning material'), t.plural('learning.lessons', m.lessonList.length), BookOpenCheck],
+    ['questions', t('Assignment'), pending ? t('{n} to review', { n: pending }) : t.plural('learning.questions', approvedCount), ClipboardList],
+    ['marking', t('Marking'), t('Pass mark {score}', { score: passMarkText(m, t) }), Scale],
+    ['assign', t('Send to'), t.plural('learning.people', m.stats.assigned), Send],
   ];
+  const at = STEPS.indexOf(current);
+  const next = at >= 0 && at < STEPS.length - 1 ? STEPS[at + 1]! : null;
+  const go = (k: Step) => {
+    setStep(k);
+    const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo?.({ top: 0, behavior: still ? 'auto' : 'smooth' });
+  };
 
   return (
     <div className="space-y-5" data-module-builder={m.number}>
@@ -133,10 +178,11 @@ export function ModuleBuilder({ id }: { id: string }) {
               <span className="font-mono text-white/80">{m.number}</span>
               <span className="rounded-full bg-white/20 px-2 py-0.5 font-semibold" data-module-status={m.status}>{t.maybe(LEARNING_MODULE_STATUS_LABEL[m.status])}</span>
               {m.category && <span className="rounded-full bg-white/90 px-2 py-0.5"><CategoryChip category={m.category} /></span>}
+              {m.subject && <span className="rounded-full bg-white/20 px-2 py-0.5" data-module-subject>{m.subject}</span>}
             </div>
             <h2 className="text-2xl font-extrabold tracking-tight">{m.title}</h2>
             <p className="text-sm text-white/85">
-              {t.plural('learning.lessons', m.lessonList.length)} · {t.plural('learning.questions', m.questionList.filter((x) => x.approved).length)} · {t.plural('learning.marks', m.totalMarks)} · {t('Pass mark {score}', { score: `${m.passingScore}%` })}
+              {t.plural('learning.lessons', m.lessonList.length)} · {t.plural('learning.questions', approvedCount)} · {t.plural('learning.marks', m.totalMarks)} · {t('Pass mark {score}', { score: passMarkText(m, t) })}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -162,6 +208,25 @@ export function ModuleBuilder({ id }: { id: string }) {
         </div>
       </section>
 
+      <nav aria-label={t('Steps')} className="lrn-steps" data-steps>
+        <ol role="tablist" className="grid gap-2 sm:grid-cols-5">
+          {steps.map(([key, label, sub, Icon], i) => (
+            <li key={key} className="min-w-0">
+              <button role="tab" aria-selected={current === key} onClick={() => go(key)} className="lrn-step" data-step={key} data-done={done[key]} data-active={current === key}>
+                <span className="lrn-step-dot" aria-hidden>{done[key] ? <Check className="size-4" /> : i + 1}</span>
+                <span className="min-w-0 text-start">
+                  <span className="flex items-center gap-1.5 text-sm font-semibold"><Icon className="size-4 shrink-0" aria-hidden /><span className="truncate">{label}</span></span>
+                  <span className="block truncate text-xs text-muted-foreground">{sub}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <button onClick={() => go('history')} aria-pressed={current === 'history'} className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" data-step="history">
+          <History className="size-3.5" aria-hidden /> {t('History')}
+        </button>
+      </nav>
+
       {m.status !== 'PUBLISHED' && m.publishProblems.length > 0 && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100" data-publish-problems>
           <p className="font-semibold">{t('Before you can publish')}</p>
@@ -171,21 +236,12 @@ export function ModuleBuilder({ id }: { id: string }) {
       {!m.canEdit && <p className="rounded-xl bg-muted p-3 text-sm">{t('This module belongs to another workspace. You can assign it and see results, but not change it.')}</p>}
       <ErrorLine error={error} />
 
-      <div role="tablist" className="flex flex-wrap gap-2">
-        {tabs.map(([key, label, Icon, n]) => (
-          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={cn('inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium', tab === key ? 'border-transparent bg-gradient-to-r from-teal-600 to-indigo-600 text-white shadow' : 'hover:bg-muted')} data-tab={key}>
-            <Icon className="size-4" aria-hidden /> {label}
-            {n !== null && <span className={cn('rounded-full px-1.5 text-xs', tab === key ? 'bg-white/25' : 'bg-muted')}>{n}</span>}
-            {key === 'questions' && pending > 0 && <span className="rounded-full bg-amber-400 px-1.5 text-xs font-bold text-amber-950">{t('{n} to review', { n: pending })}</span>}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'details' && <DetailsForm m={m} busy={busy} onSave={(input) => change(() => learningApi.updateModule(id, input))} />}
-      {tab === 'lessons' && <Lessons m={m} busy={busy} change={change} quiet={quiet} />}
-      {tab === 'questions' && <Questions m={m} busy={busy} change={change} quiet={quiet} />}
-      {tab === 'assign' && <Assign m={m} />}
-      {tab === 'history' && (
+      {current === 'details' && <DetailsForm m={m} busy={busy} onSave={(input) => change(() => learningApi.updateModule(id, input))} />}
+      {current === 'lessons' && <Lessons m={m} busy={busy} change={change} quiet={quiet} />}
+      {current === 'questions' && <Questions m={m} busy={busy} change={change} quiet={quiet} />}
+      {current === 'marking' && <Marking m={m} busy={busy} change={change} />}
+      {current === 'assign' && <Assign m={m} change={change} />}
+      {current === 'history' && (
         <ol className="relative space-y-4 border-s ps-6">
           {m.history.map((h) => (
             <li key={h.id} className="relative">
@@ -195,6 +251,14 @@ export function ModuleBuilder({ id }: { id: string }) {
             </li>
           ))}
         </ol>
+      )}
+
+      {next && current !== 'history' && (
+        <div className="flex justify-end border-t pt-4">
+          <Button variant="outline" onClick={() => go(next)} data-next-step={next}>
+            {t('Next: {step}', { step: steps.find(([k]) => k === next)![1] })} <ChevronRight className="size-4 rtl:rotate-180" aria-hidden />
+          </Button>
+        </div>
       )}
     </div>
   );
@@ -210,8 +274,10 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
   const assignees = useAssignees(m.canEdit);
   const [f, setF] = useState(() => ({
     title: m.title,
+    subject: m.subject ?? '',
     categoryId: m.category?.id ?? '',
     description: m.description ?? '',
+    sourceNote: m.sourceNote ?? '',
     objectives: m.objectives.join('\n'),
     keyPoints: m.keyPoints.join('\n'),
     instructions: m.instructions ?? '',
@@ -219,15 +285,9 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
     estimatedMinutes: '',
     mandatory: m.mandatory,
     visibility: m.visibility,
-    passingScore: m.passingScore,
-    maxAttempts: m.maxAttempts,
-    timeLimitMinutes: m.timeLimitMinutes ? String(m.timeLimitMinutes) : '',
     deadline: m.dueAt ? 'date' : m.dueInDays ? 'days' : 'none',
     dueAt: m.dueAt ? m.dueAt.slice(0, 10) : '',
     dueInDays: m.dueInDays ? String(m.dueInDays) : '14',
-    certificate: m.certificate,
-    showAnswers: m.showAnswers,
-    shuffleQuestions: m.shuffleQuestions,
     responsibleUserId: m.responsible?.id ?? '',
     reminderDaysBefore: m.reminderDaysBefore.join(', '),
     remindOnDueDay: m.remindOnDueDay,
@@ -243,8 +303,10 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
     e.preventDefault();
     await onSave({
       title: f.title.trim(),
+      subject: f.subject.trim(),
       categoryId: f.categoryId || null,
       description: f.description.trim(),
+      sourceNote: f.sourceNote.trim(),
       objectives: lines(f.objectives),
       keyPoints: lines(f.keyPoints),
       instructions: f.instructions.trim(),
@@ -252,14 +314,8 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
       ...(f.estimatedMinutes ? { estimatedMinutes: Number(f.estimatedMinutes) } : {}),
       mandatory: f.mandatory,
       visibility: f.visibility,
-      passingScore: Number(f.passingScore),
-      maxAttempts: Number(f.maxAttempts),
-      timeLimitMinutes: f.timeLimitMinutes ? Number(f.timeLimitMinutes) : null,
       dueAt: f.deadline === 'date' && f.dueAt ? new Date(`${f.dueAt}T23:59:00`).toISOString() : null,
       dueInDays: f.deadline === 'days' ? Number(f.dueInDays) : null,
-      certificate: f.certificate,
-      showAnswers: f.showAnswers,
-      shuffleQuestions: f.shuffleQuestions,
       responsibleUserId: f.responsibleUserId || null,
       reminderDaysBefore: f.reminderDaysBefore.split(/[,\s]+/).map(Number).filter((n) => n >= 1 && n <= 60).slice(0, 5),
       remindOnDueDay: f.remindOnDueDay,
@@ -270,7 +326,7 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
   };
   const area = 'w-full rounded-md border bg-surface p-2 text-sm';
   const sel = 'h-10 w-full rounded-md border bg-surface px-2 text-sm';
-  const check = (k: 'mandatory' | 'certificate' | 'showAnswers' | 'shuffleQuestions' | 'remindOnDueDay', label: string, hint?: string) => (
+  const check = (k: 'mandatory' | 'remindOnDueDay', label: string, hint?: string) => (
     <label className="flex items-start gap-2 rounded-xl border p-3 text-sm">
       <input type="checkbox" checked={f[k]} onChange={(e) => set(k, e.target.checked)} className="mt-0.5 size-4" disabled={!m.canEdit} />
       <span><span className="font-medium">{label}</span>{hint && <span className="block text-xs text-muted-foreground">{hint}</span>}</span>
@@ -282,6 +338,7 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
         <section className="lrn-tile space-y-4">
           <h3 className="font-semibold">{t('About the module')}</h3>
           <div className="space-y-1.5"><Label htmlFor="d-title">{t('Title')}</Label><Input id="d-title" value={f.title} onChange={(e) => set('title', e.target.value)} required minLength={3} maxLength={160} /></div>
+          <div className="space-y-1.5"><Label htmlFor="d-subject">{t('Subject')}</Label><Input id="d-subject" value={f.subject} onChange={(e) => set('subject', e.target.value)} maxLength={160} placeholder={t('For example: Handling price objections')} /></div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5"><Label htmlFor="d-cat">{t('Category')}</Label>
               <select id="d-cat" className={sel} value={f.categoryId} onChange={(e) => set('categoryId', e.target.value)}>
@@ -295,27 +352,14 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
               </select>
             </div>
           </div>
-          <div className="space-y-1.5"><Label htmlFor="d-desc">{t('Description')}</Label><textarea id="d-desc" className={area} rows={4} value={f.description} onChange={(e) => set('description', e.target.value)} maxLength={4000} /></div>
-          <div className="space-y-1.5"><Label htmlFor="d-obj">{t('Learning objectives, one per line')}</Label><textarea id="d-obj" className={area} rows={4} value={f.objectives} onChange={(e) => set('objectives', e.target.value)} /></div>
-          <div className="space-y-1.5"><Label htmlFor="d-key">{t('Key learning points, one per line')}</Label><textarea id="d-key" className={area} rows={4} value={f.keyPoints} onChange={(e) => set('keyPoints', e.target.value)} /></div>
+          <div className="space-y-1.5"><Label htmlFor="d-desc">{t('About')}</Label><textarea id="d-desc" className={area} rows={4} value={f.description} onChange={(e) => set('description', e.target.value)} maxLength={4000} placeholder={t('What people learn and why it matters.')} /></div>
+          <div className="space-y-1.5"><Label htmlFor="d-source">{t('Source of the material')}</Label><Input id="d-source" value={f.sourceNote} onChange={(e) => set('sourceNote', e.target.value)} maxLength={500} placeholder={t('For example: Sales playbook 2026, internal training team')} /></div>
+          <div className="space-y-1.5"><Label htmlFor="d-obj">{t('Learning objectives, one per line')}</Label><textarea id="d-obj" className={area} rows={3} value={f.objectives} onChange={(e) => set('objectives', e.target.value)} /></div>
+          <div className="space-y-1.5"><Label htmlFor="d-key">{t('Key learning points, one per line')}</Label><textarea id="d-key" className={area} rows={3} value={f.keyPoints} onChange={(e) => set('keyPoints', e.target.value)} /></div>
           <div className="space-y-1.5"><Label htmlFor="d-ins">{t('Instructions for learners')}</Label><textarea id="d-ins" className={area} rows={3} value={f.instructions} onChange={(e) => set('instructions', e.target.value)} maxLength={2000} /></div>
           <div className="space-y-1.5"><Label htmlFor="d-min">{t('Estimated time in minutes')}</Label><Input id="d-min" type="number" min={1} max={10000} placeholder={t('Worked out: {time}', { time: `${m.estimatedMinutes}` })} value={f.estimatedMinutes} onChange={(e) => set('estimatedMinutes', e.target.value)} /></div>
         </section>
         <section className="space-y-4">
-          <div className="lrn-tile space-y-4">
-            <h3 className="font-semibold">{t('Assessment rules')}</h3>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5"><Label htmlFor="d-pass">{t('Pass mark (%)')}</Label><Input id="d-pass" type="number" min={1} max={100} value={f.passingScore} onChange={(e) => set('passingScore', Number(e.target.value))} /></div>
-              <div className="space-y-1.5"><Label htmlFor="d-att">{t('Attempts allowed')}</Label><Input id="d-att" type="number" min={1} max={20} value={f.maxAttempts} onChange={(e) => set('maxAttempts', Number(e.target.value))} /></div>
-              <div className="space-y-1.5"><Label htmlFor="d-time">{t('Time limit (minutes)')}</Label><Input id="d-time" type="number" min={1} max={600} placeholder={t('None')} value={f.timeLimitMinutes} onChange={(e) => set('timeLimitMinutes', e.target.value)} /></div>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {check('certificate', t('Award a certificate'), t('Issued automatically on a pass.'))}
-              {check('showAnswers', t('Show right answers'), t('On the result page, with explanations.'))}
-              {check('shuffleQuestions', t('Shuffle questions'), t('A different order for each attempt.'))}
-              {check('mandatory', t('Mandatory'), t('Shown first and flagged to the learner.'))}
-            </div>
-          </div>
           <div className="lrn-tile space-y-4">
             <h3 className="font-semibold">{t('Who and when')}</h3>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -332,6 +376,7 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
                 </select>
               </div>
             </div>
+            {check('mandatory', t('Mandatory'), t('Shown first and flagged to the learner.'))}
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">{t('Deadline')}</legend>
               <div className="flex flex-wrap gap-3 text-sm">
@@ -359,9 +404,158 @@ function DetailsForm({ m, busy, onSave }: { m: LearningModuleDetail; busy: boole
       {m.canEdit && (
         <div className="flex items-center justify-end gap-3">
           {saved && <span className="inline-flex items-center gap-1 text-sm text-success" role="status"><Check className="size-4" aria-hidden />{t('Saved')}</span>}
-          <Button type="submit" disabled={busy}><Save className="size-4" aria-hidden />{t('Save details')}</Button>
+          <Button type="submit" disabled={busy} data-save-details><Save className="size-4" aria-hidden />{t('Save details')}</Button>
         </div>
       )}
+    </form>
+  );
+}
+
+// ───────────── Marking ─────────────
+
+/** The marking scheme: marks per question, the pass mark in marks or as a percentage, attempts and the certificate. */
+function Marking({ m, busy, change }: { m: LearningModuleDetail; busy: boolean; change: Change }) {
+  const t = useT();
+  const approved = m.questionList.filter((q) => q.approved);
+  const [mode, setMode] = useState<'marks' | 'percent'>(m.passMarks !== null ? 'marks' : 'percent');
+  const [passMarks, setPassMarks] = useState(m.passMarks !== null ? String(m.passMarks) : String(Math.ceil((m.totalMarks * m.passingScore) / 100) || ''));
+  const [passingScore, setPassingScore] = useState(String(m.passingScore));
+  const [each, setEach] = useState<Record<string, string>>(() => Object.fromEntries(approved.map((q) => [q.id, String(q.marks)])));
+  const [all, setAll] = useState('');
+  const [rules, setRules] = useState({ maxAttempts: String(m.maxAttempts), timeLimitMinutes: m.timeLimitMinutes ? String(m.timeLimitMinutes) : '', certificate: m.certificate, showAnswers: m.showAnswers, shuffleQuestions: m.shuffleQuestions });
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setEach(Object.fromEntries(m.questionList.filter((q) => q.approved).map((q) => [q.id, String(q.marks)])));
+  }, [m.questionList]);
+
+  const total = approved.reduce((s, q) => s + (Number(each[q.id]) || 0), 0);
+  const pass = mode === 'marks' ? Number(passMarks) : (total * Number(passingScore)) / 100;
+  const passOk = mode === 'marks' ? Number(passMarks) > 0 && Number(passMarks) <= total : Number(passingScore) >= 1 && Number(passingScore) <= 100;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+
+  const applyAll = async () => {
+    const v = Number(all);
+    if (!(v >= 0.5 && v <= 100)) return;
+    await change(() => learningApi.setMarks(m.id, { all: v })).catch(() => undefined);
+    setAll('');
+  };
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaved(false);
+    setError(null);
+    if (!passOk) return setError(mode === 'marks' ? t('The pass mark must be between 0.5 and the total marks ({total}).', { total: r2(total) }) : t('The pass mark must be between 1% and 100%.'));
+    const changed = Object.fromEntries(approved.filter((q) => Number(each[q.id]) !== q.marks && Number(each[q.id]) >= 0.5).map((q) => [q.id, Number(each[q.id])]));
+    try {
+      if (Object.keys(changed).length) await change(() => learningApi.setMarks(m.id, { each: changed }));
+      await change(() =>
+        learningApi.updateModule(m.id, {
+          passMarks: mode === 'marks' ? Number(passMarks) : null,
+          ...(mode === 'percent' ? { passingScore: Math.round(Number(passingScore)) } : { passingScore: Math.min(100, Math.max(1, Math.ceil((Number(passMarks) / Math.max(total, 0.5)) * 100))) }),
+          maxAttempts: Number(rules.maxAttempts) || 1,
+          timeLimitMinutes: rules.timeLimitMinutes ? Number(rules.timeLimitMinutes) : null,
+          certificate: rules.certificate,
+          showAnswers: rules.showAnswers,
+          shuffleQuestions: rules.shuffleQuestions,
+        }),
+      );
+      setSaved(true);
+    } catch {
+      /* shown above the steps */
+    }
+  };
+  const ruleCheck = (k: 'certificate' | 'showAnswers' | 'shuffleQuestions', label: string, hint: string) => (
+    <label className="flex items-start gap-2 rounded-xl border p-3 text-sm">
+      <input type="checkbox" checked={rules[k]} onChange={(e) => { setSaved(false); setRules((r) => ({ ...r, [k]: e.target.checked })); }} className="mt-0.5 size-4" disabled={!m.canEdit} />
+      <span><span className="font-medium">{label}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
+    </label>
+  );
+
+  if (!approved.length) return <EmptyState icon={Scale} title={t('Add the assignment first')} body={t('Marking is set per question, so add or paste the questions in the Assignment step.')} />;
+
+  return (
+    <form onSubmit={save} className="grid gap-6 xl:grid-cols-[1fr_22rem]" data-marking>
+      <fieldset disabled={!m.canEdit} className="space-y-6">
+        <section className="lrn-tile space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 className="font-semibold">{t('Marks for each question')}</h3>
+              <p className="text-xs text-muted-foreground">{t('Closed questions are marked automatically. Open-ended answers go to the responsible manager to mark.')}</p>
+            </div>
+            <div className="flex items-end gap-2">
+              <div className="space-y-1"><Label htmlFor="mk-all" className="text-xs">{t('Every question carries')}</Label><Input id="mk-all" type="number" min={0.5} max={100} step={0.5} value={all} onChange={(e) => setAll(e.target.value)} className="h-9 w-24" placeholder="5" /></div>
+              <Button type="button" variant="outline" size="sm" onClick={applyAll} disabled={busy || !(Number(all) >= 0.5)} data-marks-all>{t('Apply to all')}</Button>
+            </div>
+          </div>
+          <ol className="divide-y rounded-xl border">
+            {approved.map((q, i) => (
+              <li key={q.id} className="flex items-center gap-3 p-2.5" data-marks-row={i + 1}>
+                <span className="w-6 shrink-0 text-xs font-bold text-muted-foreground">{i + 1}.</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{q.text}</span>
+                  <span className="text-[11px] text-muted-foreground">{t.maybe(QUESTION_TYPE_LABEL[q.type])} · {q.manual ? t('Marked by a manager') : t('Marked automatically')}</span>
+                </span>
+                <Input type="number" min={0.5} max={100} step={0.5} value={each[q.id] ?? ''} onChange={(e) => { setSaved(false); setEach((s) => ({ ...s, [q.id]: e.target.value })); }} className="h-9 w-20 text-end" aria-label={t('Marks for question {n}', { n: i + 1 })} />
+              </li>
+            ))}
+          </ol>
+          <p className="text-end text-sm font-semibold" data-total-marks={r2(total)}>{t('Total: {n} marks', { n: r2(total) })}</p>
+        </section>
+        <section className="lrn-tile space-y-4">
+          <h3 className="font-semibold">{t('Pass mark')}</h3>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ['marks', t('In marks')],
+                ['percent', t('As a percentage')],
+              ] as const
+            ).map(([k, label]) => (
+              <label key={k} className={cn('lrn-option flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm', mode === k && 'ring-2 ring-violet-500')}>
+                <input type="radio" name="mk-mode" checked={mode === k} onChange={() => { setSaved(false); setMode(k); }} className="accent-violet-600" data-pass-mode={k} />
+                {label}
+              </label>
+            ))}
+          </div>
+          {mode === 'marks' ? (
+            <div className="flex items-center gap-2 text-sm">
+              <Input id="mk-pass" type="number" min={0.5} step={0.5} value={passMarks} onChange={(e) => { setSaved(false); setPassMarks(e.target.value); }} className="w-28" aria-label={t('Pass mark in marks')} data-pass-marks />
+              <span>{t('of {total} marks', { total: r2(total) })}</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-sm">
+              <Input id="mk-pct" type="number" min={1} max={100} value={passingScore} onChange={(e) => { setSaved(false); setPassingScore(e.target.value); }} className="w-28" aria-label={t('Pass mark (%)')} />
+              <span>%</span>
+            </div>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5"><Label htmlFor="mk-att">{t('Attempts allowed')}</Label><Input id="mk-att" type="number" min={1} max={20} value={rules.maxAttempts} onChange={(e) => { setSaved(false); setRules((r) => ({ ...r, maxAttempts: e.target.value })); }} /></div>
+            <div className="space-y-1.5"><Label htmlFor="mk-time">{t('Time limit (minutes)')}</Label><Input id="mk-time" type="number" min={1} max={600} placeholder={t('None')} value={rules.timeLimitMinutes} onChange={(e) => { setSaved(false); setRules((r) => ({ ...r, timeLimitMinutes: e.target.value })); }} /></div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {ruleCheck('certificate', t('Award a certificate'), t('Issued automatically on a pass.'))}
+            {ruleCheck('showAnswers', t('Show right answers'), t('On the result page, with explanations.'))}
+            {ruleCheck('shuffleQuestions', t('Shuffle questions'), t('A different order for each attempt.'))}
+          </div>
+        </section>
+      </fieldset>
+      <aside className="space-y-3">
+        <section className="lrn-scheme space-y-3 p-5" data-scheme>
+          <p className="text-xs font-bold uppercase tracking-wider text-white/80">{t('How this assignment is marked')}</p>
+          <p className="text-3xl font-extrabold tabular-nums">{passOk ? r2(pass) : '—'} <span className="text-base font-semibold text-white/80">/ {r2(total)}</span></p>
+          <ul className="space-y-2 text-sm">
+            <li className="flex gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-200" aria-hidden />{rules.certificate ? t('{pass} or more: passes and gets the branded certificate.', { pass: passOk ? r2(pass) : '—' }) : t('{pass} or more: passes the module.', { pass: passOk ? r2(pass) : '—' })}</li>
+            <li className="flex gap-2"><RotateCcw className="mt-0.5 size-4 shrink-0 text-amber-200" aria-hidden />{t('Below {pass}: not passed, no certificate; they take it again ({n} attempts in all).', { pass: passOk ? r2(pass) : '—', n: Number(rules.maxAttempts) || 1 })}</li>
+          </ul>
+        </section>
+        {error && <p className="rounded-lg bg-rose-50 p-2 text-sm text-rose-800 dark:bg-rose-950/40 dark:text-rose-100" role="alert">{error}</p>}
+        {m.canEdit && (
+          <div className="flex items-center justify-end gap-3">
+            {saved && <span className="inline-flex items-center gap-1 text-sm text-success" role="status"><Check className="size-4" aria-hidden />{t('Saved')}</span>}
+            <Button type="submit" disabled={busy} data-save-marking><Save className="size-4" aria-hidden />{t('Save marking')}</Button>
+          </div>
+        )}
+      </aside>
     </form>
   );
 }
@@ -424,8 +618,12 @@ function Lessons({ m, busy, change, quiet }: { m: LearningModuleDetail; busy: bo
               ) : null}
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{l.title}</p>
+                {l.subject && <p className="text-xs text-violet-700 dark:text-violet-300">{l.subject}</p>}
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span>{t.maybe(LESSON_KIND_LABEL[l.kind])}</span>
+                  {l.chapters.length > 0 && <span className="inline-flex items-center gap-1" data-chapters={l.chapters.length}><Clock className="size-3" aria-hidden />{t('{n} timestamps', { n: l.chapters.length })}</span>}
+                  {l.keyNotes.length > 0 && <span>{t('{n} key notes', { n: l.keyNotes.length })}</span>}
+                  {l.comment && <span className="inline-flex items-center gap-1"><MessageSquare className="size-3" aria-hidden />{t('Comment')}</span>}
                   {l.video && <span>{t.maybe(VIDEO_PROVIDER_LABEL[l.video.provider])}</span>}
                   {l.file && <span>{l.file.name} · {formatBytes(l.file.sizeBytes)}</span>}
                   <span>{t('{n} min', { n: l.minutes })}</span>
@@ -466,12 +664,89 @@ function Panel({ title, children, onClose }: { title: string; children: React.Re
   );
 }
 
+interface ExtrasState {
+  subject: string;
+  chapters: { time: string; title: string; note: string }[];
+  keyNotes: string;
+  comment: string;
+  source: string;
+}
+
+const emptyExtras = (): ExtrasState => ({ subject: '', chapters: [], keyNotes: '', comment: '', source: '' });
+const extrasOf = (l: LessonView): ExtrasState => ({
+  subject: l.subject ?? '',
+  chapters: l.chapters.map((c) => ({ time: clockText(c.seconds), title: c.title, note: c.note ?? '' })),
+  keyNotes: l.keyNotes.join('\n'),
+  comment: l.comment ?? '',
+  source: l.source ?? '',
+});
+
+/** The extras as the API takes them, or the first problem to fix. */
+function extrasInput(x: ExtrasState, timed: boolean): { input: Record<string, unknown> } | { problem: { key: 'time' | 'title'; row: number } } {
+  const chapters: { seconds: number; title: string; note?: string }[] = [];
+  if (timed) {
+    for (const [i, c] of x.chapters.entries()) {
+      if (!c.time.trim() && !c.title.trim() && !c.note.trim()) continue;
+      const seconds = parseClock(c.time);
+      if (seconds === null) return { problem: { key: 'time', row: i + 1 } };
+      if (!c.title.trim()) return { problem: { key: 'title', row: i + 1 } };
+      chapters.push({ seconds, title: c.title.trim(), ...(c.note.trim() ? { note: c.note.trim() } : {}) });
+    }
+  }
+  return {
+    input: {
+      subject: x.subject.trim() || null,
+      ...(timed ? { chapters } : {}),
+      keyNotes: x.keyNotes.split('\n').map((l) => l.replace(/^[-*•]\s*/, '').trim()).filter(Boolean).slice(0, 30),
+      comment: x.comment.trim() || null,
+      source: x.source.trim() || null,
+    },
+  };
+}
+
+/** Subject, moments in the video, key notes, a comment and the source: the details a manager adds to a lesson. */
+function LessonExtras({ value, onChange, timed }: { value: ExtrasState; onChange: (v: ExtrasState) => void; timed: boolean }) {
+  const t = useT();
+  const set = <K extends keyof ExtrasState>(k: K, v: ExtrasState[K]) => onChange({ ...value, [k]: v });
+  const setRow = (i: number, patch: Partial<ExtrasState['chapters'][number]>) => set('chapters', value.chapters.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const area = 'w-full rounded-md border bg-surface p-2 text-sm';
+  return (
+    <div className="space-y-4" data-lesson-extras>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5"><Label htmlFor="lx-subject">{t('Subject')}</Label><Input id="lx-subject" value={value.subject} onChange={(e) => set('subject', e.target.value)} maxLength={160} placeholder={t('For example: Handling price objections')} /></div>
+        <div className="space-y-1.5"><Label htmlFor="lx-source">{t('Source')}</Label><Input id="lx-source" value={value.source} onChange={(e) => set('source', e.target.value)} maxLength={500} placeholder={t('Where it comes from: a channel, a book, a team')} /></div>
+      </div>
+      {timed && (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">{t('Timestamps')}</legend>
+          <p className="text-xs text-muted-foreground">{t('Mark the moments that matter. Learners can jump straight to them. Write the time as 1:30 or 1:02:30.')}</p>
+          {value.chapters.map((c, i) => (
+            <div key={i} className="grid grid-cols-[5.5rem_1fr_auto] gap-2 sm:grid-cols-[5.5rem_1fr_1fr_auto]" data-chapter-row={i + 1}>
+              <Input value={c.time} onChange={(e) => setRow(i, { time: e.target.value })} placeholder="0:00" aria-label={t('Time of moment {n}', { n: i + 1 })} className="font-mono" />
+              <Input value={c.title} onChange={(e) => setRow(i, { title: e.target.value })} maxLength={160} placeholder={t('What happens here')} aria-label={t('Title of moment {n}', { n: i + 1 })} />
+              <Input value={c.note} onChange={(e) => setRow(i, { note: e.target.value })} maxLength={500} placeholder={t('Note (optional)')} aria-label={t('Note for moment {n}', { n: i + 1 })} className="col-span-2 sm:col-span-1" />
+              <Button type="button" size="icon" variant="ghost" onClick={() => set('chapters', value.chapters.filter((_, j) => j !== i))} aria-label={t('Remove moment {n}', { n: i + 1 })} className="row-start-1 col-start-3 sm:col-start-4"><X className="size-4" aria-hidden /></Button>
+            </div>
+          ))}
+          {value.chapters.length < 50 && (
+            <Button type="button" variant="outline" size="sm" onClick={() => set('chapters', [...value.chapters, { time: '', title: '', note: '' }])} data-add-chapter><Clock className="size-4" aria-hidden />{t('Add a timestamp')}</Button>
+          )}
+        </fieldset>
+      )}
+      <div className="space-y-1.5"><Label htmlFor="lx-notes">{t('Key notes, one per line')}</Label><textarea id="lx-notes" value={value.keyNotes} onChange={(e) => set('keyNotes', e.target.value)} rows={3} className={area} placeholder={t('The points learners should remember')} /></div>
+      <div className="space-y-1.5"><Label htmlFor="lx-comment">{t('Comment for learners (optional)')}</Label><textarea id="lx-comment" value={value.comment} onChange={(e) => set('comment', e.target.value)} rows={2} maxLength={2000} className={area} placeholder={t('For example: Watch until 12:00 before the call workshop.')} /></div>
+    </div>
+  );
+}
+
 function AddVideo({ m, change, onDone }: { m: LearningModuleDetail; change: Change; onDone: () => void }) {
   const t = useT();
   const [url, setUrl] = useState('');
   const [info, setInfo] = useState<VideoInfo | null>(null);
   const [title, setTitle] = useState('');
   const [transcript, setTranscript] = useState('');
+  const [extras, setExtras] = useState<ExtrasState>(emptyExtras);
+  const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const inspect = async (e: React.FormEvent) => {
@@ -490,9 +765,12 @@ function AddVideo({ m, change, onDone }: { m: LearningModuleDetail; change: Chan
     }
   };
   const add = async () => {
+    const x = extrasInput(extras, true);
+    if ('problem' in x) return setProblem(x.problem.key === 'time' ? t('Timestamp {n}: write the time as 1:30 or 1:02:30.', { n: x.problem.row }) : t('Timestamp {n}: give it a title.', { n: x.problem.row }));
+    setProblem(null);
     setBusy(true);
     try {
-      await change(() => learningApi.addLesson(m.id, { title: title.trim() || info?.title || t('Video lesson'), kind: 'VIDEO', videoUrl: info!.url, ...(transcript.trim() ? { transcript: transcript.trim() } : {}) }));
+      await change(() => learningApi.addLesson(m.id, { title: title.trim() || info?.title || t('Video lesson'), kind: 'VIDEO', videoUrl: info!.url, ...(transcript.trim() ? { transcript: transcript.trim() } : {}), ...x.input }));
       onDone();
     } catch {
       setBusy(false);
@@ -539,6 +817,8 @@ function AddVideo({ m, change, onDone }: { m: LearningModuleDetail; change: Chan
             <Label htmlFor="lrn-video-tr">{t('Transcript or notes (optional)')}</Label>
             <textarea id="lrn-video-tr" value={transcript} onChange={(e) => setTranscript(e.target.value)} rows={4} className="w-full rounded-md border bg-surface p-2 text-sm" placeholder={t('Paste what the video says. SampForce uses it to draft questions when captions cannot be read.')} />
           </div>
+          <LessonExtras value={extras} onChange={setExtras} timed />
+          {problem && <p className="text-sm text-critical" role="alert">{problem}</p>}
           <div className="flex justify-end"><Button onClick={add} disabled={busy} data-add-video><Plus className="size-4" aria-hidden />{t('Add lesson')}</Button></div>
         </div>
       )}
@@ -593,6 +873,7 @@ function AddUpload({ m, change, onDone }: { m: LearningModuleDetail; change: Cha
         <input type="file" multiple className="sr-only" onChange={(e) => void upload(e.target.files)} accept="video/*,audio/*,image/*,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,.odt,.odp,.ods,.rtf" />
       </label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={allowDownload} onChange={(e) => setAllowDownload(e.target.checked)} className="size-4" />{t('Learners may download the files')}</label>
+      <p className="text-xs text-muted-foreground">{t('After the upload, use the pencil on a lesson to add its subject, key notes, a comment and the source.')}</p>
       {items.length > 0 && (
         <ul className="space-y-2">
           {items.map((x, i) => (
@@ -652,10 +933,14 @@ function EditLesson({ m, lesson, change, onClose }: { m: LearningModuleDetail; l
   const [body, setBody] = useState(lesson.body ?? '');
   const [transcript, setTranscript] = useState('');
   const [objectives, setObjectives] = useState(lesson.objectives.join('\n'));
+  const [extras, setExtras] = useState<ExtrasState>(() => extrasOf(lesson));
+  const timed = lesson.kind === 'VIDEO' || lesson.kind === 'AUDIO';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    const x = extrasInput(extras, timed);
+    if ('problem' in x) return setError(new Error(x.problem.key === 'time' ? t('Timestamp {n}: write the time as 1:30 or 1:02:30.', { n: x.problem.row }) : t('Timestamp {n}: give it a title.', { n: x.problem.row })));
     setBusy(true);
     setError(null);
     try {
@@ -668,6 +953,7 @@ function EditLesson({ m, lesson, change, onClose }: { m: LearningModuleDetail; l
           objectives: objectives.split('\n').map((x) => x.trim()).filter((x) => x.length >= 2),
           ...(lesson.kind === 'TEXT' ? { body } : {}),
           ...(transcript.trim() ? { transcript: transcript.trim() } : {}),
+          ...x.input,
         }),
       );
       onClose();
@@ -678,7 +964,7 @@ function EditLesson({ m, lesson, change, onClose }: { m: LearningModuleDetail; l
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <form onSubmit={save} className="space-y-3">
           <DialogTitle className="text-lg font-semibold">{t('Edit lesson')}</DialogTitle>
           <DialogDescription className="sr-only">{lesson.title}</DialogDescription>
@@ -692,6 +978,7 @@ function EditLesson({ m, lesson, change, onClose }: { m: LearningModuleDetail; l
               <textarea id="el-tr" value={transcript} onChange={(e) => setTranscript(e.target.value)} rows={5} className="w-full rounded-md border bg-surface p-2 text-sm" />
             </div>
           )}
+          <LessonExtras value={extras} onChange={setExtras} timed={timed} />
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} className="size-4" />{t('Required before the assessment')}</label>
           {lesson.file && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={allowDownload} onChange={(e) => setAllowDownload(e.target.checked)} className="size-4" />{t('Learners may download the file')}</label>}
           <ErrorLine error={error} />
@@ -775,6 +1062,7 @@ function Questions({ m, busy, change, quiet }: { m: LearningModuleDetail; busy: 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bankOpen, setBankOpen] = useState(false);
   const [bankSaved, setBankSaved] = useState<number | null>(null);
+  const [way, setWay] = useState<'paste' | 'draft' | null>(m.questionList.length ? null : 'paste');
   const drafts = m.questionList.filter((q) => !q.approved);
   const approved = m.questionList.filter((q) => q.approved);
   const toggle = (id: string, v: boolean) => setSelected((s) => { const n = new Set(s); if (v) n.add(id); else n.delete(id); return n; });
@@ -795,11 +1083,35 @@ function Questions({ m, busy, change, quiet }: { m: LearningModuleDetail; busy: 
   };
   return (
     <div className="space-y-5">
-      {m.canEdit && <Generate m={m} busy={busy} change={change} />}
       {m.canEdit && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {(
+            [
+              ['paste', ClipboardPaste, t('Paste an assignment'), t('From ChatGPT or any document: closed and open-ended questions with marks')],
+              ['draft', Wand2, t('Draft from the material'), t('SampForce drafts questions from the lesson text, without AI')],
+              ['write', Pencil, t('Write a question'), t('Ten question types, one at a time')],
+              ['bank', Library, t('Add from the question bank'), t('Questions saved from other modules')],
+            ] as const
+          ).map(([k, Icon, title, body]) => (
+            <button
+              key={k}
+              onClick={() => (k === 'write' ? setEditing('new') : k === 'bank' ? setBankOpen(true) : setWay(way === k ? null : k))}
+              aria-pressed={way === k}
+              className={cn('lrn-card items-start gap-2 p-4 text-start', way === k && 'ring-2 ring-violet-500')}
+              data-question-way={k}
+              {...(k === 'write' ? { 'data-new-question': true } : {})}
+            >
+              <span className="lrn-tile-icon"><Icon className="size-5" aria-hidden /></span>
+              <span className="font-semibold">{title}</span>
+              <span className="text-xs text-muted-foreground">{body}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {m.canEdit && way === 'paste' && <PasteAssignment m={m} change={change} onDone={() => setWay(null)} />}
+      {m.canEdit && way === 'draft' && <Generate m={m} busy={busy} change={change} />}
+      {m.canEdit && (selected.size > 0 || bankSaved !== null) && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => setEditing('new')} data-new-question><Plus className="size-4" aria-hidden />{t('Write a question')}</Button>
-          <Button variant="outline" onClick={() => setBankOpen(true)}><Library className="size-4" aria-hidden />{t('Add from the question bank')}</Button>
           {selected.size > 0 && <Button variant="outline" onClick={saveToBank}><Save className="size-4" aria-hidden />{t('Save {n} to the bank', { n: selected.size })}</Button>}
           {bankSaved !== null && <span className="text-sm text-success" role="status">{t('{n} saved to the question bank', { n: bankSaved })}</span>}
         </div>
@@ -843,6 +1155,145 @@ function Questions({ m, busy, change, quiet }: { m: LearningModuleDetail; busy: 
       />
       {bankOpen && <BankDialog m={m} change={change} onClose={() => setBankOpen(false)} />}
     </div>
+  );
+}
+
+/** Paste an assignment written anywhere (ChatGPT, Word, an email), check SampForce's reading of it, then add it. */
+function PasteAssignment({ m, change, onDone }: { m: LearningModuleDetail; change: Change; onDone: () => void }) {
+  const t = useT();
+  const [text, setText] = useState('');
+  const [defaultMarks, setDefaultMarks] = useState('5');
+  const [replace, setReplace] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<unknown>(null);
+  const [aiDone, setAiDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState<number | null>(null);
+  const parsed = useMemo(() => parseAssignment(text, { defaultMarks: Number(defaultMarks) || 1 }), [text, defaultMarks]);
+  const ready = parsed.questions.filter((q) => q.input);
+  const broken = parsed.questions.length - ready.length;
+
+  const copyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(ASSIGNMENT_PASTE_PROMPT);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopied(false);
+    }
+  };
+  const tidy = async () => {
+    setAiBusy(true);
+    setAiError(null);
+    setAiDone(false);
+    try {
+      const out = await learningApi.tidyAssignment(m.id, text);
+      setText(out.text);
+      setAiDone(true);
+    } catch (e) {
+      setAiError(e);
+    } finally {
+      setAiBusy(false);
+    }
+  };
+  const add = async () => {
+    setBusy(true);
+    try {
+      await change(() => learningApi.importQuestions(m.id, ready.map((q) => q.input!), replace));
+      setAdded(ready.length);
+      setText('');
+      setReplace(false);
+    } catch {
+      /* shown above the steps */
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel title={t('Paste an assignment')} onClose={onDone}>
+      <div className="grid gap-5 lg:grid-cols-2" data-paste-assignment>
+        <div className="space-y-3">
+          <ol className="space-y-2 text-sm">
+            <li className="flex gap-2"><span className="lrn-num">1</span><span>{t('Write the assignment in ChatGPT (or anywhere). For the best result, give ChatGPT our format first:')} <button type="button" onClick={copyPrompt} className="font-semibold text-violet-700 underline underline-offset-2 dark:text-violet-300" data-copy-prompt>{copied ? t('Copied') : t('Copy the instructions for ChatGPT')}</button></span></li>
+            <li className="flex gap-2"><span className="lrn-num">2</span><span>{t('Copy its answer and paste it below. SampForce reads the questions as you paste.')}</span></li>
+            <li className="flex gap-2"><span className="lrn-num">3</span><span>{t('Check the preview, then add the questions. You can change any of them afterwards.')}</span></li>
+          </ol>
+          <Label htmlFor="pa-text" className="sr-only">{t('Assignment text')}</Label>
+          <textarea
+            id="pa-text"
+            value={text}
+            onChange={(e) => { setText(e.target.value); setAdded(null); setAiDone(false); }}
+            rows={16}
+            className="w-full rounded-xl border bg-surface p-3 font-mono text-xs leading-5"
+            placeholder={'Q1. What is the first step in consultative selling? [5 marks]\nA) Pitch the product\nB) Ask about the buyer\'s goals\nC) Send the price list\nAnswer: B\n\nQ2. Explain how you handle a price objection. [10 marks]\nType: Open\nModel answer: Acknowledge, ask, restate value...'}
+            data-paste-text
+          />
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-1"><Label htmlFor="pa-marks" className="text-xs">{t('Marks when a question does not say')}</Label><Input id="pa-marks" type="number" min={0.5} max={100} step={0.5} value={defaultMarks} onChange={(e) => setDefaultMarks(e.target.value)} className="h-9 w-24" /></div>
+            <Button type="button" variant="outline" size="sm" onClick={tidy} disabled={aiBusy || text.trim().length < 20} data-ai-tidy><Sparkles className="size-4" aria-hidden />{aiBusy ? t('Tidying…') : t('Tidy up with AI (optional)')}</Button>
+          </div>
+          {aiDone && <p className="text-xs text-success" role="status">{t('AI rewrote the text in the question format. Check the preview before adding.')}</p>}
+          {aiError ? (
+            <div className="rounded-lg bg-amber-50 p-2 text-xs text-amber-950 dark:bg-amber-950/40 dark:text-amber-100" data-ai-unavailable>
+              <ErrorLine error={aiError} />
+              <p className="mt-1">{t('No problem: pasting works without AI. Use the format above and SampForce reads it by itself.')}</p>
+            </div>
+          ) : null}
+        </div>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm" data-paste-summary>
+            <span className="rounded-full bg-success/15 px-2.5 py-1 font-semibold text-success">{t('{n} ready', { n: ready.length })}</span>
+            <span className="rounded-full bg-muted px-2.5 py-1">{t('Total: {n} marks', { n: parsed.totalMarks })}</span>
+            {parsed.openEnded > 0 && <span className="rounded-full bg-violet-100 px-2.5 py-1 text-violet-900 dark:bg-violet-950/50 dark:text-violet-100">{t('{n} open-ended, marked by a manager', { n: parsed.openEnded })}</span>}
+            {broken > 0 && <span className="rounded-full bg-rose-100 px-2.5 py-1 font-semibold text-rose-900 dark:bg-rose-950/50 dark:text-rose-100">{t('{n} to fix', { n: broken })}</span>}
+          </div>
+          <ol className="max-h-[30rem] space-y-2 overflow-y-auto pe-1" data-paste-preview>
+            {parsed.questions.map((q) => (
+              <li key={q.number} className={cn('rounded-xl border bg-surface p-3 text-sm', q.problem && 'border-rose-300 bg-rose-50/60 dark:border-rose-800 dark:bg-rose-950/20')} data-paste-row={q.number} data-ok={!q.problem}>
+                {q.input ? (
+                  <>
+                    <div className="mb-1 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-bold">{q.number}.</span>
+                      <Badge tone="primary">{t.maybe(QUESTION_TYPE_LABEL[q.input.type])}</Badge>
+                      <span className="text-muted-foreground">{t.plural('learning.marks', q.input.marks ?? 1)}</span>
+                    </div>
+                    <p className="whitespace-pre-wrap font-medium">{q.input.text}</p>
+                    {q.input.options && q.input.options.length > 0 && (
+                      <ul className="mt-1.5 grid gap-1 sm:grid-cols-2">
+                        {q.input.options.map((o) => (
+                          <li key={o.id} className={cn('rounded-md border px-2 py-0.5 text-xs', q.input!.correctOptionIds?.includes(o.id) && 'border-emerald-400 bg-emerald-50 font-semibold text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100')}>
+                            {o.id.toUpperCase()}) {o.text}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {q.input.type === 'TRUE_FALSE' && <p className="mt-1 text-xs">{t('Answer: {answer}', { answer: q.input.correctBoolean ? t('True') : t('False') })}</p>}
+                    {q.input.type === 'FILL_BLANK' && <p className="mt-1 text-xs">{t('Answer: {answer}', { answer: (q.input.blanks ?? []).map((b) => b.join(' / ')).join(' · ') })}</p>}
+                    {q.input.type === 'SHORT' && q.input.acceptedAnswers?.length ? <p className="mt-1 text-xs">{t('Accepted: {answer}', { answer: q.input.acceptedAnswers.join(', ') })}</p> : null}
+                    {q.input.rubric && <p className="mt-1 text-xs text-muted-foreground">{t('Marker looks for: {rubric}', { rubric: q.input.rubric })}</p>}
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs font-semibold text-rose-800 dark:text-rose-200">{t('Question {n}: {problem}', { n: q.number, problem: t.maybe(q.problem!) })}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">{q.raw.slice(0, 400)}</p>
+                  </>
+                )}
+              </li>
+            ))}
+            {!parsed.questions.length && <li className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{t('The questions appear here as you paste.')}</li>}
+          </ol>
+          {m.questionList.length > 0 && (
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} className="size-4" data-paste-replace />{t('Replace the {n} questions already in the assignment', { n: m.questionList.length })}</label>
+          )}
+          {added !== null && <p className="text-sm text-success" role="status">{t('{n} questions added. Set the marks and pass mark in the Marking step.', { n: added })}</p>}
+          <div className="flex justify-end">
+            <Button onClick={add} disabled={busy || !ready.length} data-paste-add><Plus className="size-4" aria-hidden />{broken ? t('Add the {n} ready questions', { n: ready.length }) : t('Add {n} questions', { n: ready.length })}</Button>
+          </div>
+        </div>
+      </div>
+    </Panel>
   );
 }
 
@@ -953,12 +1404,13 @@ function BankDialog({ m, change, onClose }: { m: LearningModuleDetail; change: C
 
 // ───────────── Assign ─────────────
 
-function Assign({ m }: { m: LearningModuleDetail }) {
+function Assign({ m, change }: { m: LearningModuleDetail; change: Change }) {
   const t = useT();
   const qc = useQueryClient();
   const assignees = useAssignees();
   const rows = useModuleAssignments(m.id);
   const [search, setSearch] = useState('');
+  const [role, setRole] = useState<'ALL' | 'MANAGER' | 'EXECUTIVE'>('ALL');
   const [users, setUsers] = useState<Set<string>>(new Set());
   const [workspaces, setWorkspaces] = useState<Set<string>>(new Set());
   const [levels, setLevels] = useState<Set<'MANAGER' | 'EXECUTIVE'>>(new Set());
@@ -978,7 +1430,9 @@ function Assign({ m }: { m: LearningModuleDetail }) {
     }
     return [...g.values()];
   }, [people]);
-  const shown = people.filter((p) => `${p.name} ${p.workspace}`.toLowerCase().includes(search.toLowerCase()));
+  const shown = people.filter((p) => (role === 'ALL' || (role === 'MANAGER' ? p.level !== 'EXECUTIVE' : p.level === 'EXECUTIVE')) && `${p.name} ${p.workspace}`.toLowerCase().includes(search.toLowerCase()));
+  const draft = m.status !== 'PUBLISHED';
+  const canPublish = m.canEdit && m.status !== 'PUBLISHED' && m.publishProblems.length === 0;
   const flip = <T,>(set: Set<T>, v: T, on: boolean) => { const n = new Set(set); if (on) n.add(v); else n.delete(v); return n; };
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: [...LEARNING_KEY, 'module', m.id] });
@@ -990,6 +1444,7 @@ function Assign({ m }: { m: LearningModuleDetail }) {
     setError(null);
     setDone(null);
     try {
+      if (draft) await change(() => learningApi.publish(m.id));
       const out = await learningApi.assign(m.id, {
         ...(users.size ? { userIds: [...users] } : {}),
         ...(workspaces.size ? { workspaceIds: [...workspaces] } : {}),
@@ -1033,9 +1488,9 @@ function Assign({ m }: { m: LearningModuleDetail }) {
   return (
     <div className="grid gap-6 xl:grid-cols-[24rem_1fr]">
       <section className="lrn-tile space-y-4" data-assign-panel>
-        <h3 className="font-semibold">{t('Assign this module')}</h3>
-        {m.status !== 'PUBLISHED' ? (
-          <p className="rounded-lg bg-amber-100 p-2 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">{t('Publish the module before assigning it.')}</p>
+        <h3 className="font-semibold">{t('Who gets this module')}</h3>
+        {draft && !canPublish ? (
+          <p className="rounded-lg bg-amber-100 p-2 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">{t('Finish the steps above first: the module is published when you send it.')}</p>
         ) : (
           <>
             <fieldset className="space-y-1.5">
@@ -1063,6 +1518,17 @@ function Assign({ m }: { m: LearningModuleDetail }) {
             )}
             <fieldset className="space-y-1.5">
               <legend className="text-sm font-medium">{t('People')}</legend>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('Show')}>
+                {(
+                  [
+                    ['ALL', t('Everyone')],
+                    ['MANAGER', t('Managers')],
+                    ['EXECUTIVE', t('Executives')],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button key={k} type="button" onClick={() => setRole(k)} aria-pressed={role === k} className={cn('rounded-full border px-3 py-1 text-xs font-medium', role === k ? 'border-transparent bg-violet-600 text-white' : 'hover:bg-muted')} data-role-filter={k}>{label}</button>
+                ))}
+              </div>
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search people')} aria-label={t('Search people')} />
               <ul className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-1">
                 {shown.map((p) => (
@@ -1070,6 +1536,7 @@ function Assign({ m }: { m: LearningModuleDetail }) {
                     <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
                       <input type="checkbox" checked={users.has(p.id)} onChange={(e) => setUsers((s) => flip(s, p.id, e.target.checked))} className="size-4" data-assignee={p.name} />
                       <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                      <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold', p.level === 'EXECUTIVE' ? 'bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-100' : 'bg-violet-100 text-violet-900 dark:bg-violet-950/50 dark:text-violet-100')}>{p.level === 'EXECUTIVE' ? t('Executive') : p.level === 'MANAGER' ? t('Manager') : t('Super')}</span>
                       <span className="text-xs text-muted-foreground">{t.maybe(p.workspace)}</span>
                     </label>
                   </li>
@@ -1081,8 +1548,9 @@ function Assign({ m }: { m: LearningModuleDetail }) {
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={mandatory} onChange={(e) => setMandatory(e.target.checked)} className="size-4" />{t('Mandatory')}</label>
             <div className="space-y-1.5"><Label htmlFor="a-note">{t('Message to learners (optional)')}</Label><textarea id="a-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} className="w-full rounded-md border bg-surface p-2 text-sm" /></div>
             <ErrorLine error={error} />
+            {users.size > 0 && <p className="text-xs text-muted-foreground" data-chosen>{t('Chosen: {names}', { names: people.filter((p) => users.has(p.id)).map((p) => p.name).join(', ') })}</p>}
             {done && <p className="text-sm text-success" role="status">{done}</p>}
-            <Button className="w-full" onClick={assign} disabled={busy || !count} data-assign><UserPlus className="size-4" aria-hidden />{t('Assign')}</Button>
+            <Button className="w-full" onClick={assign} disabled={busy || !count} data-assign>{draft ? <Rocket className="size-4" aria-hidden /> : <Send className="size-4" aria-hidden />}{draft ? t('Publish and send') : t('Send')}</Button>
           </>
         )}
       </section>

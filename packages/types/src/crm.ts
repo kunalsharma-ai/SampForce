@@ -1005,6 +1005,42 @@ export interface ImportResult {
   contactsCreated?: number;
 }
 
+// ───────────── One company's employees (ADR 0108) ─────────────
+
+/**
+ * POST /companies/:id/employees/import: rows of a spreadsheet become this company's employees. The columns of the
+ * company's employee export (and its template) are read back as they are; other headings are matched by name.
+ * `update` changes the employees a row matches (by SampForce employee ID, email, phone or LinkedIn) with the cells
+ * that are filled in; `skip` leaves them as they are. Blank cells never clear a saved value.
+ */
+export const companyEmployeeImportSchema = z.object({
+  csv: z.string().min(1).max(2_000_000),
+  duplicates: z.enum(['update', 'skip']).default('update'),
+  dryRun: z.boolean().default(false),
+});
+export type CompanyEmployeeImportRequest = z.infer<typeof companyEmployeeImportSchema>;
+
+/** The employee field a column was read into; null when the column is not imported. */
+export interface CompanyEmployeeImportColumn {
+  heading: string;
+  field: string | null;
+}
+
+export interface CompanyEmployeeImportResult {
+  dryRun: boolean;
+  totalRows: number;
+  /** New employees (dry run: that would be added). */
+  created: number;
+  /** Employees already at this company (or at no company) whose details changed. */
+  updated: number;
+  /** Rows that match an employee and change nothing. */
+  unchanged: number;
+  /** Rows left out on purpose: the person works at another company, appears twice, or duplicates are skipped. */
+  skipped: { row: number; message: string }[];
+  errors: { row: number; message: string }[];
+  columns: CompanyEmployeeImportColumn[];
+}
+
 /** POST /imports/file: an Excel workbook (sent as the request body) read into CSV text for the import. */
 export interface ImportFileResult {
   csv: string;

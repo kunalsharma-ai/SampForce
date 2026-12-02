@@ -148,12 +148,13 @@ export const integrations = {
   'Connected': ['Conectado', 'Connecté', 'Verbunden', 'متصل'],
   'Needs attention': ['Requiere atención', 'Nécessite une attention', 'Erfordert Aufmerksamkeit', 'يحتاج إلى انتباه'],
   'Not connected': ['No conectado', 'Non connecté', 'Nicht verbunden', 'غير متصل'],
-  'An operator must add {settings} (an OAuth app registered with the provider) before anyone can connect.': [
-    'Un operador debe añadir {settings} (una aplicación OAuth registrada con el proveedor) antes de que alguien pueda conectarse.',
-    'Un opérateur doit ajouter {settings} (une application OAuth enregistrée auprès du fournisseur) avant que quiconque puisse se connecter.',
-    'Ein Betreiber muss {settings} (eine beim Anbieter registrierte OAuth-App) hinzufügen, bevor sich jemand verbinden kann.',
-    'يجب على أحد المشغّلين إضافة {settings} (تطبيق OAuth مسجّل لدى المزوّد) قبل أن يتمكن أي أحد من الاتصال.',
+  'Your organisation has not connected {name} yet. Your Super Workspace admin connects it under API & Integrations; then everyone can link their own mailbox here.': [
+    'Tu organización aún no ha conectado {name}. El administrador de tu Super Workspace lo conecta en API e integraciones; después cada persona puede vincular aquí su propio buzón.',
+    'Votre organisation n’a pas encore connecté {name}. L’administrateur de votre Super Workspace le connecte dans API et intégrations ; ensuite chacun peut lier ici sa propre boîte mail.',
+    'Ihre Organisation hat {name} noch nicht verbunden. Der Administrator Ihres Super Workspace verbindet es unter API & Integrationen; danach kann jede Person hier ihr eigenes Postfach verknüpfen.',
+    'لم تربط مؤسستك {name} بعد. يربطه مسؤول Super Workspace من قسم واجهات API والتكاملات، وبعدها يستطيع كل شخص ربط بريده الخاص هنا.',
   ],
+  'Your role cannot link a mailbox. Ask your admin.': ['Tu rol no puede vincular un buzón. Pídeselo a tu administrador.', 'Votre rôle ne permet pas de lier une boîte mail. Demandez à votre administrateur.', 'Ihre Rolle kann kein Postfach verknüpfen. Fragen Sie Ihren Administrator.', 'لا يسمح دورك بربط بريد. اطلب ذلك من المسؤول.'],
   'Last synced {time}': ['Última sincronización {time}', 'Dernière synchronisation {time}', 'Zuletzt synchronisiert {time}', 'آخر مزامنة {time}'],
   'Not synced yet': ['Aún sin sincronizar', 'Pas encore synchronisé', 'Noch nicht synchronisiert', 'لم تتم المزامنة بعد'],
   'Reconnect': ['Reconectar', 'Reconnecter', 'Neu verbinden', 'إعادة الاتصال'],

@@ -26,6 +26,7 @@ export const CATEGORY_TILE: Record<IntegrationCategory, string> = {
   sampledge: 'bg-primary/20 text-primary',
   developer: 'bg-muted text-foreground',
   custom: 'bg-muted text-foreground',
+  leads: 'bg-success/15 text-success',
 };
 
 export function initials(name: string): string {
@@ -37,4 +38,12 @@ export const STATUS_TONE: Record<IntegrationStatus, Tone> = { built_in: 'primary
 
 export const AVAILABILITY_TONE: Record<IntegrationAvailabilityState, Tone> = { available: 'success', add_on: 'warning', not_in_plan: 'neutral', blocked: 'critical', off: 'neutral', coming_soon: 'neutral' };
 
-export const STATE_TONE: Record<OrgIntegrationState, Tone> = { connected: 'success', error: 'critical', prepared: 'warning', untested: 'warning', disconnected: 'neutral' };
+export const STATE_TONE: Record<OrgIntegrationState, Tone> = { connected: 'success', error: 'critical', prepared: 'warning', connecting: 'primary', untested: 'warning', reauth: 'warning', disconnected: 'neutral' };
+
+/** The integrations a company connects first, shown at the top of Available (Kunal, 2026-11-30). */
+export const FEATURED_INTEGRATIONS = ['microsoft_365', 'google_workspace', 'cloud_dialer', 'website_enquiries'] as const;
+
+/** Where a card's Connect button goes: the sign-in / keys page, or a built-in section that connects it. */
+export function connectHref(e: { key: string; status: string; builtIn?: { href: string } }): string {
+  return e.status === 'built_in' && e.builtIn ? e.builtIn.href : `/app/integrations/connect/${e.key}`;
+}

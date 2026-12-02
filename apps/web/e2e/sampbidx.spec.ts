@@ -61,7 +61,7 @@ test('RFQs go to SampBidx two ways: details and attachments, or the RFQ email it
   const dialog = page.getByRole('dialog');
 
   // An admin connects SampBidx: the address and key are checked with SampBidx before saving.
-  await page.goto('/app/integrations#app-sampbidx');
+  await page.goto('/app/integrations?tab=apps#app-sampbidx');
   const card = main.getByRole('region', { name: 'SampBidx' });
   await expect(card).toContainText('Not connected');
   await card.getByLabel('SampBidx API address').fill(`${SBX_URL}/api`);

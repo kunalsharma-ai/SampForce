@@ -86,6 +86,7 @@ export * from './availability';
 export * from './achievements';
 export * from './learning';
 export * from './learning-certificate-design';
+export * from './learning-assignment-paste';
 export * from './calls';
 export * from './profile';
 export * from './client-time';

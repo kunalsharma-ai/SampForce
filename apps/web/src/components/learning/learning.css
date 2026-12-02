@@ -176,9 +176,106 @@
 @keyframes lrn-spin-in {
   from { opacity: 0; transform: rotate(-200deg) scale(0.3); }
 }
+/* The module builder's steps (ADR 0106). */
+.lrn-step {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 1rem;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--surface));
+  padding: 0.75rem;
+  transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+}
+.lrn-step:hover { transform: translateY(-1px); }
+.lrn-step[data-active='true'] {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px #7c3aed, 0 12px 28px -16px rgba(124, 58, 237, 0.7);
+}
+.lrn-step-dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #6d28d9;
+  background: color-mix(in srgb, #7c3aed 12%, transparent);
+}
+.lrn-step[data-active='true'] .lrn-step-dot { color: #fff; background: linear-gradient(135deg, #0d9488, #6d28d9); }
+.lrn-step[data-done='true'] .lrn-step-dot { color: #fff; background: #10b981; }
+.lrn-num {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #0d9488, #6d28d9);
+}
+.lrn-scheme {
+  border-radius: 1.25rem;
+  color: #fff;
+  background: radial-gradient(120% 120% at 0% 0%, #14b8a6 0%, #4f46e5 55%, #7c3aed 100%);
+  box-shadow: 0 24px 48px -28px rgba(79, 70, 229, 0.9);
+}
+.lrn-chapter[disabled] { cursor: default; }
+
+/* The pass celebration: rays, twinkles, the score and the certificate rising into view. */
+.lrn-celebrate-wide { width: min(46rem, 100%); }
+.lrn-rays {
+  position: absolute;
+  inset: -40%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.07) 0deg 8deg, transparent 8deg 20deg);
+  animation: lrn-rotate 30s linear infinite;
+  pointer-events: none;
+}
+.lrn-twinkle { animation: lrn-twinkle 1.6s ease-in-out infinite; }
+.lrn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 9999px;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.14);
+}
+.lrn-rise { opacity: 0; transform: translateY(12px); transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.2, 1.2, 0.4, 1); }
+.lrn-rise.is-in { opacity: 1; transform: none; }
+.lrn-cert-reveal { opacity: 0; transform: translateY(60px) rotateX(18deg) scale(0.9); transform-origin: bottom center; transition: opacity 0.7s ease, transform 0.9s cubic-bezier(0.2, 1.1, 0.3, 1); }
+.lrn-cert-reveal.is-in { opacity: 1; transform: none; }
+.lrn-cert-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.9rem;
+  padding: 0.35rem;
+  background: linear-gradient(135deg, #fde68a, #f59e0b 40%, #fef3c7 60%, #d97706);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.8);
+}
+.lrn-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.55) 45%, transparent 60%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+.lrn-cert-reveal.is-in .lrn-shine { animation: lrn-shine 1.4s ease 0.6s both; }
+@keyframes lrn-rotate { to { transform: rotate(360deg); } }
+@keyframes lrn-twinkle { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes lrn-shine { to { transform: translateX(120%); } }
 @media (prefers-reduced-motion: reduce) {
   .lrn-card, .lrn-bar > span { transition: none; }
   .lrn-celebrate, .lrn-celebrate-card, .lrn-badge { animation: none; }
+  .lrn-rays, .lrn-twinkle, .lrn-shine { animation: none; }
+  .lrn-rise, .lrn-cert-reveal { opacity: 1; transform: none; transition: none; }
+  .lrn-step { transition: none; }
 }
 @media print {
   body * { visibility: hidden; }

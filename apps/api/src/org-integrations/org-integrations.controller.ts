@@ -5,23 +5,35 @@ import {
   orgIntegrationCheckSchema,
   type OrgIntegrationCreateInput,
   orgIntegrationCreateSchema,
+  type OrgIntegrationOAuthStartInput,
+  orgIntegrationOAuthStartSchema,
   type OrgIntegrationUpdateInput,
   orgIntegrationUpdateSchema,
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, type RequestMeta, RequirePermissions } from '../common/auth-context';
 import { ConfirmPassword } from '../common/password-confirmation';
 import { ZodPipe } from '../common/zod.pipe';
+import { CompanyOAuthService } from './company-oauth.service';
 import { OrgIntegrationsService } from './org-integrations.service';
 
 /** API & Integrations (ADR 0104): the Super Workspace's own connections. Workspace admins of the Super Workspace only. */
 @Controller('org-integrations')
 @RequirePermissions('integrations:manage')
 export class OrgIntegrationsController {
-  constructor(private readonly svc: OrgIntegrationsService) {}
+  constructor(
+    private readonly svc: OrgIntegrationsService,
+    private readonly oauth: CompanyOAuthService,
+  ) {}
 
   @Get('catalogue')
   catalogue(@Auth() auth: AuthContext) {
     return this.svc.catalogue(auth);
+  }
+
+  /** Company dialers and other built-in connections, for the Connected list. */
+  @Get('built-in')
+  builtIn(@Auth() auth: AuthContext) {
+    return this.svc.builtIn(auth);
   }
 
   @Get()
@@ -40,6 +52,14 @@ export class OrgIntegrationsController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   create(@Auth() auth: AuthContext, @Body(new ZodPipe(orgIntegrationCreateSchema)) body: OrgIntegrationCreateInput, @Meta() meta: RequestMeta) {
     return this.svc.create(auth, body, meta);
+  }
+
+  /** Microsoft 365 / Google Workspace: saves the connection as Connecting and answers the provider's sign-in address. */
+  @Post('oauth/start')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  startOAuth(@Auth() auth: AuthContext, @Body(new ZodPipe(orgIntegrationOAuthStartSchema)) body: OrgIntegrationOAuthStartInput, @Meta() meta: RequestMeta) {
+    return this.oauth.start(auth, body, meta);
   }
 
   @Get(':id')

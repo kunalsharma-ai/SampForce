@@ -28,7 +28,7 @@ test('sets up card payments, and a customer pays an accepted proposal on the Str
   const proposalPath = new URL(url).pathname;
 
   // The admin saves Stripe keys; they are checked before saving and never shown again.
-  await page.goto('/app/integrations');
+  await page.goto('/app/integrations?tab=apps');
   const card = page.getByRole('region', { name: /^Card payments/ });
   await expect(card.getByText('Not connected')).toBeVisible();
   await card.getByLabel('Restricted or secret key').fill('sk_test_wrongKeyForTest1');
@@ -70,6 +70,6 @@ test('sets up card payments, and a customer pays an accepted proposal on the Str
   const payments = page.getByLabel('Card payments');
   await expect(payments.getByText('Paid', { exact: true })).toBeVisible();
   await expect(payments).toContainText('Stripe');
-  await page.goto('/app/integrations');
+  await page.goto('/app/integrations?tab=apps');
   await expect(page.getByRole('region', { name: /^Card payments/ }).getByText(/Last confirmation received/)).toBeVisible();
 });

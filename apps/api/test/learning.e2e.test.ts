@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { Workbook } from 'exceljs';
+import { parseAssignment } from '@dealflow/types';
 import type { AttemptView, CertificateRow, CertificateVerification, GenerateResult, LearningBrand, LearningSettingsView, LearningManageView, LearningModuleDetail, MarkingDetail, MarkingRow, MyLearningView, PlayerView, QuestionView, VideoInfo } from '@dealflow/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
@@ -418,6 +419,120 @@ describe('learning & development', () => {
     expect(mine.results!.find((r) => r.questionId === long.id)).toMatchObject({ marks: 3, feedback: 'Good structure; quote a number next time.' });
     expect(mine.markedBy).toMatchObject({ id: manager.userId });
     expect(await notifications(exec.userId, 'learning.evaluated')).toHaveLength(1);
+  });
+
+  it('builds a module step by step: lesson timestamps and notes, a pasted assignment, marks per question and a pass mark in marks', async () => {
+    let m = (await api(manager).post('/learning/modules', { title: 'Price objections masterclass', subject: 'Handling price objections', description: 'How to answer “it is too expensive”.', sourceNote: 'Sales playbook 2026' }).expect(201)).body as LearningModuleDetail;
+    const id = m.id;
+    expect(m).toMatchObject({ subject: 'Handling price objections', sourceNote: 'Sales playbook 2026', passMarks: null });
+
+    // A video with its subject, timestamps (kept in time order), key notes, a comment and the source.
+    m = (
+      await api(manager)
+        .post(`/learning/modules/${id}/lessons`, {
+          title: 'Watch: the masterclass',
+          kind: 'VIDEO',
+          videoUrl: VIDEO_WITH_CAPTIONS,
+          subject: 'Reframing value',
+          chapters: [
+            { seconds: 312, title: 'The reframe', note: 'Write this one down' },
+            { seconds: 45, title: 'Why buyers push on price' },
+          ],
+          keyNotes: ['Never discount first', 'Ask what they compare it with'],
+          comment: 'Watch until 12:00 before Friday.',
+          source: 'YouTube, Sales Academy channel',
+        })
+        .expect(201)
+    ).body;
+    const lesson = m.lessonList[0]!;
+    expect(lesson).toMatchObject({ subject: 'Reframing value', keyNotes: ['Never discount first', 'Ask what they compare it with'], comment: 'Watch until 12:00 before Friday.', source: 'YouTube, Sales Academy channel' });
+    expect(lesson.chapters.map((c) => c.seconds)).toEqual([45, 312]);
+    expect((await api(manager).patch(`/learning/modules/${id}/lessons/${lesson.id}`, { chapters: [{ seconds: -1, title: 'x' }] }).expect(400)).body.error.code).toBe('VALIDATION_FAILED');
+    m = (await api(manager).patch(`/learning/modules/${id}/lessons/${lesson.id}`, { comment: null, keyNotes: ['Never discount first'] }).expect(200)).body;
+    expect(m.lessonList[0]).toMatchObject({ comment: null, keyNotes: ['Never discount first'], subject: 'Reframing value' });
+    expect(m.lessonList[0]!.chapters).toHaveLength(2);
+
+    // An assignment pasted from ChatGPT, read by the shared reader, added after the preview.
+    const pasted = parseAssignment(
+      `Q1. What should you do first when a buyer says the price is too high? [5 marks]
+A) Offer a discount
+B) Ask what they are comparing it with
+C) End the call
+Answer: B
+
+Q2. A discount should be the first response to a price objection. [5 marks]
+Answer: False
+
+Q3. Explain how you would restate value in the buyer's own terms. [10 marks]
+Type: Open
+Model answer: Uses the buyer's goals and numbers, not product features.`,
+    );
+    expect(pasted.questions.every((q) => q.input)).toBe(true);
+    m = (await api(manager).post(`/learning/modules/${id}/questions/import`, { questions: pasted.questions.map((q) => q.input) }).expect(200)).body;
+    expect(m.questionList.map((q) => [q.type, q.marks, q.approved])).toEqual([['MCQ', 5, true], ['TRUE_FALSE', 5, true], ['LONG', 10, true]]);
+    expect(m.totalMarks).toBe(20);
+    expect((await api(manager).post(`/learning/modules/${id}/questions/import`, { questions: [{ type: 'MCQ', text: 'No options?', options: [] }] }).expect(400)).body.error.code).toBe('VALIDATION_FAILED');
+    await api(exec).post(`/learning/modules/${id}/questions/import`, { questions: pasted.questions.map((q) => q.input) }).expect(404);
+
+    // Marks: every question 5, then the open one 10; pass by marks (above the total is caught before publishing).
+    m = (await api(manager).put(`/learning/modules/${id}/question-marks`, { all: 5 }).expect(200)).body;
+    expect(m.totalMarks).toBe(15);
+    const open = m.questionList.find((q) => q.type === 'LONG')!;
+    m = (await api(manager).put(`/learning/modules/${id}/question-marks`, { each: { [open.id]: 10 } }).expect(200)).body;
+    expect(m.totalMarks).toBe(20);
+    m = (await api(manager).patch(`/learning/modules/${id}`, { passMarks: 25 }).expect(200)).body;
+    expect(m.publishProblems).toContain('The pass mark (25) is more than the total marks (20). Lower it or add marks.');
+    expect((await api(manager).post(`/learning/modules/${id}/publish`, {}).expect(400)).body.error.code).toBe('LEARNING_NOT_READY');
+    m = (await api(manager).patch(`/learning/modules/${id}`, { passMarks: 15, maxAttempts: 2 }).expect(200)).body;
+    expect(m.passMarks).toBe(15);
+    expect(m.publishProblems).toEqual([]);
+
+    // The optional AI tidy-up says plainly when no AI provider is set up; pasting does not need it.
+    const ai = await api(manager).post(`/learning/modules/${id}/assignment-ai`, { text: 'Q1 what is a reframe a) x b) y answer b' });
+    expect([503, 403]).toContain(ai.status);
+    expect(ai.body.error.code).toMatch(/^AI_/);
+
+    await api(manager).post(`/learning/modules/${id}/publish`, {}).expect(200);
+    await api(manager).post(`/learning/modules/${id}/assign`, { userIds: [exec.userId] }).expect(200);
+    const player = (await api(exec).get(`/learning/modules/${id}/player`).expect(200)).body as PlayerView;
+    expect(player.module).toMatchObject({ subject: 'Handling price objections', passMarks: 15, totalMarks: 20 });
+    expect(player.lessons[0]).toMatchObject({ subject: 'Reframing value', keyNotes: ['Never discount first'] });
+    expect(player.lessons[0]!.chapters[0]).toMatchObject({ seconds: 45, title: 'Why buyers push on price' });
+    await api(exec).put(`/learning/modules/${id}/lessons/${player.lessons[0]!.id}/progress`, { done: true }).expect(200);
+
+    const key = ((await api(manager).get(`/learning/modules/${id}`).expect(200)).body as LearningModuleDetail).questionList;
+    const answer = (a: AttemptView, right: boolean) =>
+      Object.fromEntries(
+        a.questions.map((q) => {
+          const k = key.find((x) => x.id === q.id)!;
+          if (k.type === 'MCQ') return [q.id, { optionIds: right ? k.correctOptionIds : [k.options.find((o) => !k.correctOptionIds.includes(o.id))!.id] }];
+          if (k.type === 'TRUE_FALSE') return [q.id, { value: right ? k.correctBoolean : !k.correctBoolean }];
+          return [q.id, { text: 'I would tie the price to the cost of their current problem, using their own figures.' }];
+        }),
+      );
+
+    // Attempt 1: 5 of the closed 10 marks, then 9 of 10 for the written answer = 14 of 20: below 15, so a reattempt.
+    const a1 = (await api(exec).post(`/learning/modules/${id}/attempts`, {}).expect(201)).body as AttemptView;
+    const mixed = answer(a1, true);
+    const tf = a1.questions.find((q) => q.type === 'TRUE_FALSE')!;
+    mixed[tf.id] = { value: true };
+    expect((await api(exec).post(`/learning/attempts/${a1.id}/submit`, { answers: mixed }).expect(200)).body).toMatchObject({ status: 'AWAITING_MARKING', autoScore: 5, passMarks: 15 });
+    const longQ = a1.questions.find((q) => q.type === 'LONG')!;
+    const marked = (await api(manager).post(`/learning/marking/${a1.id}`, { marks: [{ questionId: longQ.id, marks: 9 }] }).expect(200)).body as MarkingDetail;
+    expect(marked.attempt).toMatchObject({ score: 14, maxScore: 20, percent: 70, passed: false });
+    expect(marked.module.passMarks).toBe(15);
+    const failed = (await notifications(exec.userId, 'learning.failed')).find((n) => n.body?.includes('Price objections'));
+    expect(failed?.body).toMatch(/14 of 20 marks, 15 needed/);
+    expect(((await api(exec).get(`/learning/modules/${id}/player`).expect(200)).body as PlayerView).certificate).toBeNull();
+
+    // Attempt 2: all closed questions right and 5 for the written answer = 15 of 20: exactly the pass mark.
+    const a2 = (await api(exec).post(`/learning/modules/${id}/attempts`, {}).expect(201)).body as AttemptView;
+    await api(exec).post(`/learning/attempts/${a2.id}/submit`, { answers: answer(a2, true) }).expect(200);
+    const passed = (await api(manager).post(`/learning/marking/${a2.id}`, { marks: [{ questionId: a2.questions.find((q) => q.type === 'LONG')!.id, marks: 5 }] }).expect(200)).body as MarkingDetail;
+    expect(passed.attempt).toMatchObject({ score: 15, percent: 75, passed: true });
+    const done = (await api(exec).get(`/learning/modules/${id}/player`).expect(200)).body as PlayerView;
+    expect(done.assignment).toMatchObject({ status: 'COMPLETED', passed: true });
+    expect(done.certificate).toMatchObject({ moduleTitle: 'Price objections masterclass', score: 75 });
   });
 
   it('gives another attempt when the manager extends it after the attempts run out', async () => {
