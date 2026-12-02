@@ -132,8 +132,6 @@ export const mail = {
   'User name (if not your email address)': ['Nombre de usuario (si no es tu dirección de correo)', 'Nom d’utilisateur (s’il diffère de votre adresse e-mail)', 'Benutzername (falls nicht Ihre E-Mail-Adresse)', 'اسم المستخدم (إن لم يكن عنوان بريدك)'],
   'Hide server settings': ['Ocultar ajustes del servidor', 'Masquer les réglages du serveur', 'Servereinstellungen ausblenden', 'إخفاء إعدادات الخادم'],
   'Change server settings': ['Cambiar ajustes del servidor', 'Modifier les réglages du serveur', 'Servereinstellungen ändern', 'تغيير إعدادات الخادم'],
-  'Incoming mail (IMAP)': ['Correo entrante (IMAP)', 'Courrier entrant (IMAP)', 'Eingehende E-Mails (IMAP)', 'البريد الوارد (IMAP)'],
-  'Outgoing mail (SMTP)': ['Correo saliente (SMTP)', 'Courrier sortant (SMTP)', 'Ausgehende E-Mails (SMTP)', 'البريد الصادر (SMTP)'],
   'Checking your mailbox…': ['Comprobando tu buzón…', 'Vérification de votre boîte mail…', 'Ihr Postfach wird geprüft…', 'جارٍ التحقق من صندوق بريدك…'],
   'Connect and test': ['Conectar y probar', 'Connecter et tester', 'Verbinden und testen', 'اربط واختبر'],
   'SampForce signs in to both servers before saving. Nothing is sent.': [
@@ -142,7 +140,6 @@ export const mail = {
     'SampForce meldet sich vor dem Speichern an beiden Servern an. Es wird nichts gesendet.',
     'يسجّل SampForce الدخول إلى الخادمين قبل الحفظ. لا يُرسَل شيء.',
   ],
-  Server: ['Servidor', 'Serveur', 'Server', 'الخادم'],
   'SSL/TLS': ['SSL/TLS', 'SSL/TLS', 'SSL/TLS', 'SSL/TLS'],
   STARTTLS: ['STARTTLS', 'STARTTLS', 'STARTTLS', 'STARTTLS'],
   'None (private server only)': ['Ninguno (solo servidor privado)', 'Aucun (serveur privé uniquement)', 'Keine (nur privater Server)', 'بدون (خادم خاص فقط)'],

@@ -36,7 +36,7 @@ export const connectionsOverview = {
   'Connection map': ['Mapa de conexiones', 'Carte des connexions', 'Verbindungskarte', 'خريطة الاتصالات'],
 
   // One connection
-  'Checked {when}': ['Comprobada {when}', 'Vérifiée {when}', 'Geprüft {when}', 'فُحص {when}'],
+  // 'Checked {when}' lives in email-verifier.ts.
   'Not checked yet': ['Aún no comprobada', 'Pas encore vérifiée', 'Noch nicht geprüft', 'لم يُفحص بعد'],
   'What was entered': ['Lo que se introdujo', 'Ce qui a été saisi', 'Was eingegeben wurde', 'ما تم إدخاله'],
   'Saved (hidden)': ['Guardado (oculto)', 'Enregistré (masqué)', 'Gespeichert (verborgen)', 'محفوظ (مخفي)'],
