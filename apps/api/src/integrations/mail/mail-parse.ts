@@ -134,6 +134,7 @@ const UNWRAP = new Set(['form', 'button', 'input', 'select', 'option', 'textarea
 const URL_ATTRS = new Set(['href', 'src', 'background', 'action', 'poster', 'srcset', 'xlink:href', 'formaction', 'data']);
 
 const safeUrl = (v: string, img: boolean) => {
+  // eslint-disable-next-line no-control-regex -- strips control characters hidden inside javascript: URLs
   const s = v.trim().toLowerCase().replace(/[\s\u0000-\u001f]+/g, '');
   if (s.startsWith('http:') || s.startsWith('https:') || s.startsWith('mailto:') || s.startsWith('tel:') || s.startsWith('#')) return true;
   if (img && (s.startsWith('data:image/') || s.startsWith('cid:'))) return true;

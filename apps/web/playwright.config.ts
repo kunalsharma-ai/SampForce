@@ -104,6 +104,14 @@ export default defineConfig({
       env: { SMTP_FIXTURE_PORT: '4400' },
     },
     {
+      // Local stand-in for someone's own mailbox over IMAP (ADR 0111); sending goes to the SMTP stand-in above.
+      command: 'npx tsx test/fixtures/imap-fixture.ts',
+      cwd: '../api',
+      url: 'http://127.0.0.1:4411/health',
+      reuseExistingServer: !process.env.CI,
+      env: { IMAP_FIXTURE_PORT: '4410' },
+    },
+    {
       // Local stand-in for the company website's Sampforce API, with a few weeks of made-up enquiries (ADR 0095).
       command: 'npx tsx test/fixtures/website-fixture.ts',
       cwd: '../api',

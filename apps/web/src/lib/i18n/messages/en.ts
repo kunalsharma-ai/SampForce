@@ -58,6 +58,7 @@ export const en = {
   'module.team-status': 'Team status',
   'module.activities': 'Sales Activities',
   'module.communication': 'Email & Communication',
+  'module.mail': 'Mail',
   'module.sequences': 'Email Sequences',
   'module.finder': 'Email Finder',
   'module.prospects': 'Prospect Lists',

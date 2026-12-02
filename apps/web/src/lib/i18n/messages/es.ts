@@ -52,6 +52,7 @@ export const es: Messages = {
   'module.team-status': 'Estado del equipo',
   'module.activities': 'Actividades comerciales',
   'module.communication': 'Correo y comunicación',
+  'module.mail': 'Correo',
   'module.sequences': 'Secuencias de correo',
   'module.finder': 'Buscador de correos',
   'module.prospects': 'Listas de prospectos',

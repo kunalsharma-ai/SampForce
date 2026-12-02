@@ -123,6 +123,7 @@ function session(socket: Socket, fx: ImapFixture): void {
       const [, user, pass] = text.split('\u0000');
       return user === fx.user && pass === fx.password;
     }
+    // eslint-disable-next-line no-control-regex -- XOAUTH2 separates fields with \x01
     const m = /^user=([^\u0001]*)\u0001auth=Bearer ([^\u0001]*)\u0001\u0001$/.exec(text);
     return !!m && m[1] === fx.user && (fx.tokens.has(m[2]!) || (!!fx.tokenPrefix && m[2]!.startsWith(fx.tokenPrefix)));
   };

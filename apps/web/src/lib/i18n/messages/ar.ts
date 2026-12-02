@@ -53,6 +53,7 @@ export const ar: Messages = {
   'module.team-status': 'حالة الفريق',
   'module.activities': 'أنشطة المبيعات',
   'module.communication': 'البريد والتواصل',
+  'module.mail': 'البريد',
   'module.sequences': 'تسلسلات البريد',
   'module.finder': 'البحث عن البريد',
   'module.prospects': 'قوائم العملاء المستهدفين',

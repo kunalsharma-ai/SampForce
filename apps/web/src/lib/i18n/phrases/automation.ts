@@ -289,6 +289,7 @@ export const automation = {
   'They open an email (estimate)': ['Abren un correo (estimación)', 'Ils ouvrent un e-mail (estimation)', 'Sie öffnen eine E-Mail (Schätzung)', 'يفتحون بريدًا (تقديري)'],
   'They click a link in an email': ['Hacen clic en un enlace de un correo', 'Ils cliquent sur un lien dans un e-mail', 'Sie klicken auf einen Link in einer E-Mail', 'ينقرون رابطًا في بريد'],
   'They reply to an email': ['Responden a un correo', 'Ils répondent à un e-mail', 'Sie antworten auf eine E-Mail', 'يردّون على بريد'],
+  'An email arrives from them': ['Llega un correo suyo', 'Un e-mail arrive de leur part', 'Eine E-Mail von ihnen trifft ein', 'وصول بريد منهم'],
   'An email to them bounces': ['Rebota un correo enviado a ellos', 'Un e-mail qui leur est adressé rebondit', 'Eine E-Mail an sie wird zurückgewiesen', 'ارتداد بريد مرسل إليهم'],
   'Sending to them fails': ['Falla el envío a ellos', 'L’envoi vers eux échoue', 'Senden an sie schlägt fehl', 'فشل الإرسال إليهم'],
   'They unsubscribe': ['Se dan de baja', 'Ils se désinscrivent', 'Sie melden sich ab', 'يلغون الاشتراك'],
