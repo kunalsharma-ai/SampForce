@@ -50,13 +50,25 @@ export async function signUp(page: Page, org = 'E2E Org', { plan = 'enterprise_p
 export const E2E_DATABASE_URL = process.env.E2E_DATABASE_URL ?? 'mongodb://localhost:27017/sampforce?replicaSet=rs0&directConnection=true';
 
 /** Writes test data through the API's own database client, inside the workspace (apps/api/scripts/e2e-fixture.ts). */
-async function fixture(input: Record<string, unknown>) {
+async function fixture(input: Record<string, unknown>): Promise<string> {
   const { execFileSync } = await import('node:child_process');
-  execFileSync('node', ['-r', '@swc-node/register', 'scripts/e2e-fixture.ts', JSON.stringify(input)], {
+  return execFileSync('node', ['-r', '@swc-node/register', 'scripts/e2e-fixture.ts', JSON.stringify(input)], {
     cwd: '../api',
     env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL },
     stdio: 'pipe',
-  });
+  }).toString();
+}
+
+/**
+ * A teammate's invitation into the Super Workspace, as companies had them before ADR 0112 made it one person's. The
+ * app no longer makes these, but such people still work; suites that need a second person at Super level (for chat,
+ * birthdays, reporting lines) arrange one this way. Returns the link like the old invitation response did.
+ */
+export async function legacyInvite(page: Page | { request: Page['request'] }, email: string, roleKey = 'member'): Promise<{ inviteUrl: string }> {
+  const me = await (await page.request.get('/api/v1/auth/me')).json();
+  const out = await fixture({ action: 'legacyInvite', tenantId: me.tenant.id, invitedById: me.user.id, email, roleKey });
+  const { token } = JSON.parse(out.trim().split('\n').pop()!) as { token: string };
+  return { inviteUrl: `http://localhost:3000/invite/${token}` };
 }
 
 /** Moves the signed-in workspace to a plan (active, 10 seats), as a paid subscription or an operator would. */
@@ -104,8 +116,37 @@ export async function seedMeeting(page: Page, m: { title: string; hoursFromNow: 
   await fixture({ action: 'meeting', tenantId: me.tenant.id, userId: me.user.id, ...m });
 }
 
+/**
+ * Creates a workspace in Settings > Workspaces' one creation section (ADR 0112): picks the type, fills the person and
+ * the workspace, leaves the permissions as they start (or ticks everything), creates it, and returns the invitation
+ * token (null when nobody was invited). The page must already be on /app/settings/workspaces.
+ */
+export async function createWorkspaceInPage(
+  page: Page,
+  opts: { type: 'MANAGER' | 'HR' | 'EXECUTIVE'; name?: string; person?: { name: string; email: string }; designation?: string; everything?: boolean },
+): Promise<string | null> {
+  const section = page.locator('[data-create-workspace]');
+  await section.locator(`[data-create-type="${opts.type}"]`).click();
+  const form = section.locator('[data-create-form]');
+  if (opts.person) {
+    await form.getByLabel('Full name').fill(opts.person.name);
+    await form.getByLabel('Work email').fill(opts.person.email);
+    await expect(form.getByText('This email is free to use.')).toBeVisible();
+  }
+  if (opts.designation) await form.getByRole('textbox', { name: 'Designation' }).fill(opts.designation);
+  if (opts.name) await form.getByLabel('Workspace name').fill(opts.name);
+  if (opts.everything) await form.getByRole('button', { name: 'Give everything allowed' }).click();
+  await form.getByRole('button', { name: 'Create workspace' }).click();
+  const done = section.locator('[data-workspace-created]');
+  await expect(done).toBeVisible();
+  const link = done.getByLabel('Invitation link');
+  const token = (await link.count()) ? (await link.inputValue()).split('/invite/')[1]! : null;
+  await done.getByRole('button', { name: 'Done' }).click();
+  return token;
+}
+
 /** Opens a workspace's Actions menu on the hierarchy page and picks one (Edit, Permissions, Deactivate, Reactivate, Delete). */
-export async function workspaceAction(page: Page, workspace: string, action: 'Edit' | 'Permissions' | 'Deactivate' | 'Blacklist for a while' | 'Reactivate' | 'Delete') {
+export async function workspaceAction(page: Page, workspace: string, action: 'Edit' | 'Permissions' | 'Deactivate' | 'Blacklist for a while' | 'Reactivate' | 'Delete' | 'New invitation link' | 'Withdraw invitation' | `Remove ${string}`) {
   await page.getByRole('button', { name: `Actions for ${workspace}`, exact: true }).click();
   await page.getByRole('menuitem', { name: action, exact: true }).click();
 }

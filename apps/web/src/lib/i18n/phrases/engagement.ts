@@ -90,12 +90,6 @@ export const engagement = {
   ],
   'People ranked by points, {period}': ['Personas ordenadas por puntos, {period}', 'Personnes classées par points, {period}', 'Personen nach Punkten, {period}', 'الأشخاص مرتبون حسب النقاط، {period}'],
   'Revenue won': ['Ingresos ganados', 'Chiffre d’affaires gagné', 'Gewonnener Umsatz', 'الإيرادات المكتسبة'],
-  'No sales teams yet. An admin can create them in Team Management.': [
-    'Aún no hay equipos de ventas. Un administrador puede crearlos en Gestión del equipo.',
-    'Aucune équipe commerciale pour l’instant. Un administrateur peut en créer dans Gestion de l’équipe.',
-    'Noch keine Vertriebsteams. Ein Admin kann sie in der Teamverwaltung erstellen.',
-    'لا توجد فرق مبيعات بعد. يمكن للمسؤول إنشاؤها في إدارة الفريق.',
-  ],
   'Team rankings are shown to managers only.': [
     'Las clasificaciones de equipos solo se muestran a los responsables.',
     'Les classements d’équipes ne sont affichés qu’aux responsables.',

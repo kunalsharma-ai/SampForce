@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
-import { signUp } from './helpers';
+import { signUp, legacyInvite } from './helpers';
 
 const ORIGIN = { origin: 'http://localhost:3000' };
 /** Set PREVIEW_DIR to save full-page screenshots of each screen (used for phase previews). */
@@ -37,7 +37,7 @@ test('senior management sees the organisation: departments, rankings, revenue do
   const ctxs: Awaited<ReturnType<typeof browser.newContext>>[] = [];
   const req: Record<string, APIRequestContext> = {};
   for (const [key, name] of [['neha', 'Neha Kapoor'], ['rahul', 'Rahul Verma'], ['anita', 'Anita Desai'], ['omar', 'Omar Haddad']] as const) {
-    const inv = await post(page.request, '/tenants/current/invitations', { email: `${key}-${Date.now()}@example.com`, roleKey: key === 'neha' ? 'manager' : 'member' });
+    const inv = await legacyInvite(page, `${key}-${Date.now()}@example.com`, key === 'neha' ? 'manager' : 'member');
     const ctx = await browser.newContext({ baseURL: 'http://localhost:3000' });
     await ctx.request.post('/api/v1/auth/invitations/accept', { data: { token: inv.inviteUrl.split('/invite/')[1], name, password: 'a-long-password-1' }, headers: ORIGIN });
     ctxs.push(ctx);

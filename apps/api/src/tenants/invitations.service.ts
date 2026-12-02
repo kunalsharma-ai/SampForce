@@ -40,16 +40,24 @@ export class InvitationsService {
    * No email provider is configured yet, so nothing is sent: the inviter copies the link.
    */
   create(auth: AuthContext, input: { email: string; roleKey: string; workspaceNodeId?: string | null; name?: string; phone?: string }, meta: RequestMeta): Promise<InvitationCreated> {
+    // Lower workspaces invite through their own workspaces' Invite option, which checks the hierarchy (ADR 0112).
+    if (auth.workspaceNodeId) throw new ForbiddenException({ code: 'WORKSPACE_ADMIN_FORBIDDEN', message: 'Invite people from Settings > Workspaces, into a workspace below yours.' });
     return this.prisma.run(auth, (tx) => this.createIn(tx, auth, input, meta));
   }
 
   /** The same inside the caller's transaction (a new workspace and its invitation commit together, ADR 0071). */
   async createIn(tx: TenantTx, auth: AuthContext, input: { email: string; roleKey: string; workspaceNodeId?: string | null; name?: string; phone?: string }, meta: RequestMeta): Promise<InvitationCreated> {
     {
+      // The Super Workspace is one person's (ADR 0112): every invitation goes into a Manager, HR or Executive Workspace.
+      // (Handing a company's Super Workspace to someone new is the Console's job, which writes its own invitation.)
+      const node = input.workspaceNodeId ? await tx.workspaceNode.findFirst({ where: { id: input.workspaceNodeId, tenantId: auth.tenantId }, select: { level: true } }) : null;
+      if (!node || node.level === 'SUPER') {
+        throw new ForbiddenException({ code: 'SUPER_WORKSPACE_ONE_PERSON', message: 'The Super Workspace belongs to one person. Invite people into a Manager, HR or Executive Workspace instead.' });
+      }
       const role = await tx.role.findUnique({ where: { tenantId_key: { tenantId: auth.tenantId, key: input.roleKey } } });
       if (!role) throw new BadRequestException({ code: 'UNKNOWN_ROLE', message: 'That role does not exist.' });
-      if (role.key === 'owner' && auth.roleKey !== 'owner') {
-        throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Only an owner can invite another owner.' });
+      if (role.key === 'owner') {
+        throw new ForbiddenException({ code: 'SUPER_WORKSPACE_ONE_PERSON', message: 'The Super Workspace belongs to one person. Invite people into a Manager, HR or Executive Workspace instead.' });
       }
       if (auth.roleKey !== 'owner') assertCanGrant(auth, role.permissions);
       const member = await tx.membership.findFirst({

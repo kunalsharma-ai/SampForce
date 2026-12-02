@@ -328,7 +328,7 @@ function Leaderboards() {
                 </tbody>
               </table>
             ) : b.teams.length === 0 ? (
-              <p className="text-sm text-muted-foreground">{b.full ? t('No sales teams yet. An admin can create them in Team Management.') : t('Team rankings are shown to managers only.')}</p>
+              <p className="text-sm text-muted-foreground">{b.full ? t('No sales teams yet. An admin can create them below.') : t('Team rankings are shown to managers only.')}</p>
             ) : (
               <table className="w-full min-w-[560px] text-sm">
                 <caption className="sr-only">{t('Teams ranked by points, {period}', { period: t.maybe(b.period.label) })}</caption>
@@ -534,7 +534,7 @@ function CompetitionDialog({ onClose }: { onClose: () => void }) {
                   </label>
                 ))
               ) : (
-                <p className="text-muted-foreground">{t('No sales teams yet. An admin can create them in Team Management.')}</p>
+                <p className="text-muted-foreground">{t('No sales teams yet. An admin can create them below.')}</p>
               )}
             </fieldset>
           ) : null}

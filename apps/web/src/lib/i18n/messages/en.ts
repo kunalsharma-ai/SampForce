@@ -76,7 +76,7 @@ export const en = {
   'module.reports': 'Reports & Analytics',
   'module.gamification': 'Sales Gamification',
   'module.my-organization': 'My Organization',
-  'module.team': 'Team Management',
+  'module.team': 'Workspaces',
   'module.integrations': 'Integrations',
   'module.marketplace': 'Marketplace',
   'module.billing': 'Billing',

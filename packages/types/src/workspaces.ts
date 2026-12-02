@@ -33,6 +33,20 @@ export const WORKSPACE_LEVEL_LABEL: Record<WorkspaceLevel, string> = {
   EXECUTIVE: 'Executive Workspace',
 };
 
+/**
+ * Kinds of workspace below the Super Workspace (ADR 0112). An HR Workspace is a Manager Workspace for the people team:
+ * the same rules, limits and permissions as any Manager Workspace, with its own name, designation and badge.
+ */
+export const WORKSPACE_KINDS = ['HR'] as const;
+export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number];
+export const WORKSPACE_KIND_LABEL: Record<WorkspaceKind, string> = { HR: 'HR Workspace' };
+export const WORKSPACE_KIND_DESIGNATION: Record<WorkspaceKind, string> = { HR: 'HR Manager' };
+
+/** The label of a workspace: its kind's when it has one (HR Workspace), else its level's. */
+export function workspaceLabel(level: WorkspaceLevel, kind?: WorkspaceKind | null): string {
+  return kind ? WORKSPACE_KIND_LABEL[kind] : WORKSPACE_LEVEL_LABEL[level];
+}
+
 export const WORKSPACE_ACTIONS = ['view', 'create', 'edit', 'delete', 'export', 'assign', 'approve', 'manage', 'configure', 'reports', 'cross_workspace'] as const;
 export type WorkspaceAction = (typeof WORKSPACE_ACTIONS)[number];
 export const workspaceActionSchema = z.enum(WORKSPACE_ACTIONS);
@@ -185,6 +199,15 @@ export const createWorkspaceSchema = z
     status: z.enum(['ACTIVE', 'DEACTIVATED']).optional(),
     /** Manager Workspaces (Super Workspace only): existing Executive Workspaces to move under it. */
     executiveIds: z.array(z.string().uuid()).max(100).optional(),
+    /** HR makes a Manager Workspace an HR Workspace (ADR 0112). */
+    kind: z.enum(WORKSPACE_KINDS).optional(),
+    /** Everything the Permission Center sets, chosen while creating (ADR 0112): see workspacePermissionsSchema. */
+    canCreateExecutives: z.boolean().optional(),
+    canViewOtherManagers: z.boolean().optional(),
+    canViewAuditLog: z.boolean().optional(),
+    canChatWithPeers: z.boolean().optional(),
+    hiddenFields: z.array(z.enum(FIELD_ACCESS_IDS)).max(FIELD_ACCESS_IDS.length).optional(),
+    lockedFields: z.array(z.enum(FIELD_ACCESS_IDS)).max(FIELD_ACCESS_IDS.length).optional(),
   })
   .strict();
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
@@ -229,6 +252,33 @@ export type MoveWorkspaceInput = z.infer<typeof moveWorkspaceSchema>;
 
 export const assignWorkspaceMemberSchema = z.object({ userId: z.string().uuid() }).strict();
 export type AssignWorkspaceMemberInput = z.infer<typeof assignWorkspaceMemberSchema>;
+
+/**
+ * A new invitation link for a Manager, HR or Executive Workspace (ADR 0112): for the person already invited (a lost
+ * link; the old one stops working) or, with an email, for someone new. The Super Workspace is never invited into.
+ */
+export const workspaceInvitationSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email().max(254).optional(),
+    name: z.string().trim().min(2).max(120).optional(),
+    phone: z.string().trim().regex(/^\+?[0-9 ()-]{6,24}$/, 'Enter a phone number with digits only, and an optional + at the start').optional(),
+  })
+  .strict();
+export type WorkspaceInvitationInput = z.infer<typeof workspaceInvitationSchema>;
+
+/** A pending invitation into a workspace, as its card lists it. */
+export interface WorkspaceInvitation {
+  id: string;
+  email: string;
+  name: string | null;
+  expiresAt: string;
+}
+
+/** Returned once when a link is made: only its hash is stored, so it cannot be shown again. */
+export interface WorkspaceInvitationCreated extends WorkspaceInvitation {
+  workspaceId: string;
+  inviteUrl: string;
+}
 
 /**
  * Whether an email can be given a new workspace (W5, spec section 3): one email holds one role in an organisation.
@@ -323,6 +373,10 @@ export interface WorkspaceRow {
   people: WorkspacePerson[];
   /** Invitations sent into it and not accepted yet. */
   pendingInvites: string[];
+  /** The same invitations with what a new link or a withdrawal needs (ADR 0112). */
+  invitations: WorkspaceInvitation[];
+  /** HR for an HR Workspace (a kind of Manager Workspace), else null. */
+  kind: WorkspaceKind | null;
   /** What the workspace may use now (after inheritance). */
   features: FeatureKey[];
   actions: ActionGrants;

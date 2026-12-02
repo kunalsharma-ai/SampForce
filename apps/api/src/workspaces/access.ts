@@ -46,6 +46,7 @@ export interface StoredNode {
   department?: string | null;
   description?: string | null;
   accessLevel?: string | null;
+  kind?: string | null;
   deactivatedAt?: Date | null;
   deactivationReason?: string | null;
   blacklistedUntil?: Date | null;

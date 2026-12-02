@@ -47,20 +47,25 @@ test('German builds a workflow from a template in Automation Studio and sees its
   await expect(main.getByText(/0 Ausführungen in 30 Tagen/)).toBeVisible();
 });
 
-test('German team page shows roles, permissions and sales teams in German', async ({ page }) => {
+test('German workspaces page creates Manager, HR and Executive Workspaces in German', async ({ page }) => {
   await signUp(page, 'Mannschaft');
   await chooseLanguage(page, 'de');
+  // The old team page now lands on Workspaces (ADR 0112).
   await page.goto('/app/team');
+  await expect(page).toHaveURL(/\/app\/settings\/workspaces/);
   const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Teamverwaltung' })).toBeVisible();
-  await expect(main.getByText('Vertriebsteams')).toBeVisible();
-  await expect(main.getByText(/^1 Mitglied$/).first()).toBeVisible();
-  await expect(main.getByText(/\d+ Berechtigungen/).first()).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1, name: 'Arbeitsbereiche' })).toBeVisible();
+  await expect(main.getByText('Arbeitsbereich erstellen').first()).toBeVisible();
+  await expect(main.locator('[data-create-type="HR"]')).toContainText('HR-Arbeitsbereich');
   await axe(page);
 
-  await main.getByRole('button', { name: 'Neues Team' }).click();
-  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Neues Team' })).toBeVisible();
+  await main.locator('[data-create-type="MANAGER"]').click();
+  await expect(main.getByRole('button', { name: 'Arbeitsbereich anlegen' })).toBeVisible();
   await axe(page);
+
+  // Sales teams are on the Sales Gamification page now.
+  await page.goto('/app/gamification');
+  await expect(main.getByText('Vertriebsteams').first()).toBeVisible();
 });
 
 test('Arabic creates an API key on the integrations page, right to left', async ({ page }) => {

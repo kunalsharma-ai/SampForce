@@ -102,8 +102,9 @@ describe('workspace creation wizard', () => {
 
     await api(owner).post('/workspaces', { level: 'EXECUTIVE', name: 'Pending One', person: { inviteEmail: 'pending@wizard.test' } }).expect(201);
     expect((await api(owner).post('/workspaces', { level: 'EXECUTIVE', name: 'Pending Two', person: { inviteEmail: 'pending@wizard.test' } }).expect(409)).body.error.code).toBe('EMAIL_INVITED');
-    // The team page's invite cannot move a pending workspace invitation elsewhere either.
-    expect((await api(owner).post('/tenants/current/invitations', { email: 'pending@wizard.test', roleKey: 'member' }).expect(409)).body.error.code).toBe('EMAIL_INVITED');
+    // A plain invitation cannot move a pending workspace invitation elsewhere either.
+    const team = (await api(owner).post('/workspaces', { level: 'MANAGER', name: 'Elsewhere Team' }).expect(201)).body.id as string;
+    expect((await api(owner).post('/tenants/current/invitations', { email: 'pending@wizard.test', roleKey: 'member', workspaceId: team }).expect(409)).body.error.code).toBe('EMAIL_INVITED');
   });
 
   it('a manager with the Standard access level sees only its own records; Team adds its executives’', async () => {

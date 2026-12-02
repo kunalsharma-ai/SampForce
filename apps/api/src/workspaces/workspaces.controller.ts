@@ -17,6 +17,8 @@ import {
   type WorkspacePermissionsInput,
   workspacePermissionsSchema,
   workspaceEmailCheckSchema,
+  type WorkspaceInvitationInput,
+  workspaceInvitationSchema,
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, OwnHierarchyRules, type RequestMeta, RequireFeature } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
@@ -85,6 +87,23 @@ export class WorkspacesController {
   @OwnHierarchyRules()
   assign(@Auth() auth: AuthContext, @Param('id') id: string, @Body(new ZodPipe(assignWorkspaceMemberSchema)) body: AssignWorkspaceMemberInput, @Meta() meta: RequestMeta) {
     return this.workspaces.assignMember(auth, id, body, meta);
+  }
+
+  /** A new invitation link for its person (ADR 0112): a lost link, or someone new. The old link stops working. */
+  @Post(':id/invitation')
+  @RequireFeature('workspace_management')
+  @OwnHierarchyRules()
+  invite(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Body(new ZodPipe(workspaceInvitationSchema)) body: WorkspaceInvitationInput, @Meta() meta: RequestMeta) {
+    return this.workspaces.newInvitation(auth, id, body, meta);
+  }
+
+  /** Withdraws its waiting invitations: their links stop working. Quick on purpose, like withdrawing any invitation. */
+  @Post(':id/invitation/withdraw')
+  @HttpCode(200)
+  @RequireFeature('workspace_management')
+  @OwnHierarchyRules()
+  withdrawInvitation(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Meta() meta: RequestMeta) {
+    return this.workspaces.withdrawInvitations(auth, id, meta);
   }
 
   /** What deleting it would touch (W4), shown before the person confirms. */

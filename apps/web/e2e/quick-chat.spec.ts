@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { signUp } from './helpers';
+import { signUp, legacyInvite } from './helpers';
 
 /*
  * Quick chat (redesign R9): a tab on the right edge (a tab of the bottom bar on phones) opens team chat over any page.
@@ -23,7 +23,7 @@ async function post(page: Page, path: string, data: object) {
 }
 
 async function teammate(browser: Browser, page: Page, name: string) {
-  const inv = await post(page, '/tenants/current/invitations', { email: `${name.split(' ')[0]!.toLowerCase()}-${Date.now()}@example.com`, roleKey: 'member' });
+  const inv = await legacyInvite(page, `${name.split(' ')[0]!.toLowerCase()}-${Date.now()}@example.com`);
   const ctx = await browser.newContext();
   const res = await ctx.request.post('/api/v1/auth/invitations/accept', { headers: ORIGIN, data: { token: inv.inviteUrl.split('/invite/')[1], name, password: 'a-long-password-1' } });
   expect(res.ok(), await res.text()).toBe(true);

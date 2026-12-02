@@ -70,7 +70,7 @@ export const de: Messages = {
   'module.reports': 'Berichte & Analysen',
   'module.gamification': 'Vertriebs-Gamification',
   'module.my-organization': 'Meine Organisation',
-  'module.team': 'Teamverwaltung',
+  'module.team': 'Arbeitsbereiche',
   'module.integrations': 'Integrationen',
   'module.marketplace': 'Marktplatz',
   'module.billing': 'Abrechnung',

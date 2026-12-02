@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Locator, type Page, test } from '@playwright/test';
 import { FEATURE_BY_KEY, FEATURE_KEYS } from '@dealflow/types';
-import { signUp, workspaceAction, perWorkspaceDelete } from './helpers';
+import { signUp, workspaceAction, perWorkspaceDelete, createWorkspaceInPage } from './helpers';
 
 /** Every feature a plan can carry; opt-in ones (such as SampBidx chat) come only from the Console Admin. */
 const PLAN_FEATURES = FEATURE_KEYS.filter((k) => !FEATURE_BY_KEY[k].optIn);
@@ -11,14 +11,6 @@ const ORIGIN = { origin: 'http://localhost:3000' };
 const PREVIEW_DIR = process.env.PREVIEW_DIR;
 
 test.use({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 }, deviceScaleFactor: PREVIEW_DIR ? 2 : 1 });
-
-/** The wizard's remaining steps (W5): past the person and permissions, then review and create. */
-async function finishWizard(dialog: Locator) {
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByRole('button', { name: 'Continue' }).click();
-  await dialog.getByRole('button', { name: 'Create workspace' }).click();
-}
 
 async function shot(page: Page, name: string) {
   if (!PREVIEW_DIR) return;
@@ -88,19 +80,7 @@ test('the Permission Center hands features and actions down, and a manager canno
   await page.getByRole('link', { name: /^Workspaces/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Workspaces' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'New Manager Workspace' }).click();
-  let dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Workspace name').fill('West India Sales');
-  await dialog.getByLabel('Designation').fill('Regional Sales Manager');
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByLabel('Full name').fill('Meera Nair');
-  await dialog.getByLabel('Work email').fill(`meera.${Date.now()}@example.com`);
-  await expect(dialog.getByText('This email is free to use.')).toBeVisible();
-  await finishWizard(dialog);
-  const link = dialog.getByLabel('Invitation link');
-  await expect(link).toHaveValue(/\/invite\//);
-  const token = (await link.inputValue()).split('/invite/')[1]!;
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  const token = (await createWorkspaceInPage(page, { type: 'MANAGER', name: 'West India Sales', designation: 'Regional Sales Manager', person: { name: 'Meera Nair', email: `meera.${Date.now()}@example.com` } }))!;
   await expect(page.locator('[data-workspace="West India Sales"]')).toContainText('Regional Sales Manager');
   await expect(page.locator('[data-usage="Manager Workspaces"]')).toContainText('1');
   await shot(page, '09-workspace-structure');
@@ -108,7 +88,7 @@ test('the Permission Center hands features and actions down, and a manager canno
 
   // The Super Workspace takes RFQs and deleting in CRM away, and lets the manager build a team.
   await workspaceAction(page, 'West India Sales', 'Permissions');
-  dialog = page.getByRole('dialog');
+  let dialog = page.getByRole('dialog');
   await dialog.getByRole('checkbox', { name: 'RFQs', exact: true }).uncheck();
   await dialog.getByRole('checkbox', { name: 'Delete in CRM' }).uncheck();
   await dialog.getByRole('checkbox', { name: 'May create Executive Workspaces in its team' }).check();
@@ -130,12 +110,7 @@ test('the Permission Center hands features and actions down, and a manager canno
   const accept = await manager.request.post('/api/v1/auth/invitations/accept', { data: { token, name: 'Meera Nair', password: 'a-long-password-1' }, headers: ORIGIN });
   expect(accept.ok(), await accept.text()).toBe(true);
   await manager.goto('/app/settings/workspaces');
-  await manager.getByRole('button', { name: 'New Executive Workspace' }).click();
-  dialog = manager.getByRole('dialog');
-  await dialog.getByLabel('Workspace name').fill('Priya Sharma');
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await finishWizard(dialog);
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  await createWorkspaceInPage(manager, { type: 'EXECUTIVE', name: 'Priya Sharma' });
   await expect(manager.locator('[data-workspace="Priya Sharma"]')).toBeVisible();
   await workspaceAction(manager, 'Priya Sharma', 'Permissions');
   dialog = manager.getByRole('dialog');

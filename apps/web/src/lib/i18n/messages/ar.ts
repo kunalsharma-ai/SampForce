@@ -71,7 +71,7 @@ export const ar: Messages = {
   'module.reports': 'التقارير والتحليلات',
   'module.gamification': 'تحفيز المبيعات',
   'module.my-organization': 'مؤسستي',
-  'module.team': 'إدارة الفريق',
+  'module.team': 'مساحات العمل',
   'module.integrations': 'التكاملات',
   'module.marketplace': 'المتجر',
   'module.billing': 'الفوترة',

@@ -1,4 +1,4 @@
-import type { FeatureKey, WorkspaceAction } from '@dealflow/types';
+import { actionAllowed, type ActionGrants, type FeatureKey, PERMISSIONS, type Permission, type WorkspaceAction } from '@dealflow/types';
 
 /*
  * How a route maps onto the catalogue (ADR 0071). Most routes already say which permission they need
@@ -68,4 +68,25 @@ export function routeFeatures(explicit: FeatureKey | null, permissions: readonly
     if (f) out.add(f);
   }
   return [...out];
+}
+
+/**
+ * Permissions a Manager, HR or Executive Workspace's grants open (ADR 0112). Below the Super Workspace a person's
+ * built-in role is only their level's; what the Super Workspace ticks for their workspace is what they may do. So a
+ * permission counts as held when the workspace has its feature and the action its verb asks for (any of create, edit
+ * or delete for `write`). HierarchyGuard still checks the exact action of every request. Permissions that belong to
+ * no feature (company settings, billing, integrations) are never opened this way: they stay with the role.
+ */
+export function permissionsFromGrants(features: readonly FeatureKey[], actions: ActionGrants): Permission[] {
+  const has = new Set(features);
+  const out: Permission[] = [];
+  for (const p of PERMISSIONS) {
+    const feature = PERMISSION_FEATURE[p] ?? RESOURCE_FEATURE[p.split(':')[0]!];
+    if (!feature || !has.has(feature)) continue;
+    const verb = p.split(':')[1];
+    const wanted: WorkspaceAction[] =
+      verb === 'write' ? ['create', 'edit', 'delete'] : verb === 'read' || verb === 'use' || verb === 'search' ? ['view'] : [actionFor(p, 'GET')];
+    if (wanted.some((a) => actionAllowed(actions, feature, a))) out.push(p);
+  }
+  return out;
 }
