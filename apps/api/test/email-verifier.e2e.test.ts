@@ -59,6 +59,10 @@ describe('email verifier and pattern builder', () => {
   });
 
   afterAll(async () => {
+    // Nothing stays queued for later test files: their workers have no stand-in mail server and would ask real DNS.
+    const db = ownerClient();
+    await db.emailCheck.updateMany({ where: { queuedAt: { not: null } }, data: { queuedAt: null, nextRunAt: null } });
+    await db.$disconnect();
     await app.close();
     await mx.close();
   });
