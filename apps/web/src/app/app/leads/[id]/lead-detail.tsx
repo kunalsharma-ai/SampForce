@@ -24,6 +24,7 @@ import { consentLabel } from '@/lib/crm-fields';
 import { type MessageKey, useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
 import { InfoTip } from '@/components/info-tip';
+import { EmailWithStatus, LiveEmailState } from '@/components/email/email-status-icon';
 
 export function LeadDetail({ id }: { id: string }) {
   const lead = useRecord<LeadRow>('leads', id);
@@ -77,7 +78,7 @@ export function LeadDetail({ id }: { id: string }) {
             <CardContent>
               <DetailList
                 items={[
-                  ['Email', l.email && <a className="text-primary hover:underline" href={`mailto:${l.email}`}>{l.email}</a>],
+                  ['Email', l.email && <EmailWithStatus email={l.email} />],
                   ['Phone', l.phone],
                   ['Company', l.companyName],
                   ['Job title', l.jobTitle],
@@ -87,7 +88,7 @@ export function LeadDetail({ id }: { id: string }) {
                   ['Campaign', l.campaignSource],
                   ['Estimated value', l.estimatedValue !== null ? formatMoney(l.estimatedValue, l.currency ?? 'USD') : null],
                   ['Marketing consent', consentLabel(l.marketingConsent, l.consentSource, t.maybe)],
-                  ['Email status', l.emailStatus && <EmailStatusBadge status={l.emailStatus} />],
+                  ['Email status', l.email ? <LiveEmailState email={l.email} /> : l.emailStatus && <EmailStatusBadge status={l.emailStatus} />],
                   ['Engagement score', l.engagementScore !== null ? `${l.engagementScore} / 100` : null],
                   ['Owner', l.owner?.name],
                   ['Tags', l.tags.length ? l.tags.map((tag) => <Badge key={tag} className="me-1">{tag}</Badge>) : null],

@@ -60,6 +60,7 @@ export const en = {
   'module.communication': 'Email & Communication',
   'module.sequences': 'Email Sequences',
   'module.finder': 'Email Finder',
+  'module.email-verifier': 'Email Verifier',
   'module.prospects': 'Prospect Lists',
   'module.website-enquiries': 'Website Enquiry',
   'module.meetings': 'Meetings',

@@ -1,0 +1,351 @@
+import { Injectable, Logger } from '@nestjs/common';
+import type { Prisma, TenantTx } from '@dealflow/database';
+import {
+  type EmailCheckReason,
+  type EmailHolder,
+  type EmailLookupResult,
+  type EmailPattern,
+  type EmailStatus,
+  type EmailStatusInfo,
+  type EmailVerifierCounts,
+  type EmailVerifierPage,
+  type EmailVerifierQuery,
+  type EmailVerifierRow,
+  type EmailVerifyInput,
+  type EmailVerifyQueued,
+  isVerifierStatus,
+} from '@dealflow/types';
+import type { AuthContext } from '../common/auth-context';
+import { PrismaService } from '../common/prisma.service';
+import { claimDue, errorMessage } from '../worker/queue';
+import { canSeeDetails, companyScope, contactScope, leadScope, visibility } from '../crm/visibility';
+import { type CheckOutcome, EmailChecker } from './email-checker';
+import { isDisposableDomain, isFreeMailbox, isRoleAddress, splitAddress } from './rules';
+
+/** Records read when listing a workspace's addresses; far above any real workspace. */
+const SCAN_LIMIT = 100_000;
+/** Addresses the worker claims per pass. */
+const BATCH = 60;
+/** Domains checked at the same time. Addresses of one domain are always checked one conversation at a time. */
+const PARALLEL_DOMAINS = 4;
+/** How long a claimed address is held before another worker may take it. */
+const LEASE_MS = 5 * 60_000;
+/** A temporary answer (greylisting) is tried again after this long, once. */
+const RETRY_MS = 10 * 60_000;
+const MAX_ATTEMPTS = 2;
+
+type CheckRow = Prisma.EmailCheckGetPayload<object>;
+
+const norm = (email: string | null | undefined): string | null => {
+  const e = (email ?? '').trim().toLowerCase();
+  return e && e.includes('@') ? e : null;
+};
+const domainOf = (email: string) => splitAddress(email)?.domain ?? '';
+
+/** Addresses kept in a JSON list of contact points: [{ value, label?, primary }]. */
+function pointValues(json: unknown): string[] {
+  return Array.isArray(json) ? json.map((p) => norm((p as { value?: string })?.value)).filter((v): v is string => !!v) : [];
+}
+
+function info(row: CheckRow | undefined, fallback: string | null | undefined, email: string): EmailStatusInfo {
+  const status = row?.status ?? (isVerifierStatus(fallback) ? fallback : null);
+  return {
+    status: isVerifierStatus(status) ? status : null,
+    reason: (row?.reason as EmailCheckReason | null) ?? (status === 'bounced' ? 'bounced' : null),
+    checkedAt: row?.checkedAt?.toISOString() ?? null,
+    queued: !!row?.queuedAt,
+    guessed: row?.guessed ?? false,
+    guessPattern: (row?.guessPattern as EmailPattern | null) ?? null,
+    guessFrom: row?.guessFrom ?? null,
+    role: row?.role ?? isRoleAddress(splitAddress(email)?.local ?? ''),
+    disposable: row?.disposable ?? isDisposableDomain(domainOf(email)),
+    free: row?.free ?? isFreeMailbox(email),
+  };
+}
+
+/**
+ * The Email Verifier (ADR 0110). Every address on the contacts, companies and inbound leads a person can see is
+ * listed with its last check; checks run in the background worker (a few domains at a time, one conversation per
+ * domain) or straight away for one address. The result is kept once per address and copied to the contacts' and
+ * leads' email status, so every page shows the same state.
+ */
+@Injectable()
+export class EmailVerifierService {
+  private readonly log = new Logger(EmailVerifierService.name);
+  private inFlight: Promise<unknown> | null = null;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly checker: EmailChecker,
+  ) {}
+
+  /** Every address the person can see in the CRM, with where it is kept, and the contacts' own status as a fallback. */
+  private async holders(tx: TenantTx, auth: AuthContext): Promise<Map<string, { holders: EmailHolder[]; fallback: string | null }>> {
+    const v = await visibility(tx, auth);
+    const [contacts, companies, leads] = await Promise.all([
+      tx.contact.findMany({
+        where: { tenantId: auth.tenantId, deletedAt: null, ...contactScope(v) },
+        select: { id: true, firstName: true, lastName: true, email: true, emails: true, emailStatus: true, ownerId: true, companyId: true },
+        take: SCAN_LIMIT,
+      }),
+      tx.company.findMany({
+        where: { tenantId: auth.tenantId, deletedAt: null, ...companyScope(v) },
+        select: { id: true, name: true, primaryEmail: true, emails: true, ownerId: true },
+        take: SCAN_LIMIT,
+      }),
+      tx.lead.findMany({
+        where: { tenantId: auth.tenantId, deletedAt: null, ...leadScope(v) },
+        select: { id: true, fullName: true, email: true, emailStatus: true, ownerId: true, companyName: true },
+        take: SCAN_LIMIT,
+      }),
+    ]);
+    const companyNames = new Map(companies.map((c) => [c.id, c.name]));
+    const missing = [...new Set(contacts.map((c) => c.companyId).filter((id): id is string => !!id && !companyNames.has(id)))];
+    if (missing.length) {
+      for (const c of await tx.company.findMany({ where: { tenantId: auth.tenantId, id: { in: missing } }, select: { id: true, name: true } })) companyNames.set(c.id, c.name);
+    }
+    const out = new Map<string, { holders: EmailHolder[]; fallback: string | null }>();
+    const add = (email: string | null, holder: EmailHolder, fallback: string | null = null) => {
+      if (!email) return;
+      const entry = out.get(email) ?? { holders: [], fallback: null };
+      if (!entry.holders.some((h) => h.type === holder.type && h.id === holder.id)) entry.holders.push(holder);
+      if (fallback && !entry.fallback) entry.fallback = fallback;
+      out.set(email, entry);
+    };
+    for (const c of contacts) {
+      if (!canSeeDetails(v, c.ownerId)) continue;
+      const holder: EmailHolder = { type: 'contact', id: c.id, name: [c.firstName, c.lastName].filter(Boolean).join(' '), companyId: c.companyId, companyName: c.companyId ? (companyNames.get(c.companyId) ?? null) : null };
+      const primary = norm(c.email);
+      add(primary, holder, c.emailStatus);
+      for (const e of pointValues(c.emails)) if (e !== primary) add(e, holder);
+    }
+    for (const c of companies) {
+      if (!canSeeDetails(v, c.ownerId)) continue;
+      const holder: EmailHolder = { type: 'company', id: c.id, name: c.name, companyId: c.id, companyName: c.name };
+      add(norm(c.primaryEmail), holder);
+      for (const e of pointValues(c.emails)) add(e, holder);
+    }
+    // Branch offices of the companies above: their address belongs to the company.
+    const visibleCompanies = companies.filter((c) => canSeeDetails(v, c.ownerId)).map((c) => c.id);
+    for (let i = 0; i < visibleCompanies.length; i += 1000) {
+      const branches = await tx.companyBranch.findMany({ where: { tenantId: auth.tenantId, companyId: { in: visibleCompanies.slice(i, i + 1000) } }, select: { companyId: true, name: true, email: true } });
+      for (const b of branches) {
+        const company = companyNames.get(b.companyId) ?? '';
+        add(norm(b.email), { type: 'company', id: b.companyId, name: company ? `${company} · ${b.name}` : b.name, companyId: b.companyId, companyName: company || null });
+      }
+    }
+    for (const l of leads) {
+      if (!canSeeDetails(v, l.ownerId)) continue;
+      add(norm(l.email), { type: 'lead', id: l.id, name: l.fullName, companyId: null, companyName: l.companyName }, l.emailStatus);
+    }
+    return out;
+  }
+
+  private async checksFor(tx: TenantTx, tenantId: string, emails: string[] | null): Promise<Map<string, CheckRow>> {
+    const rows: CheckRow[] = [];
+    if (emails === null) rows.push(...(await tx.emailCheck.findMany({ where: { tenantId } })));
+    else for (let i = 0; i < emails.length; i += 1000) rows.push(...(await tx.emailCheck.findMany({ where: { tenantId, email: { in: emails.slice(i, i + 1000) } } })));
+    return new Map(rows.map((r) => [r.email, r]));
+  }
+
+  async list(auth: AuthContext, q: EmailVerifierQuery): Promise<EmailVerifierPage> {
+    return this.prisma.run(auth, async (tx) => {
+      const held = await this.holders(tx, auth);
+      const checks = await this.checksFor(tx, auth.tenantId, null);
+      const all: EmailVerifierRow[] = [...held.entries()].map(([email, h]) => {
+        const row = checks.get(email);
+        return { ...info(row, h.fallback, email), email, domain: domainOf(email), holders: h.holders, mx: row?.mx ?? null, smtpCode: row?.smtpCode ?? null, smtpMessage: row?.smtpMessage ?? null };
+      });
+      const counts: EmailVerifierCounts = { all: all.length, valid: 0, invalid: 0, catch_all: 0, unknown: 0, risky: 0, bounced: 0, needs_verification: 0, unchecked: 0, queued: 0, guessed: 0 };
+      let unreachable = 0;
+      for (const r of all) {
+        if (r.status) counts[r.status] += 1;
+        else counts.unchecked += 1;
+        if (r.queued) counts.queued += 1;
+        if (r.guessed) counts.guessed += 1;
+        if (r.reason === 'smtp_unreachable') unreachable += 1;
+      }
+      const needle = q.search?.toLowerCase();
+      const shown = all
+        .filter((r) => !q.status || (q.status === 'unchecked' ? !r.status : r.status === q.status))
+        .filter((r) => !q.source || r.holders.some((h) => h.type === q.source))
+        .filter((r) => q.guessed === undefined || r.guessed === (q.guessed === 'true'))
+        .filter((r) => !needle || r.email.includes(needle) || r.holders.some((h) => h.name.toLowerCase().includes(needle) || h.companyName?.toLowerCase().includes(needle)))
+        .sort((a, b) => a.domain.localeCompare(b.domain) || a.email.localeCompare(b.email));
+      const start = (q.page - 1) * q.pageSize;
+      return { rows: shown.slice(start, start + q.pageSize), total: shown.length, page: q.page, pageSize: q.pageSize, counts, smtp: { enabled: this.checker.smtpEnabled, unreachable } };
+    });
+  }
+
+  /** The status of each address asked for, for the icons shown next to addresses everywhere. */
+  async lookup(auth: AuthContext, emails: string[]): Promise<EmailLookupResult> {
+    const wanted = [...new Set(emails.map(norm).filter((e): e is string => !!e))];
+    return this.prisma.run(auth, async (tx) => {
+      const checks = await this.checksFor(tx, auth.tenantId, wanted);
+      const without = wanted.filter((e) => !checks.has(e));
+      const fallback = new Map<string, string>();
+      if (without.length) {
+        const [contacts, leads] = await Promise.all([
+          tx.contact.findMany({ where: { tenantId: auth.tenantId, deletedAt: null, email: { in: without } }, select: { email: true, emailStatus: true } }),
+          tx.lead.findMany({ where: { tenantId: auth.tenantId, deletedAt: null, email: { in: without } }, select: { email: true, emailStatus: true } }),
+        ]);
+        for (const r of [...contacts, ...leads]) if (r.email && r.emailStatus && !fallback.has(r.email.toLowerCase())) fallback.set(r.email.toLowerCase(), r.emailStatus);
+      }
+      return Object.fromEntries(wanted.map((e) => [e, info(checks.get(e), fallback.get(e), e)]));
+    });
+  }
+
+  /** Queues addresses the person can see for the background worker. Addresses outside their CRM are left out. */
+  async queue(auth: AuthContext, input: EmailVerifyInput): Promise<EmailVerifyQueued> {
+    const emails = await this.prisma.run(auth, async (tx) => {
+      const held = await this.holders(tx, auth);
+      if (input.emails) return [...new Set(input.emails.map(norm).filter((e): e is string => !!e && held.has(e)))];
+      const checks = await this.checksFor(tx, auth.tenantId, null);
+      return [...held.entries()]
+        .filter(([email, h]) => {
+          const status = checks.get(email)?.status ?? (isVerifierStatus(h.fallback) ? h.fallback : null);
+          if (input.scope === 'unchecked') return !status && !checks.get(email)?.queuedAt;
+          if (input.scope === 'retry') return status === 'unknown' || status === 'catch_all';
+          return true;
+        })
+        .map(([email]) => email);
+    });
+    if (!emails.length) return { queued: 0 };
+    await this.prisma.run(auth, (tx) => this.enqueue(tx, auth, emails));
+    return { queued: emails.length };
+  }
+
+  /** Marks addresses as waiting for the worker, creating their documents when needed. */
+  async enqueue(tx: TenantTx, auth: AuthContext, emails: string[], guess?: { pattern: EmailPattern; from: string | null }): Promise<void> {
+    const now = new Date();
+    const existing = await this.checksFor(tx, auth.tenantId, emails);
+    const fresh = emails.filter((e) => !existing.has(e));
+    if (fresh.length) {
+      await tx.emailCheck.createMany({
+        data: fresh.map((email) => ({
+          tenantId: auth.tenantId, email, domain: domainOf(email), queuedAt: now, nextRunAt: now, requestedById: auth.userId,
+          role: isRoleAddress(splitAddress(email)?.local ?? ''), disposable: isDisposableDomain(domainOf(email)), free: isFreeMailbox(email),
+          ...(guess ? { guessed: true, guessPattern: guess.pattern, guessFrom: guess.from } : {}),
+        })),
+      });
+    }
+    const old = emails.filter((e) => existing.has(e));
+    for (let i = 0; i < old.length; i += 1000) {
+      await tx.emailCheck.updateMany({
+        where: { tenantId: auth.tenantId, email: { in: old.slice(i, i + 1000) } },
+        data: { queuedAt: now, nextRunAt: now, attempts: 0, requestedById: auth.userId, ...(guess ? { guessed: true, guessPattern: guess.pattern, guessFrom: guess.from } : {}) },
+      });
+    }
+  }
+
+  /** Records that the pattern builder made these addresses, without queuing them. */
+  async markGuessed(tx: TenantTx, auth: AuthContext, emails: string[], guess: { pattern: EmailPattern; from: string | null }): Promise<void> {
+    const existing = await this.checksFor(tx, auth.tenantId, emails);
+    const fresh = emails.filter((e) => !existing.has(e));
+    if (fresh.length) {
+      await tx.emailCheck.createMany({
+        data: fresh.map((email) => ({ tenantId: auth.tenantId, email, domain: domainOf(email), guessed: true, guessPattern: guess.pattern, guessFrom: guess.from, free: isFreeMailbox(email), role: isRoleAddress(splitAddress(email)?.local ?? '') })),
+      });
+    }
+    const old = emails.filter((e) => existing.has(e));
+    if (old.length) await tx.emailCheck.updateMany({ where: { tenantId: auth.tenantId, email: { in: old } }, data: { guessed: true, guessPattern: guess.pattern, guessFrom: guess.from } });
+  }
+
+  /** Checks one address now (the Verify button on one row, or an address typed into the verifier). */
+  async checkNow(auth: AuthContext, raw: string): Promise<EmailVerifierRow> {
+    const email = norm(raw) ?? raw.trim().toLowerCase();
+    const domain = domainOf(email);
+    const outcome = (await this.checker.checkDomain(domain, [email])).get(email)!;
+    await this.prisma.run(auth, async (tx) => {
+      const existing = await tx.emailCheck.findFirst({ where: { tenantId: auth.tenantId, email } });
+      if (!existing) await tx.emailCheck.create({ data: { tenantId: auth.tenantId, email, domain, requestedById: auth.userId } });
+      await this.save(tx, auth.tenantId, email, outcome, 1, true);
+    });
+    const [row] = (await this.lookupRows(auth, [email])) ?? [];
+    return row!;
+  }
+
+  private async lookupRows(auth: AuthContext, emails: string[]): Promise<EmailVerifierRow[]> {
+    return this.prisma.run(auth, async (tx) => {
+      const held = await this.holders(tx, auth);
+      const checks = await this.checksFor(tx, auth.tenantId, emails);
+      return emails.map((email) => {
+        const row = checks.get(email);
+        const h = held.get(email);
+        return { ...info(row, h?.fallback, email), email, domain: domainOf(email), holders: h?.holders ?? [], mx: row?.mx ?? null, smtpCode: row?.smtpCode ?? null, smtpMessage: row?.smtpMessage ?? null };
+      });
+    });
+  }
+
+  /** Stores an outcome and copies the status to every contact and lead with the address. */
+  private async save(tx: TenantTx, tenantId: string, email: string, o: CheckOutcome, attempts: number, final: boolean): Promise<void> {
+    const again = o.retry && !final && attempts < MAX_ATTEMPTS;
+    await tx.emailCheck.updateMany({
+      where: { tenantId, email },
+      data: {
+        status: o.status, reason: o.reason, mx: o.mx, smtpCode: o.smtpCode, smtpMessage: o.smtpMessage, role: o.role, disposable: o.disposable, free: o.free,
+        checkedAt: new Date(), attempts, queuedAt: again ? new Date() : null, nextRunAt: again ? new Date(Date.now() + RETRY_MS) : null,
+      },
+    });
+    await this.mirror(tx, tenantId, email, o.status);
+  }
+
+  private async mirror(tx: TenantTx, tenantId: string, email: string, status: EmailStatus): Promise<void> {
+    await tx.contact.updateMany({ where: { tenantId, deletedAt: null, email: { equals: email, mode: 'insensitive' } }, data: { emailStatus: status } });
+    await tx.lead.updateMany({ where: { tenantId, deletedAt: null, email: { equals: email, mode: 'insensitive' } }, data: { emailStatus: status } });
+  }
+
+  /** Worker: checks queued addresses, a few domains at a time. Returns how many were claimed. */
+  async runDue(now = new Date(), wait = false): Promise<number> {
+    if (this.inFlight) {
+      if (wait) await this.inFlight;
+      else return 0;
+    }
+    const claimed = await claimDue<{ id: string; tenantId: string; email: string; domain: string; attempts: number }>(this.prisma.emailCheck, {
+      where: { queuedAt: { not: null }, nextRunAt: { lte: now } },
+      lease: { nextRunAt: new Date(now.getTime() + LEASE_MS) },
+      select: { tenantId: true, email: true, domain: true, attempts: true },
+      orderBy: { nextRunAt: 'asc' },
+      limit: BATCH,
+    });
+    if (!claimed.length) return 0;
+    const groups = new Map<string, typeof claimed>();
+    for (const c of claimed) groups.set(`${c.tenantId} ${c.domain}`, [...(groups.get(`${c.tenantId} ${c.domain}`) ?? []), c]);
+    const queue = [...groups.values()];
+    const work = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) await this.checkGroup(next);
+    };
+    const batch = Promise.all(Array.from({ length: Math.min(PARALLEL_DOMAINS, queue.length) }, work)).finally(() => {
+      if (this.inFlight === batch) this.inFlight = null;
+    });
+    this.inFlight = batch;
+    if (wait) await batch;
+    return claimed.length;
+  }
+
+  /** Waits for checks still running (worker shutdown). */
+  async settle(): Promise<void> {
+    await this.inFlight;
+  }
+
+  private async checkGroup(group: { tenantId: string; email: string; domain: string; attempts: number }[]): Promise<void> {
+    const { tenantId, domain } = group[0]!;
+    try {
+      const outcomes = await this.checker.checkDomain(domain, group.map((g) => g.email));
+      await this.prisma.run({ tenantId }, async (tx) => {
+        for (const g of group) await this.save(tx, tenantId, g.email, outcomes.get(g.email)!, g.attempts + 1, false);
+      });
+    } catch (err) {
+      this.log.warn(`Email check for ${domain} failed: ${errorMessage(err)}`);
+      // Try again after a while; give up (leaving the last status) after a few failures.
+      await this.prisma
+        .run({ tenantId }, async (tx) => {
+          for (const g of group) {
+            const last = g.attempts + 1 >= MAX_ATTEMPTS + 1;
+            await tx.emailCheck.updateMany({ where: { tenantId, email: g.email }, data: { attempts: g.attempts + 1, queuedAt: last ? null : new Date(), nextRunAt: last ? null : new Date(Date.now() + RETRY_MS) } });
+          }
+        })
+        .catch(() => null);
+    }
+  }
+}

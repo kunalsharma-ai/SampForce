@@ -33,6 +33,7 @@ import { DetailList } from './record-detail';
 import { type PickerValue, RecordPicker } from './record-picker';
 import { Select, Textarea } from './select';
 import { CountryFlag } from './status-chip';
+import { EmailWithStatus } from '@/components/email/email-status-icon';
 
 export const REASON_LABELS = {
   REASSIGNED: 'Routine reassignment',
@@ -345,7 +346,7 @@ export function CompanyBranches({ company }: { company: CompanyRow }) {
                 {b.address && <p className="text-muted-foreground">{[b.address, b.postalCode].filter(Boolean).join(', ')}</p>}
                 <p className="flex flex-wrap gap-x-3 text-muted-foreground">
                   {b.contactPerson && <span>{b.contactPerson}</span>}
-                  {b.email && <a className="text-primary hover:underline" href={`mailto:${b.email}`}>{b.email}</a>}
+                  {b.email && <EmailWithStatus email={b.email} />}
                   {b.phone && <a className="hover:underline" href={`tel:${b.phone}`}>{b.phone}</a>}
                   {b.website && <a className="text-primary hover:underline" href={b.website} target="_blank" rel="noopener noreferrer">{b.website.replace(/^https?:\/\/(www\.)?/, '')}</a>}
                 </p>

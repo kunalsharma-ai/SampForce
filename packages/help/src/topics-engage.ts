@@ -122,6 +122,30 @@ export const engageHelp = {
       'استخدمه عندما تعرف من تريد الوصول إليه دون أن تعرف بريده.',
     ],
   },
+  'page.emailVerifier': {
+    title: 'Email Verifier',
+    what: [
+      'Every email address in your CRM with its status: valid, invalid, unknown, accept-all or risky. Free and rule-based: no AI and no paid provider.',
+      'Todas las direcciones de tu CRM con su estado: válida, no válida, desconocida, acepta todo o arriesgada. Gratis y basado en reglas: sin IA ni proveedor de pago.',
+      'Toutes les adresses de votre CRM avec leur état : valide, invalide, inconnue, accepte tout ou risquée. Gratuit et fondé sur des règles : sans IA ni fournisseur payant.',
+      'Alle Adressen in Ihrem CRM mit Status: gültig, ungültig, unbekannt, nimmt alles an oder riskant. Kostenlos und regelbasiert: ohne KI und ohne kostenpflichtigen Anbieter.',
+      'كل عناوين البريد في نظامك مع حالتها: صالح أو غير صالح أو غير معروف أو يقبل الكل أو محفوف بالمخاطر. مجاني ويعتمد على القواعد: بلا ذكاء اصطناعي ولا مزوّد مدفوع.',
+    ],
+    how: [
+      'Press Verify all. SampForce checks spelling and the domain, then asks the mail server if the mailbox exists, without sending anything. The icon next to each address updates everywhere.',
+      'Pulsa Verificar todo. SampForce comprueba la escritura y el dominio, y pregunta al servidor si el buzón existe, sin enviar nada. El icono de cada dirección se actualiza en todas partes.',
+      'Appuyez sur Tout vérifier. SampForce vérifie l’écriture et le domaine, puis demande au serveur si la boîte existe, sans rien envoyer. L’icône de chaque adresse se met à jour partout.',
+      'Klicken Sie auf „Alle prüfen“. SampForce prüft Schreibweise und Domain und fragt den Mailserver, ob das Postfach existiert, ohne etwas zu senden. Das Symbol jeder Adresse wird überall aktualisiert.',
+      'اضغط تحقق من الكل. يتحقق SampForce من الكتابة والنطاق، ثم يسأل خادم البريد عن وجود الصندوق دون إرسال أي شيء. تتحدث أيقونة كل عنوان في كل مكان.',
+    ],
+    where: [
+      'Before a campaign or first email, and after building addresses from a company’s email pattern on its Employees / POCs section.',
+      'Antes de una campaña o primer correo, y después de crear direcciones a partir del patrón de correo de una empresa en su sección Empleados / POC.',
+      'Avant une campagne ou un premier e-mail, et après avoir créé des adresses à partir du modèle d’e-mail d’une entreprise dans sa section Employés / POC.',
+      'Vor einer Kampagne oder ersten E-Mail und nachdem Sie Adressen aus dem E-Mail-Muster einer Firma im Bereich Mitarbeiter / POCs erstellt haben.',
+      'قبل حملة أو بريد أول، وبعد إنشاء عناوين من نمط بريد الشركة في قسم الموظفين / جهات الاتصال.',
+    ],
+  },
   'page.prospects': {
     title: 'Prospect Lists',
     what: [

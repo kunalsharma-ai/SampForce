@@ -42,6 +42,7 @@ import { openDialer, talkTime, useCallDetails, useCallFavorites, useCallMutation
 import { useFollowUps } from '@/lib/company-work';
 import { fmtLocale, type MessageKey, useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
+import { EmailStatusIcon } from '@/components/email/email-status-icon';
 
 const WINDOW_TONE: Record<CallWindow['kind'], string> = {
   GOOD: 'bg-emerald-500/15 text-emerald-700 ring-emerald-500/40 dark:text-emerald-300',
@@ -801,6 +802,13 @@ function Detail({ icon: Icon, label, value, href, mono, tone, dial }: { icon: ty
         {value ? (
           dial ? (
             <PhoneNumber number={value} link={dial} />
+          ) : href?.startsWith('mailto:') ? (
+            <span className="inline-flex max-w-full items-center gap-1">
+              <EmailStatusIcon email={value} />
+              <a href={href} className="truncate text-primary hover:underline">
+                {value}
+              </a>
+            </span>
           ) : href ? (
             <a href={href} className="text-primary hover:underline">
               {value}
