@@ -174,7 +174,9 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
   }
 
   /** One pass over every queue. Relays first so new events start their workflows in the same tick. */
-  private lastConsoleSweep = 0;
+  // Counted from start-up: the Console sweeps read across every client (seconds on a large platform), so a freshly
+  // started worker does its own queues first and the first cross-client sweep waits one interval.
+  private lastConsoleSweep = Date.now();
   private lastLearningSweep = 0;
 
   async tick(): Promise<WorkerTick> {
