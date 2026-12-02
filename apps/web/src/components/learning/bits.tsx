@@ -111,8 +111,8 @@ export function StatTile({ icon: Icon, label, value, hint, from, to }: { icon: t
       </span>
       <div className="min-w-0">
         <p className="text-xl font-extrabold tabular-nums leading-tight">{value}</p>
-        <p className="truncate text-xs text-muted-foreground">{label}</p>
-        {hint && <p className="truncate text-[11px] text-muted-foreground/80">{hint}</p>}
+        <p className="break-words text-xs leading-snug text-muted-foreground">{label}</p>
+        {hint && <p className="break-words text-[11px] leading-snug text-muted-foreground/80">{hint}</p>}
       </div>
     </div>
   );

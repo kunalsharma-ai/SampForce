@@ -618,8 +618,9 @@ Model answer: Uses the buyer's goals and numbers, not product features.`,
     const half = (await api(owner).post('/learning/files', { name: 'half.pdf', sizeBytes: 2 * PART }).expect(201)).body as { id: string };
     expect((await api(owner).post(`/learning/modules/${id}/lessons`, { title: 'Half', kind: 'DOCUMENT', fileId: half.id }).expect(400)).body.error.code).toBe('LEARNING_FILE_UNKNOWN');
     expect((await api(owner).post(`/learning/files/${half.id}/complete`, {}).expect(400)).body.error.code).toBe('LEARNING_FILE_INCOMPLETE');
-    // A draft with no learning history can be deleted; one with history cannot.
+    // Any course can be deleted, a draft or one with learning history (ADR 0109).
     await api(owner).del(`/learning/modules/${id}`).expect(204);
-    expect((await api(manager).del(`/learning/modules/${moduleId}`).expect(409)).body.error.code).toBe('LEARNING_MODULE_IN_USE');
+    await api(manager).del(`/learning/modules/${moduleId}`).expect(204);
+    await api(manager).get(`/learning/modules/${moduleId}`).expect(404);
   });
 });

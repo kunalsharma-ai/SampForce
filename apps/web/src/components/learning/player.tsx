@@ -29,10 +29,15 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHelp } from '@/components/page-help';
 import { useT } from '@/lib/i18n';
-import { clockText, fileUrl, LEARNING_KEY, learningApi, minutesText, passMarkText, useLessonText, usePlayer } from '@/lib/learning';
+import { ApiError } from '@/lib/api';
+import { clockText, fileUrl, LEARNING_KEY, learningApi, minutesText, parseClock, passMarkText, useLessonText, usePlayer } from '@/lib/learning';
 import { Bar, dateText, dueText, ErrorLine, MATERIAL_ICON, pct, StatusBadge, useErrorText } from './bits';
+import { NotesDownload, StarInput } from './feedback-notes';
 
 type PlayerLesson = PlayerView['lessons'][number];
+
+/** Where the learner is in the playing video or audio, so a note can keep the moment it was written at. */
+const moment: { lessonId: string | null; seconds: number | null } = { lessonId: null, seconds: null };
 
 /** The module player: lessons in order, notes and bookmarks, and the way into the assessment. */
 export function LearningPlayer({ moduleId }: { moduleId: string }) {
@@ -178,6 +183,7 @@ export function LearningPlayer({ moduleId }: { moduleId: string }) {
               )}
             </div>
           )}
+          {!v.preview && <Notes moduleId={moduleId} v={v} lesson={lesson} onChanged={refresh} />}
           {(v.module.objectives.length > 0 || v.module.keyPoints.length > 0 || v.module.instructions) && (
             <section className="grid gap-4 md:grid-cols-2">
               {v.module.objectives.length > 0 && (
@@ -200,7 +206,7 @@ export function LearningPlayer({ moduleId }: { moduleId: string }) {
               )}
             </section>
           )}
-          {!v.preview && <Notes moduleId={moduleId} v={v} lesson={lesson} onChanged={refresh} />}
+          {!v.preview && v.assignment && <Feedback moduleId={moduleId} v={v} />}
           {error ? <p className="sr-only">{errorText(error)}</p> : null}
         </div>
       </div>
@@ -397,6 +403,8 @@ function LessonBody({ moduleId, lesson, onProgress, seek }: { moduleId: string; 
   const onTime = () => {
     const m = media.current;
     if (!m || !m.duration || !Number.isFinite(m.duration)) return;
+    moment.lessonId = lesson.id;
+    moment.seconds = m.currentTime;
     onProgress((m.currentTime / m.duration) * 100, m.currentTime);
   };
   const onLoaded = () => {
@@ -548,14 +556,21 @@ function Reader({ text, onProgress }: { text: string; onProgress: (p: number) =>
 function Notes({ moduleId, v, lesson, onChanged }: { moduleId: string; v: PlayerView; lesson: PlayerLesson | null; onChanged: () => void }) {
   const t = useT();
   const [body, setBody] = useState('');
+  const [at, setAt] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const timed = !!lesson && (lesson.kind === 'VIDEO' || lesson.kind === 'AUDIO');
   const save = async (bookmark: boolean) => {
+    const typed = at.trim() ? parseClock(at) : null;
+    if (at.trim() && typed === null) return setError(new ApiError(400, 'BAD_TIME', 'Write the time as 1:30 or 1:02:30.'));
+    const playing = lesson && moment.lessonId === lesson.id && moment.seconds !== null ? Math.round(moment.seconds) : null;
+    const positionSeconds = timed ? (typed ?? playing) : null;
     setBusy(true);
     setError(null);
     try {
-      await learningApi.addNote(moduleId, { lessonId: lesson?.id ?? null, ...(body.trim() ? { body: body.trim() } : {}), bookmark });
+      await learningApi.addNote(moduleId, { lessonId: lesson?.id ?? null, ...(body.trim() ? { body: body.trim() } : {}), bookmark, ...(positionSeconds !== null ? { positionSeconds } : {}) });
       setBody('');
+      setAt('');
       onChanged();
     } catch (e) {
       setError(e);
@@ -573,24 +588,37 @@ function Notes({ moduleId, v, lesson, onChanged }: { moduleId: string; v: Player
   };
   return (
     <section className="lrn-tile space-y-3" data-notes>
-      <h3 className="flex items-center gap-2 text-sm font-semibold"><NotebookPen className="size-4 text-violet-500" aria-hidden />{t('My notes and bookmarks')}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-semibold"><NotebookPen className="size-4 text-violet-500" aria-hidden />{t('My notes and bookmarks')}</h3>
+        <NotesDownload moduleId={moduleId} disabled={!v.notes.length} />
+      </div>
+      <p className="text-xs text-muted-foreground">{t('Only you, your manager and the Super Workspace can read your notes.')}</p>
       <div className="space-y-2">
         <label className="sr-only" htmlFor="lrn-note">{t('Write a note')}</label>
-        <textarea id="lrn-note" value={body} onChange={(e) => setBody(e.target.value)} rows={2} maxLength={5000} placeholder={lesson ? t('A note on “{lesson}”…', { lesson: lesson.title }) : t('Write a note')} className="w-full rounded-lg border bg-surface p-2 text-sm" />
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => save(false)} disabled={busy || !body.trim()}>{t('Save note')}</Button>
+        <textarea id="lrn-note" value={body} onChange={(e) => setBody(e.target.value)} rows={3} maxLength={5000} placeholder={lesson ? t('A note on “{lesson}”…', { lesson: lesson.title }) : t('Write a note')} className="w-full rounded-lg border bg-surface p-2 text-sm" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => save(false)} disabled={busy || !body.trim()} data-save-note>{t('Save note')}</Button>
           {lesson && <Button size="sm" variant="outline" onClick={() => save(true)} disabled={busy}><BookmarkPlus className="size-4" aria-hidden />{t('Bookmark this lesson')}</Button>}
+          {timed && (
+            <label className="ms-auto inline-flex items-center gap-2 text-xs text-muted-foreground">
+              {t('At (optional)')}
+              <input value={at} onChange={(e) => setAt(e.target.value)} placeholder={t('now')} className="h-8 w-20 rounded-md border bg-surface px-2 font-mono text-xs text-foreground" data-note-time />
+            </label>
+          )}
         </div>
         <ErrorLine error={error} />
       </div>
       {v.notes.length > 0 && (
-        <ul className="divide-y">
+        <ul className="max-h-96 divide-y overflow-y-auto" data-my-notes>
           {v.notes.map((n) => (
             <li key={n.id} className="flex items-start gap-2 py-2 text-sm">
               {n.bookmark ? <Bookmark className="mt-0.5 size-4 shrink-0 text-amber-500" aria-label={t('Bookmark')} /> : <NotebookPen className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
               <div className="min-w-0 flex-1">
-                {n.body && <p className="whitespace-pre-wrap">{n.body}</p>}
-                <p className="text-xs text-muted-foreground">{n.lessonTitle ?? t('Whole module')} · {dateText(n.createdAt)}</p>
+                {n.body && <p className="whitespace-pre-wrap break-words">{n.body}</p>}
+                <p className="text-xs text-muted-foreground">
+                  {n.lessonTitle ?? t('Whole module')}
+                  {typeof n.positionSeconds === 'number' && <> · <span className="font-mono">{clockText(n.positionSeconds)}</span></>} · {dateText(n.createdAt)}
+                </p>
               </div>
               <button onClick={() => remove(n.id)} className="rounded p-1 text-muted-foreground hover:text-critical" aria-label={t('Delete note')}>
                 <Trash2 className="size-4" aria-hidden />
@@ -599,6 +627,46 @@ function Notes({ moduleId, v, lesson, onChanged }: { moduleId: string; v: Player
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** The learner rates the course and says what they thought; the course owner sees it in Progress. */
+function Feedback({ moduleId, v }: { moduleId: string; v: PlayerView }) {
+  const t = useT();
+  const qc = useQueryClient();
+  const mine = v.myFeedback;
+  const [rating, setRating] = useState(mine?.rating ?? 0);
+  const [comment, setComment] = useState(mine?.comment ?? '');
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await learningApi.saveFeedback(moduleId, { rating, comment: comment.trim() || null });
+      setSaved(true);
+      void qc.invalidateQueries({ queryKey: [...LEARNING_KEY, 'player', moduleId] });
+      void qc.invalidateQueries({ queryKey: [...LEARNING_KEY, 'library'] });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="lrn-tile space-y-3" data-feedback>
+      <h3 className="flex items-center gap-2 text-sm font-semibold"><MessageSquare className="size-4 text-violet-500" aria-hidden />{mine ? t('Your feedback') : t('How was this course?')}</h3>
+      <StarInput value={rating} onChange={(n) => { setRating(n); setSaved(false); }} disabled={busy} />
+      <label className="sr-only" htmlFor="lrn-feedback">{t('What worked, and what could be better?')}</label>
+      <textarea id="lrn-feedback" value={comment} onChange={(e) => { setComment(e.target.value); setSaved(false); }} rows={2} maxLength={2000} placeholder={t('What worked, and what could be better?')} className="w-full rounded-lg border bg-surface p-2 text-sm" />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button size="sm" onClick={save} disabled={busy || rating < 1} data-save-feedback>{mine ? t('Update feedback') : t('Send feedback')}</Button>
+        {saved && <span className="inline-flex items-center gap-1 text-sm text-success" role="status"><CheckCircle2 className="size-4" aria-hidden />{t('Thank you. Your feedback was saved.')}</span>}
+      </div>
+      <ErrorLine error={error} />
     </section>
   );
 }

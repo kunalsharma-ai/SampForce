@@ -444,6 +444,8 @@ export const learningSettingsSchema = z
     overdueEveryDays: z.number().int().min(1).max(30).nullable().optional(),
     /** Managers may create modules (on) or only assign the Super Workspace's modules (off). */
     managersCreate: z.boolean().optional(),
+    /** Other workspaces (an HR workspace, say) that may create courses and send them to anyone (ADR 0109). */
+    creatorWorkspaceIds: z.array(uuid).max(200).optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, 'Change at least one thing');
@@ -816,6 +818,8 @@ export interface PlayerView {
   openAttemptId: string | null;
   attempts: { id: string; number: number; status: AttemptStatus; percent: number | null; passed: boolean | null; submittedAt: string | null }[];
   notes: LearningNoteRow[];
+  /** The person's own rating and comment on the course (ADR 0109). */
+  myFeedback: LearningFeedbackView | null;
   certificate: CertificateRow | null;
   lastLessonId: string | null;
   /** The person opened a module that is not assigned to them (an OPEN module): starting it enrols them. */
@@ -959,6 +963,8 @@ export interface LearningSettingsView {
   remindOnDueDay: boolean;
   overdueEveryDays: number | null;
   managersCreate: boolean;
+  /** Workspaces besides the Super Workspace and managers that create courses (ADR 0109). */
+  creatorWorkspaceIds: string[];
 }
 
 export interface GenerateResult {
@@ -1056,3 +1062,154 @@ export function parseVideoUrl(raw: string): { provider: VideoProvider; videoId: 
 export const VIDEO_FRAME_HOSTS = ['https://www.youtube-nocookie.com', 'https://www.youtube.com', 'https://player.vimeo.com', 'https://www.loom.com', 'https://fast.wistia.net', 'https://www.dailymotion.com'] as const;
 /** Hosts of video preview images. */
 export const VIDEO_IMAGE_HOSTS = ['https://i.ytimg.com', 'https://i.vimeocdn.com', 'https://cdn.loom.com', 'https://embed-ssl.wistia.com', 'https://s1.dmcdn.net', 'https://s2.dmcdn.net'] as const;
+
+// ───────────── Course library, playlists, progress, feedback and notes (ADR 0109) ─────────────
+
+export const NOTE_EXPORT_FORMATS = ['docx', 'txt', 'pdf'] as const;
+export type NoteExportFormat = (typeof NOTE_EXPORT_FORMATS)[number];
+
+export const bulkDeleteModulesSchema = z.object({ ids: z.array(uuid).min(1, 'Choose at least one course').max(500) }).strict();
+export type BulkDeleteModulesInput = z.infer<typeof bulkDeleteModulesSchema>;
+
+export const learningFeedbackSchema = z
+  .object({
+    rating: z.number().int().min(1, 'Choose 1 to 5 stars').max(5, 'Choose 1 to 5 stars'),
+    comment: z.string().trim().max(2000).nullable().optional(),
+  })
+  .strict();
+export type LearningFeedbackInput = z.infer<typeof learningFeedbackSchema>;
+
+export const PLAYLIST_COLORS = ['#7c3aed', '#0d9488', '#2563eb', '#db2777', '#ea580c', '#16a34a'] as const;
+
+export const playlistInputSchema = z
+  .object({
+    title,
+    description: longText(1000).nullable().optional(),
+    color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #2563eb').optional(),
+    /** The courses in order. */
+    moduleIds: z.array(uuid).min(1, 'Add at least one course').max(100),
+  })
+  .strict();
+export type PlaylistInput = z.infer<typeof playlistInputSchema>;
+export const playlistUpdateSchema = playlistInputSchema.partial().strict().refine((v) => Object.keys(v).length > 0, 'Change at least one thing');
+export type PlaylistUpdate = z.infer<typeof playlistUpdateSchema>;
+
+export const assignPlaylistSchema = z
+  .object({
+    userIds: z.array(uuid).min(1, 'Choose at least one person').max(500),
+    dueAt: iso.nullable().optional(),
+    mandatory: z.boolean().optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .strict();
+export type AssignPlaylistInput = z.infer<typeof assignPlaylistSchema>;
+
+/** One course in the library: everything a person may open, and for authors their drafts too. */
+export interface LibraryCourse {
+  moduleId: string;
+  number: string;
+  title: string;
+  subject: string | null;
+  description: string | null;
+  category: { id: string; name: string; color: string } | null;
+  level: LearningLevel;
+  materialType: LearningMaterialType;
+  status: LearningModuleStatus;
+  visibility: LearningVisibility;
+  estimatedMinutes: number;
+  lessons: number;
+  questions: number;
+  totalMarks: number;
+  thumbnailUrl: string | null;
+  ownerWorkspace: string | null;
+  createdBy: string | null;
+  updatedAt: string;
+  /** The caller may change and delete it. */
+  canEdit: boolean;
+  /** The caller may send it to people. */
+  canAssign: boolean;
+  /** The caller may open it as a learner (assigned, or open to everyone). */
+  canTake: boolean;
+  /** The caller's own progress on it, when they have started or been given it. */
+  mine: { status: LearningAssignmentStatus; progress: number; bestScore: number | null } | null;
+  /** Shown to people who manage it: how many were given it, tried it and passed. */
+  stats: { assigned: number; attempted: number; passed: number } | null;
+  rating: { average: number | null; count: number };
+}
+
+export interface PlaylistCourse {
+  moduleId: string;
+  number: string;
+  title: string;
+  status: LearningModuleStatus;
+  estimatedMinutes: number;
+  mine: { status: LearningAssignmentStatus; progress: number } | null;
+}
+
+export interface PlaylistView {
+  id: string;
+  title: string;
+  description: string | null;
+  color: string;
+  courses: PlaylistCourse[];
+  totalMinutes: number;
+  ownerWorkspace: string | null;
+  createdBy: string | null;
+  updatedAt: string;
+  canEdit: boolean;
+  /** The caller's progress: courses completed of those in the playlist. */
+  completed: number;
+}
+
+export interface LearningLibraryView {
+  courses: LibraryCourse[];
+  playlists: PlaylistView[];
+  canCreate: boolean;
+  canManage: boolean;
+}
+
+export interface CourseProgressRow {
+  assignmentId: string;
+  user: { id: string; name: string; workspace: string | null; level: 'SUPER' | 'MANAGER' | 'EXECUTIVE' };
+  status: LearningAssignmentStatus;
+  overdue: boolean;
+  progress: number;
+  attemptsUsed: number;
+  attemptsAllowed: number;
+  /** Best result in marks and percent. */
+  bestMarks: number | null;
+  bestScore: number | null;
+  lastScore: number | null;
+  maxMarks: number;
+  passed: boolean | null;
+  assignedAt: string;
+  completedAt: string | null;
+  minutesSpent: number;
+  notes: number;
+  feedback: { rating: number; comment: string | null } | null;
+}
+
+export interface CourseProgressView {
+  moduleId: string;
+  title: string;
+  totalMarks: number;
+  passMark: string;
+  /** For the status bar. */
+  summary: { assigned: number; notStarted: number; inProgress: number; awaitingMarking: number; failed: number; passed: number; attempted: number; overdue: number };
+  rows: CourseProgressRow[];
+  feedback: { average: number | null; count: number; items: { user: string; rating: number; comment: string | null; at: string }[] };
+}
+
+export interface LearningFeedbackView {
+  rating: number;
+  comment: string | null;
+  updatedAt: string;
+}
+
+export interface LearningDashboardView {
+  /** The caller's own courses that still need doing, soonest due first. */
+  mine: { moduleId: string; title: string; status: LearningAssignmentStatus; progress: number; dueAt: string | null; overdue: boolean }[];
+  /** Courses the caller sent to people, with how far they got (managers, the Super Workspace and creators). */
+  sent: { moduleId: string; title: string; assigned: number; completed: number; inProgress: number; overdue: number }[];
+  counts: { assignedToMe: number; doneByMe: number };
+}

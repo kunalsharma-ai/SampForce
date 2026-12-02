@@ -3,13 +3,61 @@
 import { CERTIFICATE_TEMPLATE_LABEL, CERTIFICATE_TEMPLATES, type CertificateTemplate, type LearningBrand, type LearningSettingsView, secondaryFor } from '@dealflow/types';
 import { Button, Input, Label, Skeleton } from '@dealflow/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Building2, Check, ExternalLink, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, Building2, Check, ExternalLink, GraduationCap, Plus, Save, Trash2 } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useT } from '@/lib/i18n';
-import { LEARNING_KEY, learningApi, useCategories, useLearningSettings } from '@/lib/learning';
+import { LEARNING_KEY, learningApi, useAssignees, useCategories, useLearningSettings } from '@/lib/learning';
 import { ErrorLine } from './bits';
 import { CertificateView } from './certificates';
+
+/**
+ * Workspaces that create courses besides the Super Workspace and managers, such as HR or a training team (ADR 0109).
+ * They build, publish and send courses to anyone in the organisation, and see how people do on their own courses.
+ */
+function CourseCreators({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const t = useT();
+  const people = useAssignees();
+  const [search, setSearch] = useState('');
+  const workspaces = useMemo(() => {
+    const g = new Map<string, { id: string; name: string; people: string[] }>();
+    for (const p of people.data ?? []) {
+      if (p.level === 'SUPER') continue;
+      const x = g.get(p.workspaceId) ?? { id: p.workspaceId, name: p.workspace, people: [] };
+      x.people.push(p.name);
+      g.set(p.workspaceId, x);
+    }
+    return [...g.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [people.data]);
+  const needle = search.trim().toLowerCase();
+  const shown = workspaces.filter((w) => !needle || `${w.name} ${w.people.join(' ')}`.toLowerCase().includes(needle));
+  const flip = (id: string, on: boolean) => onChange(on ? [...new Set([...value, id])] : value.filter((x) => x !== id));
+  return (
+    <section className="lrn-tile space-y-3" data-course-creators>
+      <div>
+        <h3 className="flex items-center gap-2 font-semibold"><GraduationCap className="size-4 text-violet-500" aria-hidden />{t('Course creators')}</h3>
+        <p className="text-sm text-muted-foreground">{t('The Super Workspace and managers create courses. Choose other workspaces that may too, such as HR or a training team. They can build, publish and send courses to anyone, and see who took them.')}</p>
+      </div>
+      {value.length > 0 && <p className="text-sm font-medium" data-creators-count>{t('{n} chosen', { n: value.length })}</p>}
+      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Search workspaces or people')} aria-label={t('Search workspaces or people')} />
+      {people.isLoading ? (
+        <Skeleton className="h-24 rounded-xl" />
+      ) : (
+        <ul className="grid max-h-72 gap-2 overflow-y-auto sm:grid-cols-2">
+          {shown.map((w) => (
+            <li key={w.id}>
+              <label className="lrn-option flex cursor-pointer items-start gap-2 p-3 text-sm" data-creator-workspace={w.name}>
+                <input type="checkbox" checked={value.includes(w.id)} onChange={(e) => flip(w.id, e.target.checked)} className="mt-0.5 accent-violet-600" />
+                <span className="min-w-0"><span className="block break-words font-medium">{t.maybe(w.name)}</span><span className="block break-words text-xs text-muted-foreground">{w.people.slice(0, 3).join(', ')}{w.people.length > 3 ? ` +${w.people.length - 3}` : ''}</span></span>
+              </label>
+            </li>
+          ))}
+          {!shown.length && <li className="text-sm text-muted-foreground">{t('Nobody matches.')}</li>}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 /** Categories, certificate design and the defaults for new modules. */
 export function LearningSettings() {
@@ -58,6 +106,7 @@ function SettingsForm({ v }: { v: LearningSettingsView }) {
         remindOnDueDay: f.remindOnDueDay,
         overdueEveryDays: f.overdue ? Number(f.overdue) : null,
         managersCreate: f.managersCreate,
+        creatorWorkspaceIds: f.creatorWorkspaceIds,
       });
       qc.setQueryData([...LEARNING_KEY, 'settings'], out);
       setSaved(true);
@@ -134,6 +183,7 @@ function SettingsForm({ v }: { v: LearningSettingsView }) {
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.remindOnDueDay} onChange={(e) => set('remindOnDueDay', e.target.checked)} className="size-4" />{t('Remind on the day it is due')}</label>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={f.managersCreate} onChange={(e) => set('managersCreate', e.target.checked)} className="mt-0.5 size-4" /><span>{t('Managers may create their own modules')}<span className="block text-xs text-muted-foreground">{t('When off, managers assign the Super Workspace’s modules only.')}</span></span></label>
       </section>
+      <CourseCreators value={f.creatorWorkspaceIds} onChange={(ids) => set('creatorWorkspaceIds', ids)} />
       <ErrorLine error={error} />
       <div className="flex items-center justify-end gap-3">
         {saved && <span className="inline-flex items-center gap-1 text-sm text-success" role="status"><Check className="size-4" aria-hidden />{t('Saved')}</span>}

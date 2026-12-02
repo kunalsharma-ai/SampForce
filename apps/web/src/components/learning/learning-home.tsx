@@ -8,13 +8,15 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
-  Compass,
   Flame,
   GraduationCap,
   Hourglass,
+  Library,
+  ListVideo,
   ListChecks,
   Medal,
   PlayCircle,
+  Plus,
   RotateCcw,
   Settings2,
   Star,
@@ -25,16 +27,21 @@ import {
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useT } from '@/lib/i18n';
-import { minutesText, useCategories, useMyLearning } from '@/lib/learning';
+import { minutesText, useCategories, useLibrary, useMyLearning } from '@/lib/learning';
+import { CourseLibrary } from './library';
+import { NewModuleDialog } from './manage-home';
+import { Playlists } from './playlists';
 import { Bar, CategoryChip, dateText, dueText, EmptyState, ErrorLine, LevelBadge, MATERIAL_ICON, MaterialChip, pct, Ring, StatTile, StatusBadge } from './bits';
 
-type Tab = 'mine' | 'explore' | 'achievements';
+type Tab = 'library' | 'mine' | 'playlists' | 'achievements';
 type Filter = 'all' | 'todo' | 'progress' | 'done' | 'overdue';
 
 /** The learner's home: what is assigned, what to explore, and the Learning Achievement Dashboard. */
 export function LearningHome() {
   const t = useT();
-  const [tab, setTab] = useState<Tab>('mine');
+  const [tab, setTab] = useState<Tab>('library');
+  const [creating, setCreating] = useState(false);
+  const library = useLibrary();
   const [filter, setFilter] = useState<Filter>('all');
   const [categoryId, setCategoryId] = useState('');
   const q = useMyLearning(categoryId ? { categoryId } : {});
@@ -69,7 +76,7 @@ export function LearningHome() {
             <p className="max-w-xl text-sm text-white/85">
               {s.assigned
                 ? t('{done} of {all} modules completed. {left} still to go.', { done: s.completed, all: s.assigned, left: Math.max(0, s.assigned - s.completed) })
-                : t('When your manager assigns a module it appears here. You can also explore open training below.')}
+                : t('When a course is sent to you it appears here. Every course open to everyone is in the course library below.')}
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               <HeroChip icon={Flame} text={t.plural('learning.streak', s.streakDays)} />
@@ -82,6 +89,11 @@ export function LearningHome() {
             <Button asChild variant="outline" className="border-white/40 bg-white/10 text-white hover:bg-white/20">
               <Link href="/app/learning/certificates"><Award className="size-4" aria-hidden /> {t('My certificates')}</Link>
             </Button>
+            {library.data?.canCreate && (
+              <Button onClick={() => setCreating(true)} className="bg-white text-indigo-800 hover:bg-white/90" data-hero-new-course>
+                <Plus className="size-4" aria-hidden /> {t('New course')}
+              </Button>
+            )}
             {v.canManage && (
               <Button asChild variant="outline" className="border-white/40 bg-white/10 text-white hover:bg-white/20">
                 <Link href="/app/learning/manage"><Settings2 className="size-4" aria-hidden /> {t('Manage learning')}</Link>
@@ -101,8 +113,9 @@ export function LearningHome() {
       <div role="tablist" aria-label={t('Learning views')} className="flex flex-wrap gap-2">
         {(
           [
+            ['library', t('Course library'), Library],
             ['mine', t('My learning'), BookOpen],
-            ['explore', t('Explore'), Compass],
+            ['playlists', t('Playlists'), ListVideo],
             ['achievements', t('Achievement dashboard'), Trophy],
           ] as const
         ).map(([key, label, Icon]) => (
@@ -117,7 +130,8 @@ export function LearningHome() {
             )}
           >
             <Icon className="size-4" aria-hidden /> {label}
-            {key === 'explore' && v.explore.length > 0 && <span className="rounded-full bg-white/25 px-1.5 text-xs">{v.explore.length}</span>}
+            {key === 'library' && !!library.data?.courses.length && <span className={cn('rounded-full px-1.5 text-xs tabular-nums', tab === key ? 'bg-white/25' : 'bg-muted')}>{library.data.courses.length}</span>}
+            {key === 'mine' && s.assigned > 0 && <span className={cn('rounded-full px-1.5 text-xs tabular-nums', tab === key ? 'bg-white/25' : 'bg-muted')}>{s.assigned}</span>}
           </button>
         ))}
       </div>
@@ -196,16 +210,10 @@ export function LearningHome() {
         </div>
       )}
 
-      {tab === 'explore' &&
-        (v.explore.length ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {v.explore.map((c) => <ModuleCard key={c.moduleId} c={c} explore />)}
-          </div>
-        ) : (
-          <EmptyState icon={Compass} title={t('No open training right now')} body={t('Open modules published for your part of the organisation appear here, so you can learn more than what is assigned.')} />
-        ))}
-
+      {tab === 'library' && <CourseLibrary onCreate={() => setCreating(true)} />}
+      {tab === 'playlists' && <Playlists />}
       {tab === 'achievements' && <AchievementDashboard v={v} />}
+      <NewModuleDialog open={creating} onOpenChange={setCreating} />
     </div>
   );
 }
@@ -253,7 +261,7 @@ export function ModuleCard({ c, explore }: { c: LearningCard; explore?: boolean 
           <LevelBadge level={c.level} />
         </div>
         <div>
-          <h3 className="line-clamp-2 font-semibold leading-snug">{c.title}</h3>
+          <h3 className="break-words font-semibold leading-snug">{c.title}</h3>
           {c.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{c.description}</p>}
         </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">

@@ -6684,6 +6684,40 @@ model LearningCertificate {
   @@map("learning_certificates")
 }
 
+/// A playlist: courses in order, sent together and followed together (ADR 0109).
+model LearningPlaylist {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @map("tenant_id")
+  title       String
+  description String?
+  color       String   @default("#7c3aed")
+  moduleIds   String[] @map("module_ids")
+  /// The workspace that made it: null for the Super Workspace.
+  ownerNodeId String?  @map("owner_node_id")
+  createdById String   @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([tenantId, updatedAt(sort: Desc)])
+  @@map("learning_playlists")
+}
+
+/// A learner's rating (1-5) and comment on a course, one per person and course (ADR 0109).
+model LearningFeedback {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @map("tenant_id")
+  moduleId  String   @map("module_id")
+  userId    String   @map("user_id")
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([moduleId, userId])
+  @@index([tenantId, moduleId])
+  @@map("learning_feedback")
+}
+
 /// Changes to a module, for its history (who changed what, when).
 model LearningModuleEvent {
   id       String   @id @default(uuid()) @map("_id")
@@ -6715,6 +6749,8 @@ model LearningSettings {
   remindOnDueDay      Boolean  @default(true) @map("remind_on_due_day")
   overdueEveryDays    Int?     @default(2) @map("overdue_every_days")
   managersCreate      Boolean  @default(true) @map("managers_create")
+  /// Other workspaces (an HR workspace, say) that create courses and send them to anyone (ADR 0109).
+  creatorWorkspaceIds String[] @map("creator_workspace_ids")
   moduleCounter       Int      @default(0) @map("module_counter")
   certificateCounter  Int      @default(0) @map("certificate_counter")
 
