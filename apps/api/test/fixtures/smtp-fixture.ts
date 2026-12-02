@@ -107,6 +107,7 @@ function session(socket: Socket, store: CapturedMail[], logins: string[], auth: 
           const [, user = '', pass = ''] = Buffer.from(initial ?? '', 'base64').toString().split('\u0000');
           reply(accept(user, pass, false) ? '235 2.7.0 Authenticated' : '535 5.7.8 Authentication failed');
         } else if (mech.toUpperCase() === 'XOAUTH2') {
+          // eslint-disable-next-line no-control-regex -- XOAUTH2 separates fields with \x01
           const m = /^user=([^\u0001]*)\u0001auth=Bearer ([^\u0001]*)\u0001\u0001$/.exec(Buffer.from(initial ?? '', 'base64').toString());
           reply(m && accept(m[1]!, m[2]!, true) ? '235 2.7.0 Authenticated' : '535 5.7.8 Authentication failed');
         } else reply('504 5.5.4 Unrecognized authentication type');
