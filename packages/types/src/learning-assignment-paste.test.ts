@@ -79,4 +79,22 @@ describe('pasting an assignment', () => {
     expect(out.questions.map((q) => q.input?.type)).toEqual(['MCQ', 'TRUE_FALSE', 'LONG']);
     expect(out.totalMarks).toBe(17);
   });
+
+  it('reads a test written in Hindi or Hinglish (ADR 0114)', () => {
+    const out = parseAssignment(`प्रश्न 1. ग्राहक कीमत पर आपत्ति करे तो पहले क्या करें? [2 अंक]
+A) छूट दें
+B) उनके लक्ष्य के बारे में पूछें
+उत्तर: B
+
+प्रश्न 2. छूट देना हमेशा सही है। [1 अंक]
+उत्तर: गलत
+
+Q3. Customer ka goal samajhna zaroori hai. [1 ank]
+Jawab: Sahi`);
+    expect(out.questions.map((q) => q.problem)).toEqual([null, null, null]);
+    expect(out.questions[0]!.input).toMatchObject({ type: 'MCQ', correctOptionIds: ['b'], marks: 2 });
+    expect(out.questions[1]!.input).toMatchObject({ type: 'TRUE_FALSE', correctBoolean: false });
+    expect(out.questions[2]!.input).toMatchObject({ type: 'TRUE_FALSE', correctBoolean: true });
+    expect(out.totalMarks).toBe(4);
+  });
 });
