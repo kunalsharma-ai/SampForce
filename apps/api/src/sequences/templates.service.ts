@@ -41,7 +41,7 @@ export class TemplatesService {
     if (input.shared) this.assertCanShare(auth);
     return this.prisma.run(auth, async (tx) => {
       await this.check(tx, auth.tenantId, input);
-      const t = await tx.emailTemplate.create({ data: { ...stored(input), tenantId: auth.tenantId, ownerId: auth.userId } });
+      const t = await tx.emailTemplate.create({ data: { ...stored(input), ...(await grouping(tx, auth.tenantId, input)), tenantId: auth.tenantId, ownerId: auth.userId } });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'email_template.created', entityType: 'email_template', entityId: t.id, metadata: { name: t.name, shared: t.shared }, meta });
       return (await this.rows(tx, auth.tenantId, [t]))[0]!;
     });
@@ -52,7 +52,7 @@ export class TemplatesService {
       const t = await this.editable(tx, auth, id);
       if (input.shared !== t.shared) this.assertCanShare(auth);
       await this.check(tx, auth.tenantId, input);
-      const updated = await tx.emailTemplate.update({ where: { id: t.id }, data: stored(input) });
+      const updated = await tx.emailTemplate.update({ where: { id: t.id }, data: { ...stored(input), ...(await grouping(tx, auth.tenantId, input)) } });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'email_template.updated', entityType: 'email_template', entityId: t.id, metadata: { name: updated.name, shared: updated.shared }, meta });
       return (await this.rows(tx, auth.tenantId, [updated]))[0]!;
     });
@@ -63,7 +63,7 @@ export class TemplatesService {
     return this.prisma.run(auth, async (tx) => {
       const t = await this.visible(tx, auth, id);
       const copy = await tx.emailTemplate.create({
-        data: { tenantId: auth.tenantId, ownerId: auth.userId, name: `${t.name} (copy)`.slice(0, 120), subject: t.subject, body: t.body, design: t.design ?? null, category: t.category, campaignId: t.campaignId, shared: false },
+        data: { tenantId: auth.tenantId, ownerId: auth.userId, name: `${t.name} (copy)`.slice(0, 120), subject: t.subject, body: t.body, design: t.design ?? null, category: t.category, activityId: t.activityId, campaignId: t.campaignId, shared: false },
       });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'email_template.created', entityType: 'email_template', entityId: copy.id, metadata: { name: copy.name, copiedFrom: t.id }, meta });
       return (await this.rows(tx, auth.tenantId, [copy]))[0]!;
@@ -117,6 +117,11 @@ export class TemplatesService {
     });
   }
 
+  /** A stored design, checked; null when it is missing or no longer valid. */
+  design(raw: Prisma.JsonValue): EmailDesign | null {
+    return storedDesign(raw);
+  }
+
   private assertCanShare(auth: AuthContext): void {
     if (!auth.permissions.includes('marketing:manage')) {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Only people who manage marketing can share templates with the workspace.' });
@@ -164,6 +169,10 @@ export class TemplatesService {
       campaign: r.campaignId ? (campaigns.get(r.campaignId) ?? null) : null,
       owner: r.ownerId ? (names.get(r.ownerId) ?? null) : null,
       usedBy: usage.get(r.id) ?? 0,
+      activityId: r.activityId,
+      starterKey: r.starterKey,
+      useCount: r.useCount,
+      lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
     }));
@@ -173,11 +182,28 @@ export class TemplatesService {
 
 /** What is written for a template: a designed one keeps its blocks and stores their plain-text version as the body. */
 function stored(input: EmailTemplateInput) {
+  const { activityId: _activity, ...rest } = input;
   return {
-    ...input,
+    ...rest,
     body: input.design ? designedTemplateBody(input.design) : input.body,
     design: input.design ? (input.design as unknown as Prisma.InputJsonValue) : null,
   };
+}
+
+/**
+ * The library activity (ADR 0113) and category of a template. A chosen activity sets the category to its name; with no
+ * activity chosen (the Sequences page sends only a category), a category matching an activity's name links to it.
+ */
+async function grouping(tx: TenantTx, tenantId: string, input: EmailTemplateInput): Promise<{ activityId: string | null; category: string | null }> {
+  if (input.activityId) {
+    const a = await tx.emailTemplateActivity.findFirst({ where: { id: input.activityId, tenantId }, select: { id: true, name: true } });
+    if (!a) throw notFound('Activity');
+    return { activityId: a.id, category: a.name };
+  }
+  const category = input.category?.trim() || null;
+  if (!category || input.activityId === null) return { activityId: null, category };
+  const match = await tx.emailTemplateActivity.findFirst({ where: { tenantId, name: { equals: category, mode: 'insensitive' } }, select: { id: true, name: true } });
+  return match ? { activityId: match.id, category: match.name } : { activityId: null, category };
 }
 
 function storedDesign(raw: Prisma.JsonValue): EmailDesign | null {
