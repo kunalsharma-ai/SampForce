@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Select } from '@/components/crm/select';
+import { ErrorText } from '@/components/revenue/tabs';
 import { api } from '@/lib/api';
 import { relativeTime } from '@/lib/format';
 import { useCan } from '@/lib/session';
@@ -60,6 +61,15 @@ export function WorkspaceApps() {
       {apps.isPending ? <Skeleton className="h-32" /> : apps.data?.map((a) => (a.key === 'docusign' ? <OAuthAppCard key={a.key} app={a} /> : a.key === 'payments' ? <PaymentsCard key={a.key} app={a} /> : a.key === 'whatsapp' ? <WhatsappCard key={a.key} app={a} /> : a.key === 'twilio' ? <TwilioCard key={a.key} app={a} /> : a.key === 'sampbidx' ? <SampbidxCard key={a.key} app={a} /> : null))}
     </section>
   );
+}
+
+/** One workspace app's card on its own, for the side panel of "Your connections" (ADR 0110). */
+export function WorkspaceAppCard({ appKey }: { appKey: AppStatus['key'] }) {
+  const apps = useQuery({ queryKey: ['apps'], queryFn: () => api<AppStatus[]>('/apps') });
+  const a = apps.data?.find((x) => x.key === appKey);
+  if (apps.error) return <ErrorText error={apps.error} />;
+  if (!a) return <Skeleton className="h-48" />;
+  return a.key === 'docusign' ? <OAuthAppCard app={a} /> : a.key === 'payments' ? <PaymentsCard app={a} /> : a.key === 'whatsapp' ? <WhatsappCard app={a} /> : a.key === 'twilio' ? <TwilioCard app={a} /> : <SampbidxCard app={a} />;
 }
 
 const OAUTH_COPY: Record<'docusign', { blurb: string; credentials: string; privacy: string; disconnect: string }> = {

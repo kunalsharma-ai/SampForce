@@ -57,7 +57,7 @@ describe('company sign-in connections (Microsoft 365, Google Workspace)', () => 
     const { auth, location } = await signIn(started.url);
     expect(auth.searchParams.get('client_id')).toBe('fixture-ms-client');
     expect(auth.searchParams.get('prompt')).toBe('select_account');
-    expect(location).toBe(`http://localhost:3000/app/integrations/connections/${msId}?connected=1`);
+    expect(location).toBe(`http://localhost:3000/app/integrations?open=org:${msId}&connected=1`);
 
     const d = (await h().get(`/org-integrations/${msId}`).expect(200)).body;
     expect(d).toMatchObject({ key: 'microsoft_365', state: 'connected', account: 'Frequent Research (rep@seller.test)', oauth: true });
@@ -81,7 +81,7 @@ describe('company sign-in connections (Microsoft 365, Google Workspace)', () => 
     expect(stolen.headers.location).toContain('error=oauth_state_invalid');
     // Cancelling at Google marks the new connection as failed, with the reason.
     const cancelled = await h().get(`/integrations/google/callback?error=access_denied&state=${encodeURIComponent(state)}`).expect(302);
-    expect(cancelled.headers.location).toBe(`http://localhost:3000/app/integrations/connections/${started.id}?error=access_denied`);
+    expect(cancelled.headers.location).toBe(`http://localhost:3000/app/integrations?open=org:${started.id}&error=access_denied`);
     const d = (await h().get(`/org-integrations/${started.id}`).expect(200)).body;
     expect(d.state).toBe('error');
     expect(d.lastError).toContain('cancelled');

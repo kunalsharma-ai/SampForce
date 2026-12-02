@@ -1,4 +1,4 @@
-import type { IntegrationAvailabilityState, IntegrationCategory, IntegrationStatus, OrgIntegrationState } from '@dealflow/types';
+import type { ConnectionPanel, IntegrationAvailabilityState, IntegrationCategory, IntegrationStatus, OrgIntegrationState } from '@dealflow/types';
 
 /** API & Integrations (ADR 0104): shared look of catalogue cards and connection states. */
 
@@ -43,7 +43,32 @@ export const STATE_TONE: Record<OrgIntegrationState, Tone> = { connected: 'succe
 /** The integrations a company connects first, shown at the top of Available (Kunal, 2026-11-30). */
 export const FEATURED_INTEGRATIONS = ['microsoft_365', 'google_workspace', 'cloud_dialer', 'website_enquiries'] as const;
 
-/** Where a card's Connect button goes: the sign-in / keys page, or a built-in section that connects it. */
+/**
+ * Built-in connections set up in a panel on the Integrations page (ADR 0110), by catalogue key. Opening one keeps the
+ * person on the page instead of jumping to another tab.
+ */
+export const BUILT_IN_PANELS: Record<string, ConnectionPanel> = {
+  smtp: 'smtp',
+  whatsapp: 'whatsapp',
+  twilio_sms: 'twilio',
+  stripe_payments: 'payments',
+  razorpay_payments: 'payments',
+  docusign: 'docusign',
+  openai: 'ai',
+  anthropic: 'ai',
+  gemini: 'ai',
+  other_ai: 'ai',
+  sampbidx: 'sampbidx',
+  zapier: 'api_keys',
+  api_keys: 'api_keys',
+  data_export_api: 'api_keys',
+  outgoing_webhooks: 'webhooks',
+  browser_extension: 'extension',
+};
+
+/** Where a card's Connect button goes: the sign-in / keys page, the built-in's panel, or its own section elsewhere. */
 export function connectHref(e: { key: string; status: string; builtIn?: { href: string } }): string {
-  return e.status === 'built_in' && e.builtIn ? e.builtIn.href : `/app/integrations/connect/${e.key}`;
+  if (e.status !== 'built_in' || !e.builtIn) return `/app/integrations/connect/${e.key}`;
+  const panel = BUILT_IN_PANELS[e.key];
+  return panel ? `/app/integrations?open=${panel}` : e.builtIn.href;
 }

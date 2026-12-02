@@ -174,7 +174,7 @@ export default function ConnectIntegrationPage() {
         : api<OrgIntegrationDetail>('/org-integrations', { method: 'POST', json: { key, label, ...body() } }),
     onSuccess: async (d) => {
       await Promise.all([qc.invalidateQueries({ queryKey: ['org-integrations'] }), qc.invalidateQueries({ queryKey: ['me'] })]);
-      router.push(`/app/integrations/connections/${d.id}?saved=1`);
+      router.push(`/app/integrations?open=org:${d.id}&saved=1`);
     },
   });
 
@@ -191,8 +191,8 @@ export default function ConnectIntegrationPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <Link href={id ? `/app/integrations/connections/${id}` : '/app/integrations/catalogue'} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft aria-hidden className="size-4" /> {id ? t('Back to the connection') : t('Back to the catalogue')}
+      <Link href={id ? `/app/integrations?open=org:${id}` : '/app/integrations?open=add'} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft aria-hidden className="size-4" /> {id ? t('Back to the connection') : t('Back to Integrations')}
       </Link>
       <div className="flex flex-wrap items-center gap-3">
         <span aria-hidden className={`flex size-12 items-center justify-center rounded-xl text-base font-semibold ${CATEGORY_TILE[entry.category]}`}>{initials(entry.name)}</span>

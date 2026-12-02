@@ -5,6 +5,7 @@ import {
 } from '../billing/opt-in-features';
 import {
   type BuiltInConnectionRow,
+  type ConnectionsOverview,
   type IntegrationAvailability,
   LIVE_ORG_INTEGRATION_STATUSES,
   ORG_INTEGRATION_STATUS_TO_STATE,
@@ -29,6 +30,7 @@ import { PrismaService } from '../common/prisma.service';
 import { inSuperWorkspace } from '../crm/super-workspace';
 import { accessOf, type LiveCatalogue, loadCatalogue } from './catalogue';
 import { IntegrationRunner } from './runner';
+import { apiKeyRow, appRow, catalogueRow, dialerRow, mailboxRow, overviewOf, webhookRow } from './connections-overview';
 
 const bad = (message: string, code = 'VALIDATION_FAILED') => new BadRequestException({ code, message });
 const hint = (v: string) => (v.length >= 8 ? `••••${v.slice(-4)}` : '••••');
@@ -228,6 +230,46 @@ export class OrgIntegrationsService {
       const dialers = await tx.dialer.findMany({ where: { tenantId: auth.tenantId, company: true, deletedAt: null }, orderBy: { createdAt: 'asc' } });
       const state = (d: (typeof dialers)[number]): OrgIntegrationState => (!d.active ? 'disconnected' : d.status === 'CONNECTED' ? 'connected' : d.status === 'FAILED' ? 'error' : 'untested');
       return dialers.map((d) => ({ key: 'cloud_dialer', name: 'Dialer', category: 'telephony' as const, label: d.name, state: state(d), account: d.provider, lastTestedAt: d.statusAt?.toISOString() ?? null, href: '/app/calls?tab=settings' }));
+    });
+  }
+
+  /**
+   * Every connection the organisation has, wherever it was set up (ADR 0110): catalogue connections, the built-in apps
+   * and own servers (email server, AI keys, WhatsApp, SMS, payments, DocuSign, SampBidx), company dialers, everyone's
+   * mailboxes, API keys and outgoing webhooks. Only reads; each connection keeps its own setup screen.
+   */
+  async overview(auth: AuthContext): Promise<ConnectionsOverview> {
+    return this.prisma.run(auth, async (tx) => {
+      await this.superOnly(tx, auth);
+      const tenantId = auth.tenantId;
+      const [catalogue, orgRows, apps, dialers, mailboxes, keys, hooks] = await Promise.all([
+        loadCatalogue(tx),
+        tx.orgIntegration.findMany({ where: { tenantId } }),
+        tx.appConnection.findMany({ where: { tenantId } }),
+        tx.dialer.findMany({ where: { tenantId, company: true, deletedAt: null } }),
+        tx.integrationConnection.findMany({ where: { tenantId } }),
+        tx.apiKey.findMany({ where: { tenantId, revokedAt: null } }),
+        tx.webhook.findMany({ where: { tenantId, deletedAt: null } }),
+      ]);
+      const ids = new Set<string>();
+      for (const r of orgRows) if (r.createdById) ids.add(r.createdById);
+      for (const r of apps) ids.add(r.connectedById);
+      for (const r of dialers) ids.add(r.userId);
+      for (const r of mailboxes) ids.add(r.userId);
+      for (const r of keys) ids.add(r.createdById);
+      for (const r of hooks) ids.add(r.createdById);
+      const people = new Map((await tx.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
+      return overviewOf([
+        ...orgRows.map((r) => {
+          const e = catalogue.byKey.get(r.key);
+          return catalogueRow(r, e, people, r.status === 'DISCONNECTED' ? null : this.webhookUrl(e, r.id));
+        }),
+        ...apps.map((r) => appRow(r, people)),
+        ...dialers.map((r) => dialerRow(r, people)),
+        ...mailboxes.map((r) => mailboxRow(r, people, auth.userId)),
+        ...keys.map((r) => apiKeyRow(r, people)),
+        ...hooks.map((r) => webhookRow(r, people)),
+      ]);
     });
   }
 
