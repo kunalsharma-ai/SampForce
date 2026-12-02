@@ -23,13 +23,22 @@ servers answer.
   needs one), Already used (another record has it, or two employees share a name). Nothing is saved until the person
   approves; saving goes through the normal contact update (audit, duplicate keys, emails list), and the address is
   marked as built from a pattern (`EmailCheck.guessed`, with the pattern and the address it was learned from).
-  "Verify the new addresses straight away" queues them in the verifier.
+  The new addresses are checked straight away.
 - **Email Verifier** (`/app/email-verifier`, in the Engage menu next to Email Finder). It lists every address on
   the contacts (main and extra addresses), companies (main, extra and branch addresses) and inbound leads the person
   can see, so new addresses appear by themselves. The rules of record visibility (ADR 0060) apply. One status is
   stored per address per workspace (`email_checks`), so every place that shows the address shows the same status,
   and the status is copied to `Contact.emailStatus` and `Lead.emailStatus`, which other features already read (first
   email pending treats invalid as a bad address). A bounce from a sequence marks the address Bounced here too.
+- **Automatic checks** (Kunal, 2026-12-02: "verify automatically and give the symbols when any email enters").
+  Every address that enters the CRM is queued by itself, whichever way it came in: typed or edited by a person,
+  imported, found by company auto-fill or Find people, built from a pattern, or sent through the API. The worker
+  watches the stored records (contacts, companies, branches, inbound leads changed since its last look, every 30
+  seconds; everything once after it starts) instead of each way in, so the auto-fill and import code stay unchanged
+  and ways in added later are covered too. An address shown on a page before that look is queued by the icon's own
+  request, so it shows Checking and then the result. Addresses already checked keep their result; a changed address
+  is a new one. An address a sequence saw bounce is not re-checked by itself. `EMAIL_VERIFIER_AUTO=false` leaves
+  checks to the Verify buttons.
 - **Checks, in order, all rule-based:**
   1. spelling (RFC 5321/5322 dot-atom, lengths) → Invalid;
   2. throwaway (disposable) services → Risky; shared mailboxes (info@, sales@...) and free providers are marked;
@@ -52,7 +61,8 @@ servers answer.
   colour: Valid (badge check), Invalid (x), Bounced (crossed mail), Accept-all (mail with a question mark), Unknown
   (question mark), Risky (warning), Not checked (dashed circle), Checking (hourglass). A small dot marks addresses
   built from a pattern. Pressing the icon shows the reason, when it was checked and a Verify now button.
-- **Settings** (environment, not secrets): `EMAIL_VERIFIER_SMTP` (default true; false keeps to DNS checks),
+- **Settings** (environment, not secrets): `EMAIL_VERIFIER_AUTO` (default true; automatic checks above),
+  `EMAIL_VERIFIER_SMTP` (default true; false keeps to DNS checks),
   `EMAIL_VERIFIER_HELO` (default the host of `PUBLIC_WEB_URL`), `EMAIL_VERIFIER_MAIL_FROM` (default verify@ that
   host), `EMAIL_VERIFIER_SMTP_PORT` (25; tests use a stand-in) and, for tests only, `EMAIL_VERIFIER_DNS_FIXTURE`.
 - **Access.** Listing and the icons need `contacts:read`; checks and the pattern builder need `contacts:write`. It

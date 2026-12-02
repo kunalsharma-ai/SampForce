@@ -175,11 +175,13 @@ export class EmailPatternsService {
       }
       const emails = saved.map((s) => s.email);
       const guess = { pattern: input.pattern, from: input.basedOn ?? plan.examples.find((x) => x.patterns.includes(input.pattern))?.email ?? null };
+      // With automatic checks on, addresses built here are always checked, like every other new address.
+      const verify = input.verify || this.verifier.autoEnabled;
       if (emails.length) {
-        if (input.verify) await this.verifier.enqueue(tx, auth, emails, guess);
+        if (verify) await this.verifier.enqueue(tx, auth, emails, guess);
         else await this.verifier.markGuessed(tx, auth, emails, guess);
       }
-      return { saved, skipped, queued: input.verify ? emails.length : 0 };
+      return { saved, skipped, queued: verify ? emails.length : 0 };
     });
   }
 }

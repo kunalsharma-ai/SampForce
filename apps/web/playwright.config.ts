@@ -174,6 +174,9 @@ export default defineConfig({
         // Email Verifier (ADR 0110): made-up domains answered locally; their mail server is the stand-in above.
         EMAIL_VERIFIER_DNS_FIXTURE: JSON.stringify({ 'acme.test': ['127.0.0.1'], 'catchall.test': ['127.0.0.1'], 'nomail.test': [] }),
         EMAIL_VERIFIER_SMTP_PORT: '4410',
+        // No automatic checks here: other specs' addresses would be marked invalid by the DNS fixture. The API tests
+        // cover automatic checks.
+        EMAIL_VERIFIER_AUTO: 'false',
       },
     },
     {

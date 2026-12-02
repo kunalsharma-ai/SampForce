@@ -82,6 +82,11 @@ export const apiEnvSchema = z.object({
    * port 25, nothing is sent). False: only spelling, domain and mail-server (DNS) checks; mailboxes stay Unknown.
    */
   EMAIL_VERIFIER_SMTP: bool.default('true'),
+  /**
+   * True (default): every address that enters the CRM (typed, edited, imported, found by auto-fill or Find people,
+   * built from a pattern, from the API) is queued for checking by itself. False: only the Verify buttons check.
+   */
+  EMAIL_VERIFIER_AUTO: bool.default('true'),
   /** Name the verifier gives mail servers (EHLO). Unset: the host of PUBLIC_WEB_URL. */
   EMAIL_VERIFIER_HELO: z.string().regex(/^[a-z0-9.-]+$/i, 'Use a host name like mail.example.com').optional().or(z.literal('').transform(() => undefined)),
   /** Sender address the verifier gives mail servers (MAIL FROM). Unset: verify@ the EHLO name. */

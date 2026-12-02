@@ -11,7 +11,7 @@ import {
   type EmailPatternPlan,
 } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AtSign, CheckCircle2, Lightbulb, Sparkles, Wand2 } from 'lucide-react';
+import { AtSign, BadgeCheck, CheckCircle2, Lightbulb, Sparkles, Wand2 } from 'lucide-react';
 import * as React from 'react';
 import { api } from '@/lib/api';
 import { refreshEmailStatuses } from '@/lib/email-status';
@@ -45,7 +45,6 @@ export function EmailPatternDialog({ company, open, onOpenChange }: { company: {
   const [draft, setDraft] = React.useState({ email: '', firstName: '', lastName: '' });
   const [showExample, setShowExample] = React.useState(false);
   const [chosen, setChosen] = React.useState<Set<string>>(new Set());
-  const [verify, setVerify] = React.useState(true);
   const [result, setResult] = React.useState<EmailPatternApplyResult | null>(null);
 
   React.useEffect(() => {
@@ -78,7 +77,7 @@ export function EmailPatternDialog({ company, open, onOpenChange }: { company: {
     mutationFn: () =>
       api<EmailPatternApplyResult>(`/companies/${company.id}/email-pattern/apply`, {
         method: 'POST',
-        json: { pattern: p!.pattern, domain: p!.domain, contactIds: [...chosen], verify, ...(example ? { basedOn: example.email } : {}) },
+        json: { pattern: p!.pattern, domain: p!.domain, contactIds: [...chosen], verify: true, ...(example ? { basedOn: example.email } : {}) },
       }),
     onSuccess: (r) => setResult(r),
     onSettled: async () => {
@@ -308,10 +307,10 @@ export function EmailPatternDialog({ company, open, onOpenChange }: { company: {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <label className="inline-flex items-center gap-2 text-sm">
-                <input type="checkbox" className="size-4 accent-primary" checked={verify} onChange={(e) => setVerify(e.target.checked)} />
-                {t('Verify the new addresses straight away')}
-              </label>
+              <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                <BadgeCheck aria-hidden className="size-4 shrink-0 text-primary" />
+                {t('New addresses are checked automatically.')}
+              </p>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-muted-foreground">{t('{ready} of {total} employees without an email can get one', { ready: ready.length, total: withoutEmail })}</span>
                 <Button onClick={() => save.mutate()} disabled={!chosen.size || !p.pattern || !p.domain || save.isPending}>

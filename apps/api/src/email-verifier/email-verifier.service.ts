@@ -33,6 +33,10 @@ const LEASE_MS = 5 * 60_000;
 /** A temporary answer (greylisting) is tried again after this long, once. */
 const RETRY_MS = 10 * 60_000;
 const MAX_ATTEMPTS = 2;
+/** How often the worker looks for addresses that entered the CRM since its last look. */
+const DISCOVER_EVERY_MS = 30_000;
+/** Looks back a little further than the last look, so a record saved during it is not missed. */
+const DISCOVER_OVERLAP_MS = 2 * 60_000;
 
 type CheckRow = Prisma.EmailCheckGetPayload<object>;
 
@@ -41,6 +45,8 @@ const norm = (email: string | null | undefined): string | null => {
   return e && e.includes('@') ? e : null;
 };
 const domainOf = (email: string) => splitAddress(email)?.domain ?? '';
+/** Not deleted. Records written without the field (some imports and look-ups) have no deletedAt at all. */
+const LIVE = { AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }] };
 
 /** Addresses kept in a JSON list of contact points: [{ value, label?, primary }]. */
 function pointValues(json: unknown): string[] {
@@ -73,28 +79,36 @@ function info(row: CheckRow | undefined, fallback: string | null | undefined, em
 export class EmailVerifierService {
   private readonly log = new Logger(EmailVerifierService.name);
   private inFlight: Promise<unknown> | null = null;
+  /** Per workspace: when the worker last looked for new addresses. Empty after a restart, so the first look reads all. */
+  private readonly discoveredAt = new Map<string, Date>();
+  private lastDiscovery = 0;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly checker: EmailChecker,
   ) {}
 
+  /** New addresses are queued by themselves (EMAIL_VERIFIER_AUTO, on by default). */
+  get autoEnabled(): boolean {
+    return this.checker.autoEnabled;
+  }
+
   /** Every address the person can see in the CRM, with where it is kept, and the contacts' own status as a fallback. */
   private async holders(tx: TenantTx, auth: AuthContext): Promise<Map<string, { holders: EmailHolder[]; fallback: string | null }>> {
     const v = await visibility(tx, auth);
     const [contacts, companies, leads] = await Promise.all([
       tx.contact.findMany({
-        where: { tenantId: auth.tenantId, deletedAt: null, ...contactScope(v) },
+        where: { tenantId: auth.tenantId, ...LIVE, ...contactScope(v) },
         select: { id: true, firstName: true, lastName: true, email: true, emails: true, emailStatus: true, ownerId: true, companyId: true },
         take: SCAN_LIMIT,
       }),
       tx.company.findMany({
-        where: { tenantId: auth.tenantId, deletedAt: null, ...companyScope(v) },
+        where: { tenantId: auth.tenantId, ...LIVE, ...companyScope(v) },
         select: { id: true, name: true, primaryEmail: true, emails: true, ownerId: true },
         take: SCAN_LIMIT,
       }),
       tx.lead.findMany({
-        where: { tenantId: auth.tenantId, deletedAt: null, ...leadScope(v) },
+        where: { tenantId: auth.tenantId, ...LIVE, ...leadScope(v) },
         select: { id: true, fullName: true, email: true, emailStatus: true, ownerId: true, companyName: true },
         take: SCAN_LIMIT,
       }),
@@ -186,13 +200,109 @@ export class EmailVerifierService {
       const fallback = new Map<string, string>();
       if (without.length) {
         const [contacts, leads] = await Promise.all([
-          tx.contact.findMany({ where: { tenantId: auth.tenantId, deletedAt: null, email: { in: without } }, select: { email: true, emailStatus: true } }),
-          tx.lead.findMany({ where: { tenantId: auth.tenantId, deletedAt: null, email: { in: without } }, select: { email: true, emailStatus: true } }),
+          tx.contact.findMany({ where: { tenantId: auth.tenantId, ...LIVE, email: { in: without } }, select: { email: true, emailStatus: true } }),
+          tx.lead.findMany({ where: { tenantId: auth.tenantId, ...LIVE, email: { in: without } }, select: { email: true, emailStatus: true } }),
         ]);
         for (const r of [...contacts, ...leads]) if (r.email && r.emailStatus && !fallback.has(r.email.toLowerCase())) fallback.set(r.email.toLowerCase(), r.emailStatus);
       }
-      return Object.fromEntries(wanted.map((e) => [e, info(checks.get(e), fallback.get(e), e)]));
+      const result: EmailLookupResult = Object.fromEntries(wanted.map((e) => [e, info(checks.get(e), fallback.get(e), e)]));
+      if (this.checker.autoEnabled && without.length) {
+        // An address shown on a page that has never been checked is queued now (it is in the CRM, or the worker's
+        // next look would find it), so its icon turns to Checking at once and then to the result.
+        const inCrm = await this.inCrm(tx, auth.tenantId, without.filter((e) => fallback.get(e) !== 'bounced'));
+        if (inCrm.length) {
+          const queued = await this.prisma.run(auth, (t) => this.queueNew(t, auth.tenantId, inCrm, auth.userId)).catch(() => []);
+          for (const e of queued) result[e] = { ...result[e]!, queued: true };
+        }
+      }
+      return result;
     });
+  }
+
+  /** The addresses of `emails` kept on a live contact, company, branch or inbound lead of the workspace. */
+  private async inCrm(tx: TenantTx, tenantId: string, emails: string[]): Promise<string[]> {
+    if (!emails.length) return [];
+    const ci = { in: emails, mode: 'insensitive' as const };
+    const [contacts, companies, branches, leads] = await Promise.all([
+      tx.contact.findMany({ where: { tenantId, ...LIVE, email: ci }, select: { email: true } }),
+      tx.company.findMany({ where: { tenantId, ...LIVE, primaryEmail: ci }, select: { primaryEmail: true } }),
+      tx.companyBranch.findMany({ where: { tenantId, email: ci }, select: { email: true } }),
+      tx.lead.findMany({ where: { tenantId, ...LIVE, email: ci }, select: { email: true } }),
+    ]);
+    const found = new Set([...contacts.map((c) => c.email), ...companies.map((c) => c.primaryEmail), ...branches.map((b) => b.email), ...leads.map((l) => l.email)].map(norm));
+    return emails.filter((e) => found.has(e));
+  }
+
+  /**
+   * Queues addresses that have never been seen by the verifier; addresses it already knows keep their status.
+   * Returns the addresses queued.
+   */
+  private async queueNew(tx: TenantTx, tenantId: string, emails: string[], requestedById: string | null = null): Promise<string[]> {
+    const wanted = [...new Set(emails.map(norm).filter((e): e is string => !!e && !!splitAddress(e)))];
+    if (!wanted.length) return [];
+    const existing = await this.checksFor(tx, tenantId, wanted);
+    const fresh = wanted.filter((e) => !existing.has(e));
+    const now = new Date();
+    for (let i = 0; i < fresh.length; i += 1000) {
+      await tx.emailCheck.createMany({
+        data: fresh.slice(i, i + 1000).map((email) => ({
+          tenantId, email, domain: domainOf(email), queuedAt: now, nextRunAt: now, requestedById,
+          role: isRoleAddress(splitAddress(email)?.local ?? ''), disposable: isDisposableDomain(domainOf(email)), free: isFreeMailbox(email),
+        })),
+      });
+    }
+    return fresh;
+  }
+
+  /**
+   * Worker: finds addresses that entered the CRM since the last look (typed, edited, imported, found by company
+   * auto-fill or Find people, built from a pattern, sent through the API) and queues the new ones. It watches the
+   * stored records rather than each way in, so every way in is covered, including ones added later.
+   */
+  async discover(now = new Date(), force = false): Promise<number> {
+    if (!this.checker.autoEnabled) return 0;
+    if (!force && now.getTime() - this.lastDiscovery < DISCOVER_EVERY_MS) return 0;
+    this.lastDiscovery = now.getTime();
+    const tenants = await this.prisma.run({ workerScan: true }, (tx) => tx.tenant.findMany({ where: { ...LIVE }, select: { id: true } }));
+    let queued = 0;
+    for (const { id } of tenants) {
+      try {
+        queued += await this.discoverIn(id, now);
+      } catch (err) {
+        // Another worker may have queued the same address in the same moment; the next look tries again.
+        this.log.warn(`Looking for new addresses in ${id} failed: ${errorMessage(err)}`);
+      }
+    }
+    return queued;
+  }
+
+  private async discoverIn(tenantId: string, now: Date): Promise<number> {
+    const since = this.discoveredAt.get(tenantId);
+    const changed = since ? { updatedAt: { gte: new Date(since.getTime() - DISCOVER_OVERLAP_MS) } } : {};
+    const queued = await this.prisma.run({ tenantId }, async (tx) => {
+      const [contacts, companies, branches, leads] = await Promise.all([
+        tx.contact.findMany({ where: { tenantId, ...LIVE, ...changed }, select: { email: true, emails: true, emailStatus: true }, take: SCAN_LIMIT }),
+        tx.company.findMany({ where: { tenantId, ...LIVE, ...changed }, select: { primaryEmail: true, emails: true }, take: SCAN_LIMIT }),
+        tx.companyBranch.findMany({ where: { tenantId, ...changed }, select: { email: true }, take: SCAN_LIMIT }),
+        tx.lead.findMany({ where: { tenantId, ...LIVE, ...changed }, select: { email: true, emailStatus: true }, take: SCAN_LIMIT }),
+      ]);
+      const found = new Set<string>();
+      const add = (e: string | null) => e && found.add(e);
+      // An address a sequence already saw bounce keeps that status until someone checks it on purpose.
+      for (const c of contacts) {
+        if (c.emailStatus !== 'bounced') add(norm(c.email));
+        for (const e of pointValues(c.emails)) add(e);
+      }
+      for (const c of companies) {
+        add(norm(c.primaryEmail));
+        for (const e of pointValues(c.emails)) add(e);
+      }
+      for (const b of branches) add(norm(b.email));
+      for (const l of leads) if (l.emailStatus !== 'bounced') add(norm(l.email));
+      return (await this.queueNew(tx, tenantId, [...found])).length;
+    });
+    this.discoveredAt.set(tenantId, now);
+    return queued;
   }
 
   /** Queues addresses the person can see for the background worker. Addresses outside their CRM are left out. */
@@ -291,8 +401,8 @@ export class EmailVerifierService {
   }
 
   private async mirror(tx: TenantTx, tenantId: string, email: string, status: EmailStatus): Promise<void> {
-    await tx.contact.updateMany({ where: { tenantId, deletedAt: null, email: { equals: email, mode: 'insensitive' } }, data: { emailStatus: status } });
-    await tx.lead.updateMany({ where: { tenantId, deletedAt: null, email: { equals: email, mode: 'insensitive' } }, data: { emailStatus: status } });
+    await tx.contact.updateMany({ where: { tenantId, ...LIVE, email: { equals: email, mode: 'insensitive' } }, data: { emailStatus: status } });
+    await tx.lead.updateMany({ where: { tenantId, ...LIVE, email: { equals: email, mode: 'insensitive' } }, data: { emailStatus: status } });
   }
 
   /** Worker: checks queued addresses, a few domains at a time. Returns how many were claimed. */

@@ -43,6 +43,11 @@ const MAX_HOSTS = 2;
 export class EmailChecker {
   constructor(@Inject(API_ENV) private readonly env: ApiEnv) {}
 
+  /** Addresses that enter the CRM are queued by themselves (EMAIL_VERIFIER_AUTO). */
+  get autoEnabled(): boolean {
+    return this.env.EMAIL_VERIFIER_AUTO;
+  }
+
   get smtpEnabled(): boolean {
     return this.env.EMAIL_VERIFIER_SMTP;
   }

@@ -196,7 +196,8 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const reminders = await this.reminders.sweep();
     const logos = await this.logos.runDue();
     const autofills = await this.autofill.runDue();
-    const emailChecks = await this.emailChecks.runDue();
+    // New addresses anywhere in the CRM are queued first, so they are checked in the same pass (ADR 0110).
+    const emailChecks = (await this.emailChecks.discover()) + (await this.emailChecks.runDue());
     // After everything that notifies, so a reminder written in this pass reaches phones in the same pass.
     const pushes = await this.pushes.sendDue();
     const erasures = await this.closures.eraseDue();

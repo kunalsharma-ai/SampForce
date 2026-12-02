@@ -215,4 +215,50 @@ describe('email verifier and pattern builder', () => {
     expect((await other.get('/email-verifier').expect(200)).body.counts.all).toBe(0);
     await other.post(`/companies/${acmeId}/email-pattern/preview`, {}).expect(404);
   });
+
+  it('checks every address that enters the CRM by itself, whichever way it came in', async () => {
+    env.EMAIL_VERIFIER_AUTO = true;
+    try {
+      const user = await registerUser(app, 'Auto Org');
+      const auto = api(user);
+      mx.mailboxes.add('mia.lopez@acme.test');
+      // Typed in by a person, and a company's main address.
+      const mia = (await auto.post('/contacts', { firstName: 'Mia', lastName: 'Lopez', email: 'Mia.Lopez@acme.test' }).expect(201)).body.id;
+      const company = (await auto.post('/companies', { name: 'Auto Panels', country: 'IN', primaryEmail: 'hello@catchall.test' }).expect(201)).body.id;
+      // Written straight to the database, as an import, company auto-fill or Find people would.
+      const db = ownerClient();
+      await db.contact.create({ data: { tenantId: user.tenantId, firstName: 'Imported', lastName: 'Person', email: 'imported@nomail.test', companyId: company } });
+      await db.$disconnect();
+
+      // The worker's look finds all three and checks them, without anyone pressing Verify.
+      await verifier.discover(new Date(), true);
+      const queued = async () => (await auto.get('/email-verifier?pageSize=50').expect(200)).body.counts.queued;
+      expect(await queued()).toBe(3);
+      await verifier.discover(new Date(), true);
+      expect(await queued()).toBe(3);
+      while ((await verifier.runDue(new Date(), true)) > 0);
+      const look = (await auto.post('/email-verifier/lookup', { emails: ['mia.lopez@acme.test', 'hello@catchall.test', 'imported@nomail.test'] }).expect(200)).body;
+      expect(look['mia.lopez@acme.test']).toMatchObject({ status: 'valid', queued: false });
+      expect(look['hello@catchall.test']).toMatchObject({ status: 'catch_all' });
+      expect(look['imported@nomail.test']).toMatchObject({ status: 'invalid', reason: 'no_mail_server' });
+      expect((await auto.get(`/contacts/${mia}`).expect(200)).body.emailStatus).toBe('valid');
+
+      // A changed address is new, so it is checked too; one already checked keeps its result.
+      await auto.patch(`/contacts/${mia}`, { email: 'mia@acme.test' }).expect(200);
+      await verifier.discover(new Date(), true);
+      expect(await queued()).toBe(1);
+      while ((await verifier.runDue(new Date(), true)) > 0);
+      expect((await auto.post('/email-verifier/lookup', { emails: ['mia@acme.test'] }).expect(200)).body['mia@acme.test']).toMatchObject({ status: 'invalid', reason: 'mailbox_missing' });
+
+      // An address shown on a page before the worker's next look is queued by the icon's own request.
+      await auto.post('/leads', { fullName: 'Lee Shown', email: 'lee@acme.test' }).expect(201);
+      expect((await auto.post('/email-verifier/lookup', { emails: ['lee@acme.test', 'nobody@elsewhere.test'] }).expect(200)).body).toMatchObject({
+        'lee@acme.test': { status: null, queued: true },
+        // Not in the CRM: left alone.
+        'nobody@elsewhere.test': { status: null, queued: false },
+      });
+    } finally {
+      env.EMAIL_VERIFIER_AUTO = false;
+    }
+  });
 });
