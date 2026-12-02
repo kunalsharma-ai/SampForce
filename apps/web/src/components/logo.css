@@ -30,17 +30,18 @@
 .sf-logo-anim .sf-bolt {
   animation:
     sf-strike 0.5s ease-out 0.7s both,
-    sf-glow 3.2s ease-in-out 1.8s infinite;
+    sf-glow 3.2s ease-in-out 1.8s 3 forwards;
 }
-/* At rest the logo keeps living (redesign): the halo breathes, the streaks flow and the shine sweeps over "Force". */
-.sf-logo-anim .sf-halo { animation: sf-halo 3.2s ease-in-out 1.8s infinite; }
-.sf-logo-anim .sf-dash { animation: sf-flow 2.4s ease-in-out 1.6s infinite; }
+/* After loading, the logo lives for a few rounds (the halo breathes, the streaks flow, the shine sweeps over "Force")
+   and then rests: an endless loop in the header kept the browser busy all day, even with nobody using the page. */
+.sf-logo-anim .sf-halo { animation: sf-halo 3.2s ease-in-out 1.8s 3 forwards; }
+.sf-logo-anim .sf-dash { animation: sf-flow 2.4s ease-in-out 1.6s 3 forwards; }
 .sf-logo-anim .sf-dash-1 { animation-delay: 1.75s; }
 .sf-logo-anim .sf-dash-2 { animation-delay: 1.9s; }
 .sf-logo-anim .sf-spark {
   animation:
     sf-spark-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.85s both,
-    sf-twinkle 4.5s ease-in-out 2s infinite;
+    sf-twinkle 4.5s ease-in-out 2s 3 forwards;
 }
 .sf-logo-anim .sf-ring { animation: sf-ring 0.9s ease-out 0.72s; }
 .sf-logo-anim:hover .sf-ring,
@@ -69,7 +70,7 @@
 .sf-logo-anim .sf-force {
   animation:
     sf-shine 1.1s ease-in-out 1s both,
-    sf-shine-loop 5s ease-in-out 4s infinite;
+    sf-shine-loop 5s ease-in-out 4s 2 forwards;
 }
 
 /* ── Hover and keyboard focus: on wrapper groups, so the load animations underneath never replay ── */
