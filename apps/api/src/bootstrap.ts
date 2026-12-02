@@ -28,6 +28,8 @@ export async function createApp(): Promise<INestApplication> {
   // 1 MB fits a pasted meeting transcript (up to 200,000 characters); recordings stream past the parsers.
   // Imports carry the whole CSV file as text (up to 2 MB), so their route takes more than the 1 MB default.
   app.use('/api/v1/imports', json({ limit: '4mb' }));
+  // Mail with attachments (ADR 0111): up to 15 MB of files, sent as base64.
+  app.use('/api/v1/mail/send', json({ limit: '22mb' }));
   // SampBidx chat messages (ADR 0078) carry their files inline, base64 encoded (20 MB at most). The signature covers
   // the exact bytes, so the raw body is kept as on every other route.
   app.use('/api/v1/apps/sampbidx/callbacks', json({ limit: '28mb', verify: (req, _res, buf) => void ((req as { rawBody?: Buffer }).rawBody = Buffer.from(buf)) }));

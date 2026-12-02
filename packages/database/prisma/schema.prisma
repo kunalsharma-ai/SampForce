@@ -604,6 +604,8 @@ model Tenant {
   emailThreads           EmailThread[]
   emailThreadNotes       EmailThreadNote[]
   integrationSyncLogs    IntegrationSyncLog[]
+  mailFolders            MailFolder[]
+  mailMessages           MailMessage[]
   meetingRecords         MeetingRecord[]
   appConnections         AppConnection[]
   integrationAccess      TenantIntegrationAccess[]
@@ -2606,6 +2608,8 @@ model WebhookDelivery {
 enum IntegrationProvider {
   GOOGLE
   MICROSOFT
+  /// A person's own mailbox over IMAP (reading) and SMTP (sending), ADR 0111. Password or Microsoft sign-in.
+  IMAP
 }
 
 enum ConnectionStatus {
@@ -2630,14 +2634,18 @@ model IntegrationConnection {
   nextSyncAt           DateTime            @default(now()) @map("next_sync_at")
   consecutiveFailures  Int                 @default(0) @map("consecutive_failures")
   lastError            String?             @map("last_error")
+  /// Non-secret settings of an IMAP mailbox (ADR 0111): auth, preset, imap/smtp host, port, security, username.
+  settings             Json?
   createdAt            DateTime            @default(now()) @map("created_at")
   updatedAt            DateTime            @updatedAt @map("updated_at")
 
-  tenant   Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  emails   EmailMessage[]
-  meetings Meeting[]
-  threads  EmailThread[]
-  syncLogs IntegrationSyncLog[]
+  tenant       Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  mailFolders  MailFolder[]
+  mailMessages MailMessage[]
+  emails       EmailMessage[]
+  meetings     Meeting[]
+  threads      EmailThread[]
+  syncLogs     IntegrationSyncLog[]
 
   @@unique([tenantId, userId, provider])
   @@index([status, nextSyncAt])
@@ -6852,4 +6860,82 @@ model OrgIntegrationUsage {
   @@unique([integrationId, month])
   @@index([tenantId, month])
   @@map("org_integration_usage")
+}
+
+/// A folder of a person's IMAP mailbox (ADR 0111). Synced copy; the mail server is the source of truth.
+model MailFolder {
+  id           String    @id @default(uuid()) @map("_id")
+  tenantId     String    @map("tenant_id")
+  connectionId String    @map("connection_id")
+  userId       String    @map("user_id")
+  /// The folder's IMAP path, e.g. INBOX or "Sent Items".
+  path         String
+  name         String
+  /// INBOX, SENT, DRAFTS, TRASH, JUNK, ARCHIVE or OTHER (from the server's special-use flags or the name).
+  role         String    @default("OTHER")
+  uidValidity  String?   @map("uid_validity")
+  /// Highest UID stored; new mail is fetched above it.
+  lastUid      Int       @default(0) @map("last_uid")
+  /// Lowest UID stored; "Load older" fetches below it. 0 = nothing stored yet.
+  oldestUid    Int       @default(0) @map("oldest_uid")
+  /// True once every older message has been fetched.
+  complete     Boolean   @default(false)
+  total        Int       @default(0)
+  unread       Int       @default(0)
+  syncedAt     DateTime? @map("synced_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  connection IntegrationConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  messages   MailMessage[]
+
+  @@unique([connectionId, path])
+  @@index([tenantId, userId])
+  @@map("mail_folders")
+}
+
+/// One message of a person's IMAP mailbox (ADR 0111). Private to the mailbox owner.
+model MailMessage {
+  id             String   @id @default(uuid()) @map("_id")
+  tenantId       String   @map("tenant_id")
+  connectionId   String   @map("connection_id")
+  userId         String   @map("user_id")
+  folderId       String   @map("folder_id")
+  uid            Int
+  /// The Message-ID header, without angle brackets.
+  messageId      String?  @map("message_id")
+  inReplyTo      String?  @map("in_reply_to")
+  references     String[]
+  /// Conversation key: the first Message-ID of the References chain, or the message's own.
+  threadKey      String   @map("thread_key")
+  fromAddress    String   @map("from_address")
+  fromName       String?  @map("from_name")
+  /// [{ name, address }]
+  to             Json
+  cc             Json
+  replyTo        String?  @map("reply_to")
+  subject        String
+  snippet        String
+  bodyText       String?  @map("body_text")
+  bodyHtml       String?  @map("body_html")
+  date           DateTime
+  seen           Boolean  @default(false)
+  flagged        Boolean  @default(false)
+  answered       Boolean  @default(false)
+  /// [{ index, filename, contentType, size }]
+  attachments    Json
+  hasAttachments Boolean  @default(false) @map("has_attachments")
+  size           Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  connection IntegrationConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  folder     MailFolder            @relation(fields: [folderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([folderId, uid])
+  @@index([folderId, date(sort: Desc)])
+  @@index([connectionId, threadKey])
+  @@index([tenantId, userId])
+  @@map("mail_messages")
 }

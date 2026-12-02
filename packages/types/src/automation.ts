@@ -22,6 +22,8 @@ export const TRIGGER_EVENTS = {
   'email.opened': { label: 'They open an email (estimate)', entity: 'person' },
   'email.clicked': { label: 'They click a link in an email', entity: 'person' },
   'email.replied': { label: 'They reply to an email', entity: 'person' },
+  // Any email from them reaches a connected mailbox (Gmail, Microsoft 365 or IMAP; ADR 0111).
+  'email.received': { label: 'An email arrives from them', entity: 'person' },
   'email.bounced': { label: 'An email to them bounces', entity: 'person' },
   'email.unsubscribed': { label: 'They unsubscribe', entity: 'person' },
   'email.failed': { label: 'Sending to them fails', entity: 'person' },
@@ -41,6 +43,7 @@ export const EMAIL_TRIGGER_CONFIDENCE: Partial<Record<TriggerEvent, 'confirmed' 
   'email.opened': 'estimate',
   'email.clicked': 'likely',
   'email.replied': 'confirmed',
+  'email.received': 'confirmed',
   'email.bounced': 'confirmed',
   'email.unsubscribed': 'confirmed',
   'email.failed': 'confirmed',
@@ -341,6 +344,8 @@ export interface WebhookCreated extends WebhookRow {
 
 export const INTEGRATION_PROVIDERS = ['GOOGLE', 'MICROSOFT'] as const;
 export type IntegrationProviderKey = (typeof INTEGRATION_PROVIDERS)[number];
+/** Where a stored email or meeting came from: a Google or Microsoft sign-in, or a person's own IMAP mailbox (ADR 0111). */
+export type MailboxProviderKey = IntegrationProviderKey | 'IMAP';
 
 export interface ProviderStatus {
   provider: IntegrationProviderKey;
@@ -368,7 +373,7 @@ export interface EmailRow {
   sentAt: string;
   contactId: string | null;
   leadId: string | null;
-  provider: IntegrationProviderKey;
+  provider: MailboxProviderKey;
   /** The Email Assistant's reading of a received email (an EMAIL_INTENTS key), when someone asked for it. */
   aiIntent: string | null;
   /** The inbox conversation this message belongs to. */
@@ -384,7 +389,7 @@ export interface MeetingRow {
   attendees: string[];
   canceled: boolean;
   contactIds: string[];
-  provider: IntegrationProviderKey;
+  provider: MailboxProviderKey;
   /** Google Meet, Teams or Zoom link from the calendar event. */
   joinUrl: string | null;
   platform: MeetingPlatform | null;
@@ -458,7 +463,7 @@ export interface InboxThreadRow {
   subject: string;
   status: InboxStatus;
   category: InboxCategory | null;
-  mailbox: { id: string; accountEmail: string; provider: IntegrationProviderKey; ownerId: string };
+  mailbox: { id: string; accountEmail: string; provider: MailboxProviderKey; ownerId: string };
   assignedTo: { id: string; name: string } | null;
   contact: { id: string; name: string; companyId: string | null; companyName: string | null } | null;
   lead: { id: string; name: string } | null;
@@ -506,7 +511,7 @@ export interface InboxThread extends InboxThreadRow {
 
 export interface SyncLogRow {
   id: string;
-  mailbox: { id: string; accountEmail: string; provider: IntegrationProviderKey };
+  mailbox: { id: string; accountEmail: string; provider: MailboxProviderKey };
   trigger: 'manual' | 'scheduled';
   ok: boolean;
   emails: number;
