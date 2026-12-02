@@ -1,15 +1,16 @@
 'use client';
 
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
-import { type EmailRow, type EmailTemplateRow, sendEmailSchema, type TemplatePreview } from '@dealflow/types';
+import { type EmailRow, sendEmailSchema } from '@dealflow/types';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { LayoutTemplate, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { EmailAssist } from '@/components/ai/email-assist';
-import { Select, Textarea } from '@/components/crm/select';
+import { Textarea } from '@/components/crm/select';
+import { useCanUseTemplates } from '@/components/email-templates/activity-style';
+import { TemplateFilledNote, TemplatePanel, useTemplateFill } from '@/components/email-templates/template-picker';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { useTemplates } from '@/lib/sequences';
-import { useCan } from '@/lib/session';
 
 /** The compose box used by the inbox and record pages. Sends from the person's own connected mailbox. */
 export function ComposeDialog({
@@ -58,25 +59,14 @@ export function ComposeDialog({
       ]);
     },
   });
-  const canTemplates = useCan('sequences:read');
-  const templates = useTemplates({}, open && canTemplates);
-  const [missing, setMissing] = useState<string[]>([]);
-  const insert = useMutation({
-    mutationFn: (tpl: EmailTemplateRow) =>
-      api<TemplatePreview>('/email-templates/preview', {
-        method: 'POST',
-        json: {
-          subject: tpl.subject,
-          body: tpl.body,
-          contactId,
-          leadId: contactId ? undefined : leadId,
-        },
-      }),
-    onSuccess: (p) => {
-      if (!subject.trim() || !replyTo) setSubject(p.subject);
-      setBody(p.body);
-      setMissing(p.missing);
-    },
+  // Library templates (ADR 0113), filled for this record, or for the typed address when there is none.
+  const canTemplates = useCanUseTemplates();
+  const [showTemplates, setShowTemplates] = useState(false);
+  const templates = useTemplateFill({
+    recipient: () => (contactId ? { contactId } : leadId ? { leadId } : to.trim() ? { to: to.trim() } : {}),
+    setBody,
+    setSubject,
+    fillSubject: !replyTo,
   });
   const submit = () => {
     const r = sendEmailSchema.safeParse({ to, subject, body });
@@ -106,40 +96,30 @@ export function ComposeDialog({
               type="email"
               value={to}
               onChange={(e) => setTo(e.target.value)}
+              onBlur={() => templates.recipientChanged(body)}
               autoComplete="off"
             />
           </Field>
           <Field id="mail-subject" label={t('Subject')} error={errors.subject}>
             <Input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} />
           </Field>
-          {canTemplates && (templates.data?.length ?? 0) > 0 && (
-            <div className="space-y-1">
-              <label htmlFor="mail-template" className="text-sm font-medium">
-                {t('Insert a template')}
-              </label>
-              <Select
-                id="mail-template"
-                value=""
-                disabled={insert.isPending}
-                onChange={(e) => {
-                  const tpl = templates.data?.find((x) => x.id === e.target.value);
-                  if (tpl) insert.mutate(tpl);
-                }}
-              >
-                <option value="">{t('Choose a template')}</option>
-                {templates.data?.map((tpl) => (
-                  <option key={tpl.id} value={tpl.id}>
-                    {tpl.category ? `${tpl.category}: ` : ''}
-                    {tpl.name}
-                  </option>
-                ))}
-              </Select>
-              {missing.length > 0 && (
-                <p className="text-xs text-warning">
-                  {t('No value for {fields}. Fill these in before sending.', { fields: missing.join(', ') })}
-                </p>
+          {canTemplates && (
+            <div className="space-y-2">
+              {showTemplates ? (
+                <TemplatePanel
+                  pending={templates.pending}
+                  onClose={() => setShowTemplates(false)}
+                  onPick={(tpl) => {
+                    templates.pick(tpl);
+                    setShowTemplates(false);
+                  }}
+                />
+              ) : (
+                <Button type="button" variant="outline" size="sm" onClick={() => setShowTemplates(true)} data-testid="compose-templates">
+                  {templates.pending ? <Loader2 className="animate-spin" /> : <LayoutTemplate />} {t('Insert a template')}
+                </Button>
               )}
-              {insert.error && <p className="text-xs text-critical">{insert.error.message}</p>}
+              <TemplateFilledNote filled={templates.filled} error={templates.error} />
             </div>
           )}
           <Field id="mail-body" label={t('Message')} error={errors.body}>

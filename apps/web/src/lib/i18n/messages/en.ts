@@ -58,6 +58,8 @@ export const en = {
   'module.team-status': 'Team status',
   'module.activities': 'Sales Activities',
   'module.communication': 'Email & Communication',
+  'module.mail': 'Mail',
+  'module.email-templates': 'Email Templates',
   'module.sequences': 'Email Sequences',
   'module.finder': 'Email Finder',
   'module.email-verifier': 'Email Verifier',
@@ -345,6 +347,8 @@ export const en = {
   'count.tasksCreatedFromMeeting_other': '{count} tasks created from this meeting.',
   'count.inSequences_one': 'In {count} sequence',
   'count.inSequences_other': 'In {count} sequences',
+  'count.timesUsed_one': 'Used {count} time',
+  'count.timesUsed_other': 'Used {count} times',
   // Learning & Development (ADR 0097)
   'learning.streak_one': '{count}-day streak',
   'learning.streak_other': '{count}-day streak',

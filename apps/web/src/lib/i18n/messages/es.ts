@@ -52,6 +52,8 @@ export const es: Messages = {
   'module.team-status': 'Estado del equipo',
   'module.activities': 'Actividades comerciales',
   'module.communication': 'Correo y comunicación',
+  'module.mail': 'Correo',
+  'module.email-templates': 'Plantillas de correo',
   'module.sequences': 'Secuencias de correo',
   'module.finder': 'Buscador de correos',
   'module.email-verifier': 'Verificador de correos',
@@ -432,6 +434,9 @@ export const es: Messages = {
   'count.inSequences_one': 'En {count} secuencia',
   'count.inSequences_many': 'En {count} de secuencias',
   'count.inSequences_other': 'En {count} secuencias',
+  'count.timesUsed_one': 'Usada {count} vez',
+  'count.timesUsed_many': 'Usada {count} de veces',
+  'count.timesUsed_other': 'Usada {count} veces',
   // Learning & Development (ADR 0097)
   'learning.streak_one': 'Racha de {count} día',
   'learning.streak_many': 'Racha de {count} de días',

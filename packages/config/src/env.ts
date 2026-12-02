@@ -160,6 +160,12 @@ export const apiEnvSchema = z.object({
   GMAIL_API_BASE_URL: z.string().url().default('https://gmail.googleapis.com'),
   MICROSOFT_LOGIN_BASE_URL: z.string().url().default('https://login.microsoftonline.com'),
   MICROSOFT_GRAPH_BASE_URL: z.string().url().default('https://graph.microsoft.com'),
+  /**
+   * Override the IMAP and SMTP servers of Microsoft sign-in mailboxes (ADR 0111), as host:port:security
+   * (tls, starttls or none). Tests point these at local fixtures; leave empty in production.
+   */
+  MICROSOFT_IMAP_SERVER: z.string().regex(/^[^:]+:\d+:(tls|starttls|none)$/).optional().or(z.literal('')).transform((v) => v || undefined),
+  MICROSOFT_SMTP_SERVER: z.string().regex(/^[^:]+:\d+:(tls|starttls|none)$/).optional().or(z.literal('')).transform((v) => v || undefined),
   /** Claude API key for the AI gateway. Empty or missing means AI features say they are not configured. */
   ANTHROPIC_API_KEY: z.string().optional().transform((v) => v || undefined),
   /** Claude API endpoint (tests point this at a local fixture). Deliberately not ANTHROPIC_BASE_URL. */
