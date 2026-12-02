@@ -40,7 +40,8 @@ test('creates a company and a linked contact', async ({ page }) => {
   await page.waitForLoadState('networkidle');
   await page.getByRole('main').getByRole('link', { name: 'Initech', exact: true }).click();
   await expect(page).toHaveURL(/\/app\/companies\//);
-  await expect(page.getByRole('link', { name: 'Peter Gibbons' })).toBeVisible();
+  // The company's people list links the contact (the page may show the same person again elsewhere, such as a summary).
+  await expect(page.getByRole('table', { name: 'Employees / POCs' }).getByRole('link', { name: 'Peter Gibbons' })).toBeVisible();
 });
 
 test('works a lead from capture to a won deal', async ({ page }) => {
