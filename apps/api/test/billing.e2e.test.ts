@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BillingService } from '../src/billing/billing.service';
 import { billingEnv, type BillingFixture, razorpaySignature, startBillingFixture, stripeSignature, stripeSubscription } from './fixtures/billing-fixture';
-import { api, asTenant, inviteMember, registerUser, startApp, type TestUser } from './helpers';
+import { api, asTenant, inviteMember, registerUser, startApp, type TestUser, teamWorkspace } from './helpers';
 
 /**
  * Billing against local Stripe and Razorpay fixtures: checkout, signed webhooks, idempotency, seats,
@@ -142,7 +142,7 @@ describe('billing with Stripe and Razorpay fixtures', () => {
     const o = (await api(owner).get('/billing').expect(200)).body;
     expect(o).toMatchObject({ status: 'UNPAID', restricted: true, appliedPlan: 'free', plan: { code: 'growth' }, seatLimit: 2 });
     expect(o.usage.pipelines.limit).toBe(1);
-    const invite = await api(owner).post('/tenants/current/invitations', { email: 'third@x.test', roleKey: 'member' }).expect(403);
+    const invite = await api(owner).post('/tenants/current/invitations', { email: 'third@x.test', roleKey: 'member', workspaceId: await teamWorkspace(owner) }).expect(403);
     expect(invite.body.error.code).toBe('PLAN_LIMIT');
     expect((await api(owner).get('/leads?q=kept@lead.test').expect(200)).body.items).toHaveLength(1);
 
@@ -233,11 +233,12 @@ describe('trials and plan entitlements', () => {
 
   it('one trial per workspace lifts Free limits until it ends', async () => {
     await inviteMember(app, owner, 'member');
-    await api(owner).post('/tenants/current/invitations', { email: 'blocked@x.test', roleKey: 'member' }).expect(403);
+    const team = await teamWorkspace(owner);
+    await api(owner).post('/tenants/current/invitations', { email: 'blocked@x.test', roleKey: 'member', workspaceId: team }).expect(403);
     const { trialEndsAt } = (await api(owner).post('/billing/trial', { planCode: 'professional' }).expect(200)).body;
     expect(new Date(trialEndsAt).getTime()).toBeGreaterThan(Date.now() + 13 * 86_400_000);
     expect((await api(owner).get('/billing').expect(200)).body).toMatchObject({ status: 'TRIALING', plan: { code: 'professional' }, seatLimit: 10, trialAvailable: false });
-    await api(owner).post('/tenants/current/invitations', { email: 'allowed@x.test', roleKey: 'member' }).expect(201);
+    await api(owner).post('/tenants/current/invitations', { email: 'allowed@x.test', roleKey: 'member', workspaceId: team }).expect(201);
     expect((await api(owner).post('/billing/trial', { planCode: 'growth' }).expect(409)).body.error.code).toBe('TRIAL_USED');
 
     await asTenant(owner.tenantId, (tx) => tx.subscription.update({ where: { tenantId: owner.tenantId }, data: { trialEndsAt: new Date(Date.now() - 1000) } }));

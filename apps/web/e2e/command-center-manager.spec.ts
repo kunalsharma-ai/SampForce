@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
-import { signUp } from './helpers';
+import { signUp, legacyInvite } from './helpers';
 
 const ORIGIN = { origin: 'http://localhost:3000' };
 /** Set PREVIEW_DIR to save full-page screenshots of each screen (used for phase previews). */
@@ -36,7 +36,7 @@ test('a manager runs their team from the manager dashboard: instructions, follow
   // Rahul and Anita are executives reporting to the signed-in manager.
   const people: Record<string, { ctx: Awaited<ReturnType<typeof browser.newContext>>; userId?: string }> = {};
   for (const [key, name] of [['rahul', 'Rahul Verma'], ['anita', 'Anita Desai']] as const) {
-    const inv = await post(page.request, '/tenants/current/invitations', { email: `${key}-${Date.now()}@example.com`, roleKey: 'member' });
+    const inv = await legacyInvite(page, `${key}-${Date.now()}@example.com`);
     const ctx = await browser.newContext({ baseURL: 'http://localhost:3000', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: PREVIEW_DIR ? 2 : 1 });
     await ctx.request.post('/api/v1/auth/invitations/accept', { data: { token: inv.inviteUrl.split('/invite/')[1], name, password: 'a-long-password-1' }, headers: ORIGIN });
     people[key] = { ctx };

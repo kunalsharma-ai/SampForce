@@ -4,7 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { clearOidcCaches } from '../src/identity/oidc';
 import { createOidcFixture, type OidcFixture } from './fixtures/oidc-fixture';
-import { api, asTenant, inviteMember, ORIGIN, registerUser, startApp, type TestUser } from './helpers';
+import { api, asTenant, inviteMember, ORIGIN, registerUser, startApp, type TestUser, teamWorkspace } from './helpers';
 
 const setPlan = (tenantId: string, planCode: string) =>
   asTenant(tenantId, (tx) => tx.subscription.update({ where: { tenantId }, data: { planCode, status: 'ACTIVE', seats: 20 } }));
@@ -69,7 +69,7 @@ describe('single sign-on (OpenID Connect)', () => {
 
   it('signs in an invited person, bound to this workspace', async () => {
     const email = `ada-${randomUUID().slice(0, 6)}@acme.test`;
-    await api(owner).post('/tenants/current/invitations', { email, roleKey: 'manager' }).expect(201);
+    await api(owner).post('/tenants/current/invitations', { email, roleKey: 'manager', workspaceId: await teamWorkspace(owner) }).expect(201);
     idp.next = { sub: `sub-${email}`, email };
     const { agent, landed } = await ssoSignIn(app, slug);
     expect(landed).toBe('http://localhost:3000/app');

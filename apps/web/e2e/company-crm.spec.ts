@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { signUp } from './helpers';
+import { signUp, legacyInvite } from './helpers';
 
 const ORIGIN = { origin: 'http://localhost:3000' };
 /** Set PREVIEW_DIR to save full-page screenshots of each screen (used for phase previews). */
@@ -97,16 +97,13 @@ test('company leads get numbers and coloured statuses, configured in CRM configu
   await expect.poll(async () => (await (await page.request.get(`/api/v1/companies/${acme.id}`)).json()).status.name).toBe('Discussion Phase');
   await shot(page, '05-company-lead-card');
 
-  // Team: position and record visibility per role.
-  await page.goto('/app/team');
-  await main.getByLabel('Designation for Test Person').selectOption({ label: 'Senior Management' });
+  // A person's position (ADR 0060) is set on Settings > Workspaces now (ADR 0112); the Super Workspace's own person
+  // has no Edit row there, so this sets it through the same route the page uses.
+  const members = (await (await page.request.get('/api/v1/tenants/current/members')).json()) as Array<{ membershipId: string }>;
+  const designationList = (await (await page.request.get('/api/v1/crm-config/designations')).json()) as Array<{ id: string; name: string }>;
+  const senior = designationList.find((x) => x.name === 'Senior Management')!.id;
+  expect((await page.request.patch(`/api/v1/tenants/current/members/${members[0]!.membershipId}/org`, { headers: ORIGIN, data: { designationId: senior } })).ok()).toBe(true);
   await expect.poll(async () => (await (await page.request.get('/api/v1/tenants/current/members')).json())[0].designation?.name).toBe('Senior Management');
-  await expect(main.getByLabel('Records Sales Representative sees')).toHaveValue('OWN');
-  await expect(main.getByLabel('Records Sales Manager sees')).toHaveValue('TEAM');
-  await expect(main.getByLabel('Records Owner sees')).toBeDisabled();
-  await main.getByLabel('Records Viewer sees').selectOption('TEAM');
-  await expect.poll(async () => ((await (await page.request.get('/api/v1/tenants/current/roles')).json()) as Array<{ key: string; recordScope: string }>).find((r) => r.key === 'viewer')?.recordScope).toBe('TEAM');
-  await shot(page, '06-team-position-and-visibility');
 
   // Changing the prefix for every lead re-letters the existing numbers, keeping their order.
   await page.goto('/app/settings/crm');
@@ -127,7 +124,7 @@ test('a company lead is created step by step with branches, employees and owners
   const main = page.getByRole('main');
 
   // A teammate who reports to the signed-in manager.
-  const inv = await post(page, '/tenants/current/invitations', { email: `rahul-${Date.now()}@example.com`, roleKey: 'member' });
+  const inv = await legacyInvite(page, `rahul-${Date.now()}@example.com`);
   const other = await playwright.request.newContext({ baseURL: 'http://localhost:3000', extraHTTPHeaders: ORIGIN });
   await other.post('/api/v1/auth/invitations/accept', { data: { token: inv.inviteUrl.split('/invite/')[1], name: 'Rahul Verma', password: 'a-long-password-1' } });
   await other.dispose();

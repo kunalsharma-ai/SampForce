@@ -28,6 +28,8 @@ import {
   WORKSPACE_LEVEL_LABEL,
   type WorkspaceIdentity,
   type WorkspaceLevel,
+  type WorkspaceInvitationCreated,
+  type WorkspaceInvitationInput,
   type WorkspacePermissionsInput,
   type WorkspaceRow,
   type WorkspaceTree,
@@ -38,7 +40,7 @@ import { entitlementsFor } from '../billing/entitlements';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
 import { PrismaService } from '../common/prisma.service';
 import { InvitationsService } from '../tenants/invitations.service';
-import { blacklistedNow, branchIds, nameKeyOf, type NodeAccess, resolveOrganisation, type StoredNode } from './access';
+import { blacklistedNow, branchIds, levelOf, nameKeyOf, type NodeAccess, resolveOrganisation, type StoredNode } from './access';
 
 type Org = Awaited<ReturnType<typeof resolveOrganisation>>;
 
@@ -130,6 +132,7 @@ export class WorkspacesService {
       }
       await this.assertCapacity(tx, auth.tenantId, input.level, 1);
       if (input.accessLevel && input.level !== 'MANAGER') throw new BadRequestException({ code: 'INVALID_SETTING', message: 'The access level belongs to Manager Workspaces.' });
+      const extras = this.grantExtras(input.level, me.level, input, null);
       if (input.executiveIds?.length && (input.level !== 'MANAGER' || me.level !== 'SUPER')) throw new BadRequestException({ code: 'INVALID_SETTING', message: 'Only a new Manager Workspace, created by the Super Workspace, takes existing Executive Workspaces.' });
       const movingExecutives = (input.executiveIds ?? []).map((x) => org.byId.get(x));
       if (movingExecutives.some((x) => !x || x.level !== 'EXECUTIVE' || x.node.archivedAt)) throw notFound();
@@ -163,6 +166,7 @@ export class WorkspacesService {
           department: input.department?.trim() || null,
           description: input.description?.trim() || null,
           accessLevel: input.level === 'MANAGER' ? (input.accessLevel ?? 'TEAM') : null,
+          ...extras.data,
           ...(input.status === 'DEACTIVATED' ? { deactivatedAt: new Date(), deactivatedById: auth.userId, deactivationReason: 'Created switched off' } : {}),
         },
       });
@@ -172,13 +176,13 @@ export class WorkspacesService {
       }
       await this.audit.record(tx, {
         tenantId: auth.tenantId, actorUserId: auth.userId, action: 'workspace.created', entityType: 'workspace', entityId: node.id,
-        metadata: { level: node.level, name: node.name, parentId: node.parentId, features: features.length, ...(input.status === 'DEACTIVATED' ? { status: 'DEACTIVATED' } : {}), ...(movingExecutives.length ? { executivesMoved: movingExecutives.length } : {}) }, meta,
+        metadata: { level: node.level, name: node.name, parentId: node.parentId, features: features.length, ...extras.audit, ...(input.status === 'DEACTIVATED' ? { status: 'DEACTIVATED' } : {}), ...(movingExecutives.length ? { executivesMoved: movingExecutives.length } : {}) }, meta,
       });
       if (input.person && 'userId' in input.person) await this.placeMember(tx, auth, node, input.person.userId, meta);
       let inviteUrl: string | undefined;
       if (input.person && 'inviteEmail' in input.person) {
         const p = input.person;
-        ({ inviteUrl } = await this.invitations.createIn(tx, auth, { email: p.inviteEmail, roleKey: p.roleKey ?? (input.level === 'MANAGER' ? 'manager' : 'member'), workspaceNodeId: node.id, ...(p.name ? { name: p.name } : {}), ...(p.phone ? { phone: p.phone } : {}) }, meta));
+        ({ inviteUrl } = await this.invitations.createIn(tx, auth, { email: p.inviteEmail, roleKey: p.roleKey ?? levelRole(input.level), workspaceNodeId: node.id, ...(p.name ? { name: p.name } : {}), ...(p.phone ? { phone: p.phone } : {}) }, meta));
       }
       const after = await resolveOrganisation(tx, auth.tenantId);
       return { ...(await this.rowOf(tx, auth, after, after.byId.get(node.id)!)), ...(inviteUrl ? { inviteUrl } : {}) };
@@ -327,31 +331,9 @@ export class WorkspacesService {
       const before = { features: target.node.features, actions: parseActionGrants(target.node.actions), canCreateExecutives: target.node.canCreateExecutives, canViewOtherManagers: target.node.canViewOtherManagers };
       if (input.features) data.features = this.grantableFeatures(parent, input.features);
       if (input.actions) data.actions = this.grantableActions(parent, input.actions) as Prisma.InputJsonValue;
-      if (input.canCreateExecutives !== undefined || input.canViewOtherManagers !== undefined || input.canViewAuditLog !== undefined) {
-        if (target.level !== 'MANAGER') throw new BadRequestException({ code: 'INVALID_SETTING', message: 'These settings belong to Manager Workspaces.' });
-        if (this.callerAccess(auth, org).level !== 'SUPER') throw new HierarchyError('SELF_GRANT_FORBIDDEN', 'Only the Super Workspace changes what a Manager Workspace may create or see.');
-        if (input.canCreateExecutives !== undefined) data.canCreateExecutives = input.canCreateExecutives;
-        if (input.canViewOtherManagers !== undefined) data.canViewOtherManagers = input.canViewOtherManagers;
-        if (input.canViewAuditLog !== undefined) data.canViewAuditLog = input.canViewAuditLog;
-      }
-      if (input.canChatWithPeers !== undefined) {
-        if (target.level === 'SUPER') throw new BadRequestException({ code: 'INVALID_SETTING', message: 'This setting belongs to Manager and Executive Workspaces.' });
-        data.canChatWithPeers = input.canChatWithPeers;
-      }
-      const fieldChanges: Record<string, string[]> = {};
-      if (input.hiddenFields !== undefined || input.lockedFields !== undefined) {
-        // Field access is what the workspace above decides for one below it; the Super Workspace always has every field.
-        if (target.level === 'SUPER') throw new BadRequestException({ code: 'INVALID_SETTING', message: 'The Super Workspace always sees and changes every field.' });
-        const hidden = input.hiddenFields !== undefined ? orderFieldIds(input.hiddenFields) : (target.node.hiddenFields ?? []);
-        const lockedIn = input.lockedFields !== undefined ? orderFieldIds(input.lockedFields) : (target.node.lockedFields ?? []);
-        // A hidden field is not also locked: hiding already keeps it from being changed.
-        const locked = lockedIn.filter((f) => !hidden.includes(f));
-        const was = { hidden: target.node.hiddenFields ?? [], locked: target.node.lockedFields ?? [] };
-        data.hiddenFields = hidden;
-        data.lockedFields = locked;
-        const diff = (a: string[], b: string[]) => a.filter((f) => !b.includes(f));
-        for (const [k, v] of Object.entries({ fieldsHidden: diff(hidden, was.hidden), fieldsShown: diff(was.hidden, hidden), fieldsLocked: diff(locked, was.locked), fieldsUnlocked: diff(was.locked, locked) })) if (v.length) fieldChanges[k] = v;
-      }
+      const extras = this.grantExtras(target.level, this.callerAccess(auth, org).level, input, target.node);
+      Object.assign(data, extras.data);
+      const fieldChanges = extras.fieldChanges;
       await tx.workspaceNode.update({ where: { id }, data });
       const added = (data.features as string[] | undefined)?.filter((f) => !before.features.includes(f)) ?? [];
       const removed = data.features ? before.features.filter((f) => !(data.features as string[]).includes(f)) : [];
@@ -403,8 +385,8 @@ export class WorkspacesService {
     return this.prisma.run(auth, async (tx) => {
       const org = await resolveOrganisation(tx, auth.tenantId);
       if (this.callerAccess(auth, org).level !== 'SUPER') throw new HierarchyError('WORKSPACE_TRANSFER_FORBIDDEN', 'Only the Super Workspace moves people between workspaces.');
-      const target = id === org.root.node.id ? org.root : this.authorityOver(auth, org, id, 'workspace_management', 'manage');
-      const node = target.virtual ? await this.ensureRoot(tx, auth) : target.node;
+      if (id === org.root.node.id) throw superIsOnePerson();
+      const node = this.authorityOver(auth, org, id, 'workspace_management', 'manage').node;
       await this.placeMember(tx, auth, node, input.userId, meta);
       const after = await resolveOrganisation(tx, auth.tenantId);
       return this.rowOf(tx, auth, after, after.byId.get(node.id)!);
@@ -415,12 +397,18 @@ export class WorkspacesService {
     const membership = await tx.membership.findFirst({ where: { tenantId: auth.tenantId, userId, status: 'ACTIVE' } });
     if (!membership) throw new NotFoundException({ code: 'NOT_FOUND', message: 'That person is not a member of your organisation.' });
     if (membership.id === auth.membershipId) throw new HierarchyError('SELF_GRANT_FORBIDDEN', 'You cannot move yourself to another workspace.');
+    if (node.level === 'SUPER') throw superIsOnePerson();
     if (node.level === 'EXECUTIVE') {
       const taken = await tx.membership.count({ where: { tenantId: auth.tenantId, status: 'ACTIVE', workspaceNodeId: node.id, NOT: { id: membership.id } } });
       if (taken > 0) throw new ConflictException({ code: 'WORKSPACE_OCCUPIED', message: 'An Executive Workspace belongs to one person, and this one already has someone.' });
     }
-    const workspaceNodeId = node.level === 'SUPER' && !node.parentId ? null : node.id;
-    await tx.membership.update({ where: { id: membership.id }, data: { workspaceNodeId } });
+    const workspaceNodeId = node.id;
+    // What a person may do below the Super Workspace is what their workspace is given (ADR 0112), so their role is
+    // simply their level's. Only an owner moves another owner out of the Super Workspace.
+    const role = await tx.role.findUnique({ where: { id: membership.roleId }, select: { key: true } });
+    if (role?.key === 'owner' && auth.roleKey !== 'owner') throw new HierarchyError('FORBIDDEN', 'Only an owner can move another owner out of the Super Workspace.');
+    const levelRoleId = (await tx.role.findUnique({ where: { tenantId_key: { tenantId: auth.tenantId, key: levelRole(levelOf(node.level)) } }, select: { id: true } }))?.id;
+    await tx.membership.update({ where: { id: membership.id }, data: { workspaceNodeId, ...(levelRoleId ? { roleId: levelRoleId } : {}) } });
     await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'workspace.member_assigned', entityType: 'workspace', entityId: node.id, metadata: { userId, from: membership.workspaceNodeId, to: workspaceNodeId }, meta });
   }
 
@@ -698,6 +686,99 @@ export class WorkspacesService {
     return out;
   }
 
+  /**
+   * The yes/no settings and field access a parent hands down with the features and actions (ADR 0071, 0096): checked
+   * the same way when a workspace is created with them (ADR 0112) and when the Permission Center changes them.
+   * `before` is the workspace's current node (null while creating).
+   */
+  private grantExtras(
+    level: WorkspaceLevel,
+    callerLevel: WorkspaceLevel,
+    input: Pick<WorkspacePermissionsInput, 'canCreateExecutives' | 'canViewOtherManagers' | 'canViewAuditLog' | 'canChatWithPeers' | 'hiddenFields' | 'lockedFields'>,
+    before: StoredNode | null,
+  ): { data: { canCreateExecutives?: boolean; canViewOtherManagers?: boolean; canViewAuditLog?: boolean; canChatWithPeers?: boolean; hiddenFields?: string[]; lockedFields?: string[] }; fieldChanges: Record<string, string[]>; audit: Record<string, unknown> } {
+    const data: { canCreateExecutives?: boolean; canViewOtherManagers?: boolean; canViewAuditLog?: boolean; canChatWithPeers?: boolean; hiddenFields?: string[]; lockedFields?: string[] } = {};
+    if (input.canCreateExecutives !== undefined || input.canViewOtherManagers !== undefined || input.canViewAuditLog !== undefined) {
+      if (level !== 'MANAGER') throw new BadRequestException({ code: 'INVALID_SETTING', message: 'These settings belong to Manager Workspaces.' });
+      if (callerLevel !== 'SUPER') throw new HierarchyError('SELF_GRANT_FORBIDDEN', 'Only the Super Workspace changes what a Manager Workspace may create or see.');
+      if (input.canCreateExecutives !== undefined) data.canCreateExecutives = input.canCreateExecutives;
+      if (input.canViewOtherManagers !== undefined) data.canViewOtherManagers = input.canViewOtherManagers;
+      if (input.canViewAuditLog !== undefined) data.canViewAuditLog = input.canViewAuditLog;
+    }
+    if (input.canChatWithPeers !== undefined) {
+      if (level === 'SUPER') throw new BadRequestException({ code: 'INVALID_SETTING', message: 'This setting belongs to Manager and Executive Workspaces.' });
+      data.canChatWithPeers = input.canChatWithPeers;
+    }
+    const fieldChanges: Record<string, string[]> = {};
+    if (input.hiddenFields !== undefined || input.lockedFields !== undefined) {
+      // Field access is what the workspace above decides for one below it; the Super Workspace always has every field.
+      if (level === 'SUPER') throw new BadRequestException({ code: 'INVALID_SETTING', message: 'The Super Workspace always sees and changes every field.' });
+      const was = { hidden: before?.hiddenFields ?? [], locked: before?.lockedFields ?? [] };
+      const hidden = input.hiddenFields !== undefined ? orderFieldIds(input.hiddenFields) : was.hidden;
+      const lockedIn = input.lockedFields !== undefined ? orderFieldIds(input.lockedFields) : was.locked;
+      // A hidden field is not also locked: hiding already keeps it from being changed.
+      const locked = lockedIn.filter((f) => !hidden.includes(f));
+      data.hiddenFields = hidden;
+      data.lockedFields = locked;
+      const diff = (a: string[], b: string[]) => a.filter((f) => !b.includes(f));
+      for (const [k, v] of Object.entries({ fieldsHidden: diff(hidden, was.hidden), fieldsShown: diff(was.hidden, hidden), fieldsLocked: diff(locked, was.locked), fieldsUnlocked: diff(was.locked, locked) })) if (v.length) fieldChanges[k] = v;
+    }
+    const audit: Record<string, unknown> = { ...fieldChanges };
+    for (const k of ['canCreateExecutives', 'canViewOtherManagers', 'canViewAuditLog', 'canChatWithPeers'] as const) if (data[k]) audit[k] = true;
+    return { data, fieldChanges, audit };
+  }
+
+  // ───────────── Invitations (ADR 0112) ─────────────
+
+  /**
+   * A new invitation link into a Manager or Executive Workspace: for the person already invited when their link
+   * was lost (the old link stops working), or for a new email. The link is shown once; only its hash is stored.
+   */
+  newInvitation(auth: AuthContext, id: string, input: WorkspaceInvitationInput, meta: RequestMeta): Promise<WorkspaceInvitationCreated> {
+    return this.prisma.run(auth, async (tx) => {
+      const org = await resolveOrganisation(tx, auth.tenantId);
+      const target = this.authorityOver(auth, org, id, 'workspace_management', 'create');
+      const pending = await tx.invitation.findMany({
+        where: { tenantId: auth.tenantId, workspaceNodeId: id, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+      });
+      // Expired ones can be sent again too: the newest invitation into the workspace that nobody accepted.
+      const last = pending[0] ?? (await tx.invitation.findFirst({ where: { tenantId: auth.tenantId, workspaceNodeId: id, acceptedAt: null }, orderBy: { createdAt: 'desc' } }));
+      const email = input.email ?? last?.email;
+      if (!email) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Enter the email of the person to invite.', details: [{ path: 'email', message: 'Enter the email of the person to invite.' }] });
+      if (target.level === 'EXECUTIVE') {
+        const taken = await tx.membership.count({ where: { tenantId: auth.tenantId, status: 'ACTIVE', workspaceNodeId: id } });
+        if (taken > 0) throw new ConflictException({ code: 'WORKSPACE_OCCUPIED', message: 'An Executive Workspace belongs to one person, and this one already has someone.' });
+        // An Executive Workspace has one person: a different email replaces the invitation that was waiting.
+        const others = pending.filter((p) => p.email !== email).map((p) => p.id);
+        if (others.length) await tx.invitation.updateMany({ where: { tenantId: auth.tenantId, id: { in: others } }, data: { revokedAt: new Date() } });
+      }
+      const resend = pending.some((p) => p.email === email) || (!!last && last.email === email);
+      if (!resend) {
+        const clash = await this.emailClash(tx, auth.tenantId, org, email);
+        if (clash) throw new ConflictException({ code: clash.code, message: clash.message, details: [{ path: 'email', message: clash.code }] });
+      }
+      const previous = last && last.email === email ? last : null;
+      const name = input.name ?? previous?.name ?? undefined;
+      const phone = input.phone ?? previous?.phone ?? undefined;
+      const created = await this.invitations.createIn(tx, auth, { email, roleKey: levelRole(target.level), workspaceNodeId: id, ...(name ? { name } : {}), ...(phone ? { phone } : {}) }, meta);
+      return { id: created.id, email: created.email, name: name ?? null, expiresAt: created.expiresAt, workspaceId: id, inviteUrl: created.inviteUrl };
+    });
+  }
+
+  /** Withdraws the pending invitations into a workspace: their links stop working at once. */
+  withdrawInvitations(auth: AuthContext, id: string, meta: RequestMeta): Promise<{ withdrawn: number }> {
+    return this.prisma.run(auth, async (tx) => {
+      const org = await resolveOrganisation(tx, auth.tenantId);
+      this.authorityOver(auth, org, id, 'workspace_management', 'edit');
+      const rows = await tx.invitation.findMany({ where: { tenantId: auth.tenantId, workspaceNodeId: id, acceptedAt: null, revokedAt: null }, select: { id: true } });
+      if (!rows.length) throw new NotFoundException({ code: 'NOT_FOUND', message: 'This workspace has no invitation waiting.' });
+      await tx.invitation.updateMany({ where: { tenantId: auth.tenantId, id: { in: rows.map((r) => r.id) } }, data: { revokedAt: new Date() } });
+      for (const r of rows) await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'member.invitation_revoked', entityType: 'invitation', entityId: r.id, metadata: { workspaceNodeId: id }, meta });
+      return { withdrawn: rows.length };
+    });
+  }
+
   // ───────────── Rows ─────────────
 
   private async treeOf(tx: TenantTx, auth: AuthContext, org: Org): Promise<WorkspaceTree> {
@@ -728,7 +809,12 @@ export class WorkspacesService {
     const memberWhere = a === org.root ? { OR: [{ workspaceNodeId: null }, { workspaceNodeId: { isSet: false } }, ...(a.virtual ? [] : [{ workspaceNodeId: a.node.id }])] } : { workspaceNodeId: a.node.id };
     const [members, invites] = await Promise.all([
       tx.membership.findMany({ where: { tenantId: auth.tenantId, status: 'ACTIVE', ...memberWhere }, include: { user: { select: { id: true, name: true, email: true } } }, orderBy: { createdAt: 'asc' }, take: 200 }),
-      a.virtual ? [] : tx.invitation.findMany({ where: { tenantId: auth.tenantId, workspaceNodeId: a.node.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } }, select: { email: true } }),
+      // The Super Workspace's are invitations from before it became one person's (ADR 0112), left to withdraw.
+      tx.invitation.findMany({
+        where: { tenantId: auth.tenantId, ...(a === org.root ? { OR: [{ workspaceNodeId: null }, { workspaceNodeId: { isSet: false } }, ...(a.virtual ? [] : [{ workspaceNodeId: a.node.id }])] } : { workspaceNodeId: a.node.id }), acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+        select: { id: true, email: true, name: true, expiresAt: true },
+        orderBy: { createdAt: 'asc' },
+      }),
     ]);
     const parent = a.node.parentId ? org.byId.get(a.node.parentId) : null;
     const editable = a !== org.root && a.node.id !== me.node.id && (me.level === 'SUPER' || (me.level === 'MANAGER' && a.node.parentId === me.node.id));
@@ -741,6 +827,7 @@ export class WorkspacesService {
       parentId: a.node.parentId,
       people: members.map((m) => ({ userId: m.user.id, name: m.user.name, email: m.user.email })),
       pendingInvites: invites.map((i) => i.email),
+      invitations: invites.map((i) => ({ id: i.id, email: i.email, name: i.name ?? null, expiresAt: i.expiresAt.toISOString() })),
       features: a.features,
       actions: a.actions,
       restrictedFeatures: parent ? parent.features.filter((f) => !a.features.includes(f)) : [],
@@ -798,4 +885,14 @@ function grantsKey(grants: unknown): string {
     .filter(([, v]) => v.length)
     .sort(([a], [b]) => a.localeCompare(b));
   return JSON.stringify(entries);
+}
+
+/** The built-in role a person gets in a workspace of this level (ADR 0112): their workspace's grants decide the rest. */
+export function levelRole(level: WorkspaceLevel): 'owner' | 'manager' | 'member' {
+  return level === 'SUPER' ? 'owner' : level === 'MANAGER' ? 'manager' : 'member';
+}
+
+/** The Super Workspace is one person's (ADR 0112): nobody is invited or moved into it. */
+export function superIsOnePerson(): HierarchyError {
+  return new HierarchyError('SUPER_WORKSPACE_ONE_PERSON', 'The Super Workspace belongs to one person. Invite people into a Manager or Executive Workspace instead.');
 }

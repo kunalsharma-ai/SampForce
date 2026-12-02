@@ -25,7 +25,7 @@ test('public landing and pricing pages are honest about the launch preview', asy
   await expectNoA11yViolations(page);
 });
 
-test('billing page, trial, onboarding checklist and a custom role', async ({ page }) => {
+test('billing page, trial and onboarding checklist', async ({ page }) => {
   await signUp(page, 'Billing Flow', { plan: 'free' });
   const checklist = page.getByRole('heading', { name: 'Get your workspace ready' });
   await expect(checklist).toBeVisible();
@@ -42,14 +42,6 @@ test('billing page, trial, onboarding checklist and a custom role', async ({ pag
   await pro.getByRole('button', { name: /Try free for 14 days/ }).click();
   await expect(page.getByText(/You are trying SampForce Professional until/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Try free/ })).toHaveCount(0);
-
-  await page.goto('/app/team');
-  await page.getByRole('button', { name: 'New custom role' }).click();
-  await page.getByLabel('Name', { exact: true }).fill('Deal desk');
-  await page.getByRole('group', { name: 'Permissions' }).locator('label', { hasText: /^read$/ }).first().check();
-  await page.getByRole('button', { name: 'Create role' }).click();
-  await expect(page.getByRole('button', { name: 'Edit Deal desk' })).toBeVisible();
-  await expectNoA11yViolations(page);
 
   await page.goto('/app');
   await page.getByRole('button', { name: 'Hide checklist' }).click();

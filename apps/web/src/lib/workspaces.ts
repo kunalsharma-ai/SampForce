@@ -1,6 +1,6 @@
 'use client';
 
-import { type CreateWorkspaceInput, PASSWORD_CONFIRMATION_HEADER, type UpdateWorkspaceInput, type WorkspaceDeleted, type WorkspaceImpact, type WorkspacePermissionsInput, type WorkspaceRow, type WorkspaceTree } from '@dealflow/types';
+import { type CreateWorkspaceInput, PASSWORD_CONFIRMATION_HEADER, type WorkspaceInvitationCreated, type WorkspaceInvitationInput, type UpdateWorkspaceInput, type WorkspaceDeleted, type WorkspaceImpact, type WorkspacePermissionsInput, type WorkspaceRow, type WorkspaceTree } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 
@@ -34,6 +34,20 @@ export function useWorkspaceMutations() {
     }),
     assign: useMutation({
       mutationFn: ({ id, userId }: { id: string; userId: string }) => api<WorkspaceRow>(`/workspaces/${id}/members`, { method: 'POST', json: { userId } }),
+      onSuccess: refresh,
+    }),
+    /** A new invitation link for a workspace's person (ADR 0112): shown once, the old link stops working. */
+    invite: useMutation({
+      mutationFn: ({ id, input }: { id: string; input: WorkspaceInvitationInput }) => api<WorkspaceInvitationCreated>(`/workspaces/${id}/invitation`, { method: 'POST', json: input }),
+      onSuccess: refresh,
+    }),
+    withdrawInvite: useMutation({
+      mutationFn: (id: string) => api<{ withdrawn: number }>(`/workspaces/${id}/invitation/withdraw`, { method: 'POST' }),
+      onSuccess: refresh,
+    }),
+    /** Withdraws an invitation into the Super Workspace left from before it became one person's. */
+    revokeInvitation: useMutation({
+      mutationFn: (invitationId: string) => api<void>(`/tenants/current/invitations/${invitationId}`, { method: 'DELETE' }),
       onSuccess: refresh,
     }),
     /** Deactivating asks for the password: the caller passes the one-time pass from the dialog. */

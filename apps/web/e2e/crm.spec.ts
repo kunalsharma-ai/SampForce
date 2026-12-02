@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { signUp } from './helpers';
+import { signUp, createWorkspaceInPage } from './helpers';
 
 async function createViaDialog(page: Page, button: string, fields: Record<string, string>) {
   await page.getByRole('button', { name: button }).click();
@@ -167,28 +167,26 @@ test('adds a custom field that appears on the lead form', async ({ page }) => {
 
 test('invites a teammate who joins with the link', async ({ page, browser }) => {
   await signUp(page, 'Team Flow');
-  await page.goto('/app/team');
+  await page.goto('/app/settings/workspaces');
   const email = `newhire-${Date.now()}@example.com`;
-  await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Create invitation' }).click();
-  const link = await page.getByLabel('Invitation link').inputValue();
-  expect(link).toMatch(/\/invite\//);
+  const token = await createWorkspaceInPage(page, { type: 'EXECUTIVE', person: { name: 'New Hire', email } });
+  expect(token).toBeTruthy();
 
   const other = await browser.newContext();
   const invitee = await other.newPage();
-  await invitee.goto(link.replace(/^https?:\/\/[^/]+/, ''));
+  await invitee.goto(`/invite/${token}`);
   await expect(invitee.getByRole('heading', { name: 'Join Team Flow' })).toBeVisible();
-  await invitee.getByLabel('Your name').fill('New Hire');
+  await expect(invitee.getByText(/You were invited as Sales Executive/)).toBeVisible();
   await invitee.getByLabel('Choose a password').fill('a-long-password-1');
   await invitee.getByRole('button', { name: 'Join Team Flow' }).click();
   await expect(invitee).toHaveURL(/\/app/);
-  // A new member is an executive (ADR 0063), so they open on their own executive dashboard.
-  await expect(invitee.getByRole('heading', { name: 'Executive dashboard', level: 1 })).toBeVisible();
+  // They are in an Executive Workspace, so they open on its own dashboard, starting with My day.
+  await expect(invitee.getByRole('tab')).toHaveText(['My day', 'Overview', 'Executive']);
   await other.close();
 
   await page.reload();
-  await expect(page.getByRole('cell', { name: email }).first()).toBeVisible();
-  await expect(page.getByText('Accepted')).toBeVisible();
+  await expect(page.locator('[data-workspace="New Hire"]')).toContainText(`New Hire (${email})`);
+  await expect(page.locator('[data-workspace="New Hire"] [data-workspace-status]')).toHaveText('Active');
 });
 
 test('record pages have no WCAG 2.2 A/AA violations', async ({ page }) => {

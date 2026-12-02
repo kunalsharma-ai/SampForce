@@ -42,7 +42,7 @@ test('a new organisation sees a short menu without Leads or Accounts until they 
   // ── Every other section shows directly too, with no More button ──
   await expect(nav.getByRole('button', { name: 'More' })).toHaveCount(0);
   await expect(nav.getByRole('link', { name: 'Reports & Analytics' })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Team Management' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Workspaces', exact: true })).toBeVisible();
   await shot(page, '01-sidebar-all-sections', true);
   const a11y = await new AxeBuilder({ page }).include('[data-shell="sidebar"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(a11y.violations.map((v) => `${v.id} ${v.nodes[0]?.target}`)).toEqual([]);

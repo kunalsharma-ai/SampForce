@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 
 /*
- * Removing a person from the workspace completely (Team Management). First what moves and who receives it, then the
+ * Removing a person from the organisation completely (Settings > Workspaces). First what moves and who receives it, then the
  * password. The API enforces every rule: never yourself, never the last owner, only an owner removes an owner.
  */
 export function RemoveMemberDialog({ member, onClose, onRemoved }: { member: MemberRow; onClose: () => void; onRemoved: (result: MemberRemoved) => void }) {
@@ -29,6 +29,7 @@ export function RemoveMemberDialog({ member, onClose, onRemoved }: { member: Mem
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['members'] });
       void qc.invalidateQueries({ queryKey: ['invitations'] });
+      void qc.invalidateQueries({ queryKey: ['workspaces'] });
     },
   });
   const [receiver, setReceiver] = useState('');

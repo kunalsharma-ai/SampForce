@@ -68,6 +68,8 @@ export interface ModuleDef {
    * finds them.
    */
   inMenu?: false;
+  /** Where the menu entry leads when it is not /app/<slug> (Team Management became Workspaces, ADR 0112). */
+  href?: string;
 }
 
 /** The 30 sidebar modules. Every entry routes to a real page: either the module or its roadmap. */
@@ -190,8 +192,8 @@ export const MODULES: ModuleDef[] = [
     capabilities: ['Admin-chosen scoring rules with daily limits', 'Personal and team leaderboards', 'Badges and target progress', 'Competitions and team challenges'], inMenu: false },
   { slug: 'my-organization', label: 'My Organization', icon: Landmark, group: 'Organization', status: 'available', phase: 1,
     summary: 'Your own company profile, documents, credentials and the links you share with clients.', capabilities: [] },
-  { slug: 'team', label: 'Team Management', icon: Users, group: 'Organization', status: 'available', phase: 1,
-    summary: 'Members, roles and permissions.', capabilities: [] },
+  { slug: 'team', label: 'Workspaces', icon: Users, group: 'Organization', status: 'available', phase: 1, href: '/app/settings/workspaces',
+    summary: 'Create Manager and Executive Workspaces, invite their people and choose what each may use.', capabilities: [] },
   { slug: 'integrations', label: 'Integrations', icon: Plug, group: 'Organization', status: 'available', phase: 1,
     summary: 'Connection status for every integration.', capabilities: [] },
   { slug: 'marketplace', label: 'Marketplace', icon: Store, group: 'Organization', status: 'planned', phase: LATER,
@@ -224,7 +226,7 @@ export function phaseLabel(phase: number, short = false): string {
 }
 
 export function moduleHref(m: ModuleDef): string {
-  return m.slug ? `/app/${m.slug}` : '/app';
+  return m.href ?? (m.slug ? `/app/${m.slug}` : '/app');
 }
 
 export function findModule(slug: string): ModuleDef | undefined {

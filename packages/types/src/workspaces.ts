@@ -185,6 +185,13 @@ export const createWorkspaceSchema = z
     status: z.enum(['ACTIVE', 'DEACTIVATED']).optional(),
     /** Manager Workspaces (Super Workspace only): existing Executive Workspaces to move under it. */
     executiveIds: z.array(z.string().uuid()).max(100).optional(),
+    /** Everything the Permission Center sets, chosen while creating (ADR 0112): see workspacePermissionsSchema. */
+    canCreateExecutives: z.boolean().optional(),
+    canViewOtherManagers: z.boolean().optional(),
+    canViewAuditLog: z.boolean().optional(),
+    canChatWithPeers: z.boolean().optional(),
+    hiddenFields: z.array(z.enum(FIELD_ACCESS_IDS)).max(FIELD_ACCESS_IDS.length).optional(),
+    lockedFields: z.array(z.enum(FIELD_ACCESS_IDS)).max(FIELD_ACCESS_IDS.length).optional(),
   })
   .strict();
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
@@ -229,6 +236,33 @@ export type MoveWorkspaceInput = z.infer<typeof moveWorkspaceSchema>;
 
 export const assignWorkspaceMemberSchema = z.object({ userId: z.string().uuid() }).strict();
 export type AssignWorkspaceMemberInput = z.infer<typeof assignWorkspaceMemberSchema>;
+
+/**
+ * A new invitation link for a Manager or Executive Workspace (ADR 0112): for the person already invited (a lost
+ * link; the old one stops working) or, with an email, for someone new. The Super Workspace is never invited into.
+ */
+export const workspaceInvitationSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email().max(254).optional(),
+    name: z.string().trim().min(2).max(120).optional(),
+    phone: z.string().trim().regex(/^\+?[0-9 ()-]{6,24}$/, 'Enter a phone number with digits only, and an optional + at the start').optional(),
+  })
+  .strict();
+export type WorkspaceInvitationInput = z.infer<typeof workspaceInvitationSchema>;
+
+/** A pending invitation into a workspace, as its card lists it. */
+export interface WorkspaceInvitation {
+  id: string;
+  email: string;
+  name: string | null;
+  expiresAt: string;
+}
+
+/** Returned once when a link is made: only its hash is stored, so it cannot be shown again. */
+export interface WorkspaceInvitationCreated extends WorkspaceInvitation {
+  workspaceId: string;
+  inviteUrl: string;
+}
 
 /**
  * Whether an email can be given a new workspace (W5, spec section 3): one email holds one role in an organisation.
@@ -323,6 +357,8 @@ export interface WorkspaceRow {
   people: WorkspacePerson[];
   /** Invitations sent into it and not accepted yet. */
   pendingInvites: string[];
+  /** The same invitations with what a new link or a withdrawal needs (ADR 0112). */
+  invitations: WorkspaceInvitation[];
   /** What the workspace may use now (after inheritance). */
   features: FeatureKey[];
   actions: ActionGrants;

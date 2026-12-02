@@ -121,7 +121,8 @@ export class SsoService {
           userId = user.id;
           updateDbContext({ userId });
         }
-        membership = await tx.membership.create({ data: { tenantId, userId, roleId } });
+        // An invited person joins the workspace they were invited into (ADR 0112), as with a link.
+        membership = await tx.membership.create({ data: { tenantId, userId, roleId, workspaceNodeId: invitation?.workspaceNodeId ?? null } });
         if (invitation) await tx.invitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
         joinedVia = invitation ? 'invitation' : 'jit';
       }

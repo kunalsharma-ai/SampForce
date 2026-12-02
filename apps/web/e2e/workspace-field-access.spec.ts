@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { setWorkspaceRules, signUp, workspaceAction } from './helpers';
+import { setWorkspaceRules, signUp, workspaceAction, createWorkspaceInPage } from './helpers';
 
 /** Set PREVIEW_DIR to save screenshots of each screen. */
 const PREVIEW_DIR = process.env.PREVIEW_DIR;
@@ -31,23 +31,10 @@ test('the Super Workspace hands everything allowed to a manager, and hides or lo
   await setWorkspaceRules(page, { managerHiddenSections: ['quotes'], managerHiddenFields: ['rfq.pricing'] });
 
   await page.goto('/app/settings/workspaces');
-  await page.getByRole('button', { name: 'New Manager Workspace' }).click();
-  let dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Workspace name').fill('West India Sales');
-  await dialog.getByLabel('Designation').fill('Regional Sales Manager');
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByLabel('Full name').fill('Meera Nair');
-  await dialog.getByLabel('Work email').fill(`meera.${Date.now()}@example.com`);
-  await expect(dialog.getByText('This email is free to use.')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByRole('button', { name: 'Next' }).click();
-  await dialog.getByRole('button', { name: 'Continue' }).click();
-  await dialog.getByRole('button', { name: 'Create workspace' }).click();
-  const token = (await dialog.getByLabel('Invitation link').inputValue()).split('/invite/')[1]!;
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  const token = (await createWorkspaceInPage(page, { type: 'MANAGER', name: 'West India Sales', designation: 'Regional Sales Manager', person: { name: 'Meera Nair', email: `meera.${Date.now()}@example.com` } }))!;
 
   await workspaceAction(page, 'West India Sales', 'Permissions');
-  dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog');
   await expect(dialog.locator('[data-super-rights]')).toContainText('Your Super Workspace always keeps every right');
   // What the Console keeps back is shown, but cannot be ticked.
   const quotes = dialog.locator('[data-withheld="quotes"]');
