@@ -20,11 +20,11 @@ async function axe(page: Page) {
 }
 
 /**
- * Settings > Workspaces is the one place to create workspaces (ADR 0112): Manager, HR or Executive, never Super. The
+ * Settings > Workspaces is the one place to create workspaces (ADR 0112): Manager or Executive, never Super. The
  * person's details, the workspace and everything it may use go on one page; the invitation link is shown once, and a
  * new one can be made from the workspace's Actions when it is lost.
  */
-test('creates an HR Workspace with everything, refuses a taken email, and makes a new link', async ({ page, browser }) => {
+test('creates a Manager Workspace with everything, refuses a taken email, and makes a new link', async ({ page, browser }) => {
   test.setTimeout(150_000);
   await signUp(page, 'Creation Traders');
   const rahulEmail = `rahul.${Date.now()}@example.com`;
@@ -35,20 +35,22 @@ test('creates an HR Workspace with everything, refuses a taken email, and makes 
   await page.goto('/app/team');
   await expect(page).toHaveURL(/\/app\/settings\/workspaces/);
   const section = page.locator('[data-create-workspace]');
-  await expect(section.locator('[data-create-type]')).toHaveCount(3);
+  // Only Manager and Executive: never Super, and no other kinds.
+  await expect(section.locator('[data-create-type]')).toHaveCount(2);
   await expect(section.locator('[data-create-type="SUPER"]')).toHaveCount(0);
+  await expect(section.locator('[data-create-type="HR"]')).toHaveCount(0);
   await expect(section.getByRole('radio', { name: /^Super Workspace/ })).toHaveCount(0);
   await expect(page.getByText(/Job role|Sales Representative|Viewer/)).toHaveCount(0);
   await axe(page);
   await shot(page, '01-workspaces-create-section', true);
 
-  // HR: the person, the workspace and the permissions on one page.
-  await section.locator('[data-create-type="HR"]').click();
+  // Manager: the person, the workspace and the permissions on one page.
+  await section.locator('[data-create-type="MANAGER"]').click();
   const form = section.locator('[data-create-form]');
   await expect(form.getByRole('heading', { name: '1. The person' })).toBeVisible();
   await expect(form.getByRole('heading', { name: '2. The workspace' })).toBeVisible();
   await expect(form.getByRole('heading', { name: '3. What it may use and do' })).toBeVisible();
-  await expect(form.getByRole('textbox', { name: 'Designation' })).toHaveAttribute('placeholder', 'HR Manager');
+  await expect(form.getByRole('textbox', { name: 'Designation' })).toHaveAttribute('placeholder', 'Sales Manager');
   await form.getByLabel('Work email').fill(rahulEmail);
   await expect(form.getByText('This email already has a pending invitation to North India. Withdraw that invitation first.')).toBeVisible();
   const meera = `meera.${Date.now()}@example.com`;
@@ -58,7 +60,7 @@ test('creates an HR Workspace with everything, refuses a taken email, and makes 
   await form.getByLabel('Workspace name').fill('People Team');
   await form.getByRole('button', { name: 'Give everything allowed' }).click();
   await axe(page);
-  await shot(page, '02-hr-form-everything', true);
+  await shot(page, '02-manager-form-everything', true);
   await form.getByRole('button', { name: 'Create workspace' }).click();
   const done = section.locator('[data-workspace-created]');
   await expect(done).toBeVisible();
@@ -68,8 +70,8 @@ test('creates an HR Workspace with everything, refuses a taken email, and makes 
   await done.getByRole('button', { name: 'Done' }).click();
 
   const row = page.locator('[data-workspace="People Team"]');
-  await expect(row.locator('[data-workspace-kind]')).toHaveText('HR Workspace');
-  await expect(row).toContainText('HR Manager');
+  await expect(row).toContainText('Manager Workspace');
+  await expect(row).toContainText('Sales Manager');
 
   // A lost link: a new one replaces it, and the old one stops working.
   await workspaceAction(page, 'People Team', 'New invitation link');
@@ -85,10 +87,10 @@ test('creates an HR Workspace with everything, refuses a taken email, and makes 
   const old = await anon.request.get(`http://localhost:3000/api/v1/auth/invitations/${firstLink.split('/invite/')[1]}`);
   expect(old.ok()).toBe(false);
 
-  // The person joins with the new link as HR Manager, and gets what the workspace was given.
+  // The person joins with the new link as Sales Manager, and gets what the workspace was given.
   const invitee = await anon.newPage();
   await invitee.goto(`/invite/${secondLink.split('/invite/')[1]}`);
-  await expect(invitee.getByText(/You were invited as HR Manager/)).toBeVisible();
+  await expect(invitee.getByText(/You were invited as Sales Manager/)).toBeVisible();
   await invitee.getByLabel('Choose a password').fill('a-long-password-1');
   await invitee.getByRole('button', { name: /^Join / }).click();
   await expect(invitee).toHaveURL(/\/app/);

@@ -123,7 +123,7 @@ export async function seedMeeting(page: Page, m: { title: string; hoursFromNow: 
  */
 export async function createWorkspaceInPage(
   page: Page,
-  opts: { type: 'MANAGER' | 'HR' | 'EXECUTIVE'; name?: string; person?: { name: string; email: string }; designation?: string; everything?: boolean },
+  opts: { type: 'MANAGER' | 'EXECUTIVE'; name?: string; person?: { name: string; email: string }; designation?: string; everything?: boolean },
 ): Promise<string | null> {
   const section = page.locator('[data-create-workspace]');
   await section.locator(`[data-create-type="${opts.type}"]`).click();

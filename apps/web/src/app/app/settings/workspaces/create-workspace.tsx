@@ -7,14 +7,13 @@ import {
   DEFAULT_WORKSPACE_DESIGNATION,
   defaultChildActions,
   type FeatureGroup,
-  WORKSPACE_KIND_DESIGNATION,
   type WorkspaceAccessLevel,
   type WorkspaceEmailCheck,
   type WorkspacePerson,
   type WorkspaceRow,
   type WorkspaceTree,
 } from '@dealflow/types';
-import { Check, Copy, HeartHandshake, UserRound, UsersRound } from 'lucide-react';
+import { Check, Copy, UserRound, UsersRound } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Select, Textarea } from '@/components/crm/select';
 import { ErrorText, Field } from '@/components/revenue/tabs';
@@ -25,19 +24,18 @@ import { useWorkspaceMutations } from '@/lib/workspaces';
 import { GrantEverything, PermissionEditor, usePermissionDraft } from './permission-editor';
 
 /*
- * Workspace creation (ADR 0112): one section, one page, no steps. The Super Workspace picks Manager, HR or Executive,
+ * Workspace creation (ADR 0112): one section, one page, no steps. The Super Workspace picks Manager or Executive,
  * fills in the person and the workspace, ticks everything the workspace may use and do (all that the Console gave the
  * Super Workspace can be handed down), and gets the person's invitation link. The Super Workspace itself is one
  * person's, so it is never offered here and nobody is ever invited into it. The API checks every rule again.
  */
 
-export type CreateType = 'MANAGER' | 'HR' | 'EXECUTIVE';
+export type CreateType = 'MANAGER' | 'EXECUTIVE';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^\+?[0-9 ()-]{6,24}$/;
 
 const TYPES: { type: CreateType; icon: typeof UserRound; title: string; text: string }[] = [
   { type: 'MANAGER', icon: UsersRound, title: 'Manager Workspace', text: 'Runs a team: sees its executives’ work, sets their targets and tasks, and can be allowed to create Executive Workspaces.' },
-  { type: 'HR', icon: HeartHandshake, title: 'HR Workspace', text: 'For your HR person: people, learning, recognition and reviews. It counts as a Manager Workspace and gets only what you tick.' },
   { type: 'EXECUTIVE', icon: UserRound, title: 'Executive Workspace', text: 'One salesperson: works their own companies, contacts and tasks, and reports to a manager or to the Super Workspace.' },
 ];
 
@@ -78,12 +76,12 @@ export function CreateWorkspaceSection({ tree, chosen, onChoose, existing }: { t
         <CardTitle>{t('Create a workspace')}</CardTitle>
         <CardDescription>
           {tree.mine.level === 'SUPER'
-            ? t('The Super Workspace is yours alone. Give everyone else a Manager, HR or Executive Workspace, and choose exactly what each may use and do.')
+            ? t('The Super Workspace is yours alone. Give everyone else a Manager or Executive Workspace, and choose exactly what each may use and do.')
             : t('Create Executive Workspaces in your team and choose what each may use and do.')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <fieldset className={`grid gap-3 ${offered.length === 3 ? 'md:grid-cols-3' : ''}`}>
+        <fieldset className={`grid gap-3 ${offered.length === 2 ? 'md:grid-cols-2' : ''}`}>
           <legend className="sr-only">{t('What type of workspace do you want to create?')}</legend>
           {offered.map(({ type, icon: Icon, title, text }) => {
             const ok = allowed(type);
@@ -115,16 +113,15 @@ function CreateForm({ tree, type, existing, onDone }: { tree: WorkspaceTree; typ
   const id = useId();
   const { create } = useWorkspaceMutations();
   const isSuper = tree.mine.level === 'SUPER';
-  const level = type === 'EXECUTIVE' ? 'EXECUTIVE' : 'MANAGER';
-  const kind = type === 'HR' ? ('HR' as const) : undefined;
-  const defaultDesignation = kind ? WORKSPACE_KIND_DESIGNATION[kind] : DEFAULT_WORKSPACE_DESIGNATION[level];
+  const level = type;
+  const defaultDesignation = DEFAULT_WORKSPACE_DESIGNATION[level];
 
   // The person
   const [personName, setPersonName] = useState(existing?.name ?? '');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [designation, setDesignation] = useState('');
-  const [department, setDepartment] = useState(kind ? 'Human Resources' : '');
+  const [department, setDepartment] = useState('');
   const check = useEmailCheck(existing ? '' : email);
   // The workspace
   const [name, setName] = useState('');
@@ -175,7 +172,6 @@ function CreateForm({ tree, type, existing, onDone }: { tree: WorkspaceTree; typ
     const input: CreateWorkspaceInput = {
       level,
       name: shownName.trim(),
-      ...(kind ? { kind } : {}),
       ...(designation.trim() ? { designation: designation.trim() } : {}),
       ...(department.trim() ? { department: department.trim() } : {}),
       ...(description.trim() ? { description: description.trim() } : {}),

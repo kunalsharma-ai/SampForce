@@ -1,20 +1,12 @@
 import type { PhraseTable } from './types';
 
-/** Workspace creation in one section (ADR 0112): Manager, HR and Executive Workspaces, invitation links, people. */
+/** Workspace creation in one section (ADR 0112): Manager and Executive Workspaces, invitation links, people. */
 export const workspaceCreation = {
-  'HR Workspace': ['Espacio de RR. HH.', 'Espace RH', 'HR-Arbeitsbereich', 'مساحة عمل الموارد البشرية'],
-  'HR Manager': ['Responsable de RR. HH.', 'Responsable RH', 'HR-Leitung', 'مدير الموارد البشرية'],
-  'For your HR person: people, learning, recognition and reviews. It counts as a Manager Workspace and gets only what you tick.': [
-    'Para tu persona de RR. HH.: personas, formación, reconocimiento y evaluaciones. Cuenta como espacio de gerente y recibe solo lo que marques.',
-    'Pour votre responsable RH : personnes, formation, reconnaissance et évaluations. Il compte comme un espace manager et n’obtient que ce que vous cochez.',
-    'Für Ihre HR-Person: Mitarbeitende, Weiterbildung, Anerkennung und Beurteilungen. Zählt als Manager-Arbeitsbereich und bekommt nur, was Sie ankreuzen.',
-    'لمسؤول الموارد البشرية: الأشخاص والتعلّم والتقدير والتقييمات. تُحتسب مساحة عمل مدير ولا تحصل إلا على ما تحدده.',
-  ],
-  'The Super Workspace is yours alone. Give everyone else a Manager, HR or Executive Workspace, and choose exactly what each may use and do.': [
-    'El espacio principal es solo tuyo. Da a los demás un espacio de gerente, de RR. HH. o de ejecutivo, y elige exactamente qué puede usar y hacer cada uno.',
-    'L’espace principal n’appartient qu’à vous. Donnez aux autres un espace manager, RH ou commercial, et choisissez exactement ce que chacun peut utiliser et faire.',
-    'Der Super-Arbeitsbereich gehört nur Ihnen. Geben Sie allen anderen einen Manager-, HR- oder Executive-Arbeitsbereich und legen Sie genau fest, was jeder nutzen und tun darf.',
-    'مساحة العمل الرئيسية لك وحدك. امنح الآخرين مساحة عمل مدير أو موارد بشرية أو تنفيذي، واختر بدقة ما يمكن لكل منهم استخدامه وفعله.',
+  'The Super Workspace is yours alone. Give everyone else a Manager or Executive Workspace, and choose exactly what each may use and do.': [
+    'El espacio principal es solo tuyo. Da a los demás un espacio de gerente o de ejecutivo, y elige exactamente qué puede usar y hacer cada uno.',
+    'L’espace principal n’appartient qu’à vous. Donnez aux autres un espace manager ou commercial, et choisissez exactement ce que chacun peut utiliser et faire.',
+    'Der Super-Arbeitsbereich gehört nur Ihnen. Geben Sie allen anderen einen Manager- oder Executive-Arbeitsbereich und legen Sie genau fest, was jeder nutzen und tun darf.',
+    'مساحة العمل الرئيسية لك وحدك. امنح الآخرين مساحة عمل مدير أو تنفيذي، واختر بدقة ما يمكن لكل منهم استخدامه وفعله.',
   ],
   'Create Executive Workspaces in your team and choose what each may use and do.': [
     'Crea espacios de ejecutivo en tu equipo y elige qué puede usar y hacer cada uno.',
@@ -83,11 +75,11 @@ export const workspaceCreation = {
   'Withdraw invitation': ['Retirar la invitación', 'Retirer l’invitation', 'Einladung zurückziehen', 'سحب الدعوة'],
   'Withdraw the invitation for {email}': ['Retirar la invitación de {email}', 'Retirer l’invitation de {email}', 'Einladung für {email} zurückziehen', 'سحب دعوة {email}'],
   'People still in the Super Workspace': ['Personas que siguen en el espacio principal', 'Personnes encore dans l’espace principal', 'Personen noch im Super-Arbeitsbereich', 'أشخاص ما زالوا في مساحة العمل الرئيسية'],
-  'The Super Workspace is for one person: you. These people joined it before that rule. Give each a Manager, HR or Executive Workspace so they get exactly what you choose. Until then they keep working as today.': [
-    'El espacio principal es para una sola persona: tú. Estas personas se unieron antes de esa regla. Da a cada una un espacio de gerente, de RR. HH. o de ejecutivo para que reciba exactamente lo que elijas. Hasta entonces siguen trabajando como hoy.',
-    'L’espace principal est pour une seule personne : vous. Ces personnes l’ont rejoint avant cette règle. Donnez à chacune un espace manager, RH ou commercial pour qu’elle obtienne exactement ce que vous choisissez. D’ici là, elles travaillent comme aujourd’hui.',
-    'Der Super-Arbeitsbereich ist für eine Person: Sie. Diese Personen sind vor dieser Regel beigetreten. Geben Sie jeder einen Manager-, HR- oder Executive-Arbeitsbereich, damit sie genau das bekommt, was Sie wählen. Bis dahin arbeiten sie wie bisher.',
-    'مساحة العمل الرئيسية لشخص واحد: أنت. انضم هؤلاء الأشخاص قبل هذه القاعدة. امنح كلًا منهم مساحة عمل مدير أو موارد بشرية أو تنفيذي ليحصل على ما تختاره بالضبط. حتى ذلك الحين يواصلون العمل كما هو الآن.',
+  'The Super Workspace is for one person: you. These people joined it before that rule. Give each a Manager or Executive Workspace so they get exactly what you choose. Until then they keep working as today.': [
+    'El espacio principal es para una sola persona: tú. Estas personas se unieron antes de esa regla. Da a cada una un espacio de gerente o de ejecutivo para que reciba exactamente lo que elijas. Hasta entonces siguen trabajando como hoy.',
+    'L’espace principal est pour une seule personne : vous. Ces personnes l’ont rejoint avant cette règle. Donnez à chacune un espace manager ou commercial pour qu’elle obtienne exactement ce que vous choisissez. D’ici là, elles travaillent comme aujourd’hui.',
+    'Der Super-Arbeitsbereich ist für eine Person: Sie. Diese Personen sind vor dieser Regel beigetreten. Geben Sie jeder einen Manager- oder Executive-Arbeitsbereich, damit sie genau das bekommt, was Sie wählen. Bis dahin arbeiten sie wie bisher.',
+    'مساحة العمل الرئيسية لشخص واحد: أنت. انضم هؤلاء الأشخاص قبل هذه القاعدة. امنح كلًا منهم مساحة عمل مدير أو تنفيذي ليحصل على ما تختاره بالضبط. حتى ذلك الحين يواصلون العمل كما هو الآن.',
   ],
   'was {role}': ['era {role}', 'était {role}', 'war {role}', 'كان {role}'],
   'Create a workspace for them': ['Crear un espacio para esta persona', 'Créer un espace pour cette personne', 'Arbeitsbereich für die Person anlegen', 'إنشاء مساحة عمل له'],
@@ -101,13 +93,12 @@ export const workspaceCreation = {
     'Jobtitel, Abteilung und Vorgesetzte entscheiden, welches Command Center jede Person bekommt.',
     'المسمى الوظيفي والقسم والمدير المباشر تحدد مركز القيادة الذي يحصل عليه كل شخص.',
   ],
-  'Create Manager, HR and Executive Workspaces, invite their people and choose everything each may use and do. The Super Workspace is yours alone.': [
-    'Crea espacios de gerente, de RR. HH. y de ejecutivo, invita a sus personas y elige todo lo que cada uno puede usar y hacer. El espacio principal es solo tuyo.',
-    'Créez des espaces manager, RH et commerciaux, invitez leurs personnes et choisissez tout ce que chacun peut utiliser et faire. L’espace principal n’appartient qu’à vous.',
-    'Legen Sie Manager-, HR- und Executive-Arbeitsbereiche an, laden Sie deren Personen ein und bestimmen Sie alles, was jeder nutzen und tun darf. Der Super-Arbeitsbereich gehört nur Ihnen.',
-    'أنشئ مساحات عمل للمديرين والموارد البشرية والتنفيذيين، وادعُ أشخاصها، واختر كل ما يمكن لكل منها استخدامه وفعله. مساحة العمل الرئيسية لك وحدك.',
+  'Create Manager and Executive Workspaces, invite their people and choose everything each may use and do. The Super Workspace is yours alone.': [
+    'Crea espacios de gerente y de ejecutivo, invita a sus personas y elige todo lo que cada uno puede usar y hacer. El espacio principal es solo tuyo.',
+    'Créez des espaces manager et commerciaux, invitez leurs personnes et choisissez tout ce que chacun peut utiliser et faire. L’espace principal n’appartient qu’à vous.',
+    'Legen Sie Manager- und Executive-Arbeitsbereiche an, laden Sie deren Personen ein und bestimmen Sie alles, was jeder nutzen und tun darf. Der Super-Arbeitsbereich gehört nur Ihnen.',
+    'أنشئ مساحات عمل للمديرين والتنفيذيين، وادعُ أشخاصها، واختر كل ما يمكن لكل منها استخدامه وفعله. مساحة العمل الرئيسية لك وحدك.',
   ],
-  'Human Resources': ['Recursos Humanos', 'Ressources humaines', 'Personalabteilung', 'الموارد البشرية'],
   'Groups of people for leaderboards and team challenges.': ['Grupos de personas para clasificaciones y retos de equipo.', 'Groupes de personnes pour les classements et les défis d’équipe.', 'Personengruppen für Ranglisten und Team-Challenges.', 'مجموعات من الأشخاص للوحات الصدارة وتحديات الفرق.'],
   'No sales teams yet. An admin can create them below.': ['Aún no hay equipos de ventas. Un administrador puede crearlos abajo.', 'Aucune équipe commerciale pour l’instant. Un administrateur peut en créer ci-dessous.', 'Noch keine Vertriebsteams. Ein Administrator kann sie unten anlegen.', 'لا توجد فرق مبيعات بعد. يمكن للمسؤول إنشاؤها أدناه.'],
   'Workspace creation': ['Creación de espacios de trabajo', 'Création d’espaces de travail', 'Arbeitsbereiche anlegen', 'إنشاء مساحات العمل'],

@@ -7,7 +7,7 @@ Accepted (2026-12-02)
 Kunal found Team Management confusing: it invited people into the Super Workspace with job roles (Owner, Sales
 Representative, Viewer, custom roles) that sat beside the workspace hierarchy (ADR 0071) and the Permission Center
 (W4, ADR 0096). He asked that the Super Workspace be one person only, never offered an invitation link, and that the
-Super Workspace create Manager, HR and Executive Workspaces in one simple place, entering the person's details and
+Super Workspace create Manager and Executive Workspaces in one simple place, entering the person's details and
 handing down any of the sections, actions and fields the Console gave it.
 
 ## Decision
@@ -19,9 +19,9 @@ handing down any of the sections, actions and fields the Console gave it.
   manager, Executive = member). For people in Manager and Executive Workspaces, the permissions are the role's plus
   those derived from the workspace's features and actions (`permissionsFromGrants`, in `AuthGuard`), so what the Super
   Workspace ticks is what the person can do. Tenant, billing, integrations and dashboard permissions are never derived.
-- **HR Workspace** is a kind of Manager Workspace (`WorkspaceNode.kind = 'HR'`, designation "HR Manager"). It counts
-  towards the Manager limit and follows every Manager rule.
-- **One creation section** on Settings > Workspaces: pick Manager, HR or Executive (Super is never offered), then one
+- **Only two kinds below Super: Manager and Executive.** An HR Workspace kind was tried and dropped at Kunal's request
+  (2026-12-02); an HR person gets a Manager Workspace with what they need ticked.
+- **One creation section** on Settings > Workspaces: pick Manager or Executive (Super is never offered), then one
   page with the person, the workspace and the permission editor (every feature, action and field the parent has, plus
   "Give everything allowed"). The invitation link is shown once.
 - **Lost links and leaving.** `POST /workspaces/:id/invitation` makes a new link (the old one stops working) or invites

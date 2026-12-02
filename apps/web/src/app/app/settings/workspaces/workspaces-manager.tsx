@@ -29,7 +29,6 @@ import {
   type WorkspaceRow,
   type WorkspaceRules,
   type WorkspaceTree,
-  workspaceLabel,
 } from '@dealflow/types';
 import { Ban, Building2, ChevronDown, Crown, KeyRound, Link2, Pencil, Plus, Power, PowerOff, Trash2, UserMinus, X } from 'lucide-react';
 import { useState } from 'react';
@@ -250,9 +249,7 @@ function Branch(props: BranchProps) {
         <div className="min-w-0 flex-1 space-y-1">
           <p className="flex flex-wrap items-center gap-2 font-medium">
             {row.name}
-            <Badge tone={row.level === 'SUPER' ? 'accent' : row.kind === 'HR' ? 'success' : row.level === 'MANAGER' ? 'primary' : 'neutral'} data-workspace-kind={row.kind ?? row.level}>
-              {t.maybe(workspaceLabel(row.level, row.kind))}
-            </Badge>
+            <Badge tone={row.level === 'SUPER' ? 'accent' : row.level === 'MANAGER' ? 'primary' : 'neutral'}>{t.maybe(WORKSPACE_LEVEL_LABEL[row.level])}</Badge>
             <Badge tone={status.tone} data-workspace-status>
               {status.label}
             </Badge>

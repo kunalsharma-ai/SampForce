@@ -181,7 +181,7 @@ export const MODULES: ModuleDef[] = [
   { slug: 'my-organization', label: 'My Organization', icon: Landmark, group: 'Organization', status: 'available', phase: 1,
     summary: 'Your own company profile, documents, credentials and the links you share with clients.', capabilities: [] },
   { slug: 'team', label: 'Workspaces', icon: Users, group: 'Organization', status: 'available', phase: 1, href: '/app/settings/workspaces',
-    summary: 'Create Manager, HR and Executive Workspaces, invite their people and choose what each may use.', capabilities: [] },
+    summary: 'Create Manager and Executive Workspaces, invite their people and choose what each may use.', capabilities: [] },
   { slug: 'integrations', label: 'Integrations', icon: Plug, group: 'Organization', status: 'available', phase: 1,
     summary: 'Connection status for every integration.', capabilities: [] },
   { slug: 'marketplace', label: 'Marketplace', icon: Store, group: 'Organization', status: 'planned', phase: LATER,

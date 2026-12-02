@@ -47,7 +47,7 @@ test('German builds a workflow from a template in Automation Studio and sees its
   await expect(main.getByText(/0 Ausführungen in 30 Tagen/)).toBeVisible();
 });
 
-test('German workspaces page creates Manager, HR and Executive Workspaces in German', async ({ page }) => {
+test('German workspaces page creates Manager and Executive Workspaces in German', async ({ page }) => {
   await signUp(page, 'Mannschaft');
   await chooseLanguage(page, 'de');
   // The old team page now lands on Workspaces (ADR 0112).
@@ -56,7 +56,8 @@ test('German workspaces page creates Manager, HR and Executive Workspaces in Ger
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: 'Arbeitsbereiche' })).toBeVisible();
   await expect(main.getByText('Arbeitsbereich erstellen').first()).toBeVisible();
-  await expect(main.locator('[data-create-type="HR"]')).toContainText('HR-Arbeitsbereich');
+  await expect(main.locator('[data-create-type="MANAGER"]')).toContainText('Manager-Arbeitsbereich');
+  await expect(main.locator('[data-create-type="HR"]')).toHaveCount(0);
   await axe(page);
 
   await main.locator('[data-create-type="MANAGER"]').click();

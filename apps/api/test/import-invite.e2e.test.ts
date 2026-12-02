@@ -68,7 +68,7 @@ describe('invitations', () => {
   let app: INestApplication;
   let owner: TestUser;
   let http: ReturnType<typeof api>;
-  /** Invitations go into a Manager, HR or Executive Workspace (ADR 0112); this one may only view CRM records. */
+  /** Invitations go into a Manager or Executive Workspace (ADR 0112); this one may only view CRM records. */
   let team: string;
 
   beforeAll(async () => {

@@ -586,7 +586,7 @@ export class AuthService {
       tx.invitation.findUniqueOrThrow({ where: { tokenHash: TokenService.hashRefresh(token) }, include: { role: true, tenant: true } }),
     );
     const user = await this.prisma.user.findUnique({ where: { email: inv.email }, select: { id: true } });
-    // Into a workspace (ADR 0112), the person joins as that workspace's designation (Sales Executive, HR Manager...).
+    // Into a workspace (ADR 0112), the person joins as that workspace's designation (Sales Executive, Sales Manager...).
     const node = inv.workspaceNodeId ? await this.prisma.run({ tenantId }, (tx) => tx.workspaceNode.findFirst({ where: { tenantId, id: inv.workspaceNodeId! }, select: { designation: true } })) : null;
     return { tenantName: inv.tenant.name, email: inv.email, roleName: node?.designation ?? inv.role.name, hasAccount: !!user, ...(inv.name && !user ? { name: inv.name } : {}) };
   }

@@ -5,7 +5,7 @@ import { api, inviteMember, ORIGIN, ownerClient, registerUser, startApp, type Te
 
 /*
  * Workspace creation in one section (ADR 0112): the Super Workspace is one person's, so nobody is invited or moved into
- * it; Manager, HR and Executive Workspaces are created with everything the Permission Center sets; a lost link is
+ * it; Manager and Executive Workspaces are created with everything the Permission Center sets; a lost link is
  * replaced from the workspace; and what a workspace is given is what its person may do, whatever their role says.
  */
 
@@ -66,15 +66,14 @@ describe('workspace creation (one Super Workspace person)', () => {
     expect(after.mine.people.map((p) => p.email)).not.toContain(legacy.email);
   });
 
-  it('creates an HR Workspace with every permission chosen at once', async () => {
+  it('creates a Manager Workspace with every permission chosen at once', async () => {
     const me = (await api(owner).get('/auth/me').expect(200)).body as { tenant: { features: string[] } };
     const hr = (
       await api(owner)
         .post('/workspaces', {
           level: 'MANAGER',
-          kind: 'HR',
           name: 'People Team',
-          department: 'Human Resources',
+          department: 'People',
           features: me.tenant.features.filter((f) => ['learning', 'user_management', 'audit_log'].includes(f)),
           actions: { Administration: ['view', 'manage'] },
           canCreateExecutives: true,
@@ -85,13 +84,13 @@ describe('workspace creation (one Super Workspace person)', () => {
           person: { inviteEmail: 'hr@one.test', name: 'Hema Rao' },
         })
         .expect(201)
-    ).body as { id: string; kind: string; designation: string; canCreateExecutives: boolean; canViewAuditLog: boolean; canChatWithPeers: boolean; hiddenFields: string[]; lockedFields: string[]; inviteUrl: string; invitations: { email: string }[] };
-    expect(hr).toMatchObject({ kind: 'HR', designation: 'HR Manager', canCreateExecutives: true, canViewAuditLog: true, canChatWithPeers: true, hiddenFields: ['company.primaryEmail'], lockedFields: ['company.website'] });
+    ).body as { id: string; designation: string; canCreateExecutives: boolean; canViewAuditLog: boolean; canChatWithPeers: boolean; hiddenFields: string[]; lockedFields: string[]; inviteUrl: string; invitations: { email: string }[] };
+    expect(hr).toMatchObject({ designation: 'Sales Manager', canCreateExecutives: true, canViewAuditLog: true, canChatWithPeers: true, hiddenFields: ['company.primaryEmail'], lockedFields: ['company.website'] });
     expect(hr.invitations.map((i) => i.email)).toEqual(['hr@one.test']);
     const audit = await db.auditLog.findFirst({ where: { tenantId: owner.tenantId, action: 'workspace.created', entityId: hr.id } });
-    expect(audit?.metadata).toMatchObject({ kind: 'HR', canViewAuditLog: true, fieldsHidden: ['company.primaryEmail'] });
+    expect(audit?.metadata).toMatchObject({ canViewAuditLog: true, fieldsHidden: ['company.primaryEmail'] });
 
-    // The HR person holds what the workspace was given: managing people, which the Sales Manager role alone lacks.
+    // The person holds what the workspace was given: managing people, which the Sales Manager role alone lacks.
     const hema = await accept(hr.inviteUrl, 'Hema Rao');
     const perms = ((await hema.agent.get('/api/v1/auth/me').expect(200)).body as { role: string; permissions: string[] });
     expect(perms.role).toBe('manager');
@@ -100,8 +99,8 @@ describe('workspace creation (one Super Workspace person)', () => {
     expect(perms.permissions).not.toContain('billing:manage');
     expect(perms.permissions).not.toContain('tenant:manage');
 
-    // An HR Workspace is a kind of Manager Workspace only; Manager settings are refused on an Executive Workspace.
-    expect((await api(owner).post('/workspaces', { level: 'EXECUTIVE', kind: 'HR', name: 'Wrong HR' }).expect(400)).body.error.code).toBe('INVALID_SETTING');
+    // There is no HR kind of workspace: only Manager and Executive. Manager settings are refused on an Executive Workspace.
+    expect((await api(owner).post('/workspaces', { level: 'MANAGER', kind: 'HR', name: 'Wrong HR' }).expect(400)).body.error.code).toBe('VALIDATION_FAILED');
     expect((await api(owner).post('/workspaces', { level: 'EXECUTIVE', name: 'Wrong Flag', canViewAuditLog: true }).expect(400)).body.error.code).toBe('INVALID_SETTING');
   });
 

@@ -71,7 +71,7 @@ export function routeFeatures(explicit: FeatureKey | null, permissions: readonly
 }
 
 /**
- * Permissions a Manager, HR or Executive Workspace's grants open (ADR 0112). Below the Super Workspace a person's
+ * Permissions a Manager or Executive Workspace's grants open (ADR 0112). Below the Super Workspace a person's
  * built-in role is only their level's; what the Super Workspace ticks for their workspace is what they may do. So a
  * permission counts as held when the workspace has its feature and the action its verb asks for (any of create, edit
  * or delete for `write`). HierarchyGuard still checks the exact action of every request. Permissions that belong to

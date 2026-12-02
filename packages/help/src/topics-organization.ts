@@ -29,18 +29,18 @@ export const organizationHelp = {
   'page.team': {
     title: 'Workspace creation',
     what: [
-      'Team Management is now Settings > Workspaces. The Super Workspace is one person: you. Everyone else joins a Manager, HR or Executive Workspace you create.',
-      'Gestión del equipo ahora es Ajustes > Espacios de trabajo. El Super Workspace es una sola persona: usted. Todos los demás entran en un espacio de Manager, RR. HH. o Ejecutivo que usted crea.',
-      'La gestion d’équipe est désormais Paramètres > Espaces de travail. Le Super Workspace est une seule personne : vous. Tous les autres rejoignent un espace Manager, RH ou Exécutif que vous créez.',
-      'Die Teamverwaltung ist jetzt Einstellungen > Arbeitsbereiche. Der Super-Arbeitsbereich ist eine Person: Sie. Alle anderen kommen in einen Manager-, HR- oder Executive-Arbeitsbereich, den Sie anlegen.',
-      'أصبحت إدارة الفريق الآن الإعدادات > مساحات العمل. مساحة العمل الرئيسية لشخص واحد: أنت. ينضم الآخرون إلى مساحة عمل مدير أو موارد بشرية أو تنفيذية تنشئها أنت.',
+      'Team Management is now Settings > Workspaces. The Super Workspace is one person: you. Everyone else joins a Manager or Executive Workspace you create.',
+      'Gestión del equipo ahora es Ajustes > Espacios de trabajo. El Super Workspace es una sola persona: usted. Todos los demás entran en un espacio de Manager o Ejecutivo que usted crea.',
+      'La gestion d’équipe est désormais Paramètres > Espaces de travail. Le Super Workspace est une seule personne : vous. Tous les autres rejoignent un espace Manager ou Exécutif que vous créez.',
+      'Die Teamverwaltung ist jetzt Einstellungen > Arbeitsbereiche. Der Super-Arbeitsbereich ist eine Person: Sie. Alle anderen kommen in einen Manager- oder Executive-Arbeitsbereich, den Sie anlegen.',
+      'أصبحت إدارة الفريق الآن الإعدادات > مساحات العمل. مساحة العمل الرئيسية لشخص واحد: أنت. ينضم الآخرون إلى مساحة عمل مدير أو تنفيذية تنشئها أنت.',
     ],
     how: [
-      'Choose Create a workspace, pick Manager, HR or Executive, enter the person’s details and tick what they may use and do, or Give everything. Copy the invitation link and send it to them.',
-      'Elija Crear un espacio de trabajo, escoja Manager, RR. HH. o Ejecutivo, introduzca los datos de la persona y marque lo que puede usar y hacer, o Darlo todo. Copie el enlace de invitación y envíeselo.',
-      'Choisissez Créer un espace de travail, puis Manager, RH ou Exécutif, saisissez les informations de la personne et cochez ce qu’elle peut utiliser et faire, ou Tout donner. Copiez le lien d’invitation et envoyez-le-lui.',
-      'Wählen Sie Arbeitsbereich anlegen, dann Manager, HR oder Executive, geben Sie die Daten der Person ein und haken Sie an, was sie nutzen und tun darf, oder Alles geben. Kopieren Sie den Einladungslink und senden Sie ihn.',
-      'اختر إنشاء مساحة عمل، ثم مدير أو موارد بشرية أو تنفيذي، وأدخل بيانات الشخص وحدد ما يمكنه استخدامه وفعله، أو امنح كل شيء. انسخ رابط الدعوة وأرسله إليه.',
+      'Choose Create a workspace, pick Manager or Executive, enter the person’s details and tick what they may use and do, or Give everything. Copy the invitation link and send it to them.',
+      'Elija Crear un espacio de trabajo, escoja Manager o Ejecutivo, introduzca los datos de la persona y marque lo que puede usar y hacer, o Darlo todo. Copie el enlace de invitación y envíeselo.',
+      'Choisissez Créer un espace de travail, puis Manager ou Exécutif, saisissez les informations de la personne et cochez ce qu’elle peut utiliser et faire, ou Tout donner. Copiez le lien d’invitation et envoyez-le-lui.',
+      'Wählen Sie Arbeitsbereich anlegen, dann Manager oder Executive, geben Sie die Daten der Person ein und haken Sie an, was sie nutzen und tun darf, oder Alles geben. Kopieren Sie den Einladungslink und senden Sie ihn.',
+      'اختر إنشاء مساحة عمل، ثم مدير أو تنفيذي، وأدخل بيانات الشخص وحدد ما يمكنه استخدامه وفعله، أو امنح كل شيء. انسخ رابط الدعوة وأرسله إليه.',
     ],
     where: [
       'If a link is lost, open the workspace’s Actions and make a new invitation link; the old one stops working. Remove a person from the same Actions menu.',

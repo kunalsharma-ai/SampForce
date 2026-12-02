@@ -9,7 +9,7 @@ export default function WorkspacesPage() {
     <div className="max-w-5xl">
       <PageHeader
         title="Workspaces"
-        description="Create Manager, HR and Executive Workspaces, invite their people and choose everything each may use and do. The Super Workspace is yours alone."
+        description="Create Manager and Executive Workspaces, invite their people and choose everything each may use and do. The Super Workspace is yours alone."
       />
       <WorkspacesManager />
     </div>

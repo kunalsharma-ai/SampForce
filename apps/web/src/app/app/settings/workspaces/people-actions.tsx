@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dialog, DialogContent, DialogDescription, DialogTitle, Input } from '@dealflow/ui';
-import { type MemberRemoved, type MemberRow, type WorkspacePerson, type WorkspaceRow, type WorkspaceTree, workspaceLabel } from '@dealflow/types';
+import { type MemberRemoved, type MemberRow, type WorkspacePerson, type WorkspaceRow, type WorkspaceTree, WORKSPACE_LEVEL_LABEL } from '@dealflow/types';
 import { Check, Copy, MoveRight, UserMinus, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Select } from '@/components/crm/select';
@@ -18,7 +18,7 @@ import { RemoveMemberDialog } from './remove-member';
 /*
  * People and invitations on the Workspaces page (ADR 0112), replacing Team Management: a new invitation link for a
  * workspace's person (a lost link, or someone new), withdrawing an invitation, removing a person, and moving the people
- * still in the Super Workspace from before it became one person's into a Manager, HR or Executive Workspace.
+ * still in the Super Workspace from before it became one person's into a Manager or Executive Workspace.
  */
 
 /** Makes a new link for the person invited into a workspace, or for a new email. Shown once, like every link. */
@@ -109,7 +109,7 @@ export function RemovePersonDialog({ person, onClose, onRemoved }: { person: Wor
 
 /**
  * The people and invitations still in the Super Workspace besides its person, from before it became one person's.
- * Each moves into a Manager, HR or Executive Workspace (an existing one, or a new one made for them), or is removed.
+ * Each moves into a Manager or Executive Workspace (an existing one, or a new one made for them), or is removed.
  * Nothing moves by itself, so nobody loses access without the Super Workspace choosing it.
  */
 export function SuperWorkspacePeople({ tree, onCreateFor }: { tree: WorkspaceTree; onCreateFor: (person: WorkspacePerson) => void }) {
@@ -132,7 +132,7 @@ export function SuperWorkspacePeople({ tree, onCreateFor }: { tree: WorkspaceTre
       <CardHeader>
         <CardTitle>{t('People still in the Super Workspace')}</CardTitle>
         <CardDescription>
-          {t('The Super Workspace is for one person: you. These people joined it before that rule. Give each a Manager, HR or Executive Workspace so they get exactly what you choose. Until then they keep working as today.')}
+          {t('The Super Workspace is for one person: you. These people joined it before that rule. Give each a Manager or Executive Workspace so they get exactly what you choose. Until then they keep working as today.')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -168,7 +168,7 @@ export function SuperWorkspacePeople({ tree, onCreateFor }: { tree: WorkspaceTre
                     <option value="">{t('Move into…')}</option>
                     {places.map((w) => (
                       <option key={w.id} value={w.id}>
-                        {w.name} ({t.maybe(workspaceLabel(w.level, w.kind))})
+                        {w.name} ({t.maybe(WORKSPACE_LEVEL_LABEL[w.level])})
                       </option>
                     ))}
                   </Select>

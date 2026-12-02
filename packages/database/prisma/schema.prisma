@@ -848,8 +848,6 @@ model WorkspaceNode {
   department           String?
   description          String?
   accessLevel          String?   @map("access_level")
-  /// HR for an HR Workspace (ADR 0110): a Manager Workspace for the people team. Null for every other workspace.
-  kind                 String?
   /// Set while deactivated (W4): its people, and everyone in the workspaces below it, cannot work until it is
   /// reactivated. Grants are kept, so reactivating restores things exactly.
   deactivatedAt        DateTime? @map("deactivated_at")

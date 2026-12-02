@@ -1053,7 +1053,7 @@ export interface ImportFileResult {
 export const invitationInputSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   roleKey: z.string().min(1).max(40),
-  /** The Manager, HR or Executive Workspace the person joins: the Super Workspace is one person's (ADR 0112). */
+  /** The Manager or Executive Workspace the person joins: the Super Workspace is one person's (ADR 0112). */
   workspaceId: z.string().uuid().optional(),
 });
 export const acceptInvitationSchema = z.object({

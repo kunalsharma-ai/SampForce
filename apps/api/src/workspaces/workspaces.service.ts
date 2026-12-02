@@ -30,7 +30,6 @@ import {
   type WorkspaceLevel,
   type WorkspaceInvitationCreated,
   type WorkspaceInvitationInput,
-  WORKSPACE_KIND_DESIGNATION,
   type WorkspacePermissionsInput,
   type WorkspaceRow,
   type WorkspaceTree,
@@ -133,7 +132,6 @@ export class WorkspacesService {
       }
       await this.assertCapacity(tx, auth.tenantId, input.level, 1);
       if (input.accessLevel && input.level !== 'MANAGER') throw new BadRequestException({ code: 'INVALID_SETTING', message: 'The access level belongs to Manager Workspaces.' });
-      if (input.kind && input.level !== 'MANAGER') throw new BadRequestException({ code: 'INVALID_SETTING', message: 'An HR Workspace is a kind of Manager Workspace.' });
       const extras = this.grantExtras(input.level, me.level, input, null);
       if (input.executiveIds?.length && (input.level !== 'MANAGER' || me.level !== 'SUPER')) throw new BadRequestException({ code: 'INVALID_SETTING', message: 'Only a new Manager Workspace, created by the Super Workspace, takes existing Executive Workspaces.' });
       const movingExecutives = (input.executiveIds ?? []).map((x) => org.byId.get(x));
@@ -161,14 +159,13 @@ export class WorkspacesService {
           name: input.name.trim(),
           nameKey,
           parentId: parent.node.id,
-          designation: input.designation?.trim() || (input.kind ? WORKSPACE_KIND_DESIGNATION[input.kind] : DEFAULT_WORKSPACE_DESIGNATION[input.level]),
+          designation: input.designation?.trim() || DEFAULT_WORKSPACE_DESIGNATION[input.level],
           features,
           actions: actions as Prisma.InputJsonValue,
           createdById: auth.userId,
           department: input.department?.trim() || null,
           description: input.description?.trim() || null,
           accessLevel: input.level === 'MANAGER' ? (input.accessLevel ?? 'TEAM') : null,
-          kind: input.kind ?? null,
           ...extras.data,
           ...(input.status === 'DEACTIVATED' ? { deactivatedAt: new Date(), deactivatedById: auth.userId, deactivationReason: 'Created switched off' } : {}),
         },
@@ -179,7 +176,7 @@ export class WorkspacesService {
       }
       await this.audit.record(tx, {
         tenantId: auth.tenantId, actorUserId: auth.userId, action: 'workspace.created', entityType: 'workspace', entityId: node.id,
-        metadata: { level: node.level, name: node.name, parentId: node.parentId, features: features.length, ...(input.kind ? { kind: input.kind } : {}), ...extras.audit, ...(input.status === 'DEACTIVATED' ? { status: 'DEACTIVATED' } : {}), ...(movingExecutives.length ? { executivesMoved: movingExecutives.length } : {}) }, meta,
+        metadata: { level: node.level, name: node.name, parentId: node.parentId, features: features.length, ...extras.audit, ...(input.status === 'DEACTIVATED' ? { status: 'DEACTIVATED' } : {}), ...(movingExecutives.length ? { executivesMoved: movingExecutives.length } : {}) }, meta,
       });
       if (input.person && 'userId' in input.person) await this.placeMember(tx, auth, node, input.person.userId, meta);
       let inviteUrl: string | undefined;
@@ -734,7 +731,7 @@ export class WorkspacesService {
   // ───────────── Invitations (ADR 0112) ─────────────
 
   /**
-   * A new invitation link into a Manager, HR or Executive Workspace: for the person already invited when their link
+   * A new invitation link into a Manager or Executive Workspace: for the person already invited when their link
    * was lost (the old link stops working), or for a new email. The link is shown once; only its hash is stored.
    */
   newInvitation(auth: AuthContext, id: string, input: WorkspaceInvitationInput, meta: RequestMeta): Promise<WorkspaceInvitationCreated> {
@@ -831,7 +828,6 @@ export class WorkspacesService {
       people: members.map((m) => ({ userId: m.user.id, name: m.user.name, email: m.user.email })),
       pendingInvites: invites.map((i) => i.email),
       invitations: invites.map((i) => ({ id: i.id, email: i.email, name: i.name ?? null, expiresAt: i.expiresAt.toISOString() })),
-      kind: a.level === 'MANAGER' && a.node.kind === 'HR' ? 'HR' : null,
       features: a.features,
       actions: a.actions,
       restrictedFeatures: parent ? parent.features.filter((f) => !a.features.includes(f)) : [],
@@ -898,5 +894,5 @@ export function levelRole(level: WorkspaceLevel): 'owner' | 'manager' | 'member'
 
 /** The Super Workspace is one person's (ADR 0112): nobody is invited or moved into it. */
 export function superIsOnePerson(): HierarchyError {
-  return new HierarchyError('SUPER_WORKSPACE_ONE_PERSON', 'The Super Workspace belongs to one person. Invite people into a Manager, HR or Executive Workspace instead.');
+  return new HierarchyError('SUPER_WORKSPACE_ONE_PERSON', 'The Super Workspace belongs to one person. Invite people into a Manager or Executive Workspace instead.');
 }

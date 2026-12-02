@@ -33,20 +33,6 @@ export const WORKSPACE_LEVEL_LABEL: Record<WorkspaceLevel, string> = {
   EXECUTIVE: 'Executive Workspace',
 };
 
-/**
- * Kinds of workspace below the Super Workspace (ADR 0112). An HR Workspace is a Manager Workspace for the people team:
- * the same rules, limits and permissions as any Manager Workspace, with its own name, designation and badge.
- */
-export const WORKSPACE_KINDS = ['HR'] as const;
-export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number];
-export const WORKSPACE_KIND_LABEL: Record<WorkspaceKind, string> = { HR: 'HR Workspace' };
-export const WORKSPACE_KIND_DESIGNATION: Record<WorkspaceKind, string> = { HR: 'HR Manager' };
-
-/** The label of a workspace: its kind's when it has one (HR Workspace), else its level's. */
-export function workspaceLabel(level: WorkspaceLevel, kind?: WorkspaceKind | null): string {
-  return kind ? WORKSPACE_KIND_LABEL[kind] : WORKSPACE_LEVEL_LABEL[level];
-}
-
 export const WORKSPACE_ACTIONS = ['view', 'create', 'edit', 'delete', 'export', 'assign', 'approve', 'manage', 'configure', 'reports', 'cross_workspace'] as const;
 export type WorkspaceAction = (typeof WORKSPACE_ACTIONS)[number];
 export const workspaceActionSchema = z.enum(WORKSPACE_ACTIONS);
@@ -199,8 +185,6 @@ export const createWorkspaceSchema = z
     status: z.enum(['ACTIVE', 'DEACTIVATED']).optional(),
     /** Manager Workspaces (Super Workspace only): existing Executive Workspaces to move under it. */
     executiveIds: z.array(z.string().uuid()).max(100).optional(),
-    /** HR makes a Manager Workspace an HR Workspace (ADR 0112). */
-    kind: z.enum(WORKSPACE_KINDS).optional(),
     /** Everything the Permission Center sets, chosen while creating (ADR 0112): see workspacePermissionsSchema. */
     canCreateExecutives: z.boolean().optional(),
     canViewOtherManagers: z.boolean().optional(),
@@ -254,7 +238,7 @@ export const assignWorkspaceMemberSchema = z.object({ userId: z.string().uuid() 
 export type AssignWorkspaceMemberInput = z.infer<typeof assignWorkspaceMemberSchema>;
 
 /**
- * A new invitation link for a Manager, HR or Executive Workspace (ADR 0112): for the person already invited (a lost
+ * A new invitation link for a Manager or Executive Workspace (ADR 0112): for the person already invited (a lost
  * link; the old one stops working) or, with an email, for someone new. The Super Workspace is never invited into.
  */
 export const workspaceInvitationSchema = z
@@ -375,8 +359,6 @@ export interface WorkspaceRow {
   pendingInvites: string[];
   /** The same invitations with what a new link or a withdrawal needs (ADR 0112). */
   invitations: WorkspaceInvitation[];
-  /** HR for an HR Workspace (a kind of Manager Workspace), else null. */
-  kind: WorkspaceKind | null;
   /** What the workspace may use now (after inheritance). */
   features: FeatureKey[];
   actions: ActionGrants;
