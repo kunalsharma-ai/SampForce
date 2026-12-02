@@ -13,7 +13,7 @@ import {
   z,
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, type RequestMeta, RequireFeature, RequirePermissions } from '../../common/auth-context';
-import { ConfirmPassword } from '../../common/password-confirmation';
+import { ConfirmPassword, NoPasswordConfirmation } from '../../common/password-confirmation';
 import { ZodPipe } from '../../common/zod.pipe';
 import { contentDisposition } from '../../portal/portal-documents';
 import { MailAccountService } from './mail-account.service';
@@ -161,6 +161,7 @@ export class MailController {
   }
 
   @Delete('messages/:id')
+  @NoPasswordConfirmation('Deleting one of your own emails, like in any mail app; it goes to Deleted items first')
   @RequireFeature('email_sync')
   @RequirePermissions('activities:write')
   remove(@Auth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Meta() meta: RequestMeta) {

@@ -218,7 +218,7 @@ export class IntegrationsService {
   /** Returns a valid access token for a connection, refreshing and re-sealing it when needed. */
   async accessToken(tx: TenantTx, conn: IntegrationConnection): Promise<string> {
     if (!conn.credentialsEncrypted) throw new ReauthRequiredError('The account is disconnected');
-    if (conn.provider === 'IMAP') throw new ProviderError('An IMAP mailbox has no access token; it sends through MailService.', 400);
+    if (conn.provider === 'IMAP') throw new Error('An IMAP mailbox has no access token; it sends through MailService.');
     let tokens = JSON.parse(this.box.open(conn.credentialsEncrypted)) as TokenSet;
     if (tokens.expiresAt - 60_000 < Date.now()) {
       if (!tokens.refreshToken) throw new ReauthRequiredError('No refresh token stored');
