@@ -1,7 +1,13 @@
 import { LEARNING_LOGO_URL, learningBrand } from './branding';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { nextSequenceValue, type TenantTx } from '@dealflow/database';
+import { nextSequenceValue, type Prisma, type TenantTx } from '@dealflow/database';
 import {
+  asTranslations,
+  CONTENT_LANGUAGE_LABEL,
+  type ContentLanguage,
+  courseLanguages,
+  type CourseTranslationInput,
+  type ModuleTranslation,
   DEFAULT_LEARNING_CATEGORIES,
   type GenerateQuestionsInput,
   type GenerateResult,
@@ -37,6 +43,7 @@ import { lookUpVideo, videoFetcher } from './content/video';
 import { LearningFilesService } from './files.service';
 import { generateQuestions, type SourceText, summarise } from './generator';
 import { filesById, lessonView, type ModuleRec, moduleRows, questionView } from './views';
+import { cleanVersion, translationItems, unknownPart } from './translations';
 
 const notFound = (what = 'Learning module') => new NotFoundException({ code: 'NOT_FOUND', message: `${what} not found.` });
 
@@ -145,6 +152,9 @@ export class LearningModulesService {
       }),
       aiAvailable: false,
       publishProblems: publishProblems(m, lessons, qs),
+      contentLanguage: (m.contentLanguage ?? 'en') as ContentLanguage,
+      languages: courseLanguages((m.contentLanguage ?? 'en') as ContentLanguage, asTranslations(m.translations)),
+      translations: asTranslations<ModuleTranslation>(m.translations),
     };
   }
 
@@ -195,6 +205,7 @@ export class LearningModulesService {
           reminderDaysBefore: input.reminderDaysBefore ?? s.reminderDaysBefore,
           remindOnDueDay: input.remindOnDueDay ?? s.remindOnDueDay,
           overdueEveryDays: input.overdueEveryDays !== undefined ? input.overdueEveryDays : (s.overdueEveryDays ?? null),
+          contentLanguage: input.contentLanguage ?? 'en',
         },
       });
       await this.event(tx, c, m.id, 'created', `Created “${m.title}”.`);
@@ -252,6 +263,7 @@ export class LearningModulesService {
       if (input.reminderDaysBefore !== undefined) set('reminderDaysBefore', input.reminderDaysBefore, 'reminders');
       if (input.remindOnDueDay !== undefined) set('remindOnDueDay', input.remindOnDueDay, 'reminders');
       if (input.overdueEveryDays !== undefined) set('overdueEveryDays', input.overdueEveryDays, 'reminders');
+      if (input.contentLanguage !== undefined) set('contentLanguage', input.contentLanguage, `language (${CONTENT_LANGUAGE_LABEL[input.contentLanguage]})`);
       const updated = await tx.learningModule.update({ where: { id }, data });
       await this.event(tx, c, id, 'edited', `Changed ${[...new Set(changed)].join(', ')}.`);
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'learning.module_updated', entityType: 'learning_module', entityId: id, metadata: { changed }, meta });
@@ -356,12 +368,97 @@ export class LearningModulesService {
     }
   }
 
+  // ───────────── Languages (ADR 0114) ─────────────
+
+  /** Saves one language version of the course: its text, lessons and questions, keeping every id of the original. */
+  saveTranslation(auth: AuthContext, id: string, lang: ContentLanguage, input: CourseTranslationInput, meta: RequestMeta): Promise<LearningModuleDetail> {
+    return this.prisma.run(auth, async (tx) => {
+      const c = await learningCaller(tx, auth);
+      const m = await moduleForManager(tx, c, id);
+      assertCanEdit(c, m);
+      if (lang === m.contentLanguage) {
+        throw new BadRequestException({ code: 'LEARNING_LANGUAGE_IS_ORIGINAL', message: 'The course is written in that language already. Choose another language for this version.' });
+      }
+      const [lessons, questions] = await Promise.all([
+        tx.learningLesson.findMany({ where: { tenantId: auth.tenantId, moduleId: id } }),
+        tx.learningQuestion.findMany({ where: { tenantId: auth.tenantId, moduleId: id } }),
+      ]);
+      const lessonById = new Map(lessons.map((l) => [l.id, l]));
+      const questionById = new Map(questions.map((q) => [q.id, q]));
+      for (const l of input.lessons ?? []) if (!lessonById.has(l.id)) throw unknownPart();
+      for (const q of input.questions ?? []) {
+        const rec = questionById.get(q.id);
+        if (!rec) throw unknownPart();
+        const optionIds = new Set(((Array.isArray(rec.options) ? rec.options : []) as { id: string }[]).map((o) => o.id));
+        const pairIds = new Set(((Array.isArray(rec.pairs) ? rec.pairs : []) as { id: string }[]).map((p) => p.id));
+        if (Object.keys(q.options ?? {}).some((k) => !optionIds.has(k)) || Object.keys(q.pairs ?? {}).some((k) => !pairIds.has(k))) throw unknownPart();
+      }
+      if (input.module) {
+        const next = { ...asTranslations<ModuleTranslation>(m.translations), [lang]: cleanVersion(input.module) };
+        await tx.learningModule.update({ where: { id }, data: { translations: next as Prisma.InputJsonValue } });
+      } else if (!asTranslations(m.translations)[lang]) {
+        // The language is listed once any part of the course has a version in it.
+        await tx.learningModule.update({ where: { id }, data: { translations: { ...asTranslations(m.translations), [lang]: {} } as Prisma.InputJsonValue } });
+      }
+      for (const { id: lessonId, ...rest } of input.lessons ?? []) {
+        const rec = lessonById.get(lessonId)!;
+        await tx.learningLesson.update({ where: { id: lessonId }, data: { translations: { ...asTranslations(rec.translations), [lang]: cleanVersion(rest) } as Prisma.InputJsonValue } });
+      }
+      for (const { id: questionId, ...rest } of input.questions ?? []) {
+        const rec = questionById.get(questionId)!;
+        await tx.learningQuestion.update({ where: { id: questionId }, data: { translations: { ...asTranslations(rec.translations), [lang]: cleanVersion(rest) } as Prisma.InputJsonValue } });
+      }
+      const label = CONTENT_LANGUAGE_LABEL[lang];
+      await this.event(tx, c, id, 'translated', `Saved the ${label} version (${(input.lessons ?? []).length} lessons, ${(input.questions ?? []).length} questions).`);
+      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'learning.module_translated', entityType: 'learning_module', entityId: id, metadata: { lang, lessons: input.lessons?.length ?? 0, questions: input.questions?.length ?? 0 }, meta });
+      return this.detail(tx, c, await tx.learningModule.findUniqueOrThrow({ where: { id } }));
+    });
+  }
+
+  /** Takes one language version off the course. The original stays as it is. */
+  removeTranslation(auth: AuthContext, id: string, lang: ContentLanguage, meta: RequestMeta): Promise<LearningModuleDetail> {
+    return this.prisma.run(auth, async (tx) => {
+      const c = await learningCaller(tx, auth);
+      const m = await moduleForManager(tx, c, id);
+      assertCanEdit(c, m);
+      const without = <T>(raw: unknown) => {
+        const next = { ...asTranslations<T>(raw) };
+        delete next[lang];
+        return next as Prisma.InputJsonValue;
+      };
+      await tx.learningModule.update({ where: { id }, data: { translations: without(m.translations) } });
+      for (const l of await tx.learningLesson.findMany({ where: { tenantId: auth.tenantId, moduleId: id }, select: { id: true, translations: true } })) {
+        if (asTranslations(l.translations)[lang]) await tx.learningLesson.update({ where: { id: l.id }, data: { translations: without(l.translations) } });
+      }
+      for (const q of await tx.learningQuestion.findMany({ where: { tenantId: auth.tenantId, moduleId: id }, select: { id: true, translations: true } })) {
+        if (asTranslations(q.translations)[lang]) await tx.learningQuestion.update({ where: { id: q.id }, data: { translations: without(q.translations) } });
+      }
+      await this.event(tx, c, id, 'translation_removed', `Removed the ${CONTENT_LANGUAGE_LABEL[lang]} version.`);
+      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'learning.module_translation_removed', entityType: 'learning_module', entityId: id, metadata: { lang }, meta });
+      return this.detail(tx, c, await tx.learningModule.findUniqueOrThrow({ where: { id } }));
+    });
+  }
+
+  /** The course's text in one language, keyed, for the optional AI translation. */
+  async textForTranslation(auth: AuthContext, id: string, from: ContentLanguage): Promise<{ moduleId: string; items: { key: string; text: string }[] }> {
+    return this.prisma.run(auth, async (tx) => {
+      const c = await learningCaller(tx, auth);
+      const m = await moduleForManager(tx, c, id);
+      assertCanEdit(c, m);
+      const [lessons, questions] = await Promise.all([
+        tx.learningLesson.findMany({ where: { tenantId: auth.tenantId, moduleId: id }, orderBy: { position: 'asc' } }),
+        tx.learningQuestion.findMany({ where: { tenantId: auth.tenantId, moduleId: id }, orderBy: { position: 'asc' } }),
+      ]);
+      return { moduleId: id, items: translationItems(m, lessons, questions, from) };
+    });
+  }
+
   // ───────────── Video links ─────────────
 
   async inspectVideo(auth: AuthContext, url: string): Promise<VideoInfo> {
     await this.prisma.run(auth, async (tx) => assertAuthor(await learningCaller(tx, auth)));
     if (!parseVideoUrl(url)) {
-      throw new BadRequestException({ code: 'LEARNING_VIDEO_UNSUPPORTED', message: 'That link is not a video SampForce can play. Use a YouTube, Vimeo, Loom, Wistia or Dailymotion link, or a link to an .mp4 or .webm file.' });
+      throw new BadRequestException({ code: 'LEARNING_VIDEO_UNSUPPORTED', message: 'That is not a link SampForce can open. Paste the full address, starting with https://.' });
     }
     const found = await lookUpVideo(url, this.fetcher());
     return found!.info;

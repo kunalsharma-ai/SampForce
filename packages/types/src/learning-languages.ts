@@ -70,6 +70,7 @@ export const courseTranslationSchema = z
 export type CourseTranslationInput = z.infer<typeof courseTranslationSchema>;
 
 export const translateRequestSchema = z.object({ from: z.enum(CONTENT_LANGUAGES), to: z.enum(CONTENT_LANGUAGES) }).strict();
+export type TranslateRequestInput = z.infer<typeof translateRequestSchema>;
 
 /** Language versions kept on a record, by language. */
 export type Translations<T> = Partial<Record<ContentLanguage, T>>;

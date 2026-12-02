@@ -117,7 +117,8 @@ describe('learning & development', () => {
     const no = (await api(manager).post('/learning/video/inspect', { url: VIDEO_WITHOUT_CAPTIONS }).expect(200)).body as VideoInfo;
     expect(no.captions).toBe('NOT_AVAILABLE');
     expect(no.note).toMatch(/no captions/i);
-    expect((await api(manager).post('/learning/video/inspect', { url: 'https://example.com/article' }).expect(400)).body.error.code).toBe('LEARNING_VIDEO_UNSUPPORTED');
+    // Any web page is accepted now (ADR 0114); something that is not a link is not.
+    expect((await api(manager).post('/learning/video/inspect', { url: 'not a link at all' }).expect(400)).body.error.code).toBe('LEARNING_VIDEO_UNSUPPORTED');
     // Executives take modules; they do not build them.
     expect((await api(exec).post('/learning/video/inspect', { url: VIDEO_WITH_CAPTIONS }).expect(403)).body.error.code).toBe('LEARNING_AUTHOR_ONLY');
   });

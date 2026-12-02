@@ -1,4 +1,4 @@
-import { parseVideoUrl, type VideoInfo } from '@dealflow/types';
+import { chaptersFromDescription, parseVideoUrl, type VideoInfo } from '@dealflow/types';
 import { BROWSER_USER_AGENT, siteFetcher, type SiteFetcher } from '../../crm/site-fetch';
 import { captionsText, sentencesToParagraphs } from './extract';
 
@@ -7,6 +7,10 @@ import { captionsText, sentencesToParagraphs } from './extract';
  * Loom, Wistia, Dailymotion or a direct video file), reads its title, preview image and length where the provider
  * shares them, and looks for captions. Questions are drafted only from captions SampForce actually read; when there
  * are none it says so and the manager can paste the transcript.
+ *
+ * ADR 0114: it also reads what the person who posted the video wrote (description, tags, upload date) and the
+ * chapters in the description's timestamps, so the lesson fills itself in. Google Drive, OneDrive and any other web
+ * link are accepted too: SampForce reads what the page says about itself (Open Graph and oEmbed), with no AI.
  */
 
 export interface VideoLookup {
@@ -41,6 +45,12 @@ export async function lookUpVideo(raw: string, fetcher: SiteFetcher): Promise<Vi
         return await oembedOnly(base, fetcher, `https://fast.wistia.com/oembed?url=${encodeURIComponent(parsed.url)}`, 'Wistia');
       case 'DAILYMOTION':
         return await dailymotion(base, fetcher);
+      case 'GOOGLE_DRIVE':
+        return await googleDrive(base, fetcher);
+      case 'ONEDRIVE':
+        return await oneDrive(base, fetcher);
+      case 'LINK':
+        return await anyPage(base, fetcher);
       case 'FILE_LINK': {
         const file = decodeURIComponent(new URL(parsed.url).pathname.split('/').pop() ?? '');
         return { info: { ...base, title: file.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ') || null, captions: 'NOT_AVAILABLE', note: 'A video file link has no captions SampForce can read. Upload a captions file or paste the transcript to draft questions from it.' }, captions: null };
@@ -56,6 +66,21 @@ interface OEmbed {
   thumbnail_url?: string;
   author_name?: string;
   duration?: number;
+  description?: string;
+  upload_date?: string;
+  provider_name?: string;
+}
+
+/** Description, chapters and upload date, from what a provider shares. */
+function details(description: string | null | undefined, durationSeconds: number | null, publishedAt?: string | null, tags?: string[]): Partial<VideoInfo> {
+  const text = description?.replace(/\r\n/g, '\n').trim() || null;
+  const at = publishedAt ? new Date(publishedAt) : null;
+  return {
+    description: text ? text.slice(0, 10_000) : null,
+    chapters: chaptersFromDescription(text, durationSeconds),
+    tags: (tags ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 20),
+    publishedAt: at && !Number.isNaN(at.getTime()) ? at.toISOString() : null,
+  };
 }
 
 async function oembed(fetcher: SiteFetcher, url: string): Promise<OEmbed | null> {
@@ -72,6 +97,7 @@ async function oembedOnly(base: VideoInfo, fetcher: SiteFetcher, url: string, pr
       thumbnailUrl: o?.thumbnail_url ?? null,
       author: o?.author_name ?? null,
       durationSeconds: typeof o?.duration === 'number' ? Math.round(o.duration) : null,
+      ...details(o?.description, typeof o?.duration === 'number' ? Math.round(o.duration) : null, o?.upload_date),
       captions: 'NOT_AVAILABLE',
       note: o ? NO_CAPTIONS(provider) : `SampForce could not read this ${provider} video’s details. Check the link is public. ${NO_CAPTIONS(provider)}`,
     },
@@ -116,18 +142,22 @@ async function youtube(base: VideoInfo, fetcher: SiteFetcher): Promise<VideoLook
   const id = base.videoId!;
   const page = await fetcher.page(`https://www.youtube.com/watch?v=${id}&hl=en&has_verified=1&bpctr=9999999999`);
   const player = page ? (jsonAfter(page.html, 'ytInitialPlayerResponse') as {
-    videoDetails?: { title?: string; lengthSeconds?: string; author?: string; thumbnail?: { thumbnails?: { url: string; width: number }[] } };
+    videoDetails?: { title?: string; lengthSeconds?: string; author?: string; shortDescription?: string; keywords?: string[]; thumbnail?: { thumbnails?: { url: string; width: number }[] } };
+    microformat?: { playerMicroformatRenderer?: { publishDate?: string; uploadDate?: string; description?: { simpleText?: string } } };
     playabilityStatus?: { status?: string; reason?: string };
     captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: YtTrack[] } };
   } | null) : null;
   const o = player?.videoDetails ? null : await oembed(fetcher, `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`);
   const d = player?.videoDetails;
   const thumbs = d?.thumbnail?.thumbnails ?? [];
+  const mf = player?.microformat?.playerMicroformatRenderer;
+  const duration = d?.lengthSeconds ? Number(d.lengthSeconds) || null : null;
   const info: VideoInfo = {
     ...base,
     title: d?.title ?? o?.title ?? null,
     author: d?.author ?? o?.author_name ?? null,
-    durationSeconds: d?.lengthSeconds ? Number(d.lengthSeconds) || null : null,
+    durationSeconds: duration,
+    ...details(d?.shortDescription ?? mf?.description?.simpleText ?? metaContent(page?.html ?? '', 'og:description'), duration, mf?.publishDate ?? mf?.uploadDate ?? metaContent(page?.html ?? '', 'datePublished'), d?.keywords),
     thumbnailUrl: thumbs.sort((a, b) => b.width - a.width)[0]?.url?.split('?')[0] ?? o?.thumbnail_url ?? `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
   };
   if (!player && !o) return { info: { ...info, captions: 'UNKNOWN', note: 'SampForce could not read this YouTube video’s details. Check the link and that the video is public or unlisted. The video can still be added; paste a transcript to draft questions from it.' }, captions: null };
@@ -182,6 +212,7 @@ async function vimeo(base: VideoInfo, fetcher: SiteFetcher): Promise<VideoLookup
     thumbnailUrl: o?.thumbnail_url ?? null,
     author: o?.author_name ?? null,
     durationSeconds: typeof o?.duration === 'number' ? Math.round(o.duration) : null,
+    ...details(o?.description, typeof o?.duration === 'number' ? Math.round(o.duration) : null, o?.upload_date),
   };
   const config = (await fetcher.json(`https://player.vimeo.com/video/${base.videoId}/config`)) as { request?: { text_tracks?: { url: string; lang?: string; label?: string; kind?: string }[] } } | null;
   const tracks = config?.request?.text_tracks ?? [];
@@ -197,7 +228,18 @@ async function vimeo(base: VideoInfo, fetcher: SiteFetcher): Promise<VideoLookup
 
 async function dailymotion(base: VideoInfo, fetcher: SiteFetcher): Promise<VideoLookup> {
   const o = await oembed(fetcher, `https://www.dailymotion.com/services/oembed?url=${encodeURIComponent(base.url)}`);
-  const info: VideoInfo = { ...base, title: o?.title ?? null, thumbnailUrl: o?.thumbnail_url ?? null, author: o?.author_name ?? null, durationSeconds: typeof o?.duration === 'number' ? Math.round(o.duration) : null };
+  const api = (await fetcher.json(`https://api.dailymotion.com/video/${base.videoId}?fields=title,description,duration,thumbnail_720_url,owner.screenname,created_time,tags`)) as {
+    title?: string; description?: string; duration?: number; thumbnail_720_url?: string; 'owner.screenname'?: string; created_time?: number; tags?: string[];
+  } | null;
+  const duration = typeof api?.duration === 'number' ? Math.round(api.duration) : typeof o?.duration === 'number' ? Math.round(o.duration) : null;
+  const info: VideoInfo = {
+    ...base,
+    title: api?.title ?? o?.title ?? null,
+    thumbnailUrl: api?.thumbnail_720_url ?? o?.thumbnail_url ?? null,
+    author: api?.['owner.screenname'] ?? o?.author_name ?? null,
+    durationSeconds: duration,
+    ...details(api?.description ?? o?.description, duration, api?.created_time ? new Date(api.created_time * 1000).toISOString() : null, api?.tags),
+  };
   const subs = (await fetcher.json(`https://api.dailymotion.com/video/${base.videoId}/subtitles?fields=language,url`)) as { list?: { language?: string; url?: string }[] } | null;
   const list = (subs?.list ?? []).filter((s) => s.url);
   const ordered = [...list.filter((s) => (s.language ?? '').startsWith('en')), ...list.filter((s) => !(s.language ?? '').startsWith('en'))];
@@ -207,4 +249,130 @@ async function dailymotion(base: VideoInfo, fetcher: SiteFetcher): Promise<Video
     if (text.length > 40) return { info: { ...info, captions: 'AVAILABLE', note: 'Read the video’s captions.' }, captions: text };
   }
   return { info: { ...info, captions: 'NOT_AVAILABLE', note: NO_CAPTIONS('Dailymotion') }, captions: null };
+}
+
+// ───────────── Any other link (ADR 0114) ─────────────
+
+/** The content of a <meta property|name="key"> tag, entities decoded. */
+export function metaContent(html: string, key: string): string | null {
+  const k = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const tag = new RegExp(`<meta\\b[^>]*(?:property|name|itemprop)\\s*=\\s*["']${k}["'][^>]*>`, 'i').exec(html)?.[0];
+  if (!tag) return null;
+  const v = /\bcontent\s*=\s*"([^"]*)"|\bcontent\s*=\s*'([^']*)'/i.exec(tag);
+  const text = decodeEntities((v?.[1] ?? v?.[2] ?? '').trim());
+  return text || null;
+}
+
+/** What a page says about itself: Open Graph, Twitter cards, the title tag, and an oEmbed link if it has one. */
+export function pageDetails(html: string, pageUrl: string): { title: string | null; description: string | null; image: string | null; siteName: string | null; author: string | null; durationSeconds: number | null; publishedAt: string | null; oembed: string | null; tags: string[] } {
+  const title = metaContent(html, 'og:title') ?? metaContent(html, 'twitter:title') ?? (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ? decodeEntities(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)![1]!.trim()) : null);
+  const image = metaContent(html, 'og:image:secure_url') ?? metaContent(html, 'og:image') ?? metaContent(html, 'twitter:image');
+  const duration = Number(metaContent(html, 'video:duration') ?? metaContent(html, 'og:video:duration') ?? '');
+  const iso = metaContent(html, 'duration');
+  const isoSeconds = iso ? isoDuration(iso) : null;
+  const oembedHref = /<link\b[^>]*type\s*=\s*["']application\/json\+oembed["'][^>]*>/i.exec(html)?.[0];
+  const href = oembedHref ? /\bhref\s*=\s*["']([^"']+)["']/i.exec(oembedHref)?.[1] : null;
+  const abs = (u: string | null) => {
+    if (!u) return null;
+    try {
+      const out = new URL(decodeEntities(u), pageUrl);
+      return out.protocol === 'https:' ? out.toString() : null;
+    } catch {
+      return null;
+    }
+  };
+  return {
+    title,
+    description: metaContent(html, 'og:description') ?? metaContent(html, 'description') ?? metaContent(html, 'twitter:description'),
+    image: abs(image),
+    siteName: metaContent(html, 'og:site_name') ?? metaContent(html, 'application-name'),
+    author: metaContent(html, 'author') ?? metaContent(html, 'article:author'),
+    durationSeconds: duration > 0 ? Math.round(duration) : isoSeconds,
+    publishedAt: metaContent(html, 'article:published_time') ?? metaContent(html, 'datePublished') ?? metaContent(html, 'uploadDate') ?? metaContent(html, 'video:release_date'),
+    oembed: abs(href ?? null),
+    tags: (metaContent(html, 'keywords') ?? '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 20),
+  };
+}
+
+/** PT1H2M3S as seconds. */
+function isoDuration(s: string): number | null {
+  const m = /^P(?:T)?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/i.exec(s.trim());
+  if (!m || !(m[1] || m[2] || m[3])) return null;
+  return Math.round(Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0)) || null;
+}
+
+const NO_CAPTIONS_LINK = 'SampForce cannot read what is said in a video on this site. Paste the transcript or your notes below, or write the questions yourself.';
+
+/** A page's details, with its oEmbed details where the page points to them. */
+async function readPage(base: VideoInfo, fetcher: SiteFetcher, url: string): Promise<{ info: VideoInfo; finalUrl: string } | null> {
+  const page = await fetcher.page(url);
+  if (!page) return null;
+  const p = pageDetails(page.html, page.url);
+  const o = p.oembed ? await oembed(fetcher, p.oembed).catch(() => null) : null;
+  const duration = p.durationSeconds ?? (typeof o?.duration === 'number' ? Math.round(o.duration) : null);
+  return {
+    finalUrl: page.url,
+    info: {
+      ...base,
+      title: o?.title ?? p.title,
+      thumbnailUrl: o?.thumbnail_url ?? p.image,
+      author: o?.author_name ?? p.author,
+      durationSeconds: duration,
+      siteName: o?.provider_name ?? p.siteName,
+      ...details(o?.description ?? p.description, duration, o?.upload_date ?? p.publishedAt, p.tags),
+    },
+  };
+}
+
+async function googleDrive(base: VideoInfo, fetcher: SiteFetcher): Promise<VideoLookup> {
+  const read = await readPage(base, fetcher, base.url).catch(() => null);
+  const title = read?.info.title?.replace(/\s+-\s+Google (Drive|Docs|Slides|Sheets)$/i, '').trim() || null;
+  const signIn = !read || /accounts\.google\.com/.test(read.finalUrl);
+  return {
+    info: {
+      ...(read && !signIn ? read.info : base),
+      title: signIn ? null : title?.replace(/\.(mp4|mov|webm|m4v|mkv|avi)$/i, '') ?? null,
+      thumbnailUrl: base.videoId ? `https://drive.google.com/thumbnail?id=${base.videoId}&sz=w640` : null,
+      siteName: 'Google Drive',
+      embeddable: true,
+      captions: 'NOT_AVAILABLE',
+      note: signIn
+        ? 'Google Drive asked for a sign-in, so SampForce could not read this file’s details. Share it as “Anyone with the link” so learners can watch it, and fill in the details below.'
+        : NO_CAPTIONS_LINK,
+    },
+    captions: null,
+  };
+}
+
+async function oneDrive(base: VideoInfo, fetcher: SiteFetcher): Promise<VideoLookup> {
+  const read = await readPage(base, fetcher, base.url).catch(() => null);
+  // A short 1drv.ms link becomes the full address, which the player can embed.
+  const full = read?.finalUrl && read.finalUrl !== base.url ? parseVideoUrl(read.finalUrl) : null;
+  const embed = full?.provider === 'ONEDRIVE' && full.embedUrl !== full.url ? full.embedUrl : base.embedUrl;
+  const signIn = !read || /login\.live\.com|login\.microsoftonline\.com/.test(read.finalUrl);
+  return {
+    info: {
+      ...(read && !signIn ? read.info : base),
+      embedUrl: embed,
+      title: signIn ? null : read!.info.title?.replace(/\.(mp4|mov|webm|m4v|mkv|avi)$/i, '') ?? null,
+      siteName: 'OneDrive',
+      embeddable: embed !== base.url || base.embedUrl !== base.url,
+      captions: 'NOT_AVAILABLE',
+      note: signIn
+        ? 'OneDrive asked for a sign-in, so SampForce could not read this file’s details. Share it so anyone with the link can view it, and fill in the details below.'
+        : NO_CAPTIONS_LINK,
+    },
+    captions: null,
+  };
+}
+
+async function anyPage(base: VideoInfo, fetcher: SiteFetcher): Promise<VideoLookup> {
+  const read = await readPage(base, fetcher, base.url).catch(() => null);
+  if (!read) {
+    return { info: { ...base, siteName: new URL(base.url).hostname.replace(/^www\./, ''), embeddable: false, captions: 'NOT_AVAILABLE', note: 'SampForce could not open this page to read its details. The link is kept and opens for learners; fill in the details below.' }, captions: null };
+  }
+  return {
+    info: { ...read.info, siteName: read.info.siteName ?? new URL(read.finalUrl).hostname.replace(/^www\./, ''), embeddable: false, captions: 'NOT_AVAILABLE', note: NO_CAPTIONS_LINK },
+    captions: null,
+  };
 }

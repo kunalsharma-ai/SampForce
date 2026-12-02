@@ -1,5 +1,6 @@
 import type { Prisma, TenantTx } from '@dealflow/database';
 import {
+  asTranslations,
   type AssignmentRow,
   type CertificateRow,
   type CertificateTemplate,
@@ -14,10 +15,12 @@ import {
   type LessonKind,
   type LessonTextSource,
   type LessonTextStatus,
+  type LessonTranslation,
   type LessonView,
   learningModuleNumber,
   type QuestionDifficulty,
   type QuestionSource,
+  type QuestionTranslation,
   type QuestionType,
   type QuestionView,
   type VideoInfo,
@@ -85,6 +88,7 @@ export function lessonView(l: LessonRec, files: Map<string, FileRec>): LessonVie
     required: l.required,
     allowDownload: l.allowDownload,
     text: { status: l.textStatus as LessonTextStatus, source: (l.textSource as LessonTextSource | null) ?? null, chars: l.text?.length ?? 0, parts: l.textParts ?? null, note: l.textNote ?? null },
+    translations: asTranslations<LessonTranslation>(l.translations),
   };
 }
 
@@ -121,6 +125,7 @@ export function questionView(q: QuestionRec): QuestionView {
     sourceExcerpt: q.sourceExcerpt ?? null,
     approved: q.approved,
     manual: isManualQuestion({ type: q.type as QuestionType, acceptedAnswers: q.acceptedAnswers, options }),
+    translations: asTranslations<QuestionTranslation>(q.translations),
   };
 }
 

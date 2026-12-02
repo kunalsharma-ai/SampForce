@@ -1,6 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { transactionLock, type TenantTx } from '@dealflow/database';
 import {
+  asTranslations,
+  type ContentLanguage,
+  courseLanguages,
+  type ModuleTranslation,
   type AnswerInput,
   type AttemptStatus,
   type AttemptView,
@@ -288,6 +292,9 @@ export class LearningLearnerService {
         totalMarks: r1(questions.reduce((s, q) => s + q.marks, 0)),
         questions: questions.length,
         status: m.status as LearningModuleStatus,
+        contentLanguage: (m.contentLanguage ?? 'en') as ContentLanguage,
+        languages: courseLanguages((m.contentLanguage ?? 'en') as ContentLanguage, asTranslations(m.translations)),
+        translations: asTranslations<ModuleTranslation>(m.translations),
       },
       lessons: lessons.map((l) => {
         const v = lessonView(l, files);
@@ -695,6 +702,7 @@ export class LearningLearnerService {
             id: q.id, tenantId: auth.tenantId, moduleId: m.id, position: q.position, type: q.type, text: q.text, instructions: q.instructions, options: q.options, correctOptionIds: q.correctOptionIds,
             correctBoolean: q.correctBoolean, blanks: q.blanks, pairs: q.pairs, acceptedAnswers: q.acceptedAnswers, rubric: q.rubric, marks: q.marks, difficulty: q.difficulty, explanation: q.explanation,
             required: q.required, lessonId: q.lessonId, source: 'MANUAL', sourceExcerpt: null, approved: true, categoryId: null, createdById: '', createdAt: new Date(), updatedAt: new Date(),
+            translations: (q.translations ?? null) as never,
           }),
         ),
         files: Object.fromEntries([...files.values()].map((f) => [f.id, fileRef(f)])),
