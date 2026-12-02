@@ -8,6 +8,13 @@ import type {
   AttemptView,
   CertificateRow,
   CertificateVerification,
+  CourseProgressView,
+  LearningDashboardView,
+  LearningFeedbackView,
+  LearningLibraryView,
+  LearningNoteRow,
+  NoteExportFormat,
+  PlaylistView,
   GenerateQuestionsInput,
   GenerateResult,
   LearningCategoryRow,
@@ -24,7 +31,7 @@ import type {
   VideoInfo,
 } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from './api';
+import { api, downloadFile } from './api';
 import type { MessageKey } from './i18n';
 
 /*
@@ -116,6 +123,32 @@ export function verifyCertificate(code: string) {
   return api<CertificateVerification>(`/learning/verify/${encodeURIComponent(code)}`);
 }
 
+/** Every course the person can see, take or manage, with playlists (ADR 0109). */
+export function useLibrary() {
+  return useQuery({ queryKey: [...LEARNING_KEY, 'library'], queryFn: () => api<LearningLibraryView>('/learning/library') });
+}
+
+/** The dashboard card: what is assigned to me and what I sent to others. */
+export function useLearningDashboard(enabled = true) {
+  return useQuery({ enabled, queryKey: [...LEARNING_KEY, 'dashboard'], queryFn: () => api<LearningDashboardView>('/learning/dashboard'), staleTime: 30_000 });
+}
+
+/** Who attempted a course, their attempts, marks, notes and feedback. */
+export function useCourseProgress(moduleId: string, enabled = true) {
+  return useQuery({ enabled, queryKey: [...LEARNING_KEY, 'module', moduleId, 'progress'], queryFn: () => api<CourseProgressView>(`/learning/modules/${moduleId}/progress`), retry: false });
+}
+
+/** A person's notes on a course: the caller's own, or (for a manager) someone else's. */
+export function useCourseNotes(moduleId: string, userId?: string, enabled = true) {
+  return useQuery({ enabled, queryKey: [...LEARNING_KEY, 'notes', moduleId, userId ?? 'me'], queryFn: async () => (await api<{ user: { id: string; name: string }; notes: LearningNoteRow[] }>(`/learning/modules/${moduleId}/notes${userId ? `?userId=${userId}` : ''}`)).notes });
+}
+
+/** Downloads notes as a Word document, a text file or a PDF. */
+export function downloadNotes(moduleId: string, format: NoteExportFormat, userId?: string) {
+  const q = new URLSearchParams({ format, ...(userId ? { userId } : {}) });
+  return downloadFile(`/learning/modules/${moduleId}/notes/export?${q}`, `notes.${format}`);
+}
+
 /** A mutation that saves the module and puts the fresh module in the cache. */
 export function useModuleChange<I>(id: string, request: (input: I) => Promise<LearningModuleDetail | (GenerateResult & { module: LearningModuleDetail })>) {
   const qc = useQueryClient();
@@ -169,6 +202,13 @@ export const learningApi = {
   saveSettings: (input: object) => api<LearningSettingsView>('/learning/settings', { method: 'PUT', json: input }),
   revokeCertificate: (id: string, revoked: boolean) => api<CertificateRow>(`/learning/certificates/${id}/revoke`, { method: 'POST', json: { revoked } }),
   removeFromBank: (id: string) => api<void>(`/learning/bank/${id}`, { method: 'DELETE' }),
+  removeModules: (ids: string[]) => api<{ deleted: number; skipped: number }>('/learning/modules/bulk-delete', { method: 'POST', json: { ids } }),
+  saveFeedback: (moduleId: string, input: { rating: number; comment: string | null }) => api<LearningFeedbackView>(`/learning/modules/${moduleId}/feedback`, { method: 'PUT', json: input }),
+  createPlaylist: (input: { title: string; description?: string; color?: string; moduleIds: string[] }) => api<PlaylistView>('/learning/playlists', { method: 'POST', json: input }),
+  updatePlaylist: (id: string, input: { title?: string; description?: string; color?: string; moduleIds?: string[] }) => api<PlaylistView>(`/learning/playlists/${id}`, { method: 'PATCH', json: input }),
+  removePlaylist: (id: string) => api<void>(`/learning/playlists/${id}`, { method: 'DELETE' }),
+  assignPlaylist: (id: string, input: { userIds: string[]; dueAt?: string; mandatory?: boolean; note?: string }) =>
+    api<{ courses: number; assigned: number; already: number; skipped: string[] }>(`/learning/playlists/${id}/assign`, { method: 'POST', json: input }),
   certificate: (id: string) => api<CertificateRow & { verifyUrl: string }>(`/learning/certificates/${id}`),
 };
 

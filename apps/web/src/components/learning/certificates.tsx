@@ -152,7 +152,7 @@ function CertificateDialog({ c, canRevoke, onClose, onChanged }: { c: Certificat
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto">
+      <DialogContent className="top-[4%] max-h-[92dvh] max-w-3xl overflow-y-auto p-5 sm:p-6">
         <DialogTitle className="text-lg font-semibold">{c.moduleTitle}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">{t('Certificate {number} for {name}', { number: c.number, name: c.recipientName })}</DialogDescription>
         <div className="my-4"><CertificateView c={c} verifyUrl={verifyUrl} /></div>

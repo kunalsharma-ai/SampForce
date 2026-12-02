@@ -128,7 +128,7 @@ export function QuestionEditor({ open, onOpenChange, question, lessons, onSave }
   const area = 'w-full rounded-md border bg-surface p-2 text-sm';
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="top-[5%] max-h-[90dvh] max-w-2xl overflow-y-auto p-5 sm:p-6">
         <form onSubmit={save} className="space-y-4" data-question-editor>
           <DialogTitle className="text-lg font-semibold">{question ? t('Edit question') : t('New question')}</DialogTitle>
           <DialogDescription className="sr-only">{t('Write the question and its answer key.')}</DialogDescription>

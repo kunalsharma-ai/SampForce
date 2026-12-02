@@ -240,13 +240,14 @@ export class LearningLearnerService {
 
   private async playerView(tx: TenantTx, c: LearningCaller, m: ModuleRec, a: AssignmentRec | null, preview: boolean): Promise<PlayerView> {
     const tenantId = c.auth.tenantId;
-    const [lessons, questions, attempts, notes, categories, cert] = await Promise.all([
+    const [lessons, questions, attempts, notes, categories, cert, feedback] = await Promise.all([
       tx.learningLesson.findMany({ where: { tenantId, moduleId: m.id }, orderBy: { position: 'asc' } }),
       tx.learningQuestion.findMany({ where: { tenantId, moduleId: m.id, approved: true }, select: { marks: true } }),
       a ? tx.learningAttempt.findMany({ where: { tenantId, assignmentId: a.id }, orderBy: { number: 'asc' } }) : Promise.resolve([] as AttemptRec[]),
       tx.learningNote.findMany({ where: { tenantId, userId: c.auth.userId, moduleId: m.id }, orderBy: { createdAt: 'desc' }, take: 300 }),
       categoriesById(tx, tenantId),
       a?.certificateId ? tx.learningCertificate.findUnique({ where: { id: a.certificateId } }) : Promise.resolve(null),
+      tx.learningFeedback.findUnique({ where: { moduleId_userId: { moduleId: m.id, userId: c.auth.userId } } }),
     ]);
     const files = await filesById(tx, tenantId, lessons.flatMap((l) => [l.fileId, l.captionsFileId]));
     const progress = (a?.lessonProgress ?? {}) as Record<string, LessonState>;
@@ -301,6 +302,7 @@ export class LearningLearnerService {
       attempts: attempts.map((t) => ({ id: t.id, number: t.number, status: t.status as AttemptStatus, percent: t.percent ?? null, passed: t.passed ?? null, submittedAt: t.submittedAt?.toISOString() ?? null })),
       notes: notes.map((n) => ({ id: n.id, lessonId: n.lessonId ?? null, lessonTitle: n.lessonId ? (nameOf.get(n.lessonId) ?? null) : null, body: n.body ?? null, bookmark: n.bookmark, positionSeconds: n.positionSeconds ?? null, createdAt: n.createdAt.toISOString() })),
       certificate: cert ? certificateRow(cert) : null,
+      myFeedback: feedback ? { rating: feedback.rating, comment: feedback.comment ?? null, updatedAt: feedback.updatedAt.toISOString() } : null,
       lastLessonId: a?.lastLessonId ?? null,
       preview,
       requirements: { lessons: required.length, lessonsDone, assessment: questions.length > 0, passingScore: m.passingScore },

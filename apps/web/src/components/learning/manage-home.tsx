@@ -2,13 +2,14 @@
 
 import { LEARNING_MODULE_STATUS_LABEL, type LearningManageView } from '@dealflow/types';
 import { Badge, Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Label, Skeleton } from '@dealflow/ui';
-import { AlertTriangle, Award, BarChart3, BookOpen, CheckCircle2, ClipboardCheck, FileSpreadsheet, Layers, Plus, Settings2, Target, Users, XCircle } from 'lucide-react';
+import { AlertTriangle, Award, BarChart3, BookOpen, CheckCircle2, ClipboardCheck, FileSpreadsheet, Layers, Plus, Settings2, Target, Trash2, Users, XCircle } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { downloadFile } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { learningApi, useCategories, useLearningReport, useManage } from '@/lib/learning';
+import { LEARNING_KEY, learningApi, useCategories, useLearningReport, useManage } from '@/lib/learning';
 import { Bar, CategoryChip, dateText, EmptyState, ErrorLine, LevelBadge, pct, Ring, StatTile, StatusBadge } from './bits';
 
 type Tab = 'modules' | 'people' | 'workspaces' | 'reports';
@@ -95,13 +96,60 @@ export function ManageHome() {
 
 function ModulesTable({ v, onCreate }: { v: LearningManageView; onCreate: () => void }) {
   const t = useT();
+  const qc = useQueryClient();
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   if (!v.modules.length)
     return <EmptyState icon={BookOpen} title={t('No modules yet')} body={t('Create a module from a video link, documents or written lessons, then assign it to your team.')} action={v.canCreate ? <Button onClick={onCreate}><Plus className="size-4" aria-hidden />{t('New module')}</Button> : undefined} />;
+  const editable = v.modules.filter((m) => m.canEdit);
+  const all = editable.length > 0 && editable.every((m) => picked.has(m.id));
+  const flip = (id: string, on: boolean) => setPicked((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+  const removeMany = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await learningApi.removeModules([...picked]);
+      setNotice(t('{n} courses deleted.', { n: out.deleted }));
+      setPicked(new Set());
+      setConfirm(false);
+      await qc.invalidateQueries({ queryKey: LEARNING_KEY });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
+    <div className="space-y-3">
+      {notice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100">{notice}</p>}
+      {picked.size > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-rose-200 bg-surface p-3 shadow-sm dark:border-rose-900" data-manage-bulk-bar>
+          <span className="text-sm font-medium">{t('{n} selected', { n: picked.size })}</span>
+          <div className="ms-auto flex gap-2">
+            <Button variant="ghost" onClick={() => { setPicked(new Set()); setConfirm(false); }}>{t('Clear the selection')}</Button>
+            <Button onClick={() => setConfirm(true)} className="bg-rose-600 text-white hover:bg-rose-700" data-manage-bulk-delete><Trash2 className="size-4" aria-hidden />{t('Delete selected')}</Button>
+          </div>
+          {confirm && (
+            <div role="alertdialog" className="w-full rounded-xl bg-rose-50 p-3 text-sm text-rose-950 dark:bg-rose-950/40 dark:text-rose-100">
+              <p className="font-semibold">{t('Delete {n} courses?', { n: picked.size })}</p>
+              <p>{t('Published courses are deleted too, with everyone’s progress, answers and notes on them. Certificates already issued stay valid. You will be asked for your password.')}</p>
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>{t('Keep them')}</Button>
+                <Button size="sm" onClick={removeMany} disabled={busy} className="bg-rose-600 text-white hover:bg-rose-700" data-manage-bulk-delete-yes>{busy ? t('Deleting…') : t('Yes, delete')}</Button>
+              </div>
+            </div>
+          )}
+          <ErrorLine error={error} />
+        </div>
+      )}
     <div className="overflow-x-auto rounded-2xl border bg-surface">
-      <table className="w-full min-w-[56rem] text-sm">
+      <table className="w-full min-w-[60rem] text-sm">
         <thead className="bg-muted/50 text-start text-xs uppercase tracking-wide text-muted-foreground">
           <tr>
+            <th className="w-10 p-3">{editable.length > 0 && <input type="checkbox" checked={all} onChange={(e) => setPicked(e.target.checked ? new Set(editable.map((m) => m.id)) : new Set())} aria-label={t('Select all I can delete ({n})', { n: editable.length })} className="size-4 accent-rose-600" data-manage-pick-all />}</th>
             <th className="p-3 text-start">{t('Module')}</th>
             <th className="p-3 text-start">{t('Status')}</th>
             <th className="p-3 text-end">{t('Lessons')}</th>
@@ -117,6 +165,7 @@ function ModulesTable({ v, onCreate }: { v: LearningManageView; onCreate: () => 
             const done = m.stats.assigned ? Math.round((m.stats.completed / m.stats.assigned) * 100) : 0;
             return (
               <tr key={m.id} className="hover:bg-muted/30" data-module-row={m.number}>
+                <td className="p-3 align-top">{m.canEdit && <input type="checkbox" checked={picked.has(m.id)} onChange={(e) => flip(m.id, e.target.checked)} aria-label={t('Select {title}', { title: m.title })} className="mt-1 size-4 accent-rose-600" data-manage-pick={m.number} />}</td>
                 <td className="p-3">
                   <Link href={`/app/learning/manage/${m.id}`} className="font-medium hover:underline">{m.title}</Link>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -144,6 +193,7 @@ function ModulesTable({ v, onCreate }: { v: LearningManageView; onCreate: () => 
           })}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }
@@ -363,7 +413,7 @@ function Reports({ v }: { v: LearningManageView }) {
   );
 }
 
-function NewModuleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function NewModuleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const t = useT();
   const router = useRouter();
   const categories = useCategories();
@@ -387,7 +437,7 @@ function NewModuleDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md p-5 sm:p-6">
         <form onSubmit={create} className="space-y-4">
           <DialogTitle className="text-lg font-semibold">{t('New learning module')}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">{t('Start with what it is about. Next you add the learning material, the assignment, the marking and who it goes to.')}</DialogDescription>

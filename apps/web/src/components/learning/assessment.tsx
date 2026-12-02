@@ -208,7 +208,7 @@ function Taker({ moduleId, a, title }: { moduleId: string; a: AttemptView; title
       </div>
 
       <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent className="max-w-md space-y-4">
+        <DialogContent className="max-w-md space-y-4 p-5 sm:p-6">
           <DialogTitle className="text-lg font-semibold">{t('Submit your answers?')}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
             {answered < a.questions.length ? t('You have answered {done} of {all} questions. Unanswered questions get no marks.', { done: answered, all: a.questions.length }) : t('You have answered every question.')}{' '}
