@@ -149,7 +149,7 @@ export class CompanyOAuthService implements OnModuleInit {
     if (!state || state.k !== 'org' || state.exp < Date.now() || state.p !== provider || state.t !== auth.tenantId || state.u !== auth.userId) {
       return this.web('/app/integrations?error=oauth_state_invalid');
     }
-    const back = (qs: string) => this.web(`/app/integrations/connections/${state.i}?${qs}`);
+    const back = (qs: string) => this.web(`/app/integrations?open=org:${state.i}&${qs}`);
     const row = await this.prisma.run(auth, (tx) => tx.orgIntegration.findFirst({ where: { tenantId: auth.tenantId, id: state.i } }));
     if (!row || row.status !== 'CONNECTING') return back('error=oauth_state_invalid');
     const sealed = this.sealed(row);
