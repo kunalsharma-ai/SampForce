@@ -642,6 +642,9 @@ export class LearningLearnerService {
       improve: tot && finished ? improve : [],
       passingScore: m.passingScore,
       passMarks: m.passMarks ?? null,
+      contentLanguage: (m.contentLanguage ?? 'en') as ContentLanguage,
+      // The languages the questions were copied in when the attempt started, so a later change cannot take one away.
+      languages: courseLanguages((m.contentLanguage ?? 'en') as ContentLanguage, Object.fromEntries(snap.flatMap((q) => Object.keys(q.translations ?? {})).map((l) => [l, true]))),
     };
   }
 

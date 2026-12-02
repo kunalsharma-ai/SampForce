@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Confetti } from '@/components/achievements/confetti';
 import { PageHelp } from '@/components/page-help';
 import { useT } from '@/lib/i18n';
-import { certificatePdfUrl, LEARNING_KEY, learningApi, passMarkText, uploadLearningFile, useAttempt, usePlayer } from '@/lib/learning';
+import { certificatePdfUrl, LEARNING_KEY, learningApi, passMarkText, uploadLearningFile, useAttempt, useCourseLanguage, usePlayer } from '@/lib/learning';
+import { attemptIn, LanguageSwitch, playerIn } from './language-switch';
 import { CertificateView } from './certificates';
 import { dateText, ErrorLine, pct, Ring } from './bits';
 
@@ -18,9 +19,14 @@ import { dateText, ErrorLine, pct, Ring } from './bits';
 export function Assessment({ moduleId, attemptId }: { moduleId: string; attemptId: string }) {
   const q = useAttempt(attemptId);
   const player = usePlayer(moduleId);
+  const [lang, setLang] = useCourseLanguage(q.data?.languages ?? [], q.data?.contentLanguage ?? 'en');
+  // The questions and results in the learner's language (ADR 0114); ids and answers are the same in every language.
+  const a = useMemo(() => (q.data ? attemptIn(q.data, lang) : undefined), [q.data, lang]);
+  const title = useMemo(() => (player.data ? playerIn(player.data, lang).module.title : ''), [player.data, lang]);
   if (q.isLoading || player.isLoading) return <Skeleton className="h-[30rem] rounded-3xl" />;
-  if (q.error || !q.data) return <ErrorLine error={q.error ?? new Error()} />;
-  return q.data.status === 'IN_PROGRESS' ? <Taker moduleId={moduleId} a={q.data} title={player.data?.module.title ?? ''} /> : <Result moduleId={moduleId} a={q.data} />;
+  if (q.error || !a) return <ErrorLine error={q.error ?? new Error()} />;
+  const switcher = <LanguageSwitch languages={a.languages ?? []} value={lang} onChange={setLang} />;
+  return a.status === 'IN_PROGRESS' ? <Taker moduleId={moduleId} a={a} title={title} switcher={switcher} /> : <Result moduleId={moduleId} a={a} switcher={switcher} />;
 }
 
 function isAnswered(q: LearnerQuestion, a: AnswerInput | undefined): boolean {
@@ -54,7 +60,7 @@ function useCountdown(expiresAt: string | null): number | null {
   return left;
 }
 
-function Taker({ moduleId, a, title }: { moduleId: string; a: AttemptView; title: string }) {
+function Taker({ moduleId, a, title, switcher }: { moduleId: string; a: AttemptView; title: string; switcher?: React.ReactNode }) {
   const t = useT();
   const qc = useQueryClient();
   const [answers, setAnswers] = useState<Record<string, AnswerInput>>(a.answers ?? {});
@@ -135,6 +141,7 @@ function Taker({ moduleId, a, title }: { moduleId: string; a: AttemptView; title
           <ArrowLeft className="size-4" aria-hidden /> {t('Back to the module')}
         </Link>
         <PageHelp />
+        {switcher}
         <p className="text-xs text-muted-foreground" aria-live="polite">
           {saved === 'saving' ? t('Saving…') : saved === 'saved' ? t('All answers saved') : saved === 'error' ? t('Not saved yet. Trying again…') : ''}
         </p>
@@ -400,7 +407,7 @@ function rememberCelebrated(id: string) {
   }
 }
 
-function Result({ moduleId, a }: { moduleId: string; a: AttemptView }) {
+function Result({ moduleId, a, switcher }: { moduleId: string; a: AttemptView; switcher?: React.ReactNode }) {
   const t = useT();
   const router = useRouter();
   const player = usePlayer(moduleId);
@@ -437,9 +444,12 @@ function Result({ moduleId, a }: { moduleId: string; a: AttemptView }) {
 
   return (
     <div className="space-y-5" data-result={waiting ? 'waiting' : passed ? 'passed' : 'failed'}>
-      <Link href={`/app/learning/${moduleId}`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden /> {t('Back to the module')}
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href={`/app/learning/${moduleId}`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" aria-hidden /> {t('Back to the module')}
+        </Link>
+        {switcher}
+      </div>
       <section className="lrn-hero p-6 sm:p-8" data-tone={waiting ? undefined : passed ? 'pass' : 'fail'}>
         <div className="relative z-10 flex flex-wrap items-center gap-6">
           <Ring percent={waiting ? null : a.percent} size={130} caption={t('Score')} light />

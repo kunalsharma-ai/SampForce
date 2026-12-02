@@ -822,6 +822,9 @@ export interface AttemptView {
   /** What it takes to pass: a percentage, or marks when passMarks is set. */
   passingScore: number;
   passMarks: number | null;
+  /** The language the test is written in and the languages its questions can be read in (ADR 0114). */
+  contentLanguage: ContentLanguage;
+  languages: ContentLanguage[];
 }
 
 export interface PlayerView {

@@ -2,6 +2,7 @@
 
 import {
   ASSIGNMENT_PASTE_PROMPT,
+  CONTENT_LANGUAGE_LABEL,
   GENERATABLE_TYPES,
   LEARNING_LEVEL_LABEL,
   LEARNING_LEVELS,
@@ -42,6 +43,7 @@ import {
   Eye,
   FileUp,
   History,
+  Languages,
   Library,
   Link2,
   MessageSquare,
@@ -69,18 +71,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { formatBytes } from '@/components/forms/upload-zone';
 import { PageHelp } from '@/components/page-help';
 import { useT } from '@/lib/i18n';
-import { clockText, LEARNING_KEY, learningApi, parseClock, passMarkText, uploadLearningFile, useAssignees, useBank, useCategories, useModule, useModuleAssignments } from '@/lib/learning';
+import { clockText, LEARNING_KEY, learningApi, lessonFromVideo, parseClock, passMarkText, uploadLearningFile, useAssignees, useBank, useCategories, useModule, useModuleAssignments } from '@/lib/learning';
 import { CategoryChip, EmptyState, ErrorLine, pct, StatusBadge } from './bits';
+import { CourseLanguages } from './course-languages';
 import { CourseProgress } from './course-progress';
 import { QuestionEditor } from './question-editor';
 
-type Step = 'details' | 'lessons' | 'questions' | 'marking' | 'assign' | 'progress' | 'history';
+type Step = 'details' | 'lessons' | 'questions' | 'languages' | 'marking' | 'assign' | 'progress' | 'history';
 const STEPS: Step[] = ['details', 'lessons', 'questions', 'marking', 'assign'];
 /** The step bar: the building steps, then who attempted the course and how they did (ADR 0109). */
-const BAR: Step[] = [...STEPS, 'progress'];
+const BAR: Step[] = ['details', 'lessons', 'questions', 'languages', 'marking', 'assign', 'progress'];
 
 /** Which steps are finished, for the step bar and to open the module where work is left. */
-function stepsDone(m: LearningModuleDetail): Record<Exclude<Step, 'history' | 'progress'>, boolean> {
+function stepsDone(m: LearningModuleDetail): Record<Exclude<Step, 'history' | 'progress' | 'languages'>, boolean> {
   const approved = m.questionList.filter((q) => q.approved);
   return {
     details: m.title.length >= 3 && !!(m.subject || m.description),
@@ -152,13 +155,14 @@ export function ModuleBuilder({ id }: { id: string }) {
     }
   };
 
-  const done: Record<Exclude<Step, 'history'>, boolean> = { ...stepsDone(m), progress: m.stats.completed > 0 };
+  const done: Record<Exclude<Step, 'history'>, boolean> = { ...stepsDone(m), languages: m.languages.length > 1, progress: m.stats.completed > 0 };
   const pending = m.questionList.filter((x) => !x.approved).length;
   const approvedCount = m.questionList.length - pending;
   const steps: [Exclude<Step, 'history'>, string, string, typeof Video][] = [
     ['details', t('Details'), m.subject || t('Title, subject and about'), Settings2],
     ['lessons', t('Learning material'), t.plural('learning.lessons', m.lessonList.length), BookOpenCheck],
     ['questions', t('Assignment'), pending ? t('{n} to review', { n: pending }) : t.plural('learning.questions', approvedCount), ClipboardList],
+    ['languages', t('Languages'), m.languages.map((l) => CONTENT_LANGUAGE_LABEL[l]).join(' · '), Languages],
     ['marking', t('Marking'), t('Pass mark {score}', { score: passMarkText(m, t) }), Scale],
     ['assign', t('Send to'), t.plural('learning.people', m.stats.assigned), Send],
     ['progress', t('Progress'), t('{done} of {all} completed', { done: m.stats.completed, all: m.stats.assigned }), BarChart3],
@@ -227,7 +231,7 @@ export function ModuleBuilder({ id }: { id: string }) {
       )}
 
       <nav aria-label={t('Steps')} className="lrn-steps" data-steps>
-        <ol role="tablist" className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 md:grid-cols-3 2xl:grid-cols-6">
+        <ol role="tablist" className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2 md:grid-cols-4 2xl:grid-cols-7">
           {steps.map(([key, label, sub, Icon], i) => (
             <li key={key} className="min-w-0">
               <button role="tab" aria-selected={current === key} onClick={() => go(key)} className="lrn-step h-full" data-step={key} data-done={done[key]} data-active={current === key}>
@@ -257,6 +261,7 @@ export function ModuleBuilder({ id }: { id: string }) {
       {current === 'details' && <DetailsForm m={m} busy={busy} onSave={(input) => change(() => learningApi.updateModule(id, input))} />}
       {current === 'lessons' && <Lessons m={m} busy={busy} change={change} quiet={quiet} />}
       {current === 'questions' && <Questions m={m} busy={busy} change={change} quiet={quiet} />}
+      {current === 'languages' && <CourseLanguages m={m} busy={busy} change={change} />}
       {current === 'marking' && <Marking m={m} busy={busy} change={change} />}
       {current === 'assign' && <Assign m={m} change={change} />}
       {current === 'progress' && <CourseProgress moduleId={m.id} />}
@@ -617,7 +622,7 @@ function Lessons({ m, busy, change, quiet }: { m: LearningModuleDetail; busy: bo
         <div className="grid gap-3 sm:grid-cols-3">
           {(
             [
-              ['video', Video, t('Paste a video link'), t('YouTube, Vimeo, Loom, Wistia, Dailymotion or a video file link')],
+              ['video', Video, t('Paste a video link'), t('YouTube, Vimeo, Dailymotion, Google Drive, OneDrive or any link')],
               ['upload', Upload, t('Upload files'), t('Video, audio, PDF, Word, PowerPoint, Excel, images, text')],
               ['text', Type, t('Write a lesson'), t('Text you type or paste here')],
             ] as const
@@ -776,20 +781,39 @@ function AddVideo({ m, change, onDone }: { m: LearningModuleDetail; change: Chan
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const inspect = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const [filled, setFilled] = useState<string[]>([]);
+  const lookUp = async (link: string) => {
     setBusy(true);
     setError(null);
     setInfo(null);
+    setFilled([]);
     try {
-      const v = await learningApi.inspectVideo(url.trim());
+      const v = await learningApi.inspectVideo(link.trim());
       setInfo(v);
-      if (!title) setTitle(v.title ?? '');
+      // Fill in what the link shares, so nothing is typed twice (ADR 0114). Anything already written is kept.
+      const f = lessonFromVideo(v);
+      const got: string[] = [];
+      if (f.title && !title) { setTitle(f.title); got.push(t('title')); }
+      setExtras((x) => ({
+        ...x,
+        comment: x.comment || f.comment,
+        source: x.source || f.source,
+        chapters: x.chapters.length ? x.chapters : f.chapters.map((c) => ({ time: clockText(c.seconds), title: c.title, note: '' })),
+      }));
+      if (f.comment) got.push(t('description'));
+      if (f.chapters.length) got.push(t('{n} timestamps', { n: f.chapters.length }));
+      if (v.durationSeconds) got.push(t('length'));
+      if (v.captions === 'AVAILABLE') got.push(t('captions'));
+      setFilled(got);
     } catch (err) {
       setError(err);
     } finally {
       setBusy(false);
     }
+  };
+  const inspect = (e: React.FormEvent) => {
+    e.preventDefault();
+    void lookUp(url);
   };
   const add = async () => {
     const x = extrasInput(extras, true);
@@ -805,11 +829,28 @@ function AddVideo({ m, change, onDone }: { m: LearningModuleDetail; change: Chan
   };
   return (
     <Panel title={t('Add a video from a link')} onClose={onDone}>
+      <p className="-mt-2 text-sm text-muted-foreground">{t('YouTube, Vimeo, Dailymotion, Loom, Wistia, Google Drive, OneDrive, a video file or any web page. SampForce fills in what the link shares; you can change all of it.')}</p>
       <form onSubmit={inspect} className="flex flex-wrap gap-2">
         <label htmlFor="lrn-video-url" className="sr-only">{t('Video link')}</label>
         <div className="relative min-w-[16rem] flex-1">
           <Link2 className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input id="lrn-video-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" className="ps-9" required />
+          <Input
+            id="lrn-video-url"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onPaste={(e) => {
+              // A pasted link is read straight away.
+              const pasted = e.clipboardData.getData('text').trim();
+              if (/^https?:\/\/\S+$/i.test(pasted)) {
+                e.preventDefault();
+                setUrl(pasted);
+                void lookUp(pasted);
+              }
+            }}
+            placeholder="https://www.youtube.com/watch?v=…"
+            className="ps-9"
+            required
+          />
         </div>
         <Button type="submit" disabled={busy || url.trim().length < 8} data-inspect-video><Search className="size-4" aria-hidden />{busy && !info ? t('Checking…') : t('Check link')}</Button>
       </form>
@@ -827,9 +868,14 @@ function AddVideo({ m, change, onDone }: { m: LearningModuleDetail; change: Chan
               <p className="font-semibold">{info.title ?? t('Untitled video')}</p>
               <p className="text-xs text-muted-foreground">
                 {t.maybe(VIDEO_PROVIDER_LABEL[info.provider])}
+                {info.siteName && info.siteName !== VIDEO_PROVIDER_LABEL[info.provider] ? ` · ${info.siteName}` : ''}
                 {info.author ? ` · ${info.author}` : ''}
                 {info.durationSeconds ? ` · ${t('{n} min', { n: Math.max(1, Math.round(info.durationSeconds / 60)) })}` : ''}
+                {info.publishedAt ? ` · ${new Date(info.publishedAt).toLocaleDateString(t.formatLocale)}` : ''}
               </p>
+              {info.tags && info.tags.length > 0 && <p className="flex flex-wrap gap-1" data-video-tags>{info.tags.slice(0, 8).map((tag) => <span key={tag} className="rounded-full bg-muted px-2 py-0.5 text-[11px]">#{tag}</span>)}</p>}
+              {filled.length > 0 && <p className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-900 dark:bg-violet-950/50 dark:text-violet-100" data-video-filled><Wand2 className="size-3.5" aria-hidden />{t('Filled in from the link: {what}', { what: filled.join(', ') })}</p>}
+              {info.embeddable === false && <p className="text-xs text-muted-foreground" data-video-opens>{t('This site does not let other pages show its videos, so learners open it in a new tab from the lesson.')}</p>}
               {info.captions === 'AVAILABLE' ? (
                 <p className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success" data-captions="available"><CheckCircle2 className="size-3.5" aria-hidden />{t('Captions found: SampForce can draft questions from what is said in the video.')}</p>
               ) : (
