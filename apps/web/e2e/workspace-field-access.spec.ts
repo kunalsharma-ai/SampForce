@@ -34,7 +34,7 @@ test('the Super Workspace hands everything allowed to a manager, and hides or lo
   const token = (await createWorkspaceInPage(page, { type: 'MANAGER', name: 'West India Sales', designation: 'Regional Sales Manager', person: { name: 'Meera Nair', email: `meera.${Date.now()}@example.com` } }))!;
 
   await workspaceAction(page, 'West India Sales', 'Permissions');
-  let dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog');
   await expect(dialog.locator('[data-super-rights]')).toContainText('Your Super Workspace always keeps every right');
   // What the Console keeps back is shown, but cannot be ticked.
   const quotes = dialog.locator('[data-withheld="quotes"]');

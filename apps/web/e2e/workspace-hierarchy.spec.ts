@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { type APIRequestContext, expect, type Locator, type Page, test } from '@playwright/test';
+import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { FEATURE_BY_KEY, FEATURE_KEYS } from '@dealflow/types';
 import { signUp, workspaceAction, perWorkspaceDelete, createWorkspaceInPage } from './helpers';
 
