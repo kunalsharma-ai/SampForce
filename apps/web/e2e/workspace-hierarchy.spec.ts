@@ -77,7 +77,7 @@ test('the Permission Center hands features and actions down, and a manager canno
   // Delete is given workspace by workspace here (W2), so the organisation-wide switch is off.
   await perWorkspaceDelete(page);
   await page.goto('/app/settings');
-  await page.getByRole('link', { name: /^Workspaces/ }).click();
+  await page.getByRole('main').getByRole('link', { name: /^Workspaces/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Workspaces' })).toBeVisible();
 
   const token = (await createWorkspaceInPage(page, { type: 'MANAGER', name: 'West India Sales', designation: 'Regional Sales Manager', person: { name: 'Meera Nair', email: `meera.${Date.now()}@example.com` } }))!;

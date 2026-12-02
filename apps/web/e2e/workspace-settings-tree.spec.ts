@@ -56,7 +56,7 @@ test('settings in nine sections, the workspace tree and changing the password', 
   await axe(page);
 
   // The hierarchy tree: company, Super Workspace, managers, executives.
-  await page.getByRole('link', { name: /^Workspaces/ }).click();
+  await page.getByRole('main').getByRole('link', { name: /^Workspaces/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Workspaces' })).toBeVisible();
   await expect(page.locator('[data-super-banner]')).toContainText('Tree Traders has one Super Workspace, and it is yours.');
   await expect(page.locator('[data-company-node]')).toContainText('Tree Traders');
