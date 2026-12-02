@@ -46,21 +46,25 @@ test('the website is connected by the Super Workspace, enquiries arrive, and one
   // The organisation's Super Workspace connects its own website under API & Integrations (ADR 0105).
   await page.goto('/app/integrations');
   const main = page.getByRole('main');
-  await main.locator('[data-integration="website_enquiries"]').getByRole('link', { name: 'Connect Website enquiries' }).click();
+  // Add a connection opens the list of what the plan includes (ADR 0110); Website enquiries opens its own page.
+  await main.locator('[data-integrations-hub]').getByRole('button', { name: 'Add a connection' }).first().click();
+  await page.getByRole('dialog').locator('[data-add-connection] [data-integration="website_enquiries"]').getByRole('link', { name: 'Connect Website enquiries' }).click();
   await expect(main.getByRole('heading', { level: 1, name: 'Connect Website enquiries' })).toBeVisible();
   await main.getByLabel('Website API address').fill(SITE);
   await main.getByLabel(/^API key/).fill(KEY);
   await main.getByLabel(/Webhook signing secret/).fill(SECRET);
   await main.getByRole('button', { name: 'Test & save' }).click();
-  await expect(page).toHaveURL(/\/app\/integrations\/connections\/.+\?saved=1/);
-  await expect(main.locator('[data-connection-state="connected"]')).toBeVisible();
+  // The saved connection opens in the panel on the Integrations page (ADR 0110).
+  await expect(page).toHaveURL(/\/app\/integrations\?open=org:.+&saved=1$/);
+  const saved = page.getByRole('dialog');
+  await expect(saved.locator('[data-connection-state="connected"]')).toBeVisible();
   await expect(page.locator('body')).not.toContainText(KEY);
-  const hookUrl = (await main.locator('[data-webhook-url] code').textContent())!.trim();
+  const hookUrl = (await saved.locator('[data-webhook-url] code').textContent())!.trim();
   expect(hookUrl).toMatch(/\/api\/v1\/hooks\/website-enquiries\/[0-9a-f-]{36}$/);
   await shot(page, 'website-enquiry-connected', true);
 
   // Connecting switched the section on for the organisation; the first pull brings in the website's history.
-  await main.locator('[data-after-connect]').getByRole('link', { name: 'Open Website Enquiry' }).click();
+  await saved.locator('[data-after-connect]').getByRole('link', { name: 'Open Website Enquiry' }).click();
   await expect(main.getByRole('heading', { level: 1, name: 'Website Enquiry' })).toBeVisible();
   await expect(main.getByText('Live from your website')).toBeVisible();
   await main.getByRole('button', { name: 'Sync now' }).click();
