@@ -41,32 +41,29 @@ test('a connected email server shows in Your connections, set up and managed wit
   await expect(mail.getByText('In use')).toBeVisible();
   await shot(page, '03-smtp-in-panel');
 
-  // Close the panel: the email server is in the list, working, with what was entered.
+  // Close the panel. SMTP and IMAP are managed in Communication Settings (ADR 0116): the server just saved moved there,
+  // and one row here says how many there are, whether they work, and opens that page.
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/app\/integrations$/);
-  const row = hub.locator('[data-connection-row="app:SMTP"]');
+  const row = hub.locator('[data-connection-row="communication:email"]');
   await expect(row).toHaveAttribute('data-connection-state', 'connected');
+  await expect(hub.locator('[data-connection-row="app:SMTP"]')).toHaveCount(0);
   await expect(hub.getByRole('button', { name: /Connections/ })).toContainText('1');
-  await expect(hub.locator('[data-connection-map] [data-map-node="app:SMTP"]')).toBeVisible();
-  await row.getByRole('button', { name: /sales@frequentresearch\.test/ }).click();
+  await expect(hub.locator('[data-connection-map] [data-map-node="communication:email"]')).toBeVisible();
+  await row.getByRole('button', { name: /1 email address/ }).click();
   const entered = row.getByRole('definition');
-  await expect(entered.filter({ hasText: '127.0.0.1:4400' })).toBeVisible();
-  await expect(entered.filter({ hasText: 'Frequent Research <sales@frequentresearch.test>' })).toBeVisible();
-  await expect(entered.filter({ hasText: 'Saved (hidden)' })).toBeVisible();
-  await row.getByRole('button', { name: 'Test now' }).click();
-  await expect(row.locator('[data-test-result="ok"]')).toContainText('It works');
+  await expect(row.getByRole('term').filter({ hasText: 'SMTP connections' })).toBeVisible();
+  await expect(entered.filter({ hasText: /^1$/ }).first()).toBeVisible();
   const results = await new AxeBuilder({ page }).include('[data-integrations-hub]').withTags(['wcag2a', 'wcag2aa']).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
   await shot(page, '04-your-connections', true);
 
-  // Manage opens the same form again in the panel; the map opens it too.
-  await row.getByRole('button', { name: 'Manage sales@frequentresearch.test' }).click();
-  await expect(page).toHaveURL(/\?open=smtp$/);
-  await expect(panel.getByRole('region', { name: 'Your own email server' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await hub.locator('[data-map-node="app:SMTP"]').click();
-  await expect(panel.getByRole('region', { name: 'Your own email server' })).toBeVisible();
-  await page.keyboard.press('Escape');
+  // Open Communication Settings from the row: the server is there as the system sender.
+  await row.getByRole('link', { name: 'Open Communication Settings' }).click();
+  await expect(page).toHaveURL(/\/app\/communication-settings/);
+  await page.getByRole('tab', { name: 'SMTP' }).click();
+  await expect(page.getByText('sales@frequentresearch.test').first()).toBeVisible();
+  await page.goto('/app/integrations');
 
   // Filters: nothing needs attention.
   await hub.getByRole('button', { name: /Needs attention/ }).click();

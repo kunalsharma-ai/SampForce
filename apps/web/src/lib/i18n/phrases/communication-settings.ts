@@ -49,6 +49,7 @@ export const communicationSettings = {
   'Make it the organisation’s default sending account': ['Convertirla en la cuenta de envío predeterminada de la organización', 'En faire le compte d’envoi par défaut de l’organisation', 'Zum Standard-Sendekonto der Organisation machen', 'اجعله حساب الإرسال الافتراضي للمؤسسة'],
   'Activating tests both servers once more, saves the password encrypted and starts checking the inbox.': ['Al activar se prueban ambos servidores una vez más, se guarda la contraseña cifrada y se empieza a revisar la bandeja.', 'L’activation teste encore les deux serveurs, enregistre le mot de passe chiffré et commence à relever la boîte.', 'Beim Aktivieren werden beide Server noch einmal getestet, das Passwort verschlüsselt gespeichert und der Posteingang abgerufen.', 'يختبر التفعيل الخادمين مرة أخرى، ويحفظ كلمة المرور مشفّرة، ويبدأ بفحص الوارد.'],
   'Activate account': ['Activar cuenta', 'Activer le compte', 'Konto aktivieren', 'تفعيل الحساب'],
+  'Open Communication Settings': ['Abrir Ajustes de comunicación', 'Ouvrir Paramètres de communication', 'Kommunikationseinstellungen öffnen', 'فتح إعدادات التواصل'],
   'Signed in. It works.': ['Sesión iniciada. Funciona.', 'Connecté. Ça marche.', 'Angemeldet. Es funktioniert.', 'تم تسجيل الدخول. يعمل.'],
   'Not tested yet.': ['Aún sin probar.', 'Pas encore testé.', 'Noch nicht getestet.', 'لم يُختبر بعد.'],
   'Every {count} minutes': ['Cada {count} minutos', 'Toutes les {count} minutes', 'Alle {count} Minuten', 'كل {count} دقيقة'],
