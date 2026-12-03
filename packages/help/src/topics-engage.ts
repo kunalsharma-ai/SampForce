@@ -229,9 +229,9 @@ export const engageHelp = {
     ],
     how: [
       'Pick a period, then open a company to see each employee, or a person for their full timeline. Opens from Apple Mail Privacy Protection and security scanners are shown as uncertain and are not counted as opened.',
-      'Elige un periodo y abre una empresa para ver a cada empleado, o una persona para ver su historial completo. Las aperturas de la Protección de privacidad de Apple Mail y de los escáneres de seguridad se muestran como inciertas y no cuentan como abiertas.',
-      'Choisissez une période, puis ouvrez une entreprise pour voir chaque employé, ou une personne pour tout son historique. Les ouvertures dues à la protection de la confidentialité d’Apple Mail et aux scanners de sécurité sont marquées incertaines et ne comptent pas comme ouvertes.',
-      'Wählen Sie einen Zeitraum und öffnen Sie eine Firma, um jeden Mitarbeiter zu sehen, oder eine Person für ihren vollständigen Verlauf. Öffnungen durch den Apple-Mail-Datenschutz und Sicherheitsscanner gelten als unsicher und zählen nicht als geöffnet.',
+      'Elige un periodo y abre una empresa para ver a cada empleado, o una persona para ver su historial. Las aperturas de Apple Mail Privacy Protection y de escáneres de seguridad son inciertas y no cuentan como abiertas.',
+      'Choisissez une période, puis ouvrez une entreprise pour voir chaque employé, ou une personne pour son historique. Les ouvertures d’Apple Mail et des scanners de sécurité sont incertaines et ne comptent pas.',
+      'Wählen Sie einen Zeitraum und öffnen Sie eine Firma für jeden Mitarbeiter oder eine Person für ihren Verlauf. Öffnungen durch Apple-Mail-Datenschutz und Sicherheitsscanner gelten als unsicher und zählen nicht.',
       'اختر فترة، ثم افتح شركة لترى كل موظف، أو شخصًا لترى سجله الكامل. تظهر عمليات الفتح من حماية خصوصية Apple Mail وماسحات الأمان على أنها غير مؤكدة ولا تُحسب كفتح.',
     ],
     where: [
