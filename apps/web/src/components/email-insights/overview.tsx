@@ -47,12 +47,12 @@ export function InsightsOverview({ data, interval, onInterval }: { data: EmailIn
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi testId="kpi-sent" label={t('Emails sent')} value={num(x.sent)} sub={t('{people} people at {companies} companies', { people: num(x.people), companies: num(x.companies) })} />
+        <Kpi testId="kpi-sent" label={t('Emails sent')} value={num(x.sent)} sub={t('{people} at {companies}', { people: t.plural('count.insightPeople', x.people), companies: t.plural('count.insightCompanies', x.companies) })} />
         <Kpi testId="kpi-delivered" label={t('Delivered (confirmed)')} value={pctText(r.deliveredConfirmed)} sub={t('{count} confirmed; {accepted} accepted, no bounce yet', { count: num(x.delivered), accepted: num(x.acceptedNoEvidence) })} tone="good" />
-        <Kpi testId="kpi-opened" label={t('Opened')} value={pctText(r.open)} sub={t('{count} emails, {people} people', { count: num(x.opened), people: num(x.peopleOpened) })} />
-        <Kpi testId="kpi-clicked" label={t('Clicked')} value={pctText(r.click)} sub={t('{count} emails', { count: num(x.clicked) })} />
-        <Kpi testId="kpi-replied" label={t('Replied')} value={pctText(r.reply)} sub={t('{count} emails', { count: num(x.replied) })} tone="good" />
-        <Kpi testId="kpi-bounced" label={t('Bounced or rejected')} value={pctText(share(x.softBounced + x.hardBounced + x.rejected, x.sent))} sub={t('{count} emails', { count: num(x.softBounced + x.hardBounced + x.rejected) })} tone={x.hardBounced + x.rejected > 0 ? 'bad' : 'default'} />
+        <Kpi testId="kpi-opened" label={t('Opened')} value={pctText(r.open)} sub={`${t.plural('count.insightEmails', x.opened)} · ${t.plural('count.insightPeople', x.peopleOpened)}`} />
+        <Kpi testId="kpi-clicked" label={t('Clicked')} value={pctText(r.click)} sub={t.plural('count.insightEmails', x.clicked)} />
+        <Kpi testId="kpi-replied" label={t('Replied')} value={pctText(r.reply)} sub={t.plural('count.insightEmails', x.replied)} tone="good" />
+        <Kpi testId="kpi-bounced" label={t('Bounced or rejected')} value={pctText(share(x.softBounced + x.hardBounced + x.rejected, x.sent))} sub={t.plural('count.insightEmails', x.softBounced + x.hardBounced + x.rejected)} tone={x.hardBounced + x.rejected > 0 ? 'bad' : 'default'} />
       </div>
       <p className="text-xs text-muted-foreground">{t('Percentages are of emails sent. Each email is counted once, in one group only.')}</p>
 

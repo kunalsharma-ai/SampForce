@@ -183,16 +183,16 @@ function CompanyDetail({ companyKey }: { companyKey: string }) {
           {c.name}
         </h2>
         <p className="text-sm text-muted-foreground">
-          {t('{emails} emails to {people} employees; last sent {when}.', { emails: num(x.total), people: num(x.people), when: dt.short(c.lastSentAt) })}
+          {t('{emails} to {people}; last sent {when}.', { emails: t.plural('count.insightEmails', x.total), people: t.plural('count.insightEmployees', x.people), when: dt.short(c.lastSentAt) })}
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi label={t('Emails sent')} value={num(x.sent)} sub={t('{count} employees', { count: num(x.people) })} />
-        <Kpi label={t('Employees who opened')} value={num(x.peopleOpened)} sub={t('{count} did not open', { count: num(Math.max(0, x.people - x.peopleOpened - x.peopleBounced)) })} />
-        <Kpi label={t('Opened')} value={pctText(c.rates.open)} sub={t('{count} emails', { count: num(x.opened) })} />
-        <Kpi label={t('Clicked')} value={pctText(c.rates.click)} sub={t('{count} emails', { count: num(x.clicked) })} />
-        <Kpi label={t('Replied')} value={pctText(c.rates.reply)} sub={t('{count} employees', { count: num(x.peopleReplied) })} tone="good" />
-        <Kpi label={t('Bounced or rejected')} value={num(x.softBounced + x.hardBounced + x.rejected)} sub={t('{count} employees', { count: num(x.peopleBounced) })} tone={x.peopleBounced ? 'bad' : 'default'} />
+        <Kpi label={t('Emails sent')} value={num(x.sent)} sub={t.plural('count.insightEmployees', x.people)} />
+        <Kpi label={t('Employees who opened')} value={num(x.peopleOpened)} sub={t.plural('count.insightNotOpened', Math.max(0, x.people - x.peopleOpened - x.peopleBounced))} />
+        <Kpi label={t('Opened')} value={pctText(c.rates.open)} sub={t.plural('count.insightEmails', x.opened)} />
+        <Kpi label={t('Clicked')} value={pctText(c.rates.click)} sub={t.plural('count.insightEmails', x.clicked)} />
+        <Kpi label={t('Replied')} value={pctText(c.rates.reply)} sub={t.plural('count.insightEmployees', x.peopleReplied)} tone="good" />
+        <Kpi label={t('Bounced or rejected')} value={num(x.softBounced + x.hardBounced + x.rejected)} sub={t.plural('count.insightEmployees', x.peopleBounced)} tone={x.peopleBounced ? 'bad' : 'default'} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

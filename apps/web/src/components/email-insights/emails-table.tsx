@@ -128,7 +128,7 @@ export function InsightsEmails() {
           <p className="py-10 text-center text-sm text-muted-foreground">{t('No emails match these filters.')}</p>
         ) : (
           <>
-            <p className="text-xs text-muted-foreground">{t('{count} emails', { count: num(list.data.total) })}</p>
+            <p className="text-xs text-muted-foreground">{t.plural('count.insightEmails', list.data.total)}</p>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1200px] text-sm" data-testid="insight-emails">
                 <caption className="sr-only">{t('Every email')}</caption>
