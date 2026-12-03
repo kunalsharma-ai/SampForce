@@ -409,7 +409,7 @@ export class MailService {
       to: string[]; cc: string[]; bcc: string[]; subject: string; text: string; html?: string; headers?: Record<string, string>;
       attachments: { filename: string; contentType: string; content: Buffer }[]; inReplyTo?: string; references?: string[];
     },
-  ): Promise<{ messageId: string; savedToSent: boolean }> {
+  ): Promise<{ messageId: string; savedToSent: boolean; response: string; rejected: string[] }> {
     const box = sender.mailbox;
     if (box && box.status === 'ERROR' && sender.auth === 'microsoft' && /sign-?in/i.test(box.lastError ?? '')) {
       throw new ConflictException({ code: 'REAUTH_REQUIRED', message: 'Your Microsoft sign-in expired. Sign in with Microsoft again on the Mail settings page.' });
@@ -439,9 +439,13 @@ export class MailService {
     const recipients = [...mail.to, ...mail.cc, ...mail.bcc];
     const viaMailbox = !sender.smtp || sender.smtp.authMethod === 'mailbox' || sender.smtp.authMethod === 'microsoft';
     let transport: Awaited<ReturnType<typeof smtpTransport>> | null = null;
+    let response = '';
+    let rejected: string[] = [];
     try {
       transport = await smtpTransport(this.env, sender.server, sender.login);
-      await transport.sendMail({ envelope: { from: sender.address, to: recipients }, raw });
+      const info = await transport.sendMail({ envelope: { from: sender.address, to: recipients }, raw });
+      response = String(info.response ?? '');
+      rejected = (info.rejected ?? []).map((r: string | { address: string }) => (typeof r === 'string' ? r : r.address));
       if (box && viaMailbox) await this.accounts.recordSend(box, null);
       if (sender.smtp) {
         await this.comm.record(sender.smtp.tenantId, sender.smtp.id, {
@@ -482,7 +486,7 @@ export class MailService {
         this.log.warn({ err: errorMessage(err) }, 'sent, but could not file a copy in Sent');
       }
     }
-    return { messageId, savedToSent };
+    return { messageId, savedToSent, response, rejected };
   }
 
   // ───────────── Helpers ─────────────

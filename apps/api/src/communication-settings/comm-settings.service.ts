@@ -373,7 +373,7 @@ export class CommSettingsService {
         accounts: accounts.length,
         smtp: conns.filter((c) => c.kind === 'SMTP').length,
         imap: conns.filter((c) => c.kind === 'IMAP').length,
-        active: conns.filter((c) => c.status === 'ACTIVE').length,
+        active: accounts.filter((a) => a.status === 'ACTIVE').length,
         inactive: conns.filter((c) => c.status === 'INACTIVE' || c.status === 'SUSPENDED').length,
         failed: failedConn.length,
         managerAccounts: accounts.filter((a) => has(a, 'MANAGER')).length,

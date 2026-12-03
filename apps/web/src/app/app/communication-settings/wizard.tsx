@@ -158,7 +158,7 @@ export function AccountWizard({ caps, onClose }: { caps: CommCapabilities; onClo
 
   return (
     <Dialog open onOpenChange={(o) => !o && !create.isPending && onClose(null)}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-3xl p-6">
         <DialogTitle>{t('Add email account')}</DialogTitle>
         <DialogDescription>{t('Step {n} of {total}: {name}', { n: step + 1, total: STEPS.length, name: stepLabel[current] })}</DialogDescription>
 

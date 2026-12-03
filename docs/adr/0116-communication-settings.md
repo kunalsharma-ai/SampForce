@@ -76,6 +76,25 @@ keeps its hooks and stores the From address actually used. Sync frequency is per
 hours); manual sync, reconnect and test are on every row. Failures are classified (sign-in refused, Microsoft sign-in
 expired, network, certificate, rate limit, mailbox full, server error) with what to do.
 
+**How Mail enforces it** (`?account=<id>` on every `/mail` route; omitted = the person's own mailbox):
+
+| Mail action | Needs |
+| --- | --- |
+| Folder list, message list, sync, load older | `view_inbox` (Sent: `view_sent`); folders the person may not open are left out |
+| Open an email, its body | `read` |
+| Download an attachment | `read` + `download_attachments` |
+| Mark read/unread, flag, move, mark all read | `manage_folders` (on a shared account these change it for everyone, so opening an email does not mark it read) |
+| Delete | `delete` |
+| New email | `send` |
+| Reply to one person / to more than one | `reply` or `reply_all` / `reply_all` (plus `read`) |
+| Forward | `forward` (plus `read`) |
+| Send from another account (`sendingAccountId`) | any sending permission on that account |
+
+A refused action answers 403 `MAIL_PERMISSION` naming the missing permission; an account not given to the person
+answers 404, so its existence is not revealed. `compose` and `edit_drafts` are stored and shown, but Mail has no
+draft editor yet, so they do not unlock anything on their own. Sends from a shared account are written to the
+activity log with who sent them; a suspended SMTP connection stops sending at once while reading continues.
+
 ## Consequences
 
 - Shared mailboxes are read from one synced copy: no duplicate messages, folders or sync runs, whoever reads them.

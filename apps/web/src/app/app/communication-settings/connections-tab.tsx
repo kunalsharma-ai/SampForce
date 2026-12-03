@@ -303,7 +303,7 @@ function ConnectionDialog({ kind, connection: c, caps, onClose }: { kind: 'SMTP'
   const choosable = (workspaces.data ?? []).filter((w) => w.level !== 'EXECUTIVE');
   return (
     <Dialog open onOpenChange={(o) => !o && !save.isPending && onClose()}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl p-6">
         <DialogTitle>{c ? t('Edit {name}', { name: c.name }) : kind === 'SMTP' ? t('Add SMTP connection') : t('Add IMAP connection')}</DialogTitle>
         <DialogDescription>{t('SampForce tests the server before saving. Passwords are encrypted and never shown again.')}</DialogDescription>
         <form

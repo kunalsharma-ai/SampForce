@@ -125,7 +125,7 @@ function AccountDialog({ account: a, caps, onClose }: { account: EmailAccountRow
   const [section, setSection] = useState<'people' | 'settings' | 'workspaces'>('people');
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-w-3xl p-6">
         <div className="flex items-start gap-3 pe-8">
           <ProviderMark provider={a.provider} />
           <div className="min-w-0">
