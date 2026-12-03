@@ -96,8 +96,10 @@ export class MailSyncService {
   ) {}
 
   /** The "Refresh" button and the first sync after connecting. Optionally also a folder the person is looking at. */
-  async syncForUser(auth: AuthContext, folderId?: string): Promise<MailSyncResult> {
-    const conn = await this.accounts.require(auth);
+  async syncForUser(auth: AuthContext, folderId?: string, accountId?: string | null): Promise<MailSyncResult> {
+    const ctx = await this.accounts.context(auth, accountId);
+    this.accounts.assertMay(ctx, 'view_inbox', 'view_sent');
+    const conn = ctx.conn;
     return this.sync(conn.id, conn.tenantId, { trigger: 'manual', folderId });
   }
 
@@ -111,8 +113,10 @@ export class MailSyncService {
   }
 
   /** Fetches the next batch of older messages of one folder. */
-  async loadOlder(auth: AuthContext, folderId: string): Promise<MailSyncResult> {
-    const conn = await this.accounts.require(auth);
+  async loadOlder(auth: AuthContext, folderId: string, accountId?: string | null): Promise<MailSyncResult> {
+    const ctx = await this.accounts.context(auth, accountId);
+    this.accounts.assertMay(ctx, 'view_inbox', 'view_sent');
+    const conn = ctx.conn;
     return this.sync(conn.id, conn.tenantId, { trigger: 'manual', folderId, older: true });
   }
 

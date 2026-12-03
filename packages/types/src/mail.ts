@@ -280,6 +280,11 @@ export const mailSendSchema = z
     /** Answering or forwarding this stored message: threading headers, quoted text and its attachments. */
     inReplyToId: z.string().uuid().optional(),
     forwardOfId: z.string().uuid().optional(),
+    /**
+     * Send from another email account the person may send from (Communication Settings, ADR 0116), e.g. read in one
+     * shared inbox and answer from another address. Omitted: the mailbox being read.
+     */
+    sendingAccountId: z.string().uuid().optional(),
     /** Forward: which of the original's attachments to include (all when omitted). */
     forwardAttachments: z.array(z.number().int().min(0).max(500)).max(100).optional(),
     attachments: z

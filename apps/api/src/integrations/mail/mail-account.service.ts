@@ -1,7 +1,13 @@
-import { BadRequestException, ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { IntegrationConnection, TenantTx } from '@dealflow/database';
+import type { EmailAccess, EmailAccount, EmailConnection, IntegrationConnection, TenantTx } from '@dealflow/database';
 import {
+  COMM_PROVIDER_INFO,
+  type CommProvider,
+  EMAIL_PERMISSION_INFO,
+  EMAIL_PERMISSIONS,
+  type EmailPermission,
+  normalisePermissions,
   type MailAccount,
   type MailConnectInput,
   MAIL_PRESETS,
@@ -39,6 +45,37 @@ interface MailState {
   /** Set when the Super Workspace (or a delegated manager) connects a central mailbox in Communication Settings. */
   c?: { name: string; ws: string | null; sharing: 'SHARED' | 'PRIVATE'; provider: 'microsoft365' | 'outlook' };
 }
+
+/**
+ * Which mailbox a Mail request works on, and what the caller may do there (ADR 0116): their own mailbox (everything),
+ * or a shared email account from Communication Settings (exactly the permissions on their access row).
+ */
+export interface MailContext {
+  conn: IntegrationConnection;
+  perms: Set<EmailPermission>;
+  /** The Communication Settings account, when there is one (always for shared ones). */
+  account: EmailAccount | null;
+  /** The caller's own mailbox (connected under Mail settings). */
+  personal: boolean;
+}
+
+/** How one email goes out: the From address and the SMTP connection that sends it. */
+export interface MailSender {
+  address: string;
+  displayName: string | null;
+  server: MailServer;
+  /** null: a relay without sign-in. */
+  login: MailLogin | null;
+  /** The registry's SMTP connection (health and activity are recorded on it), when there is one. */
+  smtp: EmailConnection | null;
+  /** The mailbox that gets the copy in Sent, when the account has one. */
+  mailbox: IntegrationConnection | null;
+  serverSavesSent: boolean;
+  auth: MailSettings['auth'];
+  preset: MailSettings['preset'];
+}
+
+const ALL_PERMS = new Set<EmailPermission>(EMAIL_PERMISSIONS);
 
 /** host:port:security from the environment (tests only), or null. */
 function serverOverride(v: string | undefined): MailServer | null {
@@ -81,6 +118,126 @@ export class MailAccountService {
     const conn = await this.prisma.run(auth, (tx) => this.find(tx, auth));
     if (!conn) throw new ConflictException({ code: 'MAIL_NOT_CONNECTED', message: 'Connect your mailbox first (Mail > Connect your mailbox).' });
     return conn;
+  }
+
+  /**
+   * The mailbox a Mail request works on (ADR 0116). Without an account: the caller's own mailbox, or else the shared
+   * account they may read (their default first). With one: that account, if it was given to them and is switched on.
+   */
+  async context(auth: AuthContext, accountId?: string | null): Promise<MailContext> {
+    return this.prisma.run(auth, async (tx) => {
+      if (!accountId) {
+        const own = await this.find(tx, auth);
+        if (own) {
+          const account = await tx.emailAccount.findFirst({ where: { tenantId: auth.tenantId, legacyRef: `mailbox:${own.id}` } });
+          return { conn: own, perms: ALL_PERMS, account, personal: true };
+        }
+        const grants = await tx.emailAccess.findMany({ where: { tenantId: auth.tenantId, userId: auth.userId, status: 'ACTIVE' }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] });
+        for (const g of grants) {
+          if (!g.permissions.includes('view_inbox') && !g.permissions.includes('view_sent')) continue;
+          const ctx = await this.shared(tx, auth, g.accountId, g).catch(() => null);
+          if (ctx) return ctx;
+        }
+        throw new ConflictException({ code: 'MAIL_NOT_CONNECTED', message: 'Connect your mailbox first (Mail > Connect your mailbox), or ask your administrator to share an email account with you.' });
+      }
+      return this.shared(tx, auth, accountId, null);
+    });
+  }
+
+  private async shared(tx: TenantTx, auth: AuthContext, accountId: string, grant: EmailAccess | null): Promise<MailContext> {
+    const notShared = () => new NotFoundException({ code: 'NOT_FOUND', message: 'That mailbox is not shared with you.' });
+    const account = await tx.emailAccount.findFirst({ where: { id: accountId, tenantId: auth.tenantId } });
+    if (!account) throw notShared();
+    const access = grant ?? (await tx.emailAccess.findFirst({ where: { tenantId: auth.tenantId, accountId, userId: auth.userId, status: 'ACTIVE' } }));
+    if (!access) throw notShared();
+    if (account.status !== 'ACTIVE') throw new ConflictException({ code: 'ACCOUNT_OFF', message: `${account.name} is switched off in Communication Settings.` });
+    const imap = account.imapId ? await tx.emailConnection.findFirst({ where: { id: account.imapId, tenantId: auth.tenantId } }) : null;
+    if (!imap || !imap.mailboxId) throw new ConflictException({ code: 'NO_INBOX', message: `${account.name} has no inbox (IMAP) connection: it can only send.` });
+    if (imap.status !== 'ACTIVE' && imap.status !== 'ERROR') throw new ConflictException({ code: 'ACCOUNT_OFF', message: `The inbox of ${account.name} is switched off in Communication Settings.` });
+    const conn = await tx.integrationConnection.findFirst({ where: { id: imap.mailboxId, tenantId: auth.tenantId, status: { not: 'DISCONNECTED' } } });
+    if (!conn) throw new ConflictException({ code: 'ACCOUNT_OFF', message: `The inbox of ${account.name} is signed out.` });
+    const personal = account.personalUserId === auth.userId;
+    return { conn, perms: personal ? ALL_PERMS : new Set(normalisePermissions(access.permissions)), account, personal };
+  }
+
+  /** A person's own mailbox as a Mail context, for sends that do not come from a request (CRM emails, sequences). */
+  async ownContext(conn: IntegrationConnection): Promise<MailContext> {
+    const account = await this.prisma.run({ tenantId: conn.tenantId }, (tx) => tx.emailAccount.findFirst({ where: { tenantId: conn.tenantId, legacyRef: `mailbox:${conn.id}` } }));
+    return { conn, perms: ALL_PERMS, account, personal: true };
+  }
+
+  /** Refuses with a clear 403 when the caller lacks a permission on this mailbox (checked on every Mail route). */
+  assertMay(ctx: MailContext, ...anyOf: EmailPermission[]): void {
+    if (anyOf.some((p) => ctx.perms.has(p))) return;
+    const label = anyOf.map((p) => EMAIL_PERMISSION_INFO[p].label.toLowerCase()).join(' or ');
+    throw new ForbiddenException({ code: 'MAIL_PERMISSION', message: `You may not ${label} in ${ctx.account?.name ?? 'this mailbox'}. Ask your administrator if you need to.` });
+  }
+
+  /**
+   * How an email from this mailbox goes out. With `sendingAccountId`, from another account the caller may send from
+   * (one SMTP account for sending, another IMAP account for reading). The registry's SMTP connection wins over the
+   * mailbox's own settings, so a change or suspension in Communication Settings applies at once.
+   */
+  async sender(auth: Pick<AuthContext, 'tenantId' | 'userId'>, ctx: MailContext | null, sendingAccountId?: string | null): Promise<MailSender> {
+    const { account, mailbox } = await this.prisma.run(auth, async (tx) => {
+      if (sendingAccountId && sendingAccountId !== ctx?.account?.id) {
+        const a = await tx.emailAccount.findFirst({ where: { id: sendingAccountId, tenantId: auth.tenantId } });
+        const access = a ? await tx.emailAccess.findFirst({ where: { tenantId: auth.tenantId, accountId: a.id, userId: auth.userId, status: 'ACTIVE' } }) : null;
+        if (!a || (!access && a.personalUserId !== auth.userId)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'That sending account is not shared with you.' });
+        if (a.personalUserId !== auth.userId && !['send', 'reply', 'reply_all', 'forward'].some((p) => access!.permissions.includes(p))) {
+          throw new ForbiddenException({ code: 'MAIL_PERMISSION', message: `You may not send from ${a.name}.` });
+        }
+        if (a.status !== 'ACTIVE') throw new ConflictException({ code: 'ACCOUNT_OFF', message: `${a.name} is switched off in Communication Settings.` });
+        const imap = a.imapId ? await tx.emailConnection.findFirst({ where: { id: a.imapId } }) : null;
+        const mb = imap?.mailboxId ? await tx.integrationConnection.findFirst({ where: { id: imap.mailboxId, status: { not: 'DISCONNECTED' } } }) : null;
+        return { account: a, mailbox: mb };
+      }
+      return { account: ctx?.account ?? null, mailbox: ctx?.conn ?? null };
+    });
+    const smtp = account?.smtpId ? await this.prisma.run(auth, (tx) => tx.emailConnection.findFirst({ where: { id: account.smtpId!, tenantId: auth.tenantId } })) : null;
+    if (account && !smtp && !(ctx?.personal && account.id === ctx.account?.id)) {
+      throw new ConflictException({ code: 'NO_SMTP', message: `${account.name} has no sending (SMTP) connection.` });
+    }
+    if (smtp && smtp.status !== 'ACTIVE' && smtp.status !== 'ERROR') throw new ConflictException({ code: 'ACCOUNT_OFF', message: `Sending from ${account?.name ?? smtp.address} is switched off in Communication Settings.` });
+    const mbSettings = mailbox ? (mailbox.settings as unknown as MailSettings) : null;
+    if (!smtp || smtp.authMethod === 'mailbox' || smtp.authMethod === 'microsoft') {
+      // The mailbox's own sign-in sends (a person's mailbox, or a central one whose SMTP borrows it).
+      const mb = smtp?.mailboxId && smtp.mailboxId !== mailbox?.id ? await this.prisma.run(auth, (tx) => tx.integrationConnection.findFirst({ where: { id: smtp.mailboxId!, status: { not: 'DISCONNECTED' } } })) : mailbox;
+      if (!mb) throw new ConflictException({ code: 'NO_SMTP', message: 'The mailbox this account sends with is signed out.' });
+      let logins: Awaited<ReturnType<MailAccountService['logins']>>;
+      try {
+        logins = await this.logins(mb);
+      } catch (err) {
+        if ((err as { reauth?: boolean }).reauth) throw new ConflictException({ code: 'REAUTH_REQUIRED', message: 'Your Microsoft sign-in expired. Sign in with Microsoft again on the Mail settings page.' });
+        throw err;
+      }
+      const s = mb.settings as unknown as MailSettings;
+      return {
+        address: smtp?.address ?? mb.accountEmail,
+        displayName: smtp?.displayName ?? s.displayName,
+        server: smtp?.host ? { host: smtp.host, port: smtp.port ?? s.smtp.port, security: (smtp.security as MailServer['security']) ?? s.smtp.security } : s.smtp,
+        login: logins.smtp,
+        smtp,
+        mailbox: mb,
+        serverSavesSent: s.serverSavesSent,
+        auth: s.auth,
+        preset: s.preset,
+      };
+    }
+    const own = this.comm.ownServer(smtp);
+    const info = COMM_PROVIDER_INFO[(smtp.provider as CommProvider) in COMM_PROVIDER_INFO ? (smtp.provider as CommProvider) : 'custom'];
+    return {
+      address: smtp.address,
+      displayName: smtp.displayName ?? mbSettings?.displayName ?? null,
+      server: { host: smtp.host ?? '', port: smtp.port ?? 587, security: (smtp.security as MailServer['security']) ?? 'starttls' },
+      login: own.settings.username ? { user: own.settings.username, pass: own.password ?? '' } : null,
+      smtp,
+      // The copy in Sent goes to this account's own mailbox, when it has one.
+      mailbox: mailbox && mailbox.accountEmail === smtp.address ? mailbox : null,
+      serverSavesSent: info.serverSavesSent,
+      auth: 'password',
+      preset: smtp.provider === 'custom' ? 'other' : (smtp.provider as MailSettings['preset']),
+    };
   }
 
   async status(auth: AuthContext): Promise<MailStatus> {

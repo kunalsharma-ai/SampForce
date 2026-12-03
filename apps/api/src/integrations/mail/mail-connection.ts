@@ -69,7 +69,7 @@ export async function closeImap(client: ImapFlow | null | undefined): Promise<vo
 }
 
 /** An SMTP transport to the person's server. The caller must `close()` it. */
-export async function smtpTransport(env: ApiEnv, server: MailServer, login: MailLogin): Promise<Transporter> {
+export async function smtpTransport(env: ApiEnv, server: MailServer, login: MailLogin | null): Promise<Transporter> {
   const target = await resolveServer(env, server);
   return createTransport({
     host: target.address,
@@ -79,7 +79,7 @@ export async function smtpTransport(env: ApiEnv, server: MailServer, login: Mail
     ignoreTLS: server.security === 'none',
     tls: { servername: target.servername },
     name: 'sampforce',
-    auth: login.accessToken ? { type: 'OAuth2', user: login.user, accessToken: login.accessToken } : { user: login.user, pass: login.pass ?? '' },
+    auth: !login ? undefined : login.accessToken ? { type: 'OAuth2', user: login.user, accessToken: login.accessToken } : { user: login.user, pass: login.pass ?? '' },
     connectionTimeout: 20_000,
     greetingTimeout: 15_000,
     socketTimeout: 60_000,
