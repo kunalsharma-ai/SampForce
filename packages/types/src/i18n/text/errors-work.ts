@@ -480,4 +480,8 @@ export const errorsWork = {
   'Only someone who manages marketing can change this template.': ['Solo alguien que gestiona marketing puede cambiar esta plantilla.', 'Seul un responsable marketing peut modifier ce modèle.', 'Nur jemand, der das Marketing verwaltet, kann diese Vorlage ändern.', 'يمكن لمن يدير التسويق فقط تغيير هذا القالب.'],
   'Only people who manage marketing can change or delete activities.': ['Solo quienes gestionan marketing pueden cambiar o eliminar actividades.', 'Seuls les responsables marketing peuvent modifier ou supprimer des activités.', 'Nur wer das Marketing verwaltet, kann Tätigkeiten ändern oder löschen.', 'يمكن لمن يديرون التسويق فقط تغيير الأنشطة أو حذفها.'],
   'There is already an activity called {name}.': ['Ya existe una actividad llamada {name}.', 'Une activité nommée {name} existe déjà.', 'Es gibt bereits eine Tätigkeit namens {name}.', 'يوجد نشاط باسم {name} بالفعل.'],
+  // Email Insights (ADR 0115)
+  'No emails to this company yet.': ['Aún no hay correos a esta empresa.', 'Aucun e-mail à cette entreprise pour l’instant.', 'Noch keine E-Mails an diese Firma.', 'لا رسائل إلى هذه الشركة بعد.'],
+  'No emails to this address yet.': ['Aún no hay correos a esta dirección.', 'Aucun e-mail à cette adresse pour l’instant.', 'Noch keine E-Mails an diese Adresse.', 'لا رسائل إلى هذا العنوان بعد.'],
+  'Only people who manage marketing can change tracking for the workspace.': ['Solo quienes gestionan marketing pueden cambiar el seguimiento del espacio de trabajo.', 'Seuls les responsables marketing peuvent modifier le suivi de l’espace de travail.', 'Nur wer das Marketing verwaltet, kann das Tracking des Workspace ändern.', 'يمكن لمن يديرون التسويق فقط تغيير التتبع في مساحة العمل.'],
 } as const satisfies TextTable;
