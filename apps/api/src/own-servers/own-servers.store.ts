@@ -11,6 +11,7 @@ import { PrismaService } from '../common/prisma.service';
 import { isPrivateAddress } from '../common/net-guard';
 import { explainNetworkError, networkCode } from '../common/network-error';
 import { allowedAddresses, workspaceFetch } from '../common/trusted-targets';
+import { CommStore } from '../communication-settings/comm-store';
 
 /** What is saved for a workspace's own AI providers (ADR 0068). Keys are sealed separately. */
 export interface OwnAiSettings {
@@ -85,6 +86,7 @@ export class OwnServersStore {
     private readonly prisma: PrismaService,
     @Inject(SECRET_BOX) private readonly box: SecretBox,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly comm: CommStore,
   ) {}
 
   async row(tenantId: string, provider: 'AI' | 'SMTP'): Promise<AppConnection | null> {
@@ -142,12 +144,16 @@ export class OwnServersStore {
    * with the name kept for the TLS certificate check.
    */
   async mailer(tenantId: string): Promise<OwnMailer | null> {
-    const row = await this.row(tenantId, 'SMTP');
-    if (!row) return null;
-    const s = row.settings as unknown as OwnEmailSettings;
-    if (!s?.host) return null;
-    const { password } = this.open<OwnEmailSecrets>(row);
-    return this.transportFor(s, password);
+    // Since ADR 0116 the workspace's own email server is the system-sender SMTP connection of Communication Settings.
+    const conn = await this.comm.systemSender(tenantId);
+    if (!conn?.host) return null;
+    const { settings, password } = this.comm.ownServer(conn);
+    return this.transportFor(settings, password);
+  }
+
+  /** Whether the organisation has its own email server (the system-sender SMTP connection, ADR 0116). */
+  async hasEmail(tenantId: string): Promise<boolean> {
+    return !!(await this.comm.systemSender(tenantId))?.host;
   }
 
   async transportFor(s: Omit<OwnEmailSettings, 'lastOkAt' | 'lastError'>, password: string | null): Promise<OwnMailer> {
@@ -173,18 +179,8 @@ export class OwnServersStore {
   }
 
   async recordEmail(tenantId: string, err: Error | null): Promise<void> {
-    await this.prisma.run({ tenantId }, async (tx) => {
-      const row = await tx.appConnection.findUnique({ where: { tenantId_provider: { tenantId, provider: 'SMTP' } } });
-      if (!row) return;
-      const s = row.settings as unknown as OwnEmailSettings;
-      const now = new Date().toISOString();
-      if (err) s.lastError = { at: now, message: err.message.slice(0, 300) };
-      else {
-        const fresh = s.lastOkAt && Date.now() - Date.parse(s.lastOkAt) < FRESH_MS && (!s.lastError || s.lastError.at < s.lastOkAt);
-        if (fresh) return;
-        s.lastOkAt = now;
-      }
-      await tx.appConnection.update({ where: { id: row.id }, data: { settings: s as never, lastUsedAt: new Date() } });
-    });
+    const conn = await this.comm.systemSender(tenantId);
+    if (!conn) return;
+    await this.comm.record(tenantId, conn.id, { ok: !err, message: err?.message, err, what: 'send' });
   }
 }

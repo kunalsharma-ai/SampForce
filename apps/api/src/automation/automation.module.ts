@@ -44,6 +44,6 @@ import { WorkflowsService } from './workflows.service';
     MailSyncService,
     MailService,
   ],
-  exports: [EventRelay, WorkflowExecutor, WebhookDeliverer, ApprovalsService, IntegrationsService, CommunicationService, NotificationsService, MailSyncService],
+  exports: [EventRelay, WorkflowExecutor, WebhookDeliverer, ApprovalsService, IntegrationsService, CommunicationService, NotificationsService, MailSyncService, MailAccountService, MailService],
 })
 export class AutomationModule {}

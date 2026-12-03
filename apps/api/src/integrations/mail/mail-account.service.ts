@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { IntegrationConnection, TenantTx } from '@dealflow/database';
 import {
   type MailAccount,
@@ -21,6 +21,7 @@ import { API_ENV, type ApiEnv } from '../../common/env';
 import { PrismaService } from '../../common/prisma.service';
 import { errorMessage } from '../../worker/queue';
 import { companyApp } from '../oauth-apps';
+import { CommStore } from '../../communication-settings/comm-store';
 import { closeImap, explainImapError, explainSendError, type MailLogin, type MailSecrets, openImap, smtpTransport } from './mail-connection';
 
 /** Scopes for reading and sending a Microsoft mailbox over IMAP and SMTP (not Microsoft Graph). */
@@ -35,6 +36,8 @@ interface MailState {
   name: string | null;
   n: string;
   exp: number;
+  /** Set when the Super Workspace (or a delegated manager) connects a central mailbox in Communication Settings. */
+  c?: { name: string; ws: string | null; sharing: 'SHARED' | 'PRIVATE'; provider: 'microsoft365' | 'outlook' };
 }
 
 /** host:port:security from the environment (tests only), or null. */
@@ -60,6 +63,7 @@ export class MailAccountService {
     private readonly audit: AuditService,
     @Inject(SECRET_BOX) private readonly box: SecretBox,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly comm: CommStore,
   ) {}
 
   /** The permission and the plan feature a person needs for their own mailbox (as for Gmail / Microsoft 365 sync). */
@@ -126,6 +130,7 @@ export class MailAccountService {
     if (MAIL_PRESETS[input.preset].auth === 'microsoft') {
       throw bad('Microsoft no longer accepts passwords for IMAP. Use "Sign in with Microsoft" for Microsoft 365 and Outlook.com.');
     }
+    await this.assertNotSuspended(auth);
     const existing = await this.prisma.run(auth, (tx) => this.find(tx, auth));
     const prior = existing && (existing.settings as unknown as MailSettings)?.auth === 'password' ? this.secrets(existing) : {};
     const password = input.password ?? prior.password ?? null;
@@ -174,7 +179,7 @@ export class MailAccountService {
     return `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/api/v1/integrations/microsoft/callback`;
   }
 
-  async microsoftStart(auth: AuthContext, input: MailMicrosoftStartInput): Promise<{ url: string }> {
+  async microsoftStart(auth: AuthContext, input: MailMicrosoftStartInput, central?: MailState['c']): Promise<{ url: string }> {
     const app = await this.prisma.run(auth, (tx) => this.microsoftApp(tx, auth.tenantId));
     if (!app) {
       throw new ConflictException({
@@ -184,6 +189,7 @@ export class MailAccountService {
     }
     const state = signToken(this.stateSecret(), {
       k: 'mail', t: auth.tenantId, u: auth.userId, preset: input.preset, email: input.email, name: input.displayName || null, n: randomBytes(8).toString('hex'), exp: Date.now() + 10 * 60_000,
+      ...(central ? { c: central } : {}),
     } satisfies MailState);
     const q = new URLSearchParams({
       client_id: app.clientId,
@@ -210,9 +216,11 @@ export class MailAccountService {
 
   /** Finishes Microsoft sign-in and answers where the browser goes next. */
   async completeMicrosoft(auth: AuthContext, q: { code?: string; state?: string; error?: string }, meta: RequestMeta): Promise<string> {
-    const back = `${this.env.PUBLIC_WEB_URL.replace(/\/$/, '')}/app/mail/connect`;
-    const backWith = (code: string, message?: string) => `${back}?error=${encodeURIComponent(code)}${message ? `&message=${encodeURIComponent(message.slice(0, 400))}` : ''}`;
     const state = q.state ? verifyToken<MailState>(this.stateSecret(), q.state) : null;
+    const web = this.env.PUBLIC_WEB_URL.replace(/\/$/, '');
+    const back = state?.c ? `${web}/app/communication-settings` : `${web}/app/mail/connect`;
+    const sep = state?.c ? '?tab=accounts&' : '?';
+    const backWith = (code: string, message?: string) => `${back}${sep}error=${encodeURIComponent(code)}${message ? `&message=${encodeURIComponent(message.slice(0, 400))}` : ''}`;
     if (!state || state.k !== 'mail' || state.exp < Date.now() || state.t !== auth.tenantId || state.u !== auth.userId) return backWith('oauth_state_invalid');
     if (!(await this.allowed(auth))) return backWith('not_allowed');
     if (q.error || !q.code) return backWith(q.error ?? 'missing_code');
@@ -245,6 +253,10 @@ export class MailAccountService {
       // Reading works; sending may still be switched off by the admin. Save, and show what to ask for.
       if (smtp.ok) settings.smtpOkAt = now;
       else settings.smtpError = smtp.message;
+      if (state.c) {
+        const accountId = await this.saveCentral(auth, email, settings, secrets, state.c, meta);
+        return `${back}?tab=accounts&connected=${accountId}${smtp.ok ? '' : '&smtp=blocked'}`;
+      }
       await this.save(auth, email, settings, secrets, meta);
       return `${back}?connected=1${smtp.ok ? '' : '&smtp=blocked'}`;
     } catch (err) {
@@ -428,6 +440,50 @@ export class MailAccountService {
         metadata: { provider: 'IMAP', accountEmail: email, auth: settings.auth, preset: settings.preset as MailPresetKey, imapHost: settings.imap.host, smtpHost: settings.smtp.host }, meta,
       });
     });
+    // Listed in Communication Settings at once (ADR 0116).
+    await this.comm.reconcile(auth.tenantId, { force: true });
+  }
+
+  /** A mailbox the Super Workspace suspended in Communication Settings (ADR 0116) cannot be connected again by its owner. */
+  async assertNotSuspended(auth: AuthContext): Promise<void> {
+    const suspended = await this.prisma.run(auth, async (tx) => {
+      const row = await tx.integrationConnection.findFirst({ where: { tenantId: auth.tenantId, userId: auth.userId, provider: 'IMAP' }, select: { id: true } });
+      if (!row) return false;
+      return !!(await tx.emailConnection.findFirst({ where: { tenantId: auth.tenantId, legacyRef: `mailbox:${row.id}`, status: 'SUSPENDED' }, select: { id: true } }));
+    });
+    if (suspended) throw new ConflictException({ code: 'MAILBOX_SUSPENDED', message: 'Your Super Workspace administrator suspended this mailbox in Communication Settings. Ask them to activate it.' });
+  }
+
+  /**
+   * A central mailbox signed in with Microsoft from Communication Settings (ADR 0116): the mailbox row belongs to no
+   * person, and one Microsoft sign-in serves its IMAP and SMTP connections. Returns the new email account's id.
+   */
+  private async saveCentral(auth: AuthContext, email: string, settings: MailSettings, secrets: MailSecrets, c: NonNullable<MailState['c']>, meta: RequestMeta): Promise<string> {
+    return this.prisma.run(auth, async (tx) => {
+      const imapId = randomUUID();
+      const mailbox = await tx.integrationConnection.create({
+        data: {
+          tenantId: auth.tenantId, userId: `mailbox:${imapId}`, provider: 'IMAP', accountEmail: email, scopes: MICROSOFT_MAIL_SCOPES,
+          credentialsEncrypted: this.box.seal(JSON.stringify(secrets)), settings: { ...settings, syncMinutes: 5, syncSent: true } as never, status: 'CONNECTED', nextSyncAt: new Date(),
+        },
+      });
+      const common = { tenantId: auth.tenantId, address: email, displayName: settings.displayName, provider: c.provider, username: email, mailboxId: mailbox.id, workspaceNodeId: c.ws, createdById: auth.userId, updatedById: auth.userId };
+      const imap = await tx.emailConnection.create({
+        data: { id: imapId, ...common, kind: 'IMAP', name: `${c.name} (IMAP)`, ...settings.imap, authMethod: 'microsoft', status: 'ACTIVE', syncMinutes: 5, syncSent: true, lastTestAt: new Date(), lastOkAt: new Date() },
+      });
+      const smtp = await tx.emailConnection.create({
+        data: {
+          ...common, kind: 'SMTP', name: `${c.name} (SMTP)`, ...settings.smtp, authMethod: 'mailbox', status: settings.smtpError ? 'ERROR' : 'ACTIVE', lastTestAt: new Date(),
+          ...(settings.smtpError ? { lastError: settings.smtpError, lastErrorAt: new Date(), errorKind: 'auth' } : { lastOkAt: new Date() }),
+        },
+      });
+      const account = await tx.emailAccount.create({
+        data: { tenantId: auth.tenantId, name: c.name, address: email, displayName: settings.displayName, provider: c.provider, smtpId: smtp.id, imapId: imap.id, sharing: c.sharing, workspaceNodeId: c.ws, createdById: auth.userId, updatedById: auth.userId },
+      });
+      await tx.emailCommEvent.create({ data: { tenantId: auth.tenantId, accountId: account.id, connectionId: imap.id, kind: 'account_created', summary: `Signed in with Microsoft and added ${c.name} (${email})${settings.smtpError ? '; sending is blocked until Authenticated SMTP is allowed' : ''}`, actorUserId: auth.userId } });
+      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'comm.account_created', entityType: 'email_account', entityId: account.id, metadata: { provider: c.provider, accountEmail: email, auth: 'microsoft' }, meta });
+      return account.id;
+    });
   }
 
   /** Signs out: removes the password or tokens and the synced copies. Emails logged on contacts stay. */
@@ -440,6 +496,7 @@ export class MailAccountService {
       await tx.integrationConnection.update({ where: { id: row.id }, data: { status: 'DISCONNECTED', credentialsEncrypted: '', lastError: null } });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'mail.disconnected', entityType: 'integration', entityId: row.id, metadata: { provider: 'IMAP' }, meta });
     });
+    await this.comm.reconcile(auth.tenantId, { force: true });
     return this.status(auth);
   }
 }

@@ -11,6 +11,7 @@ import { explainNetworkError } from '../common/network-error';
 import { PrismaService } from '../common/prisma.service';
 import { assertWorkspaceUrl, allowedAddresses, workspaceFetch } from '../common/trusted-targets';
 import { MailerService } from '../mail/mailer.service';
+import { CommStore } from '../communication-settings/comm-store';
 import { explainSmtpError, type OwnAiSecrets, type OwnAiSettings, type OwnEmailSecrets, type OwnEmailSettings, OwnServersStore } from './own-servers.store';
 
 const bad = (message: string) => new BadRequestException({ code: 'VALIDATION_FAILED', message });
@@ -29,6 +30,7 @@ export class OwnServersService {
     private readonly store: OwnServersStore,
     private readonly mailer: MailerService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly comm: CommStore,
   ) {}
 
   private async who(tenantId: string, row: AppConnection | null): Promise<string | null> {
@@ -142,32 +144,35 @@ export class OwnServersService {
   }
 
   // Email ---------------------------------------------------------------------------------------------------------
+  // Since ADR 0116 the workspace's own email server is the system-sender SMTP connection of Communication Settings.
+  // These routes stay for older screens and API clients and read and write that connection.
 
   async emailStatus(auth: AuthContext): Promise<OwnEmailStatus> {
-    const row = await this.store.row(auth.tenantId, 'SMTP');
-    const s = row?.settings as unknown as OwnEmailSettings | undefined;
-    const secrets = row ? this.store.open<OwnEmailSecrets>(row) : null;
+    const row = await this.comm.systemSender(auth.tenantId);
+    const own = row ? this.comm.ownServer(row) : null;
+    const who = row?.updatedById ?? row?.createdById;
+    const by = who ? await this.prisma.run(auth, (tx) => tx.user.findFirst({ where: { id: who }, select: { name: true } })) : null;
     return {
-      configured: !!s?.host,
-      host: s?.host ?? null,
-      port: s?.port ?? null,
-      security: s?.security ?? null,
-      username: s?.username ?? null,
-      hasPassword: !!secrets?.password,
-      fromAddress: s?.fromAddress ?? null,
-      fromName: s?.fromName ?? null,
-      lastOkAt: s?.lastOkAt ?? null,
-      lastError: s?.lastError ?? null,
+      configured: !!row?.host,
+      host: row?.host ?? null,
+      port: row?.port ?? null,
+      security: (row?.security as OwnEmailStatus['security']) ?? null,
+      username: row && row.authMethod !== 'none' ? row.username : null,
+      hasPassword: !!own?.password,
+      fromAddress: row?.address ?? null,
+      fromName: row?.displayName ?? null,
+      lastOkAt: row?.lastOkAt?.toISOString() ?? null,
+      lastError: row?.lastError && row.lastErrorAt ? { at: row.lastErrorAt.toISOString(), message: row.lastError } : null,
       sharedAvailable: this.mailer.configured,
       updatedAt: row?.updatedAt.toISOString() ?? null,
-      updatedBy: await this.who(auth.tenantId, row),
+      updatedBy: by?.name ?? null,
     };
   }
 
   /** Saves the server only after it accepted a connection and sign-in, so a typo is caught before an invitation is lost. */
   async saveEmail(auth: AuthContext, input: OwnEmailSaveInput, meta: RequestMeta): Promise<OwnEmailStatus> {
-    const existing = await this.store.row(auth.tenantId, 'SMTP');
-    const priorPassword = existing ? this.store.open<OwnEmailSecrets>(existing).password : null;
+    const existing = await this.comm.systemSender(auth.tenantId);
+    const priorPassword = existing ? this.comm.ownServer(existing).password : null;
     const password = input.password === undefined || input.password === null ? priorPassword : input.password || null;
     const settings: OwnEmailSettings = {
       host: input.host.replace(/^\[|\]$/g, ''),
@@ -180,35 +185,60 @@ export class OwnServersService {
       lastError: null,
     };
     await this.verify(settings, password);
-    settings.lastOkAt = new Date().toISOString();
     const data = {
-      externalAccountId: 'smtp',
-      accountName: `${settings.host}:${settings.port}`,
-      scopes: [],
-      credentialsEncrypted: this.store.seal({ password } satisfies OwnEmailSecrets),
-      settings: settings as never,
-      status: 'CONNECTED' as const,
+      address: settings.fromAddress,
+      displayName: settings.fromName,
+      host: settings.host,
+      port: settings.port,
+      security: settings.security,
+      authMethod: settings.username ? 'password' : 'none',
+      username: settings.username,
+      credentialsEncrypted: this.comm.seal({ password } satisfies OwnEmailSecrets),
+      status: 'ACTIVE',
+      lastOkAt: new Date(),
+      lastTestAt: new Date(),
       lastError: null,
-      connectedById: auth.userId,
+      errorKind: null,
+      updatedById: auth.userId,
     };
     await this.prisma.run(auth, async (tx) => {
-      const row = await tx.appConnection.upsert({ where: { tenantId_provider: { tenantId: auth.tenantId, provider: 'SMTP' } }, create: { tenantId: auth.tenantId, provider: 'SMTP', ...data }, update: data });
-      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'own_email.saved', entityType: 'app_connection', entityId: row.id, metadata: { host: settings.host, port: settings.port, security: settings.security, from: settings.fromAddress }, meta });
+      let id = existing?.id;
+      if (existing) await tx.emailConnection.update({ where: { id: existing.id }, data });
+      else {
+        const hasDefault = !!(await tx.emailConnection.findFirst({ where: { tenantId: auth.tenantId, kind: 'SMTP', isDefault: true }, select: { id: true } }));
+        const row = await tx.emailConnection.create({
+          data: { tenantId: auth.tenantId, kind: 'SMTP', name: 'Workspace email server', provider: 'custom', systemSender: true, isDefault: !hasDefault, createdById: auth.userId, ...data },
+        });
+        await tx.emailAccount.create({
+          data: { tenantId: auth.tenantId, name: 'Workspace email', address: settings.fromAddress, displayName: settings.fromName, provider: 'custom', smtpId: row.id, sharing: 'SHARED', createdById: auth.userId },
+        });
+        id = row.id;
+      }
+      await tx.emailCommEvent.create({ data: { tenantId: auth.tenantId, connectionId: id, kind: 'config_changed', summary: `Saved the workspace email server ${settings.host}:${settings.port}`, actorUserId: auth.userId } });
+      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'own_email.saved', entityType: 'email_connection', entityId: id!, metadata: { host: settings.host, port: settings.port, security: settings.security, from: settings.fromAddress }, meta });
     });
     return this.emailStatus(auth);
   }
 
+  /** Stops using the workspace's own email server: it stays in Communication Settings, switched off, until removed there. */
   async removeEmail(auth: AuthContext, meta: RequestMeta): Promise<OwnEmailStatus> {
-    await this.remove(auth, 'SMTP', 'own_email.removed', meta);
+    const row = await this.comm.systemSender(auth.tenantId);
+    if (row) {
+      await this.prisma.run(auth, async (tx) => {
+        await tx.emailConnection.delete({ where: { id: row.id } });
+        await tx.emailAccount.updateMany({ where: { tenantId: auth.tenantId, smtpId: row.id }, data: { smtpId: null, status: 'INACTIVE' } });
+        await tx.emailCommEvent.create({ data: { tenantId: auth.tenantId, kind: 'deleted', summary: `Removed the workspace email server ${row.host ?? ''}`, actorUserId: auth.userId } });
+        await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'own_email.removed', entityType: 'email_connection', entityId: row.id, metadata: {}, meta });
+      });
+    }
     return this.emailStatus(auth);
   }
 
   /** Signs in and sends one test email to the admin who pressed the button. */
   async testEmail(auth: AuthContext): Promise<OwnServerTestResult> {
-    const row = await this.store.row(auth.tenantId, 'SMTP');
+    const row = await this.comm.systemSender(auth.tenantId);
     if (!row) throw bad('Save your email server first.');
-    const s = row.settings as unknown as OwnEmailSettings;
-    const { password } = this.store.open<OwnEmailSecrets>(row);
+    const { settings: s, password } = this.comm.ownServer(row);
     const me = await this.prisma.user.findUnique({ where: { id: auth.userId }, select: { email: true } });
     let mailer: Awaited<ReturnType<OwnServersStore['transportFor']>> | null = null;
     try {
@@ -219,11 +249,11 @@ export class OwnServersService {
         subject: 'SampForce test email',
         text: `This is a test from SampForce. Email your workspace sends (client portal invitations, replies and password resets) now goes through ${s.host}.`,
       });
-      await this.store.recordEmail(auth.tenantId, null);
+      await this.comm.record(auth.tenantId, row.id, { ok: true, what: 'test', actorUserId: auth.userId, summary: `Sent a test email to ${me!.email}` });
       return { ok: true, message: `The server accepted a test email to ${me!.email}. Check that it arrived (and is not in spam).` };
     } catch (err) {
       const message = err instanceof UnsafeTargetError ? err.message : explainSmtpError(err, s.host, s.port);
-      await this.store.recordEmail(auth.tenantId, new Error(message));
+      await this.comm.record(auth.tenantId, row.id, { ok: false, message, err, what: 'test', actorUserId: auth.userId });
       return { ok: false, message };
     } finally {
       mailer?.close();
@@ -243,7 +273,7 @@ export class OwnServersService {
     }
   }
 
-  private async remove(auth: AuthContext, provider: 'AI' | 'SMTP', action: string, meta: RequestMeta): Promise<void> {
+  private async remove(auth: AuthContext, provider: 'AI', action: string, meta: RequestMeta): Promise<void> {
     await this.prisma.run(auth, async (tx) => {
       const row = await tx.appConnection.findUnique({ where: { tenantId_provider: { tenantId: auth.tenantId, provider } } });
       if (!row) return;

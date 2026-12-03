@@ -1,3 +1,4 @@
+import { CommStore } from '../communication-settings/comm-store';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { type OrgIntegration, Prisma, type TenantTx } from '@dealflow/database';
 import {
@@ -30,7 +31,7 @@ import { PrismaService } from '../common/prisma.service';
 import { inSuperWorkspace } from '../crm/super-workspace';
 import { accessOf, type LiveCatalogue, loadCatalogue } from './catalogue';
 import { IntegrationRunner } from './runner';
-import { apiKeyRow, appRow, catalogueRow, dialerRow, mailboxRow, overviewOf, webhookRow } from './connections-overview';
+import { apiKeyRow, appRow, catalogueRow, communicationRow, dialerRow, mailboxRow, overviewOf, webhookRow } from './connections-overview';
 
 const bad = (message: string, code = 'VALIDATION_FAILED') => new BadRequestException({ code, message });
 const hint = (v: string) => (v.length >= 8 ? `••••${v.slice(-4)}` : '••••');
@@ -88,6 +89,7 @@ export class OrgIntegrationsService {
     private readonly runner: IntegrationRunner,
     @Inject(SECRET_BOX) private readonly box: SecretBox,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly comm: CommStore,
   ) {}
 
   private oauthTester: OAuthTester | null = null;
@@ -239,6 +241,8 @@ export class OrgIntegrationsService {
    * mailboxes, API keys and outgoing webhooks. Only reads; each connection keeps its own setup screen.
    */
   async overview(auth: AuthContext): Promise<ConnectionsOverview> {
+    // SMTP and IMAP live in Communication Settings (ADR 0116): move older rows there before listing.
+    await this.comm.reconcile(auth.tenantId, { force: true });
     return this.prisma.run(auth, async (tx) => {
       await this.superOnly(tx, auth);
       const tenantId = auth.tenantId;
@@ -251,6 +255,7 @@ export class OrgIntegrationsService {
         tx.apiKey.findMany({ where: { tenantId, revokedAt: null } }),
         tx.webhook.findMany({ where: { tenantId, deletedAt: null } }),
       ]);
+      const emailConnections = await tx.emailConnection.findMany({ where: { tenantId }, select: { kind: true, status: true, lastOkAt: true, lastError: true, lastErrorAt: true, address: true, createdAt: true } });
       const ids = new Set<string>();
       for (const r of orgRows) if (r.createdById) ids.add(r.createdById);
       for (const r of apps) ids.add(r.connectedById);
@@ -264,9 +269,10 @@ export class OrgIntegrationsService {
           const e = catalogue.byKey.get(r.key);
           return catalogueRow(r, e, people, r.status === 'DISCONNECTED' ? null : this.webhookUrl(e, r.id));
         }),
-        ...apps.map((r) => appRow(r, people)),
+        ...apps.filter((r) => r.provider !== 'SMTP').map((r) => appRow(r, people)),
         ...dialers.map((r) => dialerRow(r, people)),
-        ...mailboxes.map((r) => mailboxRow(r, people, auth.userId)),
+        ...mailboxes.filter((r) => r.provider !== 'IMAP').map((r) => mailboxRow(r, people, auth.userId)),
+        communicationRow(emailConnections),
         ...keys.map((r) => apiKeyRow(r, people)),
         ...hooks.map((r) => webhookRow(r, people)),
       ]);
