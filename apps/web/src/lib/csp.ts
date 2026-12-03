@@ -9,8 +9,8 @@
  * VIDEO_FRAME_HOSTS and VIDEO_IMAGE_HOSTS in @dealflow/types (csp.test.ts checks), without importing the whole
  * package into the middleware.
  */
-export const LEARNING_FRAME_HOSTS = ['https://www.youtube-nocookie.com', 'https://www.youtube.com', 'https://player.vimeo.com', 'https://www.loom.com', 'https://fast.wistia.net', 'https://www.dailymotion.com'];
-export const LEARNING_IMAGE_HOSTS = ['https://i.ytimg.com', 'https://i.vimeocdn.com', 'https://cdn.loom.com', 'https://embed-ssl.wistia.com', 'https://s1.dmcdn.net', 'https://s2.dmcdn.net'];
+export const LEARNING_FRAME_HOSTS = ['https://www.youtube-nocookie.com', 'https://www.youtube.com', 'https://player.vimeo.com', 'https://www.loom.com', 'https://fast.wistia.net', 'https://www.dailymotion.com', 'https://drive.google.com', 'https://docs.google.com', 'https://onedrive.live.com', 'https://*.sharepoint.com'];
+export const LEARNING_IMAGE_HOSTS = ['https://i.ytimg.com', 'https://i.vimeocdn.com', 'https://cdn.loom.com', 'https://embed-ssl.wistia.com', 'https://s1.dmcdn.net', 'https://s2.dmcdn.net', 'https://drive.google.com', 'https://lh3.googleusercontent.com'];
 
 export function contentSecurityPolicy(nonce: string, opts: { embeddable?: boolean; dev?: boolean; https?: boolean } = {}): string {
   const directives: Record<string, string[]> = {

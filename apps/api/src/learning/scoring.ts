@@ -1,12 +1,16 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import {
+  asTranslations,
+  type ContentLanguage,
   type AnswerInput,
   isManualQuestion,
   type LearnerQuestion,
   normaliseAnswer,
   type QuestionDifficulty,
   type QuestionResult,
+  type QuestionTranslation,
   type QuestionType,
+  type Translations,
 } from '@dealflow/types';
 
 /*
@@ -36,6 +40,8 @@ export interface SnapQuestion {
   required: boolean;
   lessonId: string | null;
   manual: boolean;
+  /** The question in the course's other languages (ADR 0114); absent on attempts taken before. */
+  translations?: Translations<QuestionTranslation>;
 }
 
 export interface StoredResult {
@@ -61,6 +67,7 @@ export interface QuestionSource {
   explanation: string | null;
   required: boolean;
   lessonId: string | null;
+  translations?: unknown;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -84,6 +91,12 @@ export function snapshot(questions: QuestionSource[], shuffle: boolean): SnapQue
     let right = type === 'MATCHING' ? shuffled(pairs).map((p) => ({ id: `r${randomBytes(4).toString('hex')}`, pairId: p.id })) : [];
     // A shuffle that left every item in place would give the answers away.
     if (right.length > 1 && right.every((r, k) => r.pairId === pairs[k]!.id)) right = [...right.slice(1), right[0]!];
+    const translations = asTranslations<QuestionTranslation>(q.translations);
+    const versions = Object.values(translations).filter((v): v is QuestionTranslation => !!v);
+    // A written answer given in any of the course's languages is accepted (ADR 0114).
+    const ownBlanks = (Array.isArray(q.blanks) ? q.blanks : []) as string[][];
+    const blanks = ownBlanks.map((accepted, k) => unique([...accepted, ...versions.flatMap((v) => v.blanks?.[k] ?? [])]));
+    const acceptedAnswers = unique([...q.acceptedAnswers, ...versions.flatMap((v) => v.acceptedAnswers ?? [])]);
     return {
       id: q.id,
       position: i + 1,
@@ -93,10 +106,10 @@ export function snapshot(questions: QuestionSource[], shuffle: boolean): SnapQue
       options,
       correctOptionIds: q.correctOptionIds,
       correctBoolean: q.correctBoolean,
-      blanks: (Array.isArray(q.blanks) ? q.blanks : []) as string[][],
+      blanks,
       pairs,
       right,
-      acceptedAnswers: q.acceptedAnswers,
+      acceptedAnswers,
       rubric: q.rubric,
       marks: q.marks,
       difficulty: q.difficulty as QuestionDifficulty,
@@ -104,26 +117,61 @@ export function snapshot(questions: QuestionSource[], shuffle: boolean): SnapQue
       required: q.required,
       lessonId: q.lessonId,
       manual: isManualQuestion({ type, acceptedAnswers: q.acceptedAnswers, options }),
+      translations,
     };
   });
 }
 
+function unique(list: string[]): string[] {
+  const seen = new Set<string>();
+  return list.filter((x) => {
+    const k = normaliseAnswer(x);
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** The question with its text in one of the course's other languages; ids and the answer key stay the same. */
+export function inQuestionLanguage(q: SnapQuestion, lang: ContentLanguage): SnapQuestion {
+  const v = q.translations?.[lang];
+  if (!v) return q;
+  const pick = (a: string, b: string | null | undefined) => (b && b.trim() ? b : a);
+  return {
+    ...q,
+    text: pick(q.text, v.text),
+    instructions: v.instructions?.trim() ? v.instructions : q.instructions,
+    options: q.options.map((o) => ({ id: o.id, text: pick(o.text, v.options?.[o.id]) })),
+    pairs: q.pairs.map((p) => ({ id: p.id, left: pick(p.left, v.pairs?.[p.id]?.left), right: pick(p.right, v.pairs?.[p.id]?.right) })),
+    blanks: q.blanks.map((b, k) => (v.blanks?.[k]?.length ? [...v.blanks[k]!, ...b] : b)),
+    acceptedAnswers: v.acceptedAnswers?.length ? [...v.acceptedAnswers, ...q.acceptedAnswers] : q.acceptedAnswers,
+    rubric: v.rubric?.trim() ? v.rubric : q.rubric,
+    explanation: v.explanation?.trim() ? v.explanation : q.explanation,
+  };
+}
+
+function languagesOf(q: SnapQuestion): ContentLanguage[] {
+  return Object.keys(q.translations ?? {}).filter((l) => !!q.translations?.[l as ContentLanguage]) as ContentLanguage[];
+}
+
 /** A question as the learner sees it: no answer key. */
 export function learnerQuestion(q: SnapQuestion): LearnerQuestion {
+  const translations: LearnerQuestion['translations'] = {};
+  for (const lang of languagesOf(q)) {
+    const t = learnerText(inQuestionLanguage(q, lang));
+    translations[lang] = t;
+  }
+  return { ...learnerText(q), id: q.id, position: q.position, type: q.type, blanks: q.type === 'FILL_BLANK' ? q.blanks.length : 0, marks: q.marks, required: q.required, manual: q.manual, translations };
+}
+
+function learnerText(q: SnapQuestion): Pick<LearnerQuestion, 'text' | 'instructions' | 'options' | 'left' | 'right'> {
   const byPair = new Map(q.pairs.map((p) => [p.id, p]));
   return {
-    id: q.id,
-    position: q.position,
-    type: q.type,
     text: q.text,
     instructions: q.instructions,
     options: q.options.map((o) => ({ id: o.id, text: o.text })),
     left: q.type === 'MATCHING' ? q.pairs.map((p) => ({ id: p.id, text: p.left })) : [],
     right: q.type === 'MATCHING' ? q.right.map((r) => ({ id: r.id, text: byPair.get(r.pairId)?.right ?? '' })) : [],
-    blanks: q.type === 'FILL_BLANK' ? q.blanks.length : 0,
-    marks: q.marks,
-    required: q.required,
-    manual: q.manual,
   };
 }
 
@@ -260,6 +308,14 @@ export function questionResults(questions: SnapQuestion[], results: Record<strin
       feedback: r?.feedback ?? null,
       correctAnswer: showAnswers ? correctAnswerText(q) : null,
       explanation: showAnswers ? q.explanation : null,
+      translations: showAnswers
+        ? Object.fromEntries(
+            languagesOf(q).map((lang) => {
+              const t = inQuestionLanguage(q, lang);
+              return [lang, { correctAnswer: correctAnswerText(t), explanation: t.explanation }];
+            }),
+          )
+        : {},
     };
   });
 }

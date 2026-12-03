@@ -17,6 +17,7 @@ import {
   Download,
   ExternalLink,
   Lightbulb,
+  Link2,
   Lock,
   MessageSquare,
   NotebookPen,
@@ -30,7 +31,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHelp } from '@/components/page-help';
 import { useT } from '@/lib/i18n';
 import { ApiError } from '@/lib/api';
-import { clockText, fileUrl, LEARNING_KEY, learningApi, minutesText, parseClock, passMarkText, useLessonText, usePlayer } from '@/lib/learning';
+import { clockText, fileUrl, LEARNING_KEY, learningApi, minutesText, parseClock, passMarkText, useCourseLanguage, useLessonText, usePlayer } from '@/lib/learning';
+import { LanguageSwitch, playerIn } from './language-switch';
 import { Bar, dateText, dueText, ErrorLine, MATERIAL_ICON, pct, StatusBadge, useErrorText } from './bits';
 import { NotesDownload, StarInput } from './feedback-notes';
 
@@ -49,7 +51,9 @@ export function LearningPlayer({ moduleId }: { moduleId: string }) {
   const [lessonId, setLessonId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const v = q.data;
+  const [lang, setLang] = useCourseLanguage(q.data?.module.languages ?? [], q.data?.module.contentLanguage ?? 'en');
+  // The course in the learner's language (ADR 0114); what is not translated shows as written.
+  const v = q.data ? playerIn(q.data, lang) : undefined;
 
   useEffect(() => {
     if (v && !lessonId) setLessonId(v.lastLessonId ?? v.lessons.find((l) => !l.done)?.id ?? v.lessons[0]?.id ?? null);
@@ -107,7 +111,8 @@ export function LearningPlayer({ moduleId }: { moduleId: string }) {
           <div className="min-w-0 space-y-2">
             <p className="flex flex-wrap items-center gap-2 font-mono text-xs text-white/75">{v.module.number}{v.module.subject && <span className="lrn-glass rounded-full px-2 py-0.5 font-sans font-semibold text-white" data-player-subject>{v.module.subject}</span>}</p>
             <h2 className="text-2xl font-extrabold tracking-tight">{v.module.title}</h2>
-            {v.module.description && <p className="max-w-2xl text-sm text-white/85">{v.module.description}</p>}
+            {v.module.description && <p className="max-w-2xl whitespace-pre-line text-sm text-white/85">{v.module.description}</p>}
+            <LanguageSwitch languages={v.module.languages} value={lang} onChange={setLang} tone="hero" />
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="lrn-glass inline-flex items-center gap-1 rounded-full px-2.5 py-1"><Clock className="size-3.5" aria-hidden />{minutesText(v.module.estimatedMinutes, t)}</span>
               <span className="lrn-glass rounded-full px-2.5 py-1">{t.plural('learning.lessons', v.lessons.length)}</span>
@@ -413,7 +418,12 @@ function LessonBody({ moduleId, lesson, onProgress, seek }: { moduleId: string; 
     resumed.current = true;
   };
 
-  if (lesson.kind === 'VIDEO' && lesson.video && lesson.video.provider !== 'FILE_LINK') {
+  if (lesson.kind === 'VIDEO' && lesson.video && lesson.video.embeddable === false) {
+    // A site that does not let other pages show it (ADR 0114): the lesson opens it in a new tab.
+    const v = lesson.video;
+    return <OpenLink video={v} title={lesson.title} onOpen={() => onProgress(100)} />;
+  }
+    if (lesson.kind === 'VIDEO' && lesson.video && lesson.video.provider !== 'FILE_LINK') {
     return (
       <div className="aspect-video w-full bg-black">
         <iframe key={seek?.n ?? 0} src={seek ? embedAt(lesson.video.embedUrl, seek.seconds) : lesson.video.embedUrl} title={lesson.title} className="size-full" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
@@ -668,5 +678,32 @@ function Feedback({ moduleId, v }: { moduleId: string; v: PlayerView }) {
       </div>
       <ErrorLine error={error} />
     </section>
+  );
+}
+
+/** A link the lesson opens in a new tab, with what the page says about itself. */
+function OpenLink({ video, title, onOpen }: { video: NonNullable<LessonView['video']>; title: string; onOpen: () => void }) {
+  const t = useT();
+  const [image, setImage] = useState(!!video.thumbnailUrl);
+  return (
+    <div className="grid gap-5 p-6 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-center" data-open-link>
+      {image && video.thumbnailUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- the page's own preview image; hidden when the browser blocks it
+        <img src={video.thumbnailUrl} alt="" className="aspect-video w-full rounded-xl object-cover" onError={() => setImage(false)} />
+      ) : (
+        <div className="lrn-tile-icon grid aspect-video w-full place-items-center rounded-xl"><Link2 className="size-10" aria-hidden /></div>
+      )}
+      <div className="min-w-0 space-y-2">
+        <p className="text-xs text-muted-foreground">{video.siteName ?? new URL(video.url).hostname}</p>
+        <p className="break-words text-lg font-semibold">{video.title ?? title}</p>
+        {video.durationSeconds ? <p className="text-sm text-muted-foreground">{t('{n} min', { n: Math.max(1, Math.round(video.durationSeconds / 60)) })}</p> : null}
+        <Button asChild>
+          <a href={video.url} target="_blank" rel="noopener noreferrer" onClick={onOpen} data-open-link-button>
+            <ExternalLink className="size-4" aria-hidden />{t('Open on {site}', { site: video.siteName ?? new URL(video.url).hostname })}
+          </a>
+        </Button>
+        <p className="text-xs text-muted-foreground">{t('It opens in a new tab. Come back here when you have watched it and mark the lesson done.')}</p>
+      </div>
+    </div>
   );
 }

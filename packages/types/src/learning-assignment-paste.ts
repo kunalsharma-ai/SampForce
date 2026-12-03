@@ -73,17 +73,17 @@ function typeFrom(word: string): QuestionType | null {
   return null;
 }
 
-const QUESTION_RE = /^(?:q(?:uestion)?\s*\.?\s*)?(\d{1,3})\s*(?:[.):\]-]|\s-\s)\s*(.*)$/i;
-const QUESTION_WORD_RE = /^(?:q|question)\s*(\d{1,3})\s*[:.)-]?\s*(.*)$/i;
+const QUESTION_RE = /^(?:(?:q(?:uestion)?|प्रश्न|prashn|prashna|sawal|सवाल)\s*\.?\s*)?(\d{1,3})\s*(?:[.):\]-]|\s-\s)\s*(.*)$/i;
+const QUESTION_WORD_RE = /^(?:q|question|प्रश्न|prashn|prashna|sawal|सवाल)\s*(\d{1,3})\s*[:.)-]?\s*(.*)$/i;
 const OPTION_RE = /^\(?([a-j])\s*[).:\]]\s*(.+)$/i;
 const CHECKBOX_RE = /^[-*•]?\s*\[( |x|X|✓)\]\s*(.+)$/;
-const ANSWER_RE = /^(?:correct\s+)?(?:answers?|ans|answer\s+key|key|correct\s+options?|correct|solution)\s*[:=-]\s*(.*)$/i;
+const ANSWER_RE = /^(?:correct\s+)?(?:answers?|ans|answer\s+key|key|correct\s+options?|correct|solution|उत्तर|सही\s+उत्तर|जवाब|uttar|jawab|sahi\s+(?:uttar|jawab))\s*[:=-]\s*(.*)$/i;
 const TYPE_RE = /^(?:question\s+)?type\s*[:=-]\s*(.+)$/i;
-const MARKS_LINE_RE = /^(?:marks?|points?|score)\s*[:=-]\s*(\d+(?:\.\d+)?)\b.*$/i;
+const MARKS_LINE_RE = /^(?:marks?|points?|score|अंक|ank)\s*[:=-]\s*(\d+(?:\.\d+)?)\b.*$/i;
 const RUBRIC_RE = /^(?:model\s+answer|expected\s+answer|sample\s+answer|suggested\s+answer|ideal\s+answer|marking\s+(?:guide|scheme|criteria|rubric)|rubric|evaluation\s+criteria|key\s+points\s+to\s+look\s+for|what\s+to\s+look\s+for)\s*[:=-]\s*(.*)$/i;
-const EXPLAIN_RE = /^(?:explanation|reason|rationale|why)\s*[:=-]\s*(.*)$/i;
+const EXPLAIN_RE = /^(?:explanation|reason|rationale|why|व्याख्या|कारण|vyakhya|karan|samjhaav)\s*[:=-]\s*(.*)$/i;
 const SECTION_RE = /^(?:section|part)\s+[\w\d]+\b\s*[:.\-–—]?\s*(.*)$/i;
-const MARKS_IN_TEXT_RE = /\s*[[(]\s*(\d+(?:\.\d+)?)\s*(?:marks?|m|points?|pts?)\s*[\])]\s*\.?\s*$|\s+[-–—]\s*(\d+(?:\.\d+)?)\s*(?:marks?|points?|pts?)\s*$/i;
+const MARKS_IN_TEXT_RE = /\s*[[(]\s*(\d+(?:\.\d+)?)\s*(?:marks?|m|points?|pts?|अंक|ank)\s*[\])]\s*\.?\s*$|\s+[-–—]\s*(\d+(?:\.\d+)?)\s*(?:marks?|points?|pts?|अंक|ank)\s*$/i;
 const CORRECT_MARK_RE = /\s*(?:\((?:correct|right|answer)\)|\[(?:correct|right)\]|✓|✔|\(✓\)|\*)\s*$/i;
 
 /** Removes Markdown a writing assistant adds: bold, headings, list bullets, quotes. */
@@ -174,8 +174,8 @@ function lettersOf(answer: string, letters: string[]): string[] | null {
   return [...new Set(out)];
 }
 
-const isTrue = (s: string) => /^(true|t|yes|correct)\.?$/i.test(s.trim());
-const isFalse = (s: string) => /^(false|f|no|incorrect)\.?$/i.test(s.trim());
+const isTrue = (s: string) => /^(true|t|yes|correct|सही|सत्य|हाँ|sahi|sach|haan)\.?$/i.test(s.trim());
+const isFalse = (s: string) => /^(false|f|no|incorrect|गलत|ग़लत|असत्य|नहीं|galat|jhooth|nahi)\.?$/i.test(s.trim());
 
 function readBlock(b: Block, defaultMarks: number): PastedQuestion {
   const raw = b.lines.filter(Boolean).join('\n');

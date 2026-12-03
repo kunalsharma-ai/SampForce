@@ -1,6 +1,6 @@
 'use client';
 
-import { LEARNING_MODULE_STATUS_LABEL, type LearningManageView } from '@dealflow/types';
+import { CONTENT_LANGUAGE_LABEL, CONTENT_LANGUAGES, type ContentLanguage, LEARNING_MODULE_STATUS_LABEL, type LearningManageView, type VideoInfo } from '@dealflow/types';
 import { Badge, Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Label, Skeleton } from '@dealflow/ui';
 import { AlertTriangle, Award, BarChart3, BookOpen, CheckCircle2, ClipboardCheck, FileSpreadsheet, Layers, Plus, Settings2, Target, Trash2, Users, XCircle } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { downloadFile } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { LEARNING_KEY, learningApi, useCategories, useLearningReport, useManage } from '@/lib/learning';
+import { LEARNING_KEY, learningApi, lessonFromVideo, useCategories, useLearningReport, useManage } from '@/lib/learning';
 import { Bar, CategoryChip, dateText, EmptyState, ErrorLine, LevelBadge, pct, Ring, StatTile, StatusBadge } from './bits';
 
 type Tab = 'modules' | 'people' | 'workspaces' | 'reports';
@@ -421,15 +421,41 @@ export function NewModuleDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const [subject, setSubject] = useState('');
   const [about, setAbout] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [language, setLanguage] = useState<ContentLanguage>('en');
+  const [link, setLink] = useState('');
+  const [video, setVideo] = useState<VideoInfo | null>(null);
+  const [looking, setLooking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  /** Starting from a video link fills in the title and about, and adds the video as the first lesson (ADR 0114). */
+  const lookUp = async (raw: string) => {
+    if (raw.trim().length < 8) return;
+    setLooking(true);
+    setError(null);
+    try {
+      const v = await learningApi.inspectVideo(raw.trim());
+      setVideo(v);
+      const f = lessonFromVideo(v);
+      if (f.title) setTitle((x) => x || f.title);
+      if (f.comment) setAbout((x) => x || f.comment.slice(0, 4000));
+    } catch (err) {
+      setVideo(null);
+      setError(err);
+    } finally {
+      setLooking(false);
+    }
+  };
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const m = await learningApi.createModule({ title: title.trim(), ...(subject.trim() ? { subject: subject.trim() } : {}), ...(about.trim() ? { description: about.trim() } : {}), ...(categoryId ? { categoryId } : {}) });
-      router.push(`/app/learning/manage/${m.id}`);
+      const m = await learningApi.createModule({ title: title.trim(), contentLanguage: language, ...(subject.trim() ? { subject: subject.trim() } : {}), ...(about.trim() ? { description: about.trim() } : {}), ...(categoryId ? { categoryId } : {}) });
+      if (video) {
+        const f = lessonFromVideo(video);
+        await learningApi.addLesson(m.id, { title: f.title || title.trim(), kind: 'VIDEO', videoUrl: video.url, ...(f.comment ? { comment: f.comment } : {}), source: f.source, chapters: f.chapters });
+      }
+      router.push(`/app/learning/manage/${m.id}${video ? '?step=lessons' : ''}`);
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -437,10 +463,35 @@ export function NewModuleDialog({ open, onOpenChange }: { open: boolean; onOpenC
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md p-5 sm:p-6">
+      <DialogContent className="top-[5%] max-h-[90dvh] max-w-md overflow-y-auto p-5 sm:p-6">
         <form onSubmit={create} className="space-y-4">
           <DialogTitle className="text-lg font-semibold">{t('New learning module')}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">{t('Start with what it is about. Next you add the learning material, the assignment, the marking and who it goes to.')}</DialogDescription>
+          <div className="space-y-1.5 rounded-xl border border-dashed p-3" data-new-from-link>
+            <Label htmlFor="lrn-new-link">{t('Start from a video link (optional)')}</Label>
+            <div className="flex gap-2">
+              <Input
+                id="lrn-new-link"
+                value={link}
+                onChange={(e) => { setLink(e.target.value); setVideo(null); }}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData.getData('text').trim();
+                  if (/^https?:\/\/\S+$/i.test(pasted)) {
+                    e.preventDefault();
+                    setLink(pasted);
+                    void lookUp(pasted);
+                  }
+                }}
+                placeholder="https://youtu.be/…"
+              />
+              <Button type="button" variant="outline" onClick={() => void lookUp(link)} disabled={looking || link.trim().length < 8} data-new-link-fill>{looking ? t('Checking…') : t('Fill in')}</Button>
+            </div>
+            {video ? (
+              <p className="text-xs text-success" role="status" data-new-link-found>{t('Found “{title}”. The title and about are filled in, and the video becomes the first lesson.', { title: video.title ?? video.url })}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t('YouTube, Vimeo, Dailymotion, Google Drive, OneDrive or any link: SampForce fills in the title, description and chapters for you.')}</p>
+            )}
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="lrn-new-title">{t('Title')}</Label>
             <Input id="lrn-new-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required minLength={3} autoFocus />
@@ -452,6 +503,12 @@ export function NewModuleDialog({ open, onOpenChange }: { open: boolean; onOpenC
           <div className="space-y-1.5">
             <Label htmlFor="lrn-new-about">{t('About')}</Label>
             <textarea id="lrn-new-about" value={about} onChange={(e) => setAbout(e.target.value)} maxLength={4000} rows={3} className="w-full rounded-md border bg-surface p-2 text-sm" placeholder={t('What people learn and why it matters.')} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="lrn-new-lang">{t('Written in')}</Label>
+            <select id="lrn-new-lang" value={language} onChange={(e) => setLanguage(e.target.value as ContentLanguage)} className="h-10 w-full rounded-md border bg-surface px-2 text-sm" data-new-language>
+              {CONTENT_LANGUAGES.map((l) => <option key={l} value={l}>{CONTENT_LANGUAGE_LABEL[l]}</option>)}
+            </select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="lrn-new-cat">{t('Category')}</Label>

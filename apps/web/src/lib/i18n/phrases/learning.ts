@@ -440,7 +440,7 @@ export const learning = {
   '{n} characters': ['{n} caracteres', '{n} caractères', '{n} Zeichen', '{n} حرفًا'],
   'Could not be read for questions': ['No se pudo leer para preguntas', 'Illisible pour les questions', 'Für Fragen nicht lesbar', 'تعذّرت قراءته لصياغة الأسئلة'],
   'Paste a video link': ['Pegar un enlace de vídeo', 'Coller un lien vidéo', 'Videolink einfügen', 'ألصق رابط فيديو'],
-  'YouTube, Vimeo, Loom, Wistia, Dailymotion or a video file link': ['YouTube, Vimeo, Loom, Wistia, Dailymotion o un enlace a un archivo de vídeo', 'YouTube, Vimeo, Loom, Wistia, Dailymotion ou un lien vers un fichier vidéo', 'YouTube, Vimeo, Loom, Wistia, Dailymotion oder ein Link zu einer Videodatei', 'YouTube أو Vimeo أو Loom أو Wistia أو Dailymotion أو رابط ملف فيديو'],
+  'YouTube, Vimeo, Dailymotion, Google Drive, OneDrive or any link': ['YouTube, Vimeo, Dailymotion, Google Drive, OneDrive o cualquier enlace', 'YouTube, Vimeo, Dailymotion, Google Drive, OneDrive ou n’importe quel lien', 'YouTube, Vimeo, Dailymotion, Google Drive, OneDrive oder jeder Link', 'YouTube أو Vimeo أو Dailymotion أو Google Drive أو OneDrive أو أي رابط'],
   'Upload files': ['Subir archivos', 'Envoyer des fichiers', 'Dateien hochladen', 'رفع ملفات'],
   'Video, audio, PDF, Word, PowerPoint, Excel, images, text': ['Vídeo, audio, PDF, Word, PowerPoint, Excel, imágenes, texto', 'Vidéo, audio, PDF, Word, PowerPoint, Excel, images, texte', 'Video, Audio, PDF, Word, PowerPoint, Excel, Bilder, Text', 'فيديو، صوت، PDF، Word، PowerPoint، Excel، صور، نص'],
   'Write a lesson': ['Escribir una lección', 'Rédiger une leçon', 'Lektion schreiben', 'اكتب درسًا'],

@@ -14,6 +14,6 @@ import { LearningRemindersService } from './reminders.service';
 @Module({
   controllers: [LearningController, LearningLibraryController, LearningVerifyController],
   providers: [LearningModulesService, LearningLibraryService, LearningFilesService, LearningLearnerService, LearningManageService, LearningCertificatesService, LearningRemindersService, NotificationsService],
-  exports: [LearningRemindersService],
+  exports: [LearningRemindersService, LearningModulesService],
 })
 export class LearningModule {}

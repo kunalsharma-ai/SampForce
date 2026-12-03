@@ -13,10 +13,28 @@ export const SALES_TEXT = readFileSync(join(__dirname, '../../src/learning/fixtu
 export const VIDEO_WITH_CAPTIONS = 'https://www.youtube.com/watch?v=SalesTrain01';
 export const VIDEO_WITHOUT_CAPTIONS = 'https://youtu.be/NoCaption01';
 
+/** What the made-up channel wrote under its video: a summary, chapters and links (ADR 0114). */
+export const YT_DESCRIPTION = `How to keep a sales conversation on the buyer's needs.
+
+Chapters:
+0:00 Introduction
+1:15 Ask before you pitch
+5:30 Handling price objections
+10:02 Closing the call
+
+Download the checklist: https://example.org/checklist
+#sales #training`;
+
+/** A Google Drive file, a Dailymotion video and an ordinary page with Open Graph tags and an oEmbed link. */
+export const DRIVE_LINK = 'https://drive.google.com/file/d/DriveVideo0123456/view?usp=sharing';
+export const DAILYMOTION_LINK = 'https://www.dailymotion.com/video/x8sales1';
+export const PAGE_LINK = 'https://training.example.org/videos/objections';
+
 const player = (id: string, title: string, tracks: object[]) =>
   `<!doctype html><html><head><title>${title} - YouTube</title></head><body><script>var ytInitialPlayerResponse = ${JSON.stringify({
     playabilityStatus: { status: 'OK' },
-    videoDetails: { videoId: id, title, lengthSeconds: '754', author: 'SampForce Academy', thumbnail: { thumbnails: [{ url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg?sqp=x`, width: 480 }] } },
+    videoDetails: { videoId: id, title, lengthSeconds: '754', author: 'SampForce Academy', shortDescription: YT_DESCRIPTION, keywords: ['sales', 'objections'], thumbnail: { thumbnails: [{ url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg?sqp=x`, width: 480 }] } },
+    microformat: { playerMicroformatRenderer: { publishDate: '2026-10-05' } },
     captions: tracks.length ? { playerCaptionsTracklistRenderer: { captionTracks: tracks } } : undefined,
   })};var meta = {};</script></body></html>`;
 
@@ -49,6 +67,25 @@ export async function startLearningVideoFixture(): Promise<LearningVideoFixture>
     }
     if (u.pathname === '/site/www.youtube.com/api/timedtext' && u.searchParams.get('v') === 'SalesTrain01') {
       return send(200, 'application/json', json3(SALES_TEXT));
+    }
+    if (u.pathname === '/site/drive.google.com/file/d/DriveVideo0123456/view') {
+      return send(200, 'text/html', '<html><head><meta property="og:title" content="Onboarding call.mp4 - Google Drive"><meta property="og:description" content="Recorded onboarding call for new sales executives."></head><body></body></html>');
+    }
+    if (u.pathname === '/site/api.dailymotion.com/video/x8sales1') {
+      return send(200, 'application/json', JSON.stringify({ title: 'Cold calling in five steps', description: 'Five steps.\n00:00 Open\n01:30 Ask\n03:10 Close', duration: 300, thumbnail_720_url: 'https://s1.dmcdn.net/v/x8sales1/720', 'owner.screenname': 'Sales Lab', created_time: 1764547200, tags: ['calling'] }));
+    }
+    if (u.pathname === '/site/training.example.org/videos/objections') {
+      return send(200, 'text/html', `<html><head><title>ignored</title>
+        <meta property="og:title" content="Objections &amp; answers">
+        <meta property="og:description" content="Twelve objections and how to answer them.&#10;0:00 Start&#10;2:40 Price&#10;6:15 Timing">
+        <meta property="og:image" content="/img/objections.jpg">
+        <meta property="og:site_name" content="Training Hub">
+        <meta property="video:duration" content="540">
+        <link rel="alternate" type="application/json+oembed" href="https://training.example.org/oembed?url=objections">
+      </head><body>Video</body></html>`);
+    }
+    if (u.pathname === '/site/training.example.org/oembed') {
+      return send(200, 'application/json', JSON.stringify({ title: 'Objections and answers', author_name: 'Training Hub team', provider_name: 'Training Hub' }));
     }
     send(404, 'text/plain', 'not found');
   });

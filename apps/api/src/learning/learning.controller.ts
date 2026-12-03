@@ -2,6 +2,10 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, ParseUUID
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import {
+  CONTENT_LANGUAGES,
+  type ContentLanguage,
+  type CourseTranslationInput,
+  courseTranslationSchema,
   type AssignModuleInput,
   assignModuleSchema,
   type AssignmentUpdateInput,
@@ -63,6 +67,7 @@ import { LearningModulesService } from './modules.service';
 const uuid = new ParseUUIDPipe();
 const submitSchema = z.object({ answers: saveAnswersSchema.shape.answers.optional() }).strict();
 const revokeSchema = z.object({ revoked: z.boolean() }).strict();
+const langPipe = new ZodPipe(z.enum(CONTENT_LANGUAGES));
 
 /** One part of an upload as the raw request body. */
 async function readPart(req: Request): Promise<Buffer> {
@@ -302,6 +307,18 @@ export class LearningController {
   @HttpCode(204)
   remove(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
     return this.modules.remove(auth, id, meta);
+  }
+
+  /** One language version of the course (ADR 0114): its text, lessons and questions in Hindi, Hinglish or English. */
+  @Put('modules/:id/translations/:lang')
+  saveTranslation(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Param('lang', langPipe) lang: ContentLanguage, @Body(new ZodPipe(courseTranslationSchema)) body: CourseTranslationInput, @Meta() meta: RequestMeta) {
+    return this.modules.saveTranslation(auth, id, lang, body, meta);
+  }
+
+  @NoPasswordConfirmation('Editing a course: one language version is taken off; the original text and every result are kept')
+  @Delete('modules/:id/translations/:lang')
+  removeTranslation(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Param('lang', langPipe) lang: ContentLanguage, @Meta() meta: RequestMeta) {
+    return this.modules.removeTranslation(auth, id, lang, meta);
   }
 
   @Post('video/inspect')

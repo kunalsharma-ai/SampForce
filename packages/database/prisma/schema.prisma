@@ -6535,6 +6535,10 @@ model LearningModule {
   remindOnDueDay     Boolean   @default(true) @map("remind_on_due_day")
   overdueEveryDays   Int?      @map("overdue_every_days")
   publishedAt        DateTime? @map("published_at")
+  /// The language the course is written in: en, hi or hinglish (ADR 0114).
+  contentLanguage    String    @default("en") @map("content_language")
+  /// The course text in other languages: { [lang]: { title, description, ... } } (ADR 0114).
+  translations       Json?
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
@@ -6576,6 +6580,8 @@ model LearningLesson {
   text           String?
   textParts      Int?     @map("text_parts")
   textNote       String?  @map("text_note")
+  /// The lesson in other languages: { [lang]: { title, body, comment, keyNotes } } (ADR 0114).
+  translations   Json?
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
@@ -6647,6 +6653,8 @@ model LearningQuestion {
   sourceExcerpt    String?  @map("source_excerpt")
   approved         Boolean  @default(true)
   categoryId       String?  @map("category_id")
+  /// The question in other languages, keyed by option, pair and blank so marks map across (ADR 0114).
+  translations     Json?
   createdById      String   @map("created_by_id")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")

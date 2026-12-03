@@ -30,7 +30,9 @@ import type {
   QuestionView,
   VideoInfo,
 } from '@dealflow/types';
+import { CONTENT_LANGUAGES, type ContentLanguage, type CourseTranslationInput, descriptionSummary, VIDEO_PROVIDER_LABEL } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
 import { api, downloadFile } from './api';
 import type { MessageKey } from './i18n';
 
@@ -181,6 +183,10 @@ export const learningApi = {
   setMarks: (id: string, input: { all?: number; each?: Record<string, number> }) => api<LearningModuleDetail>(`/learning/modules/${id}/question-marks`, { method: 'PUT', json: input }),
   importQuestions: (id: string, questions: QuestionInput[], replace: boolean) => api<LearningModuleDetail>(`/learning/modules/${id}/questions/import`, { method: 'POST', json: { questions, replace } }),
   tidyAssignment: (id: string, text: string) => api<{ text: string }>(`/learning/modules/${id}/assignment-ai`, { method: 'POST', json: { text } }),
+  // Course languages (ADR 0114)
+  saveTranslation: (id: string, lang: ContentLanguage, input: CourseTranslationInput) => api<LearningModuleDetail>(`/learning/modules/${id}/translations/${lang}`, { method: 'PUT', json: input }),
+  removeTranslation: (id: string, lang: ContentLanguage) => api<LearningModuleDetail>(`/learning/modules/${id}/translations/${lang}`, { method: 'DELETE' }),
+  translate: (id: string, from: ContentLanguage, to: ContentLanguage) => api<{ translation: CourseTranslationInput; translated: number; total: number }>(`/learning/modules/${id}/translate`, { method: 'POST', json: { from, to } }),
   generate: (id: string, input: GenerateQuestionsInput) => api<GenerateResult & { module: LearningModuleDetail }>(`/learning/modules/${id}/generate`, { method: 'POST', json: input }),
   saveToBank: (id: string, questionIds: string[]) => api<{ saved: number }>(`/learning/modules/${id}/bank`, { method: 'POST', json: { questionIds } }),
   copyFromBank: (id: string, questionIds: string[]) => api<LearningModuleDetail>(`/learning/modules/${id}/questions/from-bank`, { method: 'POST', json: { questionIds } }),
@@ -275,3 +281,46 @@ export function passMarkText(m: { passingScore: number; passMarks: number | null
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+// ───────────── Course languages (ADR 0114) ─────────────
+
+const LANG_KEY = 'sampforce:learning-lang';
+
+/**
+ * The language a learner reads courses in, remembered on this device. A course without that language shows its own;
+ * the choice is kept so the next course opens in it too.
+ */
+export function useCourseLanguage(languages: ContentLanguage[], base: ContentLanguage): [ContentLanguage, (l: ContentLanguage) => void] {
+  const [wanted, setWanted] = useState<ContentLanguage | null>(null);
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(LANG_KEY);
+      if (saved && (CONTENT_LANGUAGES as readonly string[]).includes(saved)) setWanted(saved as ContentLanguage);
+    } catch {
+      // Storage can be blocked; the course's own language is used.
+    }
+  }, []);
+  const choose = useCallback((l: ContentLanguage) => {
+    setWanted(l);
+    try {
+      window.localStorage.setItem(LANG_KEY, l);
+    } catch {
+      // Not remembered, but still switched.
+    }
+  }, []);
+  return [wanted && languages.includes(wanted) ? wanted : base, choose];
+}
+
+/**
+ * What a pasted link fills in on a lesson (ADR 0114): the title, the description as the lesson's "about", the
+ * chapters from its timestamps, and where it comes from. Everything stays editable before it is saved.
+ */
+export function lessonFromVideo(info: VideoInfo): { title: string; comment: string; source: string; chapters: { seconds: number; title: string }[] } {
+  const where = info.author && info.siteName && info.author !== info.siteName ? `${info.author} · ${info.siteName}` : (info.author ?? info.siteName ?? VIDEO_PROVIDER_LABEL[info.provider]);
+  return {
+    title: (info.title ?? '').slice(0, 160),
+    comment: descriptionSummary(info.description, 2000) ?? '',
+    source: `${where} · ${info.url}`.slice(0, 500),
+    chapters: (info.chapters ?? []).slice(0, 50).map((c) => ({ seconds: c.seconds, title: c.title.slice(0, 160) })),
+  };
+}

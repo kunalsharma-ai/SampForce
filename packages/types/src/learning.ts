@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CONTENT_LANGUAGES, type ContentLanguage, type LessonTranslation, type ModuleTranslation, type QuestionTranslation, type Translations } from './learning-languages';
 
 /*
  * Learning & Development (ADR 0097). Super and Manager Workspaces build learning modules out of lessons (a video
@@ -51,7 +52,7 @@ export const LEARNING_MATERIAL_LABEL: Record<LearningMaterialType, string> = {
   NONE: 'No material yet',
 };
 
-export const VIDEO_PROVIDERS = ['YOUTUBE', 'VIMEO', 'LOOM', 'WISTIA', 'DAILYMOTION', 'FILE_LINK'] as const;
+export const VIDEO_PROVIDERS = ['YOUTUBE', 'VIMEO', 'LOOM', 'WISTIA', 'DAILYMOTION', 'GOOGLE_DRIVE', 'ONEDRIVE', 'FILE_LINK', 'LINK'] as const;
 export type VideoProvider = (typeof VIDEO_PROVIDERS)[number];
 export const VIDEO_PROVIDER_LABEL: Record<VideoProvider, string> = {
   YOUTUBE: 'YouTube',
@@ -59,7 +60,10 @@ export const VIDEO_PROVIDER_LABEL: Record<VideoProvider, string> = {
   LOOM: 'Loom',
   WISTIA: 'Wistia',
   DAILYMOTION: 'Dailymotion',
+  GOOGLE_DRIVE: 'Google Drive',
+  ONEDRIVE: 'OneDrive',
   FILE_LINK: 'Video file link',
+  LINK: 'Web link',
 };
 
 /**
@@ -178,6 +182,8 @@ export const learningModuleInputSchema = z
     reminderDaysBefore: z.array(z.number().int().min(1).max(60)).max(5).optional(),
     remindOnDueDay: z.boolean().optional(),
     overdueEveryDays: z.number().int().min(1).max(30).nullable().optional(),
+    /** The language the course is written in (ADR 0114). */
+    contentLanguage: z.enum(CONTENT_LANGUAGES).optional(),
   })
   .strict();
 export type LearningModuleInput = z.infer<typeof learningModuleInputSchema>;
@@ -503,6 +509,16 @@ export interface VideoInfo {
   captions: 'AVAILABLE' | 'NOT_AVAILABLE' | 'UNKNOWN';
   /** Said to the manager when the captions could not be read, or the video details could not be fetched. */
   note: string | null;
+  /** What the person who posted it wrote about it, as the source shares it (ADR 0114). */
+  description?: string | null;
+  /** Chapters read from the timestamps in the description (ADR 0114). */
+  chapters?: LessonChapter[];
+  tags?: string[];
+  publishedAt?: string | null;
+  /** The site it is on, for a link to any page (ADR 0114). */
+  siteName?: string | null;
+  /** False when the site does not let other pages show it: the lesson opens it in a new tab instead (ADR 0114). */
+  embeddable?: boolean;
 }
 
 export interface LearningFileRef {
@@ -542,6 +558,8 @@ export interface LessonView {
     /** Why it could not be read, or what was read, in a sentence. */
     note: string | null;
   };
+  /** The lesson in the course's other languages (ADR 0114). */
+  translations: Translations<LessonTranslation>;
 }
 
 /** A question as its author sees it, answers included. */
@@ -570,6 +588,8 @@ export interface QuestionView {
   approved: boolean;
   /** Marked by a person rather than the answer key. */
   manual: boolean;
+  /** The question in the course's other languages, keyed by option and pair id (ADR 0114). */
+  translations: Translations<QuestionTranslation>;
 }
 
 export interface LearningModuleRow {
@@ -636,6 +656,10 @@ export interface LearningModuleDetail extends LearningModuleRow {
   aiAvailable: boolean;
   /** What is still missing before it can be published. */
   publishProblems: string[];
+  /** The language it is written in, and every language it can be read in (ADR 0114). */
+  contentLanguage: ContentLanguage;
+  languages: ContentLanguage[];
+  translations: Translations<ModuleTranslation>;
 }
 
 export interface AssigneeOption {
@@ -747,6 +771,17 @@ export interface LearnerQuestion {
   marks: number;
   required: boolean;
   manual: boolean;
+  /** The same question in the course's other languages; the ids are the same, so answers are too (ADR 0114). */
+  translations: Translations<LearnerQuestionText>;
+}
+
+/** What a learner reads of a question, in one language. */
+export interface LearnerQuestionText {
+  text: string;
+  instructions: string | null;
+  options: { id: string; text: string }[];
+  left: { id: string; text: string }[];
+  right: { id: string; text: string }[];
 }
 
 export interface QuestionResult {
@@ -759,6 +794,8 @@ export interface QuestionResult {
   /** Shown when the module shows answers. */
   correctAnswer: string | null;
   explanation: string | null;
+  /** The right answer and explanation in the course's other languages (ADR 0114). */
+  translations: Translations<{ correctAnswer: string | null; explanation: string | null }>;
 }
 
 export interface AttemptView {
@@ -785,6 +822,9 @@ export interface AttemptView {
   /** What it takes to pass: a percentage, or marks when passMarks is set. */
   passingScore: number;
   passMarks: number | null;
+  /** The language the test is written in and the languages its questions can be read in (ADR 0114). */
+  contentLanguage: ContentLanguage;
+  languages: ContentLanguage[];
 }
 
 export interface PlayerView {
@@ -809,6 +849,10 @@ export interface PlayerView {
     totalMarks: number;
     questions: number;
     status: LearningModuleStatus;
+    /** The language it is written in, the languages it can be read in, and its text in them (ADR 0114). */
+    contentLanguage: ContentLanguage;
+    languages: ContentLanguage[];
+    translations: Translations<ModuleTranslation>;
   };
   lessons: (LessonView & { done: boolean; percent: number; positionSeconds: number | null })[];
   assignment: AssignmentRow | null;
@@ -1054,14 +1098,37 @@ export function parseVideoUrl(raw: string): { provider: VideoProvider; videoId: 
     if (!m) return null;
     return { provider: 'DAILYMOTION', videoId: m[1]!, embedUrl: `https://www.dailymotion.com/embed/video/${m[1]}`, url };
   }
-  if (u.protocol === 'https:' && /\.(mp4|webm|ogv|mov|m4v)$/i.test(u.pathname)) return { provider: 'FILE_LINK', videoId: null, embedUrl: url, url };
+  if (u.protocol === 'https:' && /\.(mp4|webm|ogv|mov|m4v|mp3|m4a|wav|ogg)$/i.test(u.pathname)) return { provider: 'FILE_LINK', videoId: null, embedUrl: url, url };
+  if (host === 'drive.google.com' || host === 'docs.google.com') {
+    const id = /\/(?:file\/d|document\/d|presentation\/d|spreadsheets\/d)\/([A-Za-z0-9_-]{10,})/.exec(u.pathname)?.[1] ?? u.searchParams.get('id');
+    if (!id || !/^[A-Za-z0-9_-]{10,}$/.test(id)) return null;
+    const kind = /^\/(document|presentation|spreadsheets)\//.exec(u.pathname)?.[1];
+    const embedUrl = kind ? `https://docs.google.com/${kind}/d/${id}/preview` : `https://drive.google.com/file/d/${id}/preview`;
+    return { provider: 'GOOGLE_DRIVE', videoId: id, embedUrl, url };
+  }
+  if (host === 'onedrive.live.com' || host === '1drv.ms' || host.endsWith('.sharepoint.com')) {
+    if (host === 'onedrive.live.com') {
+      const resid = u.searchParams.get('resid') ?? u.searchParams.get('id');
+      const authkey = u.searchParams.get('authkey');
+      if (resid) return { provider: 'ONEDRIVE', videoId: resid, embedUrl: `https://onedrive.live.com/embed?resid=${encodeURIComponent(resid)}${authkey ? `&authkey=${encodeURIComponent(authkey)}` : ''}`, url };
+    }
+    if (host.endsWith('.sharepoint.com')) {
+      const e = new URL(url);
+      e.searchParams.set('action', 'embedview');
+      return { provider: 'ONEDRIVE', videoId: null, embedUrl: e.toString(), url };
+    }
+    // A short 1drv.ms link: the lookup follows it to the full address.
+    return { provider: 'ONEDRIVE', videoId: null, embedUrl: url, url };
+  }
+  // Any other web page: SampForce reads what the page says about itself and the lesson opens it.
+  if (u.protocol === 'https:' && host.includes('.')) return { provider: 'LINK', videoId: null, embedUrl: url, url };
   return null;
 }
 
 /** Hosts whose players the app may frame (kept in the page's Content Security Policy). */
-export const VIDEO_FRAME_HOSTS = ['https://www.youtube-nocookie.com', 'https://www.youtube.com', 'https://player.vimeo.com', 'https://www.loom.com', 'https://fast.wistia.net', 'https://www.dailymotion.com'] as const;
+export const VIDEO_FRAME_HOSTS = ['https://www.youtube-nocookie.com', 'https://www.youtube.com', 'https://player.vimeo.com', 'https://www.loom.com', 'https://fast.wistia.net', 'https://www.dailymotion.com', 'https://drive.google.com', 'https://docs.google.com', 'https://onedrive.live.com', 'https://*.sharepoint.com'] as const;
 /** Hosts of video preview images. */
-export const VIDEO_IMAGE_HOSTS = ['https://i.ytimg.com', 'https://i.vimeocdn.com', 'https://cdn.loom.com', 'https://embed-ssl.wistia.com', 'https://s1.dmcdn.net', 'https://s2.dmcdn.net'] as const;
+export const VIDEO_IMAGE_HOSTS = ['https://i.ytimg.com', 'https://i.vimeocdn.com', 'https://cdn.loom.com', 'https://embed-ssl.wistia.com', 'https://s1.dmcdn.net', 'https://s2.dmcdn.net', 'https://drive.google.com', 'https://lh3.googleusercontent.com'] as const;
 
 // ───────────── Course library, playlists, progress, feedback and notes (ADR 0109) ─────────────
 
