@@ -4,32 +4,42 @@ import type { MailFolderRow, MailListQuery, MailMessageDetail, MailMessageRow, M
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api } from './api';
 
-/** A person's own mailbox (ADR 0111). */
+/** A person's own mailbox (ADR 0111) and the shared accounts given to them (ADR 0116). */
 export function useMailStatus() {
   return useQuery({ queryKey: ['mail', 'status'], queryFn: () => api<MailStatus>('/mail/status') });
 }
 
-export function useMailFolders(enabled: boolean) {
-  return useQuery({ enabled, queryKey: ['mail', 'folders'], queryFn: () => api<MailFolderRow[]>('/mail/folders') });
+/**
+ * `?account=<id>` for a shared email account from Communication Settings (ADR 0116); nothing for the person's own
+ * mailbox. Every Mail request carries it, and the server checks the permission on each one.
+ */
+export function withAccount(path: string, accountId: string | null | undefined): string {
+  if (!accountId) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}account=${encodeURIComponent(accountId)}`;
 }
 
-export function useMailMessages(q: Omit<MailListQuery, 'cursor' | 'limit'> | null) {
+export function useMailFolders(enabled: boolean, accountId: string | null = null) {
+  return useQuery({ enabled, queryKey: ['mail', 'folders', accountId], queryFn: () => api<MailFolderRow[]>(withAccount('/mail/folders', accountId)) });
+}
+
+export function useMailMessages(q: Omit<MailListQuery, 'cursor' | 'limit'> | null, accountId: string | null = null) {
   return useInfiniteQuery({
     enabled: !!q?.folderId,
-    queryKey: ['mail', 'messages', q],
+    queryKey: ['mail', 'messages', q, accountId],
     initialPageParam: '' as string,
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ folderId: q!.folderId, filter: q!.filter ?? 'all', limit: '50' });
       if (q!.q) params.set('q', q!.q);
       if (pageParam) params.set('cursor', pageParam);
+      if (accountId) params.set('account', accountId);
       return api<{ items: MailMessageRow[]; nextCursor: string | null; folder: MailFolderRow }>(`/mail/messages?${params}`);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }
 
-export function useMailMessage(id: string | null) {
-  return useQuery({ enabled: !!id, queryKey: ['mail', 'message', id], queryFn: () => api<MailMessageDetail>(`/mail/messages/${id}`) });
+export function useMailMessage(id: string | null, accountId: string | null = null) {
+  return useQuery({ enabled: !!id, queryKey: ['mail', 'message', id, accountId], queryFn: () => api<MailMessageDetail>(withAccount(`/mail/messages/${id}`, accountId)) });
 }
 
 /** Reads a chosen file as base64 (without the data: prefix) for /mail/send. */

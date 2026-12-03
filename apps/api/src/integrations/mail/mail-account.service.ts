@@ -27,7 +27,7 @@ import { API_ENV, type ApiEnv } from '../../common/env';
 import { PrismaService } from '../../common/prisma.service';
 import { errorMessage } from '../../worker/queue';
 import { companyApp } from '../oauth-apps';
-import { CommStore } from '../../communication-settings/comm-store';
+import { CommStore, isCentralOwner } from '../../communication-settings/comm-store';
 import { closeImap, explainImapError, explainSendError, type MailLogin, type MailSecrets, openImap, smtpTransport } from './mail-connection';
 
 /** Scopes for reading and sending a Microsoft mailbox over IMAP and SMTP (not Microsoft Graph). */
@@ -617,6 +617,23 @@ export class MailAccountService {
    */
   private async saveCentral(auth: AuthContext, email: string, settings: MailSettings, secrets: MailSecrets, c: NonNullable<MailState['c']>, meta: RequestMeta): Promise<string> {
     return this.prisma.run(auth, async (tx) => {
+      // Signing in again to a central Microsoft mailbox that is already here (its sign-in expired): renew it in place.
+      const known = await tx.emailConnection.findFirst({ where: { tenantId: auth.tenantId, kind: 'IMAP', authMethod: 'microsoft', address: email, mailboxId: { not: null } } });
+      const knownBox = known?.mailboxId ? await tx.integrationConnection.findFirst({ where: { id: known.mailboxId, tenantId: auth.tenantId } }) : null;
+      if (known && knownBox && isCentralOwner(knownBox.userId)) {
+        await tx.integrationConnection.update({
+          where: { id: knownBox.id },
+          data: { credentialsEncrypted: this.box.seal(JSON.stringify(secrets)), status: 'CONNECTED', lastError: null, nextSyncAt: new Date() },
+        });
+        await tx.emailConnection.updateMany({
+          where: { tenantId: auth.tenantId, mailboxId: knownBox.id, status: { not: 'SUSPENDED' } },
+          data: { status: 'ACTIVE', lastError: null, errorKind: null, lastOkAt: new Date(), lastTestAt: new Date(), updatedById: auth.userId },
+        });
+        const account = await tx.emailAccount.findFirst({ where: { tenantId: auth.tenantId, imapId: known.id } });
+        await tx.emailCommEvent.create({ data: { tenantId: auth.tenantId, accountId: account?.id ?? null, connectionId: known.id, kind: 'reconnected', ok: true, summary: `Signed in with Microsoft again for ${email}`, actorUserId: auth.userId } });
+        await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'comm.reconnected', entityType: 'email_connection', entityId: known.id, metadata: { accountEmail: email }, meta });
+        return account?.id ?? '';
+      }
       const imapId = randomUUID();
       const mailbox = await tx.integrationConnection.create({
         data: {

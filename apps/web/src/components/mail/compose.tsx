@@ -10,7 +10,8 @@ import { TemplateFilledNote, TemplatePanel, useTemplateFill } from '@/components
 import { Textarea } from '@/components/crm/select';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { fileToBase64, formatBytes, showAddress, splitAddresses } from '@/lib/mail';
+import { Select } from '@/components/crm/select';
+import { fileToBase64, formatBytes, showAddress, splitAddresses, withAccount } from '@/lib/mail';
 
 export type ComposeMode = 'new' | 'reply' | 'replyAll' | 'forward';
 
@@ -31,11 +32,17 @@ export function MailCompose({
   me,
   onClose,
   templateId,
+  accountId = null,
+  senders = [],
 }: {
   mode: ComposeMode;
   original?: MailMessageDetail | null;
   me: string;
   onClose: () => void;
+  /** The shared email account being read (ADR 0116), or null for the person's own mailbox. */
+  accountId?: string | null;
+  /** Other accounts this person may send from; the email can go out from one of them instead. */
+  senders?: { id: string; address: string; name: string }[];
   /** A library template (ADR 0113) to put in straight away, from "Write email" on the templates page. */
   templateId?: string | null;
 }) {
@@ -73,6 +80,8 @@ export function MailCompose({
   const [files, setFiles] = useState<File[]>([]);
   const [keep, setKeep] = useState<number[]>(() => (mode === 'forward' && o ? o.attachments.map((a) => a.index) : []));
   const [error, setError] = useState<string | null>(null);
+  const [from, setFrom] = useState('');
+  const fromAddress = senders.find((s) => s.id === from)?.address ?? me;
   const input = useRef<HTMLInputElement>(null);
   const canTemplates = useCanUseTemplates();
   const [showTemplates, setShowTemplates] = useState(false);
@@ -99,7 +108,7 @@ export function MailCompose({
   const send = useMutation({
     mutationFn: async () => {
       const attachments = await Promise.all(files.map(async (f) => ({ filename: f.name, contentType: f.type || 'application/octet-stream', content: await fileToBase64(f) })));
-      return api<MailSendResult>('/mail/send', {
+      return api<MailSendResult>(withAccount('/mail/send', accountId), {
         method: 'POST',
         json: {
           to: splitAddresses(to),
@@ -108,6 +117,7 @@ export function MailCompose({
           subject,
           body,
           attachments,
+          ...(from ? { sendingAccountId: from } : {}),
           ...(o && (mode === 'reply' || mode === 'replyAll') ? { inReplyToId: o.id } : {}),
           ...(o && mode === 'forward' ? { forwardOfId: o.id, forwardAttachments: keep } : {}),
         },
@@ -134,7 +144,7 @@ export function MailCompose({
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[92dvh] max-w-3xl overflow-y-auto p-6" data-testid="mail-compose">
         <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
-        <DialogDescription className="text-sm text-muted-foreground">{t('From {address}', { address: me })}</DialogDescription>
+        <DialogDescription className="text-sm text-muted-foreground">{t('From {address}', { address: fromAddress })}</DialogDescription>
         <form
           className="mt-4 space-y-3"
           onSubmit={(e) => {
@@ -142,6 +152,20 @@ export function MailCompose({
             submit();
           }}
         >
+          {senders.length > 0 && (
+            <Field id="compose-from" label={t('From')}>
+              <Select value={from} onChange={(e) => setFrom(e.target.value)} data-testid="compose-from">
+                <option value="">{me}</option>
+                {senders
+                  .filter((s) => s.address !== me)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} · {s.address}
+                    </option>
+                  ))}
+              </Select>
+            </Field>
+          )}
           <div className="flex items-end gap-2">
             <div className="flex-1">
               <Field id="compose-to" label={t('To')}>

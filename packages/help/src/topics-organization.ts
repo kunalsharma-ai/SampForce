@@ -74,6 +74,30 @@ export const organizationHelp = {
       'استخدمه عندما يضم فريق مبيعاتك أكثر من مدير أو منطقة.',
     ],
   },
+  'page.communicationSettings': {
+    title: 'Communication Settings',
+    what: [
+      'Every email sending (SMTP) and receiving (IMAP) connection of your organisation, the shared email accounts built from them, and who may use each one.',
+      'Todas las conexiones de envío (SMTP) y recepción (IMAP) de tu organización, las cuentas de correo compartidas creadas con ellas y quién puede usar cada una.',
+      'Toutes les connexions d’envoi (SMTP) et de réception (IMAP) de votre organisation, les comptes e-mail partagés qui en sont faits et qui peut utiliser chacun.',
+      'Alle Sende- (SMTP) und Empfangsverbindungen (IMAP) Ihrer Organisation, die daraus gebauten geteilten E-Mail-Konten und wer jedes nutzen darf.',
+      'كل اتصالات الإرسال (SMTP) والاستقبال (IMAP) في مؤسستك، وحسابات البريد المشتركة المبنية منها، ومن يحق له استخدام كل منها.',
+    ],
+    how: [
+      'Press Add email account and follow the steps. Then give workspaces and people access, choosing exactly what each may do, such as read only or read and reply.',
+      'Pulsa Añadir cuenta de correo y sigue los pasos. Luego da acceso a espacios y personas, eligiendo qué puede hacer cada uno, como solo leer o leer y responder.',
+      'Cliquez sur Ajouter un compte e-mail et suivez les étapes. Donnez ensuite accès aux espaces et aux personnes, en choisissant ce que chacun peut faire, lecture seule ou lire et répondre.',
+      'Klicken Sie auf E-Mail-Konto hinzufügen und folgen Sie den Schritten. Geben Sie dann Arbeitsbereichen und Personen Zugriff und wählen Sie genau, was jeder darf, etwa nur lesen oder lesen und antworten.',
+      'اضغط إضافة حساب بريد واتبع الخطوات. ثم امنح مساحات العمل والأشخاص الوصول، مع اختيار ما يمكن لكل منهم فعله، مثل القراءة فقط أو القراءة والرد.',
+    ],
+    where: [
+      'Use it to share one mailbox with a team without sharing its password, and to fix a connection that stopped working (see Health).',
+      'Úsalo para compartir un buzón con un equipo sin compartir su contraseña y para arreglar una conexión que dejó de funcionar (ver Estado).',
+      'Utilisez-la pour partager une boîte avec une équipe sans partager son mot de passe, et pour réparer une connexion qui ne fonctionne plus (voir État).',
+      'Nutzen Sie es, um ein Postfach mit einem Team zu teilen, ohne das Passwort weiterzugeben, und um eine ausgefallene Verbindung zu reparieren (siehe Zustand).',
+      'استخدمها لمشاركة صندوق بريد مع فريق دون مشاركة كلمة مروره، ولإصلاح اتصال توقف عن العمل (انظر الحالة).',
+    ],
+  },
   'page.integrations': {
     title: 'Integrations',
     what: [

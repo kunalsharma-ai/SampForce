@@ -81,6 +81,7 @@ export const en = {
   'module.my-organization': 'My Organization',
   'module.team': 'Workspaces',
   'module.integrations': 'Integrations',
+  'module.communication-settings': 'Communication Settings',
   'module.marketplace': 'Marketplace',
   'module.billing': 'Billing',
   'module.settings': 'Settings',
