@@ -52,7 +52,6 @@ export const emailInsights = {
   'How to read these numbers': ['Cómo leer estas cifras', 'Comment lire ces chiffres', 'So lesen Sie diese Zahlen', 'كيف تقرأ هذه الأرقام'],
   'Junk folder ({count})': ['Correo no deseado ({count})', 'Courrier indésirable ({count})', 'Junk-Ordner ({count})', 'البريد غير الهام ({count})'],
   'Last opened': ['Última apertura', 'Dernière ouverture', 'Zuletzt geöffnet', 'آخر فتح'],
-  'Last sent': ['Último envío', 'Dernier envoi', 'Zuletzt gesendet', 'آخر إرسال'],
   'Latest status': ['Último estado', 'Dernier état', 'Letzter Status', 'آخر حالة'],
   'Leave colleagues out': ['Excluir a los compañeros', 'Exclure les collègues', 'Kollegen ausnehmen', 'استبعاد الزملاء'],
   'Line chart of {count} emails over {periods} periods.': ['Gráfico de líneas de {count} correos en {periods} periodos.', 'Graphique linéaire de {count} e-mails sur {periods} périodes.', 'Liniendiagramm von {count} E-Mails über {periods} Zeiträume.', 'مخطط خطي لعدد {count} رسائل خلال {periods} فترات.'],
