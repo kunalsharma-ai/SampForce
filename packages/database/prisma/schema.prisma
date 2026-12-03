@@ -506,152 +506,158 @@ model Tenant {
   /// Set once the worker has erased the company's data; the row stays (deletedAt set) as the record that it existed.
   erasedAt              DateTime?         @map("erased_at")
 
-  subscription           Subscription?
-  navigation             WorkspaceNavigation[]
-  savedViews             SavedView[]
-  territories            Territory[]
-  featureOverrides       TenantFeatureOverride[]
-  mobileAccess           MobileAccess?
-  mobileDevices          MobileDevice[]
-  mobilePushes           MobilePush[]
-  announcements          Announcement[]
-  mobileConfig           MobileConfig?
-  mobileConfigVersions   MobileConfigVersion[]
-  territoryCountries     TerritoryCountry[]
-  roles                  Role[]
-  memberships            Membership[]
-  teams                  Team[]
-  auditLogs              AuditLog[]
-  companies              Company[]
-  contacts               Contact[]
-  leads                  Lead[]
-  pipelines              Pipeline[]
-  stages                 PipelineStage[]
-  opportunities          Opportunity[]
-  activities             Activity[]
-  tasks                  Task[]
-  customFields           CustomField[]
-  customFieldFiles       CustomFieldFile[]
-  crmOptions             CrmOption[]
-  crmSettings            CrmSettings?
-  invitations            Invitation[]
-  domainEvents           DomainEvent[]
-  workflows              Workflow[]
-  workflowVersions       WorkflowVersion[]
-  workflowExecutions     WorkflowExecution[]
-  workflowSteps          WorkflowStep[]
-  approvals              ApprovalRequest[]
-  notifications          Notification[]
-  webhooks               Webhook[]
-  apiKeys                ApiKey[]
-  webhookDeliveries      WebhookDelivery[]
-  integrationConnections IntegrationConnection[]
-  emailMessages          EmailMessage[]
-  meetings               Meeting[]
-  aiSettings             AiSettings?
-  aiRuns                 AiRun[]
-  aiUsage                AiUsage[]
-  aiRecommendations      AiRecommendation[]
-  forecastSnapshots      ForecastSnapshot[]
-  commercialSettings     CommercialSettings?
-  products               Product[]
-  priceBooks             PriceBook[]
-  priceBookEntries       PriceBookEntry[]
-  taxRates               TaxRate[]
-  quotes                 Quote[]
-  quoteLines             QuoteLine[]
-  contracts              Contract[]
-  campaigns              Campaign[]
-  segments               Segment[]
-  leadForms              LeadForm[]
-  formSubmissions        FormSubmission[]
-  exchangeRates          ExchangeRate[]
-  salesTargets           SalesTarget[]
-  escalations            Escalation[]
-  companyHealth          CompanyHealth[]
-  gamificationSettings   GamificationSettings?
-  gamificationBadges     GamificationBadge[]
-  gamificationAwards     GamificationAward[]
-  gamificationContests   GamificationCompetition[]
-  websiteEnquiries       WebsiteEnquiry[]
-  prospectLists          ProspectList[]
-  prospects              Prospect[]
-  prospectOutreach       ProspectOutreach[]
-  prospectImports        ProspectImport[]
-  providerUsage          ProviderUsage[]
-  prospectSettings       ProspectSettings?
-  companyHealthDays      CompanyHealthDaily[]
-  dealHealthScores       DealHealthScore[]
-  dealHealthDays         DealHealthDaily[]
-  nextActionDecisions    NextActionDecision[]
-  invoices               Invoice[]
-  billingEvents          BillingEvent[]
-  emailTemplates         EmailTemplate[]
-  sequences              Sequence[]
-  sequenceEnrollments    SequenceEnrollment[]
-  sequenceMessages       SequenceMessage[]
-  emailEvents            EmailEvent[]
-  emailSuppressions      EmailSuppression[]
-  supportGrants          SupportGrant[]
-  reports                Report[]
-  dashboards             Dashboard[]
-  dealStageEvents        DealStageEvent[]
-  ssoConnection          SsoConnection?
-  ssoIdentities          SsoIdentity[]
-  scimTokens             ScimToken[]
-  finderLookups          FinderLookup[]
-  emailVariables         EmailVariable[]
-  emailTemplateActivities EmailTemplateActivity[]
+  subscription             Subscription?
+  navigation               WorkspaceNavigation[]
+  savedViews               SavedView[]
+  territories              Territory[]
+  featureOverrides         TenantFeatureOverride[]
+  mobileAccess             MobileAccess?
+  mobileDevices            MobileDevice[]
+  mobilePushes             MobilePush[]
+  announcements            Announcement[]
+  mobileConfig             MobileConfig?
+  mobileConfigVersions     MobileConfigVersion[]
+  territoryCountries       TerritoryCountry[]
+  roles                    Role[]
+  memberships              Membership[]
+  teams                    Team[]
+  auditLogs                AuditLog[]
+  companies                Company[]
+  contacts                 Contact[]
+  leads                    Lead[]
+  pipelines                Pipeline[]
+  stages                   PipelineStage[]
+  opportunities            Opportunity[]
+  activities               Activity[]
+  tasks                    Task[]
+  customFields             CustomField[]
+  customFieldFiles         CustomFieldFile[]
+  crmOptions               CrmOption[]
+  crmSettings              CrmSettings?
+  invitations              Invitation[]
+  domainEvents             DomainEvent[]
+  workflows                Workflow[]
+  workflowVersions         WorkflowVersion[]
+  workflowExecutions       WorkflowExecution[]
+  workflowSteps            WorkflowStep[]
+  approvals                ApprovalRequest[]
+  notifications            Notification[]
+  webhooks                 Webhook[]
+  apiKeys                  ApiKey[]
+  webhookDeliveries        WebhookDelivery[]
+  integrationConnections   IntegrationConnection[]
+  emailMessages            EmailMessage[]
+  meetings                 Meeting[]
+  aiSettings               AiSettings?
+  aiRuns                   AiRun[]
+  aiUsage                  AiUsage[]
+  aiRecommendations        AiRecommendation[]
+  forecastSnapshots        ForecastSnapshot[]
+  commercialSettings       CommercialSettings?
+  products                 Product[]
+  priceBooks               PriceBook[]
+  priceBookEntries         PriceBookEntry[]
+  taxRates                 TaxRate[]
+  quotes                   Quote[]
+  quoteLines               QuoteLine[]
+  contracts                Contract[]
+  campaigns                Campaign[]
+  segments                 Segment[]
+  leadForms                LeadForm[]
+  formSubmissions          FormSubmission[]
+  exchangeRates            ExchangeRate[]
+  salesTargets             SalesTarget[]
+  escalations              Escalation[]
+  companyHealth            CompanyHealth[]
+  gamificationSettings     GamificationSettings?
+  gamificationBadges       GamificationBadge[]
+  gamificationAwards       GamificationAward[]
+  gamificationContests     GamificationCompetition[]
+  websiteEnquiries         WebsiteEnquiry[]
+  prospectLists            ProspectList[]
+  prospects                Prospect[]
+  prospectOutreach         ProspectOutreach[]
+  prospectImports          ProspectImport[]
+  providerUsage            ProviderUsage[]
+  prospectSettings         ProspectSettings?
+  companyHealthDays        CompanyHealthDaily[]
+  dealHealthScores         DealHealthScore[]
+  dealHealthDays           DealHealthDaily[]
+  nextActionDecisions      NextActionDecision[]
+  invoices                 Invoice[]
+  billingEvents            BillingEvent[]
+  emailTemplates           EmailTemplate[]
+  sequences                Sequence[]
+  sequenceEnrollments      SequenceEnrollment[]
+  sequenceMessages         SequenceMessage[]
+  emailEvents              EmailEvent[]
+  emailSuppressions        EmailSuppression[]
+  supportGrants            SupportGrant[]
+  reports                  Report[]
+  dashboards               Dashboard[]
+  dealStageEvents          DealStageEvent[]
+  ssoConnection            SsoConnection?
+  ssoIdentities            SsoIdentity[]
+  scimTokens               ScimToken[]
+  finderLookups            FinderLookup[]
+  emailVariables           EmailVariable[]
+  emailTemplateActivities  EmailTemplateActivity[]
   emailTemplateLibrarySeed EmailTemplateLibrarySeed?
-  emailThreads           EmailThread[]
-  emailThreadNotes       EmailThreadNote[]
-  integrationSyncLogs    IntegrationSyncLog[]
-  mailFolders            MailFolder[]
-  mailMessages           MailMessage[]
-  meetingRecords         MeetingRecord[]
-  appConnections         AppConnection[]
-  integrationAccess      TenantIntegrationAccess[]
-  orgIntegrations        OrgIntegration[]
-  orgIntegrationEvents   OrgIntegrationEvent[]
-  orgIntegrationUsage    OrgIntegrationUsage[]
-  appEvents              AppEvent[]
-  signatureEnvelopes     SignatureEnvelope[]
-  quotePayments          QuotePayment[]
-  whatsappMessages       WhatsappMessage[]
-  whatsappConsents       WhatsappConsent[]
-  smsMessages            SmsMessage[]
-  smsConsents            SmsConsent[]
-  departments            Department[]
-  designations           Designation[]
-  crmStatuses            CrmStatus[]
-  companyBranches        CompanyBranch[]
-  leadOwnerChanges       LeadOwnerChange[]
-  companyFiles           CompanyFile[]
-  companyLogos           CompanyLogo[]
-  emailChecks            EmailCheck[]
-  trackedEmails          TrackedEmail[]
-  trackedEmailEvents     TrackedEmailEvent[]
-  emailTrackingSettings  EmailTrackingSettings?
-  companyEnrichments     CompanyEnrichment[]
-  leadDrafts             LeadDraft[]
-  sampbidxTransfers      SampbidxTransfer[]
-  sampbidxAttachments    SampbidxAttachment[]
-  contactStageChanges    ContactStageChange[]
-  sampbidxClients        SampbidxClient[]
-  sampbidxBatches        SampbidxBatch[]
-  rfqs                   Rfq[]
-  chatConversations      ChatConversation[]
-  supportTickets         SupportTicket[]
-  supportTicketMessages  SupportTicketMessage[]
-  supportFiles           SupportTicketAttachment[]
-  helpFeedback           HelpFeedback[]
-  helpSettings           HelpSettings?
-  chatMembers            ChatMember[]
-  chatMessages           ChatMessage[]
-  chatAttachments        ChatAttachment[]
-  chatSignals            ChatSignal[]
-  chatPresence           ChatPresence[]
-  subscriptionEvents     SubscriptionEvent[]
+  emailThreads             EmailThread[]
+  emailThreadNotes         EmailThreadNote[]
+  integrationSyncLogs      IntegrationSyncLog[]
+  mailFolders              MailFolder[]
+  mailMessages             MailMessage[]
+  emailConnections         EmailConnection[]
+  emailAccounts            EmailAccount[]
+  emailAllocations         EmailAllocation[]
+  emailAccess              EmailAccess[]
+  emailDelegations         EmailDelegation[]
+  emailCommEvents          EmailCommEvent[]
+  meetingRecords           MeetingRecord[]
+  appConnections           AppConnection[]
+  integrationAccess        TenantIntegrationAccess[]
+  orgIntegrations          OrgIntegration[]
+  orgIntegrationEvents     OrgIntegrationEvent[]
+  orgIntegrationUsage      OrgIntegrationUsage[]
+  appEvents                AppEvent[]
+  signatureEnvelopes       SignatureEnvelope[]
+  quotePayments            QuotePayment[]
+  whatsappMessages         WhatsappMessage[]
+  whatsappConsents         WhatsappConsent[]
+  smsMessages              SmsMessage[]
+  smsConsents              SmsConsent[]
+  departments              Department[]
+  designations             Designation[]
+  crmStatuses              CrmStatus[]
+  companyBranches          CompanyBranch[]
+  leadOwnerChanges         LeadOwnerChange[]
+  companyFiles             CompanyFile[]
+  companyLogos             CompanyLogo[]
+  emailChecks              EmailCheck[]
+  trackedEmails            TrackedEmail[]
+  trackedEmailEvents       TrackedEmailEvent[]
+  emailTrackingSettings    EmailTrackingSettings?
+  companyEnrichments       CompanyEnrichment[]
+  leadDrafts               LeadDraft[]
+  sampbidxTransfers        SampbidxTransfer[]
+  sampbidxAttachments      SampbidxAttachment[]
+  contactStageChanges      ContactStageChange[]
+  sampbidxClients          SampbidxClient[]
+  sampbidxBatches          SampbidxBatch[]
+  rfqs                     Rfq[]
+  chatConversations        ChatConversation[]
+  supportTickets           SupportTicket[]
+  supportTicketMessages    SupportTicketMessage[]
+  supportFiles             SupportTicketAttachment[]
+  helpFeedback             HelpFeedback[]
+  helpSettings             HelpSettings?
+  chatMembers              ChatMember[]
+  chatMessages             ChatMessage[]
+  chatAttachments          ChatAttachment[]
+  chatSignals              ChatSignal[]
+  chatPresence             ChatPresence[]
+  subscriptionEvents       SubscriptionEvent[]
 
   @@index([createdAt])
   @@index([customerNumber])
@@ -1560,34 +1566,34 @@ model CompanyEnrichment {
 /// The Email Verifier's state of one address in a workspace (ADR 0110). One document per address, so every page that
 /// shows the address shows the same status. Addresses themselves stay on contacts, companies and leads.
 model EmailCheck {
-  id           String    @id @default(uuid()) @map("_id")
-  tenantId     String    @map("tenant_id")
+  id            String    @id @default(uuid()) @map("_id")
+  tenantId      String    @map("tenant_id")
   /// Lower case.
-  email        String
-  domain       String
+  email         String
+  domain        String
   /// valid, invalid, catch_all, unknown, risky or bounced (EMAIL_STATUSES); null = queued, never checked.
-  status       String?
+  status        String?
   /// EMAIL_CHECK_REASONS.
-  reason       String?
-  mx           String?
-  smtpCode     Int?      @map("smtp_code")
-  smtpMessage  String?   @map("smtp_message")
-  role         Boolean   @default(false)
-  disposable   Boolean   @default(false)
-  free         Boolean   @default(false)
-  checkedAt    DateTime? @map("checked_at")
+  reason        String?
+  mx            String?
+  smtpCode      Int?      @map("smtp_code")
+  smtpMessage   String?   @map("smtp_message")
+  role          Boolean   @default(false)
+  disposable    Boolean   @default(false)
+  free          Boolean   @default(false)
+  checkedAt     DateTime? @map("checked_at")
   /// Set while the address waits for the worker; cleared when it is checked.
-  queuedAt     DateTime? @map("queued_at")
+  queuedAt      DateTime? @map("queued_at")
   /// When the worker may claim it (also its lease while being checked).
-  nextRunAt    DateTime? @map("next_run_at")
-  attempts     Int       @default(0)
-  requestedById String?  @map("requested_by_id")
+  nextRunAt     DateTime? @map("next_run_at")
+  attempts      Int       @default(0)
+  requestedById String?   @map("requested_by_id")
   /// Built by the email pattern builder: the pattern and the known address it was learned from.
-  guessed      Boolean   @default(false)
-  guessPattern String?   @map("guess_pattern")
-  guessFrom    String?   @map("guess_from")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  guessed       Boolean   @default(false)
+  guessPattern  String?   @map("guess_pattern")
+  guessFrom     String?   @map("guess_from")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -3889,26 +3895,26 @@ enum SuppressionReason {
 
 /// Reusable email text with merge fields. Personal unless shared.
 model EmailTemplate {
-  id         String   @id @default(uuid()) @map("_id")
-  tenantId   String   @map("tenant_id")
+  id         String    @id @default(uuid()) @map("_id")
+  tenantId   String    @map("tenant_id")
   name       String
   subject    String
   body       String
   /// Blocks for a designed (HTML) email (ADR 0050); null for plain text. `body` holds its plain-text version.
   design     Json?
-  shared     Boolean  @default(false)
+  shared     Boolean   @default(false)
   category   String?
-  campaignId String?  @map("campaign_id")
-  ownerId    String?  @map("owner_id")
+  campaignId String?   @map("campaign_id")
+  ownerId    String?   @map("owner_id")
   /// Template library activity (ADR 0113); `category` holds its name so older filters keep working.
-  activityId String?  @map("activity_id")
+  activityId String?   @map("activity_id")
   /// Set on a ready-made template SampForce added (ADR 0113), so it can be restored to its original wording.
-  starterKey String?  @map("starter_key")
+  starterKey String?   @map("starter_key")
   /// Times it was put into an email from the composer.
-  useCount   Int      @default(0) @map("use_count")
+  useCount   Int       @default(0) @map("use_count")
   lastUsedAt DateTime? @map("last_used_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
 
   tenant   Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   campaign Campaign?              @relation(fields: [campaignId], references: [id], onDelete: SetNull, onUpdate: NoAction)
@@ -7205,4 +7211,162 @@ model EmailTrackingSettings {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("email_tracking_settings")
+}
+
+
+/// Communication Settings (ADR 0116): one SMTP or one IMAP connection of the organisation's central registry.
+/// Passwords and tokens are sealed; an IMAP connection's sign-in is on its mailbox row (IntegrationConnection).
+model EmailConnection {
+  id                   String    @id @default(uuid()) @map("_id")
+  tenantId             String    @map("tenant_id")
+  /// SMTP or IMAP.
+  kind                 String
+  name                 String
+  address              String
+  displayName          String?   @map("display_name")
+  /// gmail, microsoft365, outlook, zoho, yahoo, icloud or custom.
+  provider             String
+  host                 String?
+  port                 Int?
+  security             String?
+  /// password, none (SMTP relay without sign-in), microsoft (OAuth) or mailbox (SMTP using its IMAP mailbox's sign-in).
+  authMethod           String    @map("auth_method")
+  username             String?
+  /// SMTP with its own sign-in: sealed { password }. Empty otherwise.
+  credentialsEncrypted String    @default("") @map("credentials_encrypted")
+  /// IMAP: its mailbox row (sync engine). SMTP with authMethod mailbox: the mailbox whose sign-in and server it uses.
+  mailboxId            String?   @map("mailbox_id")
+  /// ACTIVE, INACTIVE, SUSPENDED or ERROR.
+  status               String    @default("ACTIVE")
+  /// SMTP: the organisation's default sending account (one at most).
+  isDefault            Boolean   @default(false) @map("is_default")
+  /// SMTP: sends SampForce's own email for the organisation (portal invitations; ADR 0068's own email server).
+  systemSender         Boolean   @default(false) @map("system_sender")
+  /// The workspace that manages it; null = the Super Workspace.
+  workspaceNodeId      String?   @map("workspace_node_id")
+  syncMinutes          Int?      @map("sync_minutes")
+  syncSent             Boolean?  @map("sync_sent")
+  lastTestAt           DateTime? @map("last_test_at")
+  lastOkAt             DateTime? @map("last_ok_at")
+  lastError            String?   @map("last_error")
+  lastErrorAt          DateTime? @map("last_error_at")
+  errorKind            String?   @map("error_kind")
+  lastSentAt           DateTime? @map("last_sent_at")
+  /// Where it came from when migrated: app_connection:<id> or mailbox:<id> / mailbox-smtp:<id>.
+  legacyRef            String?   @map("legacy_ref")
+  createdById          String?   @map("created_by_id")
+  updatedById          String?   @map("updated_by_id")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, legacyRef])
+  @@index([tenantId, kind])
+  @@index([mailboxId])
+  @@map("email_connections")
+}
+
+/// What people are given (ADR 0116): an address with an SMTP connection to send and/or an IMAP connection to read.
+model EmailAccount {
+  id              String   @id @default(uuid()) @map("_id")
+  tenantId        String   @map("tenant_id")
+  name            String
+  address         String
+  displayName     String?  @map("display_name")
+  provider        String
+  smtpId          String?  @map("smtp_id")
+  imapId          String?  @map("imap_id")
+  /// SHARED (many people) or PRIVATE (one person).
+  sharing         String   @default("SHARED")
+  /// ACTIVE, INACTIVE or SUSPENDED.
+  status          String   @default("ACTIVE")
+  workspaceNodeId String?  @map("workspace_node_id")
+  /// The person whose own mailbox (connected under Mail) this is.
+  personalUserId  String?  @map("personal_user_id")
+  legacyRef       String?  @map("legacy_ref")
+  createdById     String?  @map("created_by_id")
+  updatedById     String?  @map("updated_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, legacyRef])
+  @@index([tenantId, workspaceNodeId])
+  @@map("email_accounts")
+}
+
+/// The Manager and Executive Workspaces an email account is allocated to (ADR 0116).
+model EmailAllocation {
+  id              String   @id @default(uuid()) @map("_id")
+  tenantId        String   @map("tenant_id")
+  accountId       String   @map("account_id")
+  workspaceNodeId String   @map("workspace_node_id")
+  createdById     String?  @map("created_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([accountId, workspaceNodeId])
+  @@index([tenantId, workspaceNodeId])
+  @@map("email_allocations")
+}
+
+/// What one person may do with one email account (ADR 0116). Revoked rows stay for the history.
+model EmailAccess {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @map("tenant_id")
+  accountId   String   @map("account_id")
+  userId      String   @map("user_id")
+  permissions String[]
+  /// ACTIVE or REVOKED.
+  status      String   @default("ACTIVE")
+  /// The person's default account for sending.
+  isDefault   Boolean  @default(false) @map("is_default")
+  grantedById String?  @map("granted_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([accountId, userId])
+  @@index([tenantId, userId])
+  @@map("email_access")
+}
+
+/// What the Super Workspace lets one Manager Workspace do with email accounts (ADR 0116).
+model EmailDelegation {
+  id              String   @id @default(uuid()) @map("_id")
+  tenantId        String   @map("tenant_id")
+  workspaceNodeId String   @map("workspace_node_id")
+  rights          String[]
+  updatedById     String?  @map("updated_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, workspaceNodeId])
+  @@map("email_delegations")
+}
+
+/// Communication Settings activity log (ADR 0116): tests, sends, syncs, failures and changes.
+model EmailCommEvent {
+  id           String   @id @default(uuid()) @map("_id")
+  tenantId     String   @map("tenant_id")
+  accountId    String?  @map("account_id")
+  connectionId String?  @map("connection_id")
+  kind         String
+  ok           Boolean  @default(true)
+  summary      String
+  actorUserId  String?  @map("actor_user_id")
+  at           DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenantId, at])
+  @@index([accountId, at])
+  @@index([connectionId, at])
+  @@map("email_comm_events")
 }

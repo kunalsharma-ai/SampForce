@@ -63,6 +63,7 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.meetingRecord': 'work',
   'page.communication': 'communication',
   'page.mail': 'communication',
+  'page.communicationSettings': 'communication',
   'page.mailConnect': 'communication',
   'page.emailTemplates': 'communication',
   'page.chat': 'communication',

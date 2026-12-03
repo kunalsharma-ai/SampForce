@@ -102,3 +102,4 @@ export * from './my-organization';
 export * from './integration-catalogue';
 export * from './mail';
 export * from './email-insights';
+export * from './communication-settings';

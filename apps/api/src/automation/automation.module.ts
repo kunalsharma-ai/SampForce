@@ -46,6 +46,6 @@ import { EmailTracker } from '../email-insights/email-tracker.service';
     MailService,
     EmailTracker,
   ],
-  exports: [EventRelay, WorkflowExecutor, WebhookDeliverer, ApprovalsService, IntegrationsService, CommunicationService, NotificationsService, MailSyncService, EmailTracker],
+  exports: [EventRelay, WorkflowExecutor, WebhookDeliverer, ApprovalsService, IntegrationsService, CommunicationService, NotificationsService, MailSyncService, MailAccountService, MailService, EmailTracker],
 })
 export class AutomationModule {}

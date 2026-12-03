@@ -32,9 +32,17 @@ FROM base AS runtime
 # Chromium for company auto-fill (ADR 0079): sites built with JavaScript are opened in it, headless, every request it
 # makes fetched by the API itself through the public-address guard. Its profile and caches go to /tmp (the root file
 # system is read-only).
-RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation && rm -rf /var/lib/apt/lists/*
+# jemalloc: with glibc's own malloc the API and the worker kept 400-500 MB of memory they had already freed (Prisma's
+# query engine, TLS, JSON parsing all allocate outside the JavaScript heap), so their memory climbed with use and
+# never came down; the JavaScript heap itself stayed flat. jemalloc hands freed memory back to the system within
+# seconds. The link gives it one path on amd64 and arm64.
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation libjemalloc2 && rm -rf /var/lib/apt/lists/* \
+  && ln -s "$(find /usr/lib -name libjemalloc.so.2 | head -n 1)" /usr/local/lib/libjemalloc.so.2 \
+  && test -e /usr/local/lib/libjemalloc.so.2
 # METRICS_PORT turns on the internal metrics/health listener (never published); the worker's health check needs it.
 ENV NODE_ENV=production METRICS_PORT=9464 COMPANY_AUTOFILL_BROWSER_PATH=/usr/bin/chromium XDG_CONFIG_HOME=/tmp/.config XDG_CACHE_HOME=/tmp/.cache
+# Node only: Chromium is started without these (crm/page-renderer.ts browserEnv), since it brings its own allocator.
+ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2 MALLOC_CONF=background_thread:true,dirty_decay_ms:5000,muzzy_decay_ms:5000
 WORKDIR /app
 COPY --from=build /out .
 COPY --from=build /repo/packages/database/prisma ./prisma

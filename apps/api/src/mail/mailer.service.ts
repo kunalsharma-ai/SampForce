@@ -77,7 +77,7 @@ export class MailerService {
   async configuredFor(tenantId: string | null | undefined): Promise<boolean> {
     if (this.configured) return true;
     if (!tenantId) return false;
-    return !!(await this.own.row(tenantId, 'SMTP'));
+    return this.own.hasEmail(tenantId);
   }
 
   /**

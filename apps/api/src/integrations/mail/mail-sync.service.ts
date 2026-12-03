@@ -13,6 +13,7 @@ import { claimDue, errorMessage } from '../../worker/queue';
 import { IntegrationsService, matchPeople } from '../integrations.service';
 import type { ProviderEmail } from '../providers';
 import { storeEmail } from '../threading';
+import { CommStore, isCentralOwner } from '../../communication-settings/comm-store';
 import { MailAccountService } from './mail-account.service';
 import { closeImap, explainImapError, openImap } from './mail-connection';
 import { type ParsedMail, parseMail, threadKeyOf } from './mail-parse';
@@ -31,6 +32,12 @@ const FLAG_WINDOW = 2000;
 /** Only recent mail is logged on contacts, so connecting an old mailbox does not flood timelines. */
 const CRM_WINDOW_MS = 30 * 86_400_000;
 const MAX_FAILURES = 5;
+
+/** How often a mailbox is checked: its Communication Settings frequency (ADR 0116), 5 minutes by default. */
+export function syncInterval(conn: Pick<IntegrationConnection, 'settings'>): number {
+  const m = Number((conn.settings as { syncMinutes?: unknown } | null)?.syncMinutes);
+  return Number.isFinite(m) && m >= 5 ? m * 60_000 : MAIL_SYNC_INTERVAL_MS;
+}
 
 /** Folders checked on every sync. Other folders are fetched when the person opens them. */
 const AUTO_ROLES = new Set<MailFolderRole>(['INBOX', 'SENT']);
@@ -85,11 +92,14 @@ export class MailSyncService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly comm: CommStore,
   ) {}
 
   /** The "Refresh" button and the first sync after connecting. Optionally also a folder the person is looking at. */
-  async syncForUser(auth: AuthContext, folderId?: string): Promise<MailSyncResult> {
-    const conn = await this.accounts.require(auth);
+  async syncForUser(auth: AuthContext, folderId?: string, accountId?: string | null): Promise<MailSyncResult> {
+    const ctx = await this.accounts.context(auth, accountId);
+    this.accounts.assertMay(ctx, 'view_inbox', 'view_sent');
+    const conn = ctx.conn;
     return this.sync(conn.id, conn.tenantId, { trigger: 'manual', folderId });
   }
 
@@ -103,8 +113,10 @@ export class MailSyncService {
   }
 
   /** Fetches the next batch of older messages of one folder. */
-  async loadOlder(auth: AuthContext, folderId: string): Promise<MailSyncResult> {
-    const conn = await this.accounts.require(auth);
+  async loadOlder(auth: AuthContext, folderId: string, accountId?: string | null): Promise<MailSyncResult> {
+    const ctx = await this.accounts.context(auth, accountId);
+    this.accounts.assertMay(ctx, 'view_inbox', 'view_sent');
+    const conn = ctx.conn;
     return this.sync(conn.id, conn.tenantId, { trigger: 'manual', folderId, older: true });
   }
 
@@ -135,9 +147,11 @@ export class MailSyncService {
       client = await openImap(this.env, settings.imap, imap);
       const folders = await this.syncFolders(client, conn);
       result.folders = folders.length;
-      const targets = folders.filter((f) => (opts.folderId ? f.id === opts.folderId : AUTO_ROLES.has(f.role as MailFolderRole)));
+      // Communication Settings (ADR 0116) can leave Sent out of the automatic checks of a mailbox.
+      const auto = (role: string) => AUTO_ROLES.has(role as MailFolderRole) && (role !== 'SENT' || (conn.settings as { syncSent?: boolean }).syncSent !== false);
+      const targets = folders.filter((f) => (opts.folderId ? f.id === opts.folderId : auto(f.role)));
       // A scheduled or manual sync also keeps up the folder the person opened, but INBOX and Sent come first.
-      if (opts.folderId && !opts.older) targets.push(...folders.filter((f) => AUTO_ROLES.has(f.role as MailFolderRole) && f.id !== opts.folderId));
+      if (opts.folderId && !opts.older) targets.push(...folders.filter((f) => auto(f.role) && f.id !== opts.folderId));
       for (const folder of targets) {
         const r = await this.syncFolder(client, conn, folder, !!opts.older && folder.id === opts.folderId);
         result.newMessages += r.added;
@@ -146,15 +160,17 @@ export class MailSyncService {
       await this.prisma.run(ctx, (tx) =>
         tx.integrationConnection.update({
           where: { id: conn.id },
-          data: { lastSyncAt: new Date(), nextSyncAt: new Date(Date.now() + MAIL_SYNC_INTERVAL_MS), status: 'CONNECTED', consecutiveFailures: 0, lastError: null },
+          data: { lastSyncAt: new Date(), nextSyncAt: new Date(Date.now() + syncInterval(conn)), status: 'CONNECTED', consecutiveFailures: 0, lastError: null },
         }),
       );
+      await this.comm.recordMailbox(conn.tenantId, conn.id, { ok: true });
       await this.logSync(conn, { trigger: opts.trigger, startedAt, ok: true, emails: result.newMessages });
       return result;
     } catch (err) {
       const reauth = !!(err as { reauth?: boolean }).reauth || (conn.settings as unknown as MailSettings).auth === 'microsoft' && !!(err as { authenticationFailed?: boolean }).authenticationFailed;
       const message = (err as { reauth?: boolean }).reauth ? 'The Microsoft sign-in expired or was withdrawn. Sign in with Microsoft again.' : explainImapError(err, conn.settings as unknown as MailSettings);
       await this.recordFailure(conn, message, reauth || !!(err as { authenticationFailed?: boolean }).authenticationFailed);
+      await this.comm.recordMailbox(conn.tenantId, conn.id, { ok: false, message, err });
       await this.logSync(conn, { trigger: opts.trigger, startedAt, ok: false, emails: result.newMessages, error: message });
       if (opts.trigger === 'manual') throw new ConflictException({ code: reauth ? 'REAUTH_REQUIRED' : 'MAIL_SYNC_FAILED', message });
       return result;
@@ -275,105 +291,137 @@ export class MailSyncService {
     }
     if (!parsed.length) return { added: 0, crm: 0 };
     const me = conn.accountEmail.toLowerCase();
-    let crm = 0;
-    let added = 0;
-    const afterCommit: (() => Promise<void>)[] = [];
-    await this.prisma.run(
-      { tenantId: conn.tenantId },
-      async (tx) => {
-        for (const { f, p } of parsed) {
-          const date = p.date && !Number.isNaN(p.date.getTime()) ? p.date : (f.internalDate ?? new Date());
-          try {
-            await tx.mailMessage.create({
-              data: {
-                tenantId: conn.tenantId,
-                connectionId: conn.id,
-                userId: conn.userId,
-                folderId: folder.id,
-                uid: f.uid,
-                messageId: p.messageId,
-                inReplyTo: p.inReplyTo,
-                references: p.references,
-                threadKey: threadKeyOf(p),
-                fromAddress: p.from.address,
-                fromName: p.from.name,
-                to: p.to as never,
-                cc: p.cc as never,
-                replyTo: p.replyTo,
-                subject: p.subject,
-                snippet: p.snippet,
-                bodyText: p.text,
-                bodyHtml: p.html,
-                date,
-                seen: f.seen,
-                flagged: f.flagged,
-                answered: f.answered,
-                attachments: p.attachments as never,
-                hasAttachments: p.attachments.length > 0,
-                size: f.size,
-              },
-            });
-            added++;
-          } catch (err) {
-            if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
-          }
-        }
-        // The CRM side: inbox and Sent only, recent mail only.
-        if (folder.role !== 'INBOX' && folder.role !== 'SENT') return;
-        const recent = parsed.filter(({ p, f }) => (p.date ?? f.internalDate ?? new Date()).getTime() > Date.now() - CRM_WINDOW_MS);
-        if (!recent.length) return;
-        const provider: ProviderEmail[] = recent.map(({ p, f }) => ({
-          providerMessageId: p.messageId ?? `imap:${folder.path}:${folder.uidValidity}:${f.uid}`,
-          threadId: threadKeyOf(p),
-          from: p.from.address,
-          to: p.to.map((a) => a.address),
-          cc: p.cc.map((a) => a.address),
-          subject: p.subject || '(no subject)',
-          snippet: p.snippet || null,
-          bodyText: p.text,
-          sentAt: p.date ?? f.internalDate ?? new Date(),
-          outbound: p.from.address === me || folder.role === 'SENT',
-        }));
-        afterCommit.push(...(await this.integrations.runInboundHooks(tx, conn, provider.filter((m) => !m.outbound))));
-        const people = [...new Set(provider.flatMap((m) => [m.from, ...m.to, ...m.cc]))].filter((e) => e && e !== me);
-        const matches = await matchPeople(tx, conn.tenantId, people);
-        for (const m of provider) {
-          const hit = (m.outbound ? [...m.to, ...m.cc] : [m.from]).map((e) => matches.get(e)).find(Boolean);
-          if (!hit) continue;
-          const stored = await storeEmail(tx, {
-            tenantId: conn.tenantId,
-            connectionId: conn.id,
-            providerMessageId: m.providerMessageId.slice(0, 500),
-            threadId: m.threadId,
-            direction: m.outbound ? 'OUTBOUND' : 'INBOUND',
-            fromAddress: m.from,
-            toAddresses: m.to,
-            ccAddresses: m.cc,
-            subject: m.subject.slice(0, 500),
-            snippet: m.snippet?.slice(0, 500) ?? null,
-            bodyText: m.bodyText?.slice(0, 100_000) ?? null,
-            sentAt: m.sentAt,
-            contactId: hit.contactId ?? null,
-            leadId: hit.contactId ? null : (hit.leadId ?? null),
-          });
-          if (!stored) continue;
-          crm++;
-          await this.cadence.emailStored(tx, { tenantId: conn.tenantId, userId: conn.userId }, stored);
-          if (!m.outbound) {
-            // Automation Studio: "An email arrives from them".
-            await this.audit.publish(tx, {
-              tenantId: conn.tenantId,
-              type: 'email.received',
-              entityType: stored.contactId ? 'contact' : 'lead',
-              entityId: (stored.contactId ?? stored.leadId)!,
-              actorUserId: null,
-              payload: { emailId: stored.id, from: m.from, subject: m.subject.slice(0, 200), mailbox: 'imap', confirmed: true },
-            });
-          }
-        }
-      },
-      { timeoutMs: 120_000 },
+    const ctx = { tenantId: conn.tenantId };
+    // Messages already stored are skipped: an earlier sync may have stopped part-way through a batch, and the worker's
+    // scheduled sync and the Refresh button can run at the same moment in different processes.
+    const have = new Set(
+      (
+        await this.prisma.run(ctx, (tx) =>
+          tx.mailMessage.findMany({ where: { folderId: folder.id, uid: { in: parsed.map(({ f }) => f.uid) } }, select: { uid: true } }),
+        )
+      ).map((m) => m.uid),
     );
+    const inserted: { f: Fetched; p: ParsedMail }[] = [];
+    for (const item of parsed) {
+      const { f, p } = item;
+      if (have.has(f.uid)) continue;
+      have.add(f.uid);
+      const date = p.date && !Number.isNaN(p.date.getTime()) ? p.date : (f.internalDate ?? new Date());
+      try {
+        // One small transaction per message. On MongoDB a duplicate key aborts the whole transaction it happens in,
+        // so a duplicate caught inside one shared transaction left every later write failing with
+        // "Transaction ... has been aborted" (and the sync stuck on the same batch for good).
+        await this.prisma.run(ctx, (tx) =>
+          tx.mailMessage.create({
+            data: {
+              tenantId: conn.tenantId,
+              connectionId: conn.id,
+              userId: conn.userId,
+              folderId: folder.id,
+              uid: f.uid,
+              messageId: p.messageId,
+              inReplyTo: p.inReplyTo,
+              references: p.references,
+              threadKey: threadKeyOf(p),
+              fromAddress: p.from.address,
+              fromName: p.from.name,
+              to: p.to as never,
+              cc: p.cc as never,
+              replyTo: p.replyTo,
+              subject: p.subject,
+              snippet: p.snippet,
+              bodyText: p.text,
+              bodyHtml: p.html,
+              date,
+              seen: f.seen,
+              flagged: f.flagged,
+              answered: f.answered,
+              attachments: p.attachments as never,
+              hasAttachments: p.attachments.length > 0,
+              size: f.size,
+            },
+          }),
+        );
+        inserted.push(item);
+      } catch (err) {
+        // Another sync stored it a moment ago; that sync also logs it in the CRM.
+        if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
+      }
+    }
+    const added = inserted.length;
+    let crm = 0;
+    if (!added) return { added: 0, crm: 0 };
+    const afterCommit: (() => Promise<void>)[] = [];
+    // The CRM side runs after the copies are saved. If it fails, the mail stays in Mail and the sync carries on, so
+    // one email the CRM cannot file never stops the mailbox from syncing.
+    await this.prisma
+      .run(
+        ctx,
+        async (tx) => {
+          // withDbContext retries this function on a write conflict: start each attempt clean.
+          afterCommit.length = 0;
+          crm = 0;
+          // The CRM side: inbox and Sent only, recent mail only.
+          if (folder.role !== 'INBOX' && folder.role !== 'SENT') return;
+          const recent = inserted.filter(({ p, f }) => (p.date ?? f.internalDate ?? new Date()).getTime() > Date.now() - CRM_WINDOW_MS);
+          if (!recent.length) return;
+          const provider: ProviderEmail[] = recent.map(({ p, f }) => ({
+            providerMessageId: p.messageId ?? `imap:${folder.path}:${folder.uidValidity}:${f.uid}`,
+            threadId: threadKeyOf(p),
+            from: p.from.address,
+            to: p.to.map((a) => a.address),
+            cc: p.cc.map((a) => a.address),
+            subject: p.subject || '(no subject)',
+            snippet: p.snippet || null,
+            bodyText: p.text,
+            sentAt: p.date ?? f.internalDate ?? new Date(),
+            outbound: p.from.address === me || folder.role === 'SENT',
+          }));
+          afterCommit.push(...(await this.integrations.runInboundHooks(tx, conn, provider.filter((m) => !m.outbound))));
+          const people = [...new Set(provider.flatMap((m) => [m.from, ...m.to, ...m.cc]))].filter((e) => e && e !== me);
+          const matches = await matchPeople(tx, conn.tenantId, people);
+          for (const m of provider) {
+            const hit = (m.outbound ? [...m.to, ...m.cc] : [m.from]).map((e) => matches.get(e)).find(Boolean);
+            if (!hit) continue;
+            const stored = await storeEmail(tx, {
+              tenantId: conn.tenantId,
+              connectionId: conn.id,
+              providerMessageId: m.providerMessageId.slice(0, 500),
+              threadId: m.threadId,
+              direction: m.outbound ? 'OUTBOUND' : 'INBOUND',
+              fromAddress: m.from,
+              toAddresses: m.to,
+              ccAddresses: m.cc,
+              subject: m.subject.slice(0, 500),
+              snippet: m.snippet?.slice(0, 500) ?? null,
+              bodyText: m.bodyText?.slice(0, 100_000) ?? null,
+              sentAt: m.sentAt,
+              contactId: hit.contactId ?? null,
+              leadId: hit.contactId ? null : (hit.leadId ?? null),
+            });
+            if (!stored) continue;
+            crm++;
+            await this.cadence.emailStored(tx, { tenantId: conn.tenantId, userId: conn.userId }, stored);
+            if (!m.outbound) {
+              // Automation Studio: "An email arrives from them".
+              await this.audit.publish(tx, {
+                tenantId: conn.tenantId,
+                type: 'email.received',
+                entityType: stored.contactId ? 'contact' : 'lead',
+                entityId: (stored.contactId ?? stored.leadId)!,
+                actorUserId: null,
+                payload: { emailId: stored.id, from: m.from, subject: m.subject.slice(0, 200), mailbox: 'imap', confirmed: true },
+              });
+            }
+          }
+        },
+        { timeoutMs: 50_000 },
+      )
+      .catch((err) => {
+        afterCommit.length = 0;
+        crm = 0;
+        this.log.error({ connectionId: conn.id, folder: folder.path, err: errorMessage(err) }, 'could not log synced mail on contacts');
+      });
     for (const fn of afterCommit) await fn().catch((err) => this.log.error({ err: errorMessage(err) }, 'inbound mail hook failed'));
     return { added, crm };
   }
@@ -416,16 +464,21 @@ export class MailSyncService {
           lastError: message.slice(0, 1000),
           status: giveUp ? 'ERROR' : row.status,
           // Back off 5, 10, 20 ... minutes; stop once the person must act.
-          nextSyncAt: new Date(Date.now() + (giveUp ? 365 * 86_400_000 : MAIL_SYNC_INTERVAL_MS * 2 ** (failures - 1))),
+          nextSyncAt: new Date(Date.now() + (giveUp ? 365 * 86_400_000 : Math.min(syncInterval(conn), MAIL_SYNC_INTERVAL_MS) * 2 ** (failures - 1))),
         },
       });
       if (giveUp && row.status !== 'ERROR') {
-        await this.notifications.send(tx, conn.tenantId, [conn.userId], {
-          type: 'integration.error',
-          title: `Mail stopped for ${conn.accountEmail}`,
-          body: message.slice(0, 300),
-          link: '/app/mail/connect',
-        });
+        // A central mailbox (ADR 0116) has no owner: the people who manage it hear instead.
+        const central = isCentralOwner(conn.userId);
+        const to = central ? await this.comm.alertRecipients(conn.tenantId, conn.id) : [conn.userId];
+        if (to.length) {
+          await this.notifications.send(tx, conn.tenantId, to, {
+            type: 'integration.error',
+            title: `Mail stopped for ${conn.accountEmail}`,
+            body: message.slice(0, 300),
+            link: central ? '/app/communication-settings?tab=health' : '/app/mail/connect',
+          });
+        }
       }
     });
     this.log.warn({ connectionId: conn.id, err: message }, 'mail sync failed');

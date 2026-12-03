@@ -54,6 +54,16 @@ export function findBrowser(configured: string | undefined): string | null {
   return KNOWN_PATHS.find((p) => existsSync(p)) ?? null;
 }
 
+/**
+ * The environment Chromium starts with: the server's, without the memory allocator the image preloads into Node
+ * (LD_PRELOAD jemalloc, see apps/api/Dockerfile). Chromium brings its own allocator and must not be given another.
+ */
+export function browserEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && k !== 'LD_PRELOAD' && k !== 'MALLOC_CONF') out[k] = v;
+  return out;
+}
+
 export interface RenderedPage {
   /** The address the page ended up at, after redirects. */
   url: string;
@@ -157,6 +167,7 @@ export class PageRenderer {
         chromium.launch({
           executablePath: this.executablePath,
           headless: true,
+          env: browserEnv(),
           // Every request is intercepted (above); anything that is not goes to this dead proxy and fails.
           proxy: { server: 'http://127.0.0.1:9' },
           args: [

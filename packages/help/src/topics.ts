@@ -98,6 +98,7 @@ export const PAGE_HELP: Readonly<Record<string, HelpId>> = {
   '/app/my-organization': 'page.myOrganization',
   '/app/team': 'page.team',
   '/app/integrations': 'page.integrations',
+  '/app/communication-settings': 'page.communicationSettings',
   '/app/integrations/sampbidx': 'page.integrations',
   '/app/integrations/catalogue': 'page.integrations',
   '/app/integrations/connect/[key]': 'page.integrations',
