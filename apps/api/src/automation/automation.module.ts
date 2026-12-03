@@ -22,6 +22,7 @@ import { EventRelay } from './event-relay.service';
 import { WorkflowExecutor } from './executor.service';
 import { AutomationRecords } from './records';
 import { WorkflowsService } from './workflows.service';
+import { EmailTracker } from '../email-insights/email-tracker.service';
 
 /** Phase 3: outbox relay, workflow engine, approvals, notifications, webhooks and mailbox integrations. */
 @Module({
@@ -43,7 +44,8 @@ import { WorkflowsService } from './workflows.service';
     MailAccountService,
     MailSyncService,
     MailService,
+    EmailTracker,
   ],
-  exports: [EventRelay, WorkflowExecutor, WebhookDeliverer, ApprovalsService, IntegrationsService, CommunicationService, NotificationsService, MailSyncService, MailAccountService, MailService],
+  exports: [EventRelay, WorkflowExecutor, WebhookDeliverer, ApprovalsService, IntegrationsService, CommunicationService, NotificationsService, MailSyncService, MailAccountService, MailService, EmailTracker],
 })
 export class AutomationModule {}

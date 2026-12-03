@@ -1,6 +1,7 @@
 import {
   Activity,
   BarChart3,
+  ChartPie,
   Bot,
   Briefcase,
   Building2,
@@ -149,6 +150,9 @@ export const MODULES: ModuleDef[] = [
   { slug: 'email-verifier', label: 'Email Verifier', icon: MailCheck, group: 'Engage', status: 'available', phase: 9,
     summary: 'Every email address in your CRM with a status icon: valid, invalid, accept-all, unknown or risky. Free and rule-based (ADR 0110).',
     capabilities: ['Verify all in the background', 'Domain, mail server and mailbox checks', 'Accept-all detection', 'Same icon on every page'] },
+  { slug: 'email-insights', label: 'Email Insights', icon: ChartPie, group: 'Engage', status: 'available', phase: 9,
+    summary: 'Every email you sent and what happened to it, by company, employee and campaign: delivered, opened, clicked, replied, bounced (ADR 0115).',
+    capabilities: ['Company and employee tracking', 'Exact dates and times', 'Honest open and delivery figures', 'Campaign comparison'] },
   { slug: 'prospects', label: 'Prospect Lists', icon: ListChecks, group: 'Engage', status: 'available', phase: 9,
     summary: 'Lists of people to contact, from files, the browser extension or Apollo.io, kept out of the CRM until you add them.',
     capabilities: ['CSV and Excel import with column mapping', 'Filters by industry, country, size and title', 'Duplicate removal, move and copy', 'Send a list to a sequence and track results'] },

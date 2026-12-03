@@ -13,6 +13,11 @@ import { assertRefs, notFound } from '../crm/crm-helpers';
 import { IntegrationsService, matchPeople } from './integrations.service';
 import { ProviderError, ReauthRequiredError } from './providers';
 import { MailService } from './mail/mail.service';
+import { EmailTracker, type TrackRequest } from '../email-insights/email-tracker.service';
+import { buildTrackedBody } from '../email-insights/tracked-body';
+
+/** How Email Insights tracks a send (ADR 0115); `false` for emails that are not to a recipient (test sends). */
+export type TrackOptions = Pick<TrackRequest, 'source' | 'templateId' | 'campaignId' | 'sequence' | 'tracking'> | false;
 
 export interface EmailQuery {
   contactId?: string;
@@ -30,6 +35,7 @@ export class CommunicationService {
     @Inject(API_ENV) private readonly env: ApiEnv,
     private readonly cadence: FollowUpCadenceService,
     private readonly mail: MailService,
+    private readonly tracker: EmailTracker,
   ) {}
 
   listEmails(auth: AuthContext, q: EmailQuery): Promise<EmailRow[]> {
@@ -82,7 +88,7 @@ export class CommunicationService {
    * Sends one email from the caller's connected mailbox and logs it on the matching record. A daily
    * per-mailbox cap applies to everything SampForce sends, including sequences.
    */
-  async send(auth: AuthContext, input: SendEmailInput, meta: RequestMeta): Promise<EmailRow> {
+  async send(auth: AuthContext, input: SendEmailInput, meta: RequestMeta, source: 'DIRECT' | 'AUTOMATION' = 'DIRECT'): Promise<EmailRow> {
     const conn = await this.prisma.run(auth, async (tx) => {
       await assertRefs(tx, auth.tenantId, { contactId: input.contactId, leadId: input.leadId });
       const c = await this.mailboxFor(tx, auth.tenantId, auth.userId);
@@ -111,6 +117,8 @@ export class CommunicationService {
         threadKey: sameMailbox ? thread!.threadKey : undefined,
       },
       meta,
+      undefined,
+      { source, templateId: input.templateId, campaignId: input.campaignId },
     );
     return toEmailRow(row);
   }
@@ -126,8 +134,20 @@ export class CommunicationService {
     links: { contactId?: string | null; leadId?: string | null; threadKey?: string },
     meta: RequestMeta,
     audit: { action: string; metadata?: Record<string, unknown> } = { action: 'email.sent' },
+    track: TrackOptions = { source: 'DIRECT' },
   ): Promise<WithProvider<EmailMessage>> {
-    let result: { providerMessageId: string | null; threadId: string | null };
+    // Email Insights (ADR 0115): one tracked email per recipient, created before sending so a failure is recorded too.
+    const tracked = track
+      ? await this.tracker.prepare(auth.tenantId, {
+          ...track, senderId: auth.userId, connectionId: conn.id, senderAddress: conn.accountEmail, recipients: [{ address: mail.to }], subject: mail.subject,
+          contactId: links.contactId, leadId: links.leadId,
+        })
+      : null;
+    if (tracked && !mail.html && tracked.source !== 'SEQUENCE') {
+      const built = buildTrackedBody(mail.body, { trackOpens: tracked.trackOpens, trackClicks: tracked.trackClicks, openUrl: this.tracker.openUrl(tracked.token), clickUrl: (u) => this.tracker.clickUrl(tracked.token, u) });
+      if (built.html) mail = { ...mail, html: built.html };
+    }
+    let result: { providerMessageId: string | null; threadId: string | null; response?: string | null };
     try {
       const providerThread = links.threadKey && !links.threadKey.startsWith('msg:') ? links.threadKey : undefined;
       if (conn.provider === 'IMAP') {
@@ -138,6 +158,9 @@ export class CommunicationService {
         result = await this.integrations.adapters[conn.provider].sendMail(token, { from: conn.accountEmail, ...mail, ...(providerThread ? { threadId: providerThread } : {}) });
       }
     } catch (err) {
+      // A sequence retries a failed step itself and records the final failure on the run.
+      if (tracked?.source === 'SEQUENCE') await this.tracker.discard(tracked);
+      else await this.tracker.failed(tracked, err instanceof Error ? err.message : String(err));
       if (err instanceof ReauthRequiredError) throw new ConflictException({ code: 'REAUTH_REQUIRED', message: 'Your mailbox sign-in expired. Reconnect it in Integrations.' });
       if (err instanceof ProviderError) throw new ConflictException({ code: 'PROVIDER_ERROR', message: err.message });
       throw err;
@@ -190,6 +213,13 @@ export class CommunicationService {
         });
       }
       return email;
+    });
+    await this.tracker.sent(tracked, {
+      evidence: conn.provider === 'IMAP' ? 'smtp_accepted' : 'api_accepted',
+      providerMessageId: result.providerMessageId,
+      threadKey: links.threadKey ?? result.threadId,
+      emailMessageId: row.id,
+      response: result.response ?? null,
     });
 
     if (row.contactId || row.leadId) {

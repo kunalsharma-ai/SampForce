@@ -4,7 +4,7 @@ import { signUp } from './helpers';
 
 const SIDEBAR = [
   'Dashboard', 'Companies', 'Contacts', 'Deals', 'Pipelines', 'Follow-ups', 'Calls', 'Tasks', 'Targets', 'Approvals', 'Performance', 'Recognition', 'RFQs', 'Team chat', 'My achievements', 'Learning & Development', 'Team status', 'Inbound contacts', 'Accounts', 'Sales Activities',
-  'Mail', 'Email Templates', 'Email & Communication', 'Email Sequences', 'Email Finder', 'Email Verifier', 'Prospect Lists', 'Meetings', 'AI Agents', 'Automation Studio', 'Marketing', 'Campaigns',
+  'Mail', 'Email Templates', 'Email & Communication', 'Email Sequences', 'Email Finder', 'Email Verifier', 'Email Insights', 'Prospect Lists', 'Meetings', 'AI Agents', 'Automation Studio', 'Marketing', 'Campaigns',
   'Revenue Intelligence', 'Forecasting',
   'Reports & Analytics', 'My Organization', 'Workspaces', 'Integrations', 'Communication Settings', 'Marketplace', 'Billing', 'Settings', 'Administration',
 ];

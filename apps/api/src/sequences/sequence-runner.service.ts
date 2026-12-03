@@ -106,7 +106,7 @@ export class SequenceRunner implements OnModuleInit {
     await this.communication.deliver(auth, prep.conn, { to: prep.conn.accountEmail, subject, body: `${prep.body}\n\n--\n${prep.note}`, ...(prep.html ? { html: prep.html } : {}) }, {}, meta, {
       action: 'sequence.test_sent',
       metadata: { sequenceId, stepId: input.stepId, variant: input.variant },
-    });
+    }, false);
     return { to: prep.conn.accountEmail, subject, missing: prep.missing };
   }
 
@@ -232,6 +232,12 @@ export class SequenceRunner implements OnModuleInit {
         { leadId: e.leadId, contactId: e.contactId },
         SYSTEM_META,
         { action: 'sequence.email_sent', metadata: { sequenceId: e.sequenceId, sequenceName: e.sequence.name, enrollmentId: id, stepId: step.id, messageId: prep.msg.id, variant: prep.msg.variant } },
+        {
+          source: 'SEQUENCE',
+          templateId: (prep.msg.variant === 'B' && step.variantB ? step.variantB : step).templateId ?? null,
+          sequence: { id: e.sequenceId, name: e.sequence.name, messageId: prep.msg.id, stepLabel: `Step ${e.stepIndex + 1}${step.variantB ? ` (${prep.msg.variant})` : ''}` },
+          tracking: { opens: settings.trackOpens, clicks: settings.trackClicks },
+        },
       );
       const next = scheduleFrom(e.stepIndex + 1);
       await this.prisma.run({ tenantId }, async (tx) => {

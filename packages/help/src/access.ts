@@ -71,6 +71,7 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.sequenceEditor': 'outreach',
   'page.finder': 'outreach',
   'page.emailVerifier': 'outreach',
+  'page.emailInsights': 'outreach',
   'page.prospects': 'outreach',
   'page.prospectList': 'outreach',
   'page.websiteEnquiries': 'outreach',

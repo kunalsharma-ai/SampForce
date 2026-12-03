@@ -29,6 +29,8 @@ import { matchPeople } from '../integrations.service';
 import { ProviderError, type OutgoingEmail } from '../providers';
 import { storeEmail } from '../threading';
 import { type MailContext, MailAccountService, type MailSender } from './mail-account.service';
+import { EmailTracker } from '../../email-insights/email-tracker.service';
+import { buildTrackedBody } from '../../email-insights/tracked-body';
 import { closeImap, explainImapError, explainSendError, openImap, smtpTransport } from './mail-connection';
 import { CommStore } from '../../communication-settings/comm-store';
 import { attachmentOf, attachmentsOf, cleanHtml, messageDocument } from './mail-parse';
@@ -62,6 +64,7 @@ export class MailService {
     private readonly audit: AuditService,
     private readonly comm: CommStore,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly tracker: EmailTracker,
   ) {}
 
   /** The mailbox this request works on and what the caller may do there. */
@@ -318,9 +321,27 @@ export class MailService {
     const size = files.reduce((n, f) => n + f.content.length, 0);
     if (size > MAIL_ATTACHMENTS_MAX_BYTES) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: `Attachments come to ${Math.ceil(size / 1048576)} MB; the limit is ${MAIL_ATTACHMENTS_MAX_BYTES / 1048576} MB per email.` });
 
-    const result = await this.deliver(sender, { actorUserId: auth.userId, accountId: input.sendingAccountId ?? ctx.account?.id ?? null, log: !ctx.personal || !!input.sendingAccountId }, {
-      to: input.to, cc: input.cc, bcc: input.bcc, subject: input.subject, text: input.body, attachments: files, ...headers,
-    });
+    // Email Insights (ADR 0115): one tracked email per outside recipient; colleagues are left out by default.
+    const tracked = input.track === false
+      ? null
+      : await this.tracker.prepare(auth.tenantId, {
+          senderId: auth.userId, connectionId: conn.id, senderAddress: sender.address, source: 'MAIL',
+          recipients: [...input.to.map((address) => ({ address, type: 'to' as const })), ...input.cc.map((address) => ({ address, type: 'cc' as const })), ...input.bcc.map((address) => ({ address, type: 'bcc' as const }))],
+          subject: input.subject || '(no subject)', templateId: input.templateId, campaignId: input.campaignId,
+        });
+    const built = tracked
+      ? buildTrackedBody(input.body, { trackOpens: tracked.trackOpens, trackClicks: tracked.trackClicks, openUrl: this.tracker.openUrl(tracked.token), clickUrl: (u) => this.tracker.clickUrl(tracked.token, u) })
+      : null;
+    let result: Awaited<ReturnType<MailService['deliver']>>;
+    try {
+      result = await this.deliver(sender, { actorUserId: auth.userId, accountId: input.sendingAccountId ?? ctx.account?.id ?? null, log: !ctx.personal || !!input.sendingAccountId }, {
+        to: input.to, cc: input.cc, bcc: input.bcc, subject: input.subject, text: input.body, ...(built?.html ? { html: built.html } : {}), attachments: files, ...headers,
+      });
+    } catch (err) {
+      await this.tracker.failed(tracked, errorMessage(err));
+      throw err;
+    }
+    await this.tracker.sent(tracked, { evidence: 'smtp_accepted', providerMessageId: result.messageId, threadKey: original?.m.threadKey ?? result.messageId.toLowerCase(), response: result.response || null, rejected: result.rejected.map((a) => a.toLowerCase()) });
 
     if (input.inReplyToId && original) {
       // Mark the answered email, as Outlook does.
@@ -383,7 +404,7 @@ export class MailService {
    * Sends for the CRM (one-off emails, inbox replies, sequences) when the sender's mailbox is an IMAP one. Answers
    * like the Gmail and Microsoft adapters; provider errors surface as ProviderError.
    */
-  async sendForCrm(conn: IntegrationConnection, mail: OutgoingEmail): Promise<{ providerMessageId: string | null; threadId: string | null }> {
+  async sendForCrm(conn: IntegrationConnection, mail: OutgoingEmail): Promise<{ providerMessageId: string | null; threadId: string | null; response: string | null }> {
     const thread = mail.threadId && !/^(msg|subject):/.test(mail.threadId) ? mail.threadId : undefined;
     const r = await this.accounts
       .ownContext(conn)
@@ -395,7 +416,7 @@ export class MailService {
       .catch((err: unknown) => {
       throw err instanceof ConflictException ? new ProviderError((err.getResponse() as { message: string }).message, 409) : err;
     });
-    return { providerMessageId: r.messageId, threadId: thread ?? r.messageId.toLowerCase() };
+    return { providerMessageId: r.messageId, threadId: thread ?? r.messageId.toLowerCase(), response: r.response || null };
   }
 
   /**

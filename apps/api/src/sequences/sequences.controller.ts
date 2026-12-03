@@ -1,6 +1,8 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { EmailTracker } from '../email-insights/email-tracker.service';
+import { hitOf } from '../email-insights/hit';
 import {
   type EmailAnalyticsQuery,
   emailAnalyticsQuerySchema,
@@ -289,22 +291,29 @@ const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA
  */
 @Controller('t')
 export class TrackingController {
-  constructor(private readonly runner: SequenceRunner) {}
+  constructor(
+    private readonly runner: SequenceRunner,
+    private readonly tracker: EmailTracker,
+  ) {}
 
   @Public()
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Get('o/:token')
   @Header('cache-control', 'no-store, private')
-  async open(@Param('token') raw: string, @Res() res: Response): Promise<void> {
+  async open(@Param('token') raw: string, @Req() req: Request, @Res() res: Response): Promise<void> {
     const t = this.runner.signer.verify(raw.replace(/\.gif$/, ''));
-    if (t) await this.runner.record(t.tenantId, t.messageId, 'OPENED').catch(() => false);
+    if (t) {
+      await this.runner.record(t.tenantId, t.messageId, 'OPENED').catch(() => false);
+      // Email Insights keeps its own, more careful reading of the same open (ADR 0115).
+      await this.tracker.sequenceHit(t.tenantId, t.messageId, 'open', hitOf(req));
+    }
     res.type('image/gif').send(GIF);
   }
 
   @Public()
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Get('c/:token')
-  async click(@Param('token') raw: string, @Query('u') url: string | undefined, @Query('s') sig: string | undefined, @Res() res: Response): Promise<void> {
+  async click(@Param('token') raw: string, @Query('u') url: string | undefined, @Query('s') sig: string | undefined, @Req() req: Request, @Res() res: Response): Promise<void> {
     const t = this.runner.signer.verify(raw);
     const valid = !!t && !!url && !!sig && /^https?:\/\//i.test(url) && this.runner.signer.verifyUrl(raw, url, sig);
     if (!valid) {
@@ -312,6 +321,7 @@ export class TrackingController {
       return;
     }
     await this.runner.record(t.tenantId, t.messageId, 'CLICKED', url).catch(() => false);
+    await this.tracker.sequenceHit(t.tenantId, t.messageId, 'click', hitOf(req), url);
     res.redirect(302, url);
   }
 
@@ -337,6 +347,7 @@ export class TrackingController {
     const info = await this.runner.unsubscribeInfo(t.tenantId, t.messageId);
     if (!info) return { valid: false };
     await this.runner.record(t.tenantId, t.messageId, 'UNSUBSCRIBED');
+    await this.tracker.sequenceHit(t.tenantId, t.messageId, 'unsubscribe', {});
     return { valid: true, email: info.email, workspace: info.workspace, unsubscribed: true };
   }
 }

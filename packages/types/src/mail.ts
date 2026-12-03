@@ -298,6 +298,10 @@ export const mailSendSchema = z
       )
       .max(20)
       .default([]),
+    /** Email Insights (ADR 0115): false sends this email without tracking; omitted follows the workspace settings. */
+    track: z.boolean().optional(),
+    templateId: z.string().uuid().optional(),
+    campaignId: z.string().uuid().optional(),
   })
   .refine((v) => v.subject.length > 0 || v.body.trim().length > 0, { message: 'Write a subject or a message', path: ['body'] });
 export type MailSendInput = z.input<typeof mailSendSchema>;
