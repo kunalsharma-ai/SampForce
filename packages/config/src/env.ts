@@ -50,6 +50,12 @@ export const apiEnvSchema = z.object({
   /** Runs the background worker inside the API process (development and e2e only). */
   RUN_WORKER_IN_PROCESS: bool.default('false'),
   WORKER_POLL_MS: z.coerce.number().int().min(100).default(2000),
+  /**
+   * When a pass finds nothing to do, the worker waits longer before the next one (doubling up to this), and goes back
+   * to WORKER_POLL_MS as soon as a pass does work. An idle server then makes about a fifth of the database queries.
+   * Set it equal to WORKER_POLL_MS to poll at one pace.
+   */
+  WORKER_IDLE_POLL_MS: z.coerce.number().int().min(100).default(10_000),
   /** How often the worker turns platform events into Console notifications (ADR 0074, C3b). */
   CONSOLE_NOTIFY_INTERVAL_MS: z.coerce.number().int().min(500).default(60_000),
   /** How long the Console Overview keeps its figures (ADR 0074, C5b). Browser tests shorten it. */

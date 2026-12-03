@@ -66,6 +66,38 @@ const LEAD_PERIOD = { DAY: 'DAILY', WEEK: 'WEEKLY', MONTH: 'MONTHLY' } as const;
  * transaction, so it sees every change (the deal's revenue record, the company's won deal) and commits with them.
  * Every figure is read from the stored records.
  */
+interface LeadRow {
+  id: string;
+  name: string;
+  domain: string | null;
+  createdAt: Date;
+}
+
+const normLead = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
+const earlierLead = (a: LeadRow, b: LeadRow) => a.createdAt < b.createdAt || (a.createdAt.getTime() === b.createdAt.getTime() && a.id < b.id);
+
+/**
+ * How many of `leads` are not repeats: no other company in `others` with the same domain (when the lead has one) or
+ * the same name was added before it. Keeps only the earliest company per domain and per name, so it takes one pass
+ * over each list. It used to compare every lead with every other company, which for a person adding thousands of
+ * leads a month cost seconds of CPU on every company saved.
+ */
+export function countFirstOfTheirKind(leads: LeadRow[], others: LeadRow[]): number {
+  const firstByDomain = new Map<string, LeadRow>();
+  const firstByName = new Map<string, LeadRow>();
+  const keep = (map: Map<string, LeadRow>, key: string, row: LeadRow) => {
+    const seen = map.get(key);
+    if (!seen || earlierLead(row, seen)) map.set(key, row);
+  };
+  for (const o of others) {
+    keep(firstByDomain, normLead(o.domain), o);
+    keep(firstByName, normLead(o.name), o);
+  }
+  // The earliest of a group is never the lead itself when something else came first, so one look per key is enough.
+  const repeatOf = (first: LeadRow | undefined, lead: LeadRow) => !!first && first.id !== lead.id && earlierLead(first, lead);
+  return leads.filter((c) => !((!!c.domain && repeatOf(firstByDomain.get(normLead(c.domain)), c)) || repeatOf(firstByName.get(normLead(c.name)), c))).length;
+}
+
 export class Detector {
   private tenant: { tz: string; currency: string } | null = null;
   private rates: RateTable | null = null;
@@ -300,8 +332,7 @@ export class Detector {
     const others = complete.length
       ? await this.tx.company.findMany({ where: { tenantId: this.tenantId, deletedAt: null, OR: [...(domains.length ? [{ domain: { in: domains } }] : []), { name: { in: names } }] }, select: { id: true, name: true, domain: true, createdAt: true }, take: 20_000 })
       : [];
-    const earlier = (a: { id: string; createdAt: Date }, b: { id: string; createdAt: Date }) => a.createdAt < b.createdAt || (a.createdAt.getTime() === b.createdAt.getTime() && a.id < b.id);
-    const counted = complete.filter((c) => !others.some((o) => o.id !== c.id && earlier(o, c) && ((!!c.domain && norm(o.domain) === norm(c.domain)) || norm(o.name) === norm(c.name)))).length;
+    const counted = countFirstOfTheirKind(complete, others);
     return { counted, notCounted: rows.length - counted };
   }
 
