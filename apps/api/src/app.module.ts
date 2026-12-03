@@ -46,6 +46,7 @@ import { GamificationModule } from './gamification/gamification.module';
 import { ProspectsModule } from './prospects/prospects.module';
 import { IntelligenceModule } from './intelligence/intelligence.module';
 import { MailModule } from './mail/mail.module';
+import { CommSettingsModule } from './communication-settings/comm-settings.module';
 import { OwnServersModule } from './own-servers/own-servers.module';
 import { OrgIntegrationsModule } from './org-integrations/org-integrations.module';
 import { TenantsModule } from './tenants/tenants.module';
@@ -108,6 +109,7 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     AutomationModule,
     AiModule,
     OwnServersModule,
+    CommSettingsModule,
     OrgIntegrationsModule,
     CommercialModule,
     MarketingModule,

@@ -13,6 +13,7 @@ import { claimDue, errorMessage } from '../../worker/queue';
 import { IntegrationsService, matchPeople } from '../integrations.service';
 import type { ProviderEmail } from '../providers';
 import { storeEmail } from '../threading';
+import { CommStore, isCentralOwner } from '../../communication-settings/comm-store';
 import { MailAccountService } from './mail-account.service';
 import { closeImap, explainImapError, openImap } from './mail-connection';
 import { type ParsedMail, parseMail, threadKeyOf } from './mail-parse';
@@ -31,6 +32,12 @@ const FLAG_WINDOW = 2000;
 /** Only recent mail is logged on contacts, so connecting an old mailbox does not flood timelines. */
 const CRM_WINDOW_MS = 30 * 86_400_000;
 const MAX_FAILURES = 5;
+
+/** How often a mailbox is checked: its Communication Settings frequency (ADR 0116), 5 minutes by default. */
+export function syncInterval(conn: Pick<IntegrationConnection, 'settings'>): number {
+  const m = Number((conn.settings as { syncMinutes?: unknown } | null)?.syncMinutes);
+  return Number.isFinite(m) && m >= 5 ? m * 60_000 : MAIL_SYNC_INTERVAL_MS;
+}
 
 /** Folders checked on every sync. Other folders are fetched when the person opens them. */
 const AUTO_ROLES = new Set<MailFolderRole>(['INBOX', 'SENT']);
@@ -85,11 +92,14 @@ export class MailSyncService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly comm: CommStore,
   ) {}
 
   /** The "Refresh" button and the first sync after connecting. Optionally also a folder the person is looking at. */
-  async syncForUser(auth: AuthContext, folderId?: string): Promise<MailSyncResult> {
-    const conn = await this.accounts.require(auth);
+  async syncForUser(auth: AuthContext, folderId?: string, accountId?: string | null): Promise<MailSyncResult> {
+    const ctx = await this.accounts.context(auth, accountId);
+    this.accounts.assertMay(ctx, 'view_inbox', 'view_sent');
+    const conn = ctx.conn;
     return this.sync(conn.id, conn.tenantId, { trigger: 'manual', folderId });
   }
 
@@ -103,8 +113,10 @@ export class MailSyncService {
   }
 
   /** Fetches the next batch of older messages of one folder. */
-  async loadOlder(auth: AuthContext, folderId: string): Promise<MailSyncResult> {
-    const conn = await this.accounts.require(auth);
+  async loadOlder(auth: AuthContext, folderId: string, accountId?: string | null): Promise<MailSyncResult> {
+    const ctx = await this.accounts.context(auth, accountId);
+    this.accounts.assertMay(ctx, 'view_inbox', 'view_sent');
+    const conn = ctx.conn;
     return this.sync(conn.id, conn.tenantId, { trigger: 'manual', folderId, older: true });
   }
 
@@ -135,9 +147,11 @@ export class MailSyncService {
       client = await openImap(this.env, settings.imap, imap);
       const folders = await this.syncFolders(client, conn);
       result.folders = folders.length;
-      const targets = folders.filter((f) => (opts.folderId ? f.id === opts.folderId : AUTO_ROLES.has(f.role as MailFolderRole)));
+      // Communication Settings (ADR 0116) can leave Sent out of the automatic checks of a mailbox.
+      const auto = (role: string) => AUTO_ROLES.has(role as MailFolderRole) && (role !== 'SENT' || (conn.settings as { syncSent?: boolean }).syncSent !== false);
+      const targets = folders.filter((f) => (opts.folderId ? f.id === opts.folderId : auto(f.role)));
       // A scheduled or manual sync also keeps up the folder the person opened, but INBOX and Sent come first.
-      if (opts.folderId && !opts.older) targets.push(...folders.filter((f) => AUTO_ROLES.has(f.role as MailFolderRole) && f.id !== opts.folderId));
+      if (opts.folderId && !opts.older) targets.push(...folders.filter((f) => auto(f.role) && f.id !== opts.folderId));
       for (const folder of targets) {
         const r = await this.syncFolder(client, conn, folder, !!opts.older && folder.id === opts.folderId);
         result.newMessages += r.added;
@@ -146,15 +160,17 @@ export class MailSyncService {
       await this.prisma.run(ctx, (tx) =>
         tx.integrationConnection.update({
           where: { id: conn.id },
-          data: { lastSyncAt: new Date(), nextSyncAt: new Date(Date.now() + MAIL_SYNC_INTERVAL_MS), status: 'CONNECTED', consecutiveFailures: 0, lastError: null },
+          data: { lastSyncAt: new Date(), nextSyncAt: new Date(Date.now() + syncInterval(conn)), status: 'CONNECTED', consecutiveFailures: 0, lastError: null },
         }),
       );
+      await this.comm.recordMailbox(conn.tenantId, conn.id, { ok: true });
       await this.logSync(conn, { trigger: opts.trigger, startedAt, ok: true, emails: result.newMessages });
       return result;
     } catch (err) {
       const reauth = !!(err as { reauth?: boolean }).reauth || (conn.settings as unknown as MailSettings).auth === 'microsoft' && !!(err as { authenticationFailed?: boolean }).authenticationFailed;
       const message = (err as { reauth?: boolean }).reauth ? 'The Microsoft sign-in expired or was withdrawn. Sign in with Microsoft again.' : explainImapError(err, conn.settings as unknown as MailSettings);
       await this.recordFailure(conn, message, reauth || !!(err as { authenticationFailed?: boolean }).authenticationFailed);
+      await this.comm.recordMailbox(conn.tenantId, conn.id, { ok: false, message, err });
       await this.logSync(conn, { trigger: opts.trigger, startedAt, ok: false, emails: result.newMessages, error: message });
       if (opts.trigger === 'manual') throw new ConflictException({ code: reauth ? 'REAUTH_REQUIRED' : 'MAIL_SYNC_FAILED', message });
       return result;
@@ -448,16 +464,21 @@ export class MailSyncService {
           lastError: message.slice(0, 1000),
           status: giveUp ? 'ERROR' : row.status,
           // Back off 5, 10, 20 ... minutes; stop once the person must act.
-          nextSyncAt: new Date(Date.now() + (giveUp ? 365 * 86_400_000 : MAIL_SYNC_INTERVAL_MS * 2 ** (failures - 1))),
+          nextSyncAt: new Date(Date.now() + (giveUp ? 365 * 86_400_000 : Math.min(syncInterval(conn), MAIL_SYNC_INTERVAL_MS) * 2 ** (failures - 1))),
         },
       });
       if (giveUp && row.status !== 'ERROR') {
-        await this.notifications.send(tx, conn.tenantId, [conn.userId], {
-          type: 'integration.error',
-          title: `Mail stopped for ${conn.accountEmail}`,
-          body: message.slice(0, 300),
-          link: '/app/mail/connect',
-        });
+        // A central mailbox (ADR 0116) has no owner: the people who manage it hear instead.
+        const central = isCentralOwner(conn.userId);
+        const to = central ? await this.comm.alertRecipients(conn.tenantId, conn.id) : [conn.userId];
+        if (to.length) {
+          await this.notifications.send(tx, conn.tenantId, to, {
+            type: 'integration.error',
+            title: `Mail stopped for ${conn.accountEmail}`,
+            body: message.slice(0, 300),
+            link: central ? '/app/communication-settings?tab=health' : '/app/mail/connect',
+          });
+        }
       }
     });
     this.log.warn({ connectionId: conn.id, err: message }, 'mail sync failed');

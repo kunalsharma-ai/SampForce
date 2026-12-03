@@ -430,7 +430,7 @@ function ConnectionItem({ c, expanded, onToggle, onManage }: { c: ConnectionSumm
             ) : c.href ? (
               <Button asChild size="sm">
                 <Link href={c.href}>
-                  <ExternalLink aria-hidden className="size-3.5" /> {c.source === 'dialer' ? t('Open in Calls') : t('Open mail settings')}
+                  <ExternalLink aria-hidden className="size-3.5" /> {c.source === 'dialer' ? t('Open in Calls') : c.key === 'communication_settings' ? t('Open Communication Settings') : t('Open mail settings')}
                 </Link>
               </Button>
             ) : null}

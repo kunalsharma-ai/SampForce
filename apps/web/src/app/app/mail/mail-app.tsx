@@ -1,7 +1,7 @@
 'use client';
 
 import { Badge, Button, Card, CardContent, Input, Skeleton, cn } from '@dealflow/ui';
-import type { MailFolderRole, MailFolderRow, MailMessageDetail, MailMessageRow, MailStatus, MailSyncResult } from '@dealflow/types';
+import { EMAIL_PERMISSIONS, type EmailPermission, type MailFolderRole, type MailFolderRow, type MailMessageDetail, type MailMessageRow, type MailStatus, type MailSyncResult, type MyEmailAccount } from '@dealflow/types';
 import { type InfiniteData, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -39,7 +39,8 @@ import { Select } from '@/components/crm/select';
 import { api } from '@/lib/api';
 import { relativeTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { formatBytes, showAddress, useMailFolders, useMailMessage, useMailMessages, useMailStatus } from '@/lib/mail';
+import { useMyEmailAccounts } from '@/lib/communication-settings';
+import { formatBytes, showAddress, useMailFolders, useMailMessage, useMailMessages, useMailStatus, withAccount } from '@/lib/mail';
 
 const FOLDER_ICON: Record<MailFolderRole, typeof Inbox> = { INBOX: Inbox, SENT: Send, DRAFTS: FileText, ARCHIVE: Archive, JUNK: ShieldAlert, TRASH: Trash2, OTHER: Folder };
 const FOLDER_LABEL: Partial<Record<MailFolderRole, 'Inbox' | 'Sent items' | 'Drafts' | 'Archived mail' | 'Junk email' | 'Deleted items'>> = { INBOX: 'Inbox', SENT: 'Sent items', DRAFTS: 'Drafts', ARCHIVE: 'Archived mail', JUNK: 'Junk email', TRASH: 'Deleted items' };
@@ -48,17 +49,49 @@ const AUTO_SYNC_MS = 2 * 60_000;
 type Page = { items: MailMessageRow[]; nextCursor: string | null; folder: MailFolderRow };
 
 /**
+ * The mailbox on screen: the person's own (accountId null, every action) or a shared email account from Communication
+ * Settings (ADR 0116) with exactly the permissions on their access row. Buttons for anything else are left out; the
+ * server refuses it anyway.
+ */
+interface MailView {
+  accountId: string | null;
+  name: string;
+  address: string;
+  perms: Set<EmailPermission>;
+  personal: boolean;
+  health: MyEmailAccount['health'] | null;
+}
+const ALL = new Set<EmailPermission>(EMAIL_PERMISSIONS);
+
+/**
  * Mail (ADR 0111): your own mailbox in SampForce. Folders on the left, the list in the middle, the email on the right;
  * on a phone one pane at a time. New mail is fetched when the page opens and every two minutes while it is open, and
  * by the server every five minutes otherwise.
  */
 export function MailApp() {
   const t = useT();
+  const router = useRouter();
+  const params = useSearchParams();
   const status = useMailStatus();
-  if (status.isLoading) return <Skeleton className="h-[70dvh] w-full" />;
-  const account = status.data?.account;
-  if (!account) return <Welcome status={status.data ?? null} />;
-  return <Mailbox status={status.data!} key={account.id} t={t} />;
+  const mine = useMyEmailAccounts();
+  if (status.isLoading || mine.isLoading) return <Skeleton className="h-[70dvh] w-full" />;
+  const own = status.data?.account ?? null;
+  const accounts = mine.data ?? [];
+  const ownRow = accounts.find((a) => a.personal);
+  // Every mailbox this person may read: their own first, then shared ones (default first).
+  const views: MailView[] = [
+    ...(own ? [{ accountId: null, name: t('My mailbox'), address: own.email, perms: ALL, personal: true, health: ownRow?.health ?? null }] : []),
+    ...accounts
+      .filter((a) => !a.personal && a.canRead)
+      .sort((x, y) => Number(y.isDefault) - Number(x.isDefault))
+      .map((a) => ({ accountId: a.id, name: a.name, address: a.address, perms: new Set(a.permissions), personal: false, health: a.health })),
+  ];
+  if (!views.length) return <Welcome status={status.data ?? null} />;
+  const wanted = params.get('account');
+  const view = views.find((v) => v.accountId === wanted) ?? views[0]!;
+  const senders = accounts.filter((a) => a.canSend && !a.personal).map((a) => ({ id: a.id, address: a.address, name: a.name }));
+  const choose = (accountId: string | null) => router.replace(accountId ? `/app/mail?account=${accountId}` : '/app/mail', { scroll: false });
+  return <Mailbox status={status.data!} view={view} views={views} senders={senders} onChoose={choose} key={view.accountId ?? 'own'} t={t} />;
 }
 
 function Welcome({ status }: { status: MailStatus | null }) {
@@ -99,12 +132,28 @@ function Welcome({ status }: { status: MailStatus | null }) {
   );
 }
 
-function Mailbox({ status, t }: { status: MailStatus; t: ReturnType<typeof useT> }) {
-  const account = status.account!;
+function Mailbox({
+  status,
+  view,
+  views,
+  senders,
+  onChoose,
+  t,
+}: {
+  status: MailStatus;
+  view: MailView;
+  views: MailView[];
+  senders: { id: string; address: string; name: string }[];
+  onChoose: (accountId: string | null) => void;
+  t: ReturnType<typeof useT>;
+}) {
+  const own = view.personal ? status.account : null;
+  const acct = view.accountId;
+  const may = (...p: EmailPermission[]) => p.some((x) => view.perms.has(x));
   const qc = useQueryClient();
   const router = useRouter();
   const params = useSearchParams();
-  const folders = useMailFolders(true);
+  const folders = useMailFolders(true, acct);
   const [folderId, setFolderId] = useState<string | null>(params.get('folder'));
   const [selected, setSelected] = useState<string | null>(params.get('message'));
   const [search, setSearch] = useState('');
@@ -117,19 +166,19 @@ function Mailbox({ status, t }: { status: MailStatus; t: ReturnType<typeof useT>
   });
 
   const folder = folders.data?.find((f) => f.id === folderId) ?? folders.data?.find((f) => f.role === 'INBOX') ?? folders.data?.[0] ?? null;
-  const messages = useMailMessages(folder ? { folderId: folder.id, filter, q: q || undefined } : null);
+  const messages = useMailMessages(folder ? { folderId: folder.id, filter, q: q || undefined } : null, acct);
   const items = useMemo(() => messages.data?.pages.flatMap((p) => p.items) ?? [], [messages.data]);
 
   const sync = useMutation({
-    mutationFn: (folderId?: string) => api<MailSyncResult>('/mail/sync', { method: 'POST', json: folderId ? { folderId } : {} }),
+    mutationFn: (folderId?: string) => api<MailSyncResult>(withAccount('/mail/sync', acct), { method: 'POST', json: folderId ? { folderId } : {} }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['mail'] }),
   });
   const older = useMutation({
-    mutationFn: (id: string) => api<MailSyncResult>(`/mail/folders/${id}/older`, { method: 'POST' }),
+    mutationFn: (id: string) => api<MailSyncResult>(withAccount(`/mail/folders/${id}/older`, acct), { method: 'POST' }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['mail'] }),
   });
   const readAll = useMutation({
-    mutationFn: (id: string) => api<MailFolderRow[]>(`/mail/folders/${id}/read-all`, { method: 'POST' }),
+    mutationFn: (id: string) => api<MailFolderRow[]>(withAccount(`/mail/folders/${id}/read-all`, acct), { method: 'POST' }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['mail'] }),
   });
 
@@ -147,17 +196,18 @@ function Mailbox({ status, t }: { status: MailStatus; t: ReturnType<typeof useT>
 
   useEffect(() => {
     const p = new URLSearchParams();
+    if (acct) p.set('account', acct);
     if (folder && folder.role !== 'INBOX') p.set('folder', folder.id);
     if (selected) p.set('message', selected);
     router.replace(`/app/mail${p.size ? `?${p}` : ''}`, { scroll: false });
-  }, [folder, selected, router]);
+  }, [folder, selected, router, acct]);
 
   const setRow = (id: string, patch: Partial<MailMessageRow>) =>
     qc.setQueriesData<InfiniteData<Page>>({ queryKey: ['mail', 'messages'] }, (d) =>
       d ? { ...d, pages: d.pages.map((p) => ({ ...p, items: p.items.map((m) => (m.id === id ? { ...m, ...patch } : m)) })) } : d,
     );
 
-  const problem = account.state !== 'CONNECTED' || account.lastError;
+  const problem = own ? own.state !== 'CONNECTED' || own.lastError : view.health === 'error';
   const unreadTotal = folders.data?.find((f) => f.role === 'INBOX')?.unread ?? 0;
 
   return (
@@ -165,44 +215,64 @@ function Mailbox({ status, t }: { status: MailStatus; t: ReturnType<typeof useT>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">{t('Mail')}</h1>
+          {views.length > 1 && (
+            <Select aria-label={t('Mailbox')} className="h-8 w-auto max-w-[260px] text-sm" value={acct ?? ''} onChange={(e) => onChoose(e.target.value || null)} data-testid="mail-account-switch">
+              {views.map((v) => (
+                <option key={v.accountId ?? 'own'} value={v.accountId ?? ''}>
+                  {v.name} · {v.address}
+                </option>
+              ))}
+            </Select>
+          )}
           <Badge tone={problem ? 'critical' : 'success'} data-testid="mail-connection-badge">
             <span className={cn('size-2 rounded-full', problem ? 'bg-critical' : 'bg-success')} aria-hidden />
-            {problem ? t('Needs attention') : t('Connected')} · {account.email}
+            {problem ? t('Needs attention') : t('Connected')} · {view.address}
           </Badge>
+          {!view.personal && !may('reply', 'reply_all', 'send', 'forward', 'delete', 'manage_folders') && (
+            <Badge tone="warning" data-testid="mail-read-only">
+              {t('Read only')}
+            </Badge>
+          )}
           {unreadTotal > 0 && <span className="text-sm text-muted-foreground">{t('{count} unread', { count: unreadTotal })}</span>}
         </div>
         <div className="flex items-center gap-2">
           <span className="hidden text-xs text-muted-foreground sm:inline" aria-live="polite">
-            {sync.isPending ? t('Checking for new mail…') : account.lastSyncAt ? t('Checked {time}', { time: relativeTime(account.lastSyncAt) }) : ''}
+            {sync.isPending ? t('Checking for new mail…') : own?.lastSyncAt ? t('Checked {time}', { time: relativeTime(own.lastSyncAt) }) : ''}
           </span>
           <Button variant="outline" size="sm" onClick={() => sync.mutate(folderKey || undefined)} disabled={sync.isPending} aria-label={t('Check for new mail')}>
             <RefreshCw className={cn(sync.isPending && 'animate-spin')} />
             <span className="hidden sm:inline">{t('Refresh')}</span>
           </Button>
           <Button variant="outline" size="sm" asChild>
-            <Link href="/app/mail/connect" aria-label={t('Mail settings')}>
+            <Link href={view.personal ? '/app/mail/connect' : '/app/communication-settings'} aria-label={t('Mail settings')}>
               <Settings />
               <span className="hidden sm:inline">{t('Settings')}</span>
             </Link>
           </Button>
-          <Button size="sm" onClick={() => setCompose({ mode: 'new' })} data-testid="mail-new">
-            <PenSquare /> {t('New email')}
-          </Button>
+          {may('send') && (
+            <Button size="sm" onClick={() => setCompose({ mode: 'new' })} data-testid="mail-new">
+              <PenSquare /> {t('New email')}
+            </Button>
+          )}
         </div>
       </header>
 
       {(problem || sync.error) && (
         <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-critical/40 bg-critical/5 px-4 py-2 text-sm text-critical">
           <TriangleAlert className="size-4" />
-          <span className="flex-1">{sync.error?.message ?? account.lastError ?? t('Your mailbox needs attention.')}</span>
-          <Link className="font-medium underline" href="/app/mail/connect">
-            {t('Fix in Mail settings')}
-          </Link>
+          <span className="flex-1">{sync.error?.message ?? own?.lastError ?? t('Your mailbox needs attention.')}</span>
+          {view.personal ? (
+            <Link className="font-medium underline" href="/app/mail/connect">
+              {t('Fix in Mail settings')}
+            </Link>
+          ) : (
+            <span className="text-xs">{t('Your administrator fixes it in Communication Settings.')}</span>
+          )}
         </div>
       )}
-      {!problem && account.settings.smtpError && (
+      {!problem && own?.settings.smtpError && (
         <div role="status" className="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-warning">
-          <TriangleAlert className="size-4" /> <span className="flex-1">{account.settings.smtpError}</span>
+          <TriangleAlert className="size-4" /> <span className="flex-1">{own.settings.smtpError}</span>
         </div>
       )}
 
@@ -265,7 +335,7 @@ function Mailbox({ status, t }: { status: MailStatus; t: ReturnType<typeof useT>
                 <option value="flagged">{t('Flagged')}</option>
                 <option value="attachments">{t('With attachments')}</option>
               </Select>
-              {folder && folder.unread > 0 && (
+              {folder && folder.unread > 0 && may('manage_folders') && (
                 <Button variant="ghost" size="sm" onClick={() => readAll.mutate(folder.id)} disabled={readAll.isPending} title={t('Mark all as read')}>
                   <CheckCheck />
                 </Button>
@@ -288,9 +358,10 @@ function Mailbox({ status, t }: { status: MailStatus; t: ReturnType<typeof useT>
                   type="button"
                   onClick={() => {
                     setSelected(m.id);
-                    if (!m.seen) {
+                    // On a shared account "read" is shared by everyone, so only people who manage its folders mark it.
+                    if (!m.seen && may('manage_folders')) {
                       setRow(m.id, { seen: true });
-                      void api(`/mail/messages/${m.id}`, { method: 'PATCH', json: { seen: true } }).then(() => qc.invalidateQueries({ queryKey: ['mail', 'folders'] }));
+                      void api(withAccount(`/mail/messages/${m.id}`, acct), { method: 'PATCH', json: { seen: true } }).then(() => qc.invalidateQueries({ queryKey: ['mail', 'folders'] }));
                     }
                   }}
                   aria-current={selected === m.id ? 'true' : undefined}
@@ -337,10 +408,14 @@ function Mailbox({ status, t }: { status: MailStatus; t: ReturnType<typeof useT>
 
         {/* Reader */}
         <section aria-label={t('Email')} className={cn('min-h-0 overflow-hidden rounded-xl border bg-surface', !selected && 'hidden md:block')}>
-          {selected ? (
+          {selected && !may('read') ? (
+            <div className="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground">{t('You may see this list but not open the emails.')}</div>
+          ) : selected ? (
             <Reader
               id={selected}
-              me={account.email}
+              me={view.address}
+              accountId={acct}
+              may={may}
               folders={folders.data ?? []}
               onBack={() => setSelected(null)}
               onGone={() => setSelected(null)}
@@ -363,7 +438,9 @@ function Mailbox({ status, t }: { status: MailStatus; t: ReturnType<typeof useT>
           mode={compose.mode}
           original={compose.original}
           templateId={compose.templateId}
-          me={account.email}
+          me={view.address}
+          accountId={acct}
+          senders={senders}
           onClose={() => setCompose(null)}
         />
       )}
@@ -382,6 +459,8 @@ function shortDate(iso: string, locale: string): string {
 function Reader({
   id,
   me,
+  accountId,
+  may,
   folders,
   onBack,
   onGone,
@@ -390,6 +469,8 @@ function Reader({
 }: {
   id: string;
   me: string;
+  accountId: string | null;
+  may: (...p: EmailPermission[]) => boolean;
   folders: MailFolderRow[];
   onBack: () => void;
   onGone: () => void;
@@ -398,11 +479,11 @@ function Reader({
 }) {
   const t = useT();
   const qc = useQueryClient();
-  const msg = useMailMessage(id);
+  const msg = useMailMessage(id, accountId);
   const [images, setImages] = useState(false);
   useEffect(() => setImages(false), [id]);
   const update = useMutation({
-    mutationFn: (patch: { seen?: boolean; flagged?: boolean; folderId?: string }) => api<MailMessageRow | null>(`/mail/messages/${id}`, { method: 'PATCH', json: patch }),
+    mutationFn: (patch: { seen?: boolean; flagged?: boolean; folderId?: string }) => api<MailMessageRow | null>(withAccount(`/mail/messages/${id}`, accountId), { method: 'PATCH', json: patch }),
     onSuccess: async (row, patch) => {
       if (patch.folderId) onGone();
       else if (row) onRow(id, row);
@@ -410,7 +491,7 @@ function Reader({
     },
   });
   const remove = useMutation({
-    mutationFn: () => api<{ permanently: boolean }>(`/mail/messages/${id}`, { method: 'DELETE' }),
+    mutationFn: () => api<{ permanently: boolean }>(withAccount(`/mail/messages/${id}`, accountId), { method: 'DELETE' }),
     onSuccess: async () => {
       onGone();
       await qc.invalidateQueries({ queryKey: ['mail'] });
@@ -427,38 +508,45 @@ function Reader({
         <Button variant="ghost" size="sm" className="md:hidden" onClick={onBack} aria-label={t('Back to the list')}>
           <ArrowLeft />
         </Button>
-        <Button variant="ghost" size="sm" onClick={() => onCompose('reply', m)}>
-          <Reply /> {t('Reply')}
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => onCompose('replyAll', m)}>
-          <ReplyAll /> {t('Reply all')}
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => onCompose('forward', m)}>
-          <Forward /> {t('Forward')}
-        </Button>
-        <span className="mx-1 h-5 w-px bg-border" aria-hidden />
-        <Button variant="ghost" size="sm" onClick={() => update.mutate({ flagged: !m.flagged })} aria-pressed={m.flagged} title={m.flagged ? t('Remove flag') : t('Flag')}>
-          <Flag className={cn(m.flagged && 'fill-warning text-warning')} />
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => update.mutate({ seen: !m.seen })} title={m.seen ? t('Mark as unread') : t('Mark as read')}>
-          <MailOpen />
-        </Button>
-        <Select
-          aria-label={t('Move to')}
-          className="h-8 w-auto text-xs"
-          value=""
-          onChange={(e) => e.target.value && update.mutate({ folderId: e.target.value })}
-        >
-          <option value="">{t('Move to…')}</option>
-          {moveTargets.map((f) => (
-            <option key={f.id} value={f.id}>
-              {FOLDER_LABEL[f.role] ? t(FOLDER_LABEL[f.role]!) : f.name}
-            </option>
-          ))}
-        </Select>
-        <Button variant="ghost" size="sm" className="text-critical" onClick={() => remove.mutate()} disabled={remove.isPending} title={here?.role === 'TRASH' ? t('Delete for good') : t('Delete')}>
-          <Trash2 />
-        </Button>
+        {may('reply', 'reply_all') && (
+          <Button variant="ghost" size="sm" onClick={() => onCompose('reply', m)}>
+            <Reply /> {t('Reply')}
+          </Button>
+        )}
+        {may('reply_all') && (
+          <Button variant="ghost" size="sm" onClick={() => onCompose('replyAll', m)}>
+            <ReplyAll /> {t('Reply all')}
+          </Button>
+        )}
+        {may('forward') && (
+          <Button variant="ghost" size="sm" onClick={() => onCompose('forward', m)}>
+            <Forward /> {t('Forward')}
+          </Button>
+        )}
+        {may('manage_folders') && (
+          <>
+            <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+            <Button variant="ghost" size="sm" onClick={() => update.mutate({ flagged: !m.flagged })} aria-pressed={m.flagged} title={m.flagged ? t('Remove flag') : t('Flag')}>
+              <Flag className={cn(m.flagged && 'fill-warning text-warning')} />
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => update.mutate({ seen: !m.seen })} title={m.seen ? t('Mark as unread') : t('Mark as read')}>
+              <MailOpen />
+            </Button>
+            <Select aria-label={t('Move to')} className="h-8 w-auto text-xs" value="" onChange={(e) => e.target.value && update.mutate({ folderId: e.target.value })}>
+              <option value="">{t('Move to…')}</option>
+              {moveTargets.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {FOLDER_LABEL[f.role] ? t(FOLDER_LABEL[f.role]!) : f.name}
+                </option>
+              ))}
+            </Select>
+          </>
+        )}
+        {may('delete') && (
+          <Button variant="ghost" size="sm" className="text-critical" onClick={() => remove.mutate()} disabled={remove.isPending} title={here?.role === 'TRASH' ? t('Delete for good') : t('Delete')}>
+            <Trash2 />
+          </Button>
+        )}
       </div>
       {(update.error || remove.error) && <p role="alert" className="px-4 pt-2 text-sm text-critical">{(update.error ?? remove.error)!.message}</p>}
 
@@ -499,7 +587,7 @@ function Reader({
       <iframe
         key={`${id}-${images}`}
         title={t('Email content')}
-        src={`/api/v1/mail/messages/${id}/body?images=${images ? 1 : 0}`}
+        src={withAccount(`/api/v1/mail/messages/${id}/body?images=${images ? 1 : 0}`, accountId)}
         sandbox="allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"
         className="min-h-[240px] w-full flex-1 bg-white"
@@ -514,15 +602,22 @@ function Reader({
               <ul className="flex flex-wrap gap-2">
                 {m.attachments.map((a) => (
                   <li key={a.index}>
-                    <a
-                      href={`/api/v1/mail/messages/${id}/attachments/${a.index}`}
-                      download={a.filename}
-                      className="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs hover:bg-muted"
-                    >
-                      <File className="size-3.5" /> <span className="max-w-[200px] truncate">{a.filename}</span>
-                      <span className="text-muted-foreground">{formatBytes(a.size)}</span>
-                      <Download className="size-3.5" />
-                    </a>
+                    {may('download_attachments') ? (
+                      <a
+                        href={withAccount(`/api/v1/mail/messages/${id}/attachments/${a.index}`, accountId)}
+                        download={a.filename}
+                        className="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs hover:bg-muted"
+                      >
+                        <File className="size-3.5" /> <span className="max-w-[200px] truncate">{a.filename}</span>
+                        <span className="text-muted-foreground">{formatBytes(a.size)}</span>
+                        <Download className="size-3.5" />
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-2 rounded-lg border border-dashed px-3 py-1.5 text-xs text-muted-foreground" title={t('You may not download attachments from this mailbox.')}>
+                        <File className="size-3.5" /> <span className="max-w-[200px] truncate">{a.filename}</span>
+                        <span>{formatBytes(a.size)}</span>
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

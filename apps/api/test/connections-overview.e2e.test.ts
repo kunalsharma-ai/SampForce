@@ -48,7 +48,7 @@ describe('Your connections (ADR 0110)', () => {
     expect(await overview()).toEqual({ connections: [], totals: { all: 0, working: 0, attention: 0, untested: 0 } });
   });
 
-  it('lists the email server (SMTP) the organisation saved, with what was entered and the password hidden', async () => {
+  it('moves the email server (SMTP) to Communication Settings and lists one row that opens it, with no secret (ADR 0116)', async () => {
     await asTenant(owner.tenantId, (tx) =>
       tx.appConnection.create({
         data: {
@@ -64,30 +64,28 @@ describe('Your connections (ADR 0110)', () => {
       }),
     );
     const o = await overview();
-    const smtp = row(o, 'app:SMTP');
-    expect(smtp).toMatchObject({ source: 'own_server', key: 'smtp', name: 'Email server (SMTP)', state: 'connected', label: 'sales@frequentresearch.test', panel: { kind: 'smtp' }, testPath: '/own-servers/email/test' });
-    expect(smtp.details).toEqual(
-      expect.arrayContaining([
-        { label: 'Server', value: 'smtp.office365.com:587' },
-        { label: 'Security', value: 'STARTTLS' },
-        { label: 'User name', value: 'kunal@frequentresearch.test' },
-        { label: 'Password', value: 'Saved', secret: true },
-        { label: 'Sends from', value: 'Frequent Research <sales@frequentresearch.test>' },
-      ]),
-    );
-    expect(smtp.connectedBy).toBeTruthy();
+    expect(o.connections.find((c) => c.id === 'app:SMTP')).toBeUndefined();
+    const email = row(o, 'communication:email');
+    expect(email).toMatchObject({ key: 'communication_settings', name: 'Email accounts (SMTP and IMAP)', state: 'connected', label: '1 email address', href: '/app/communication-settings' });
+    expect(email.details).toEqual(expect.arrayContaining([{ label: 'SMTP connections', value: '1' }, { label: 'IMAP connections', value: '0' }]));
     expect(JSON.stringify(o)).not.toContain(SMTP_PASSWORD);
     expect(o.totals).toEqual({ all: 1, working: 1, attention: 0, untested: 0 });
+    // Moved, not copied: the old row is gone and the registry holds the sealed password as it was.
+    const moved = await asTenant(owner.tenantId, async (tx) => ({
+      apps: await tx.appConnection.count({ where: { tenantId: owner.tenantId, provider: 'SMTP' } }),
+      conn: await tx.emailConnection.findFirstOrThrow({ where: { tenantId: owner.tenantId, kind: 'SMTP' } }),
+    }));
+    expect(moved.apps).toBe(0);
+    expect(moved.conn).toMatchObject({ systemSender: true, isDefault: true, host: 'smtp.office365.com', address: 'sales@frequentresearch.test', credentialsEncrypted: `sealed:${SMTP_PASSWORD}` });
   });
 
-  it('shows a failed email server check as needing attention, first in the list', async () => {
-    const at = new Date(Date.now() + 1000).toISOString();
+  it('shows a failed email connection as needing attention, first in the list', async () => {
     await asTenant(owner.tenantId, async (tx) => {
-      const c = await tx.appConnection.findFirstOrThrow({ where: { tenantId: owner.tenantId, provider: 'SMTP' } });
-      await tx.appConnection.update({ where: { id: c.id }, data: { settings: { ...(c.settings as object), lastError: { at, message: 'The server refused the password.' } } } });
+      const c = await tx.emailConnection.findFirstOrThrow({ where: { tenantId: owner.tenantId, kind: 'SMTP' } });
+      await tx.emailConnection.update({ where: { id: c.id }, data: { status: 'ERROR', lastError: 'The server refused the password.', lastErrorAt: new Date(Date.now() + 1000) } });
     });
-    const smtp = row(await overview(), 'app:SMTP');
-    expect(smtp).toMatchObject({ state: 'error', lastError: 'The server refused the password.', lastCheckedAt: at });
+    const email = row(await overview(), 'communication:email');
+    expect(email).toMatchObject({ state: 'error', lastError: 'The server refused the password.' });
   });
 
   it('lists catalogue connections, apps, company dialers, mailboxes, API keys and webhooks together', async () => {
@@ -114,14 +112,14 @@ describe('Your connections (ADR 0110)', () => {
 
     const o = await overview();
     const ids = o.connections.map((c) => c.id).sort();
-    expect(ids).toEqual(expect.arrayContaining(['app:SMTP', `org:${made.id}`, 'app:WHATSAPP']));
+    expect(ids).toEqual(expect.arrayContaining(['communication:email', `org:${made.id}`, 'app:WHATSAPP']));
     expect(o.connections.filter((c) => c.source === 'dialer')).toHaveLength(1);
     expect(o.connections.filter((c) => c.source === 'mailbox')).toHaveLength(1);
     // A revoked API key is gone; the live one shows only its prefix.
     expect(o.connections.filter((c) => c.source === 'api_key').map((c) => c.label)).toEqual(['Power BI']);
     expect(o.connections.filter((c) => c.source === 'webhook')).toHaveLength(1);
     expect(o.totals).toEqual({ all: 7, working: 6, attention: 1, untested: 0 });
-    expect(o.connections[0]!.id).toBe('app:SMTP');
+    expect(o.connections[0]!.id).toBe('communication:email');
 
     const custom = row(o, `org:${made.id}`);
     expect(custom).toMatchObject({ source: 'catalogue', key: 'custom_rest', label: 'Acme ERP', state: 'connected', panel: { kind: 'org', id: made.id }, testPath: `/org-integrations/${made.id}/test` });

@@ -385,3 +385,37 @@ export function overviewOf(rows: (ConnectionSummary | null)[]): ConnectionsOverv
     },
   };
 }
+
+/**
+ * SMTP and IMAP are managed in Communication Settings (ADR 0116), not here: one row says how many there are and
+ * whether any needs attention, and opens that section.
+ */
+export function communicationRow(
+  conns: { kind: string; status: string; lastOkAt: Date | null; lastError: string | null; lastErrorAt: Date | null; address: string; createdAt: Date }[],
+): ConnectionSummary | null {
+  if (!conns.length) return null;
+  const failing = conns.filter((c) => c.status === 'ERROR' || (c.status === 'ACTIVE' && !!c.lastError && (!c.lastOkAt || (c.lastErrorAt ?? c.createdAt) >= c.lastOkAt)));
+  const smtp = conns.filter((c) => c.kind === 'SMTP').length;
+  const imap = conns.filter((c) => c.kind === 'IMAP').length;
+  const addresses = new Set(conns.map((c) => c.address)).size;
+  const lastOk = conns.map((c) => c.lastOkAt).filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
+  return base({
+    id: 'communication:email',
+    source: 'own_server',
+    key: 'communication_settings',
+    name: 'Email accounts (SMTP and IMAP)',
+    category: 'communication',
+    label: `${addresses} email address${addresses === 1 ? '' : 'es'}`,
+    state: failing.length ? 'error' : lastOk ? 'connected' : 'untested',
+    details: [
+      { label: 'SMTP connections', value: String(smtp) },
+      { label: 'IMAP connections', value: String(imap) },
+      ...(failing.length ? [{ label: 'Need attention', value: String(failing.length) }] : []),
+    ],
+    lastCheckedAt: iso(lastOk),
+    lastError: failing[0]?.lastError ?? null,
+    connectedAt: iso(conns.map((c) => c.createdAt).sort((a, b) => a.getTime() - b.getTime())[0]),
+    note: 'Managed in Communication Settings: add accounts, test them and choose who may use them there.',
+    href: '/app/communication-settings',
+  });
+}
