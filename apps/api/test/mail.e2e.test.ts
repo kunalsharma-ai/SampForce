@@ -240,6 +240,32 @@ describe('Mail: own mailbox over IMAP and SMTP (ADR 0111)', () => {
     expect(imap.folders.get('INBOX')!.messages.every((m) => m.flags.has('\\Seen'))).toBe(true);
   });
 
+  it('finishes a sync that stopped part-way, and two syncs at once never abort the database transaction', async () => {
+    // Regression: on MongoDB a duplicate key aborts the whole transaction it happens in. A sync that had saved part of
+    // a batch before stopping then failed for good on the next try with "Transaction ... has been aborted", shown as
+    // "The IMAP server refused the connection".
+    const inboxId = await folderId('INBOX');
+    const uids = [0, 1, 2].map((i) => imap.deliver(testMail({ from: i === 1 ? `Bea Buyer <${BUYER}>` : 'team@x.test', to: imap.user, subject: `Part-way ${i}`, text: `m ${i}`, messageId: `partway-${i}@x.test` })));
+    // An earlier sync saved the first one but never got as far as moving the folder on.
+    await asTenant(u.tenantId, async (tx) => {
+      const conn = await tx.integrationConnection.findFirstOrThrow({ where: { tenantId: u.tenantId, provider: 'IMAP' } });
+      await tx.mailMessage.create({ data: { tenantId: u.tenantId, connectionId: conn.id, userId: conn.userId!, folderId: inboxId, uid: uids[0]!, threadKey: 'partway-0@x.test', messageId: 'partway-0@x.test', subject: 'Part-way 0', snippet: 'm 0', date: new Date(), fromAddress: 'team@x.test', to: [] as never, cc: [] as never, attachments: [] as never } });
+    });
+    const conn = await asTenant(u.tenantId, (tx) => tx.integrationConnection.findFirstOrThrow({ where: { tenantId: u.tenantId, provider: 'IMAP' } }));
+    const svc = app.get(MailSyncService);
+    // Two syncs of the inbox at the same moment, as when the worker's check and the Refresh button overlap.
+    const [a, b] = await Promise.all([svc.sync(conn.id, u.tenantId, { trigger: 'manual' }), svc.sync(conn.id, u.tenantId, { trigger: 'manual', folderId: inboxId })]);
+    expect(a.newMessages + b.newMessages).toBe(2);
+    expect(a.crmEmails + b.crmEmails).toBe(1);
+    const rows = await asTenant(u.tenantId, (tx) => tx.mailMessage.findMany({ where: { folderId: inboxId, uid: { in: uids } }, select: { uid: true } }));
+    expect(rows.map((r) => r.uid).sort((x, y) => x - y)).toEqual(uids);
+    expect(await asTenant(u.tenantId, (tx) => tx.emailMessage.count({ where: { tenantId: u.tenantId, providerMessageId: 'partway-1@x.test' } }))).toBe(1);
+    const s = (await http.get('/mail/status').expect(200)).body;
+    expect(s.account).toMatchObject({ state: 'CONNECTED' });
+    expect(s.account.lastError ?? null).toBeNull();
+    expect((await list('INBOX')).items.map((m) => m.subject)).toEqual(expect.arrayContaining(['Part-way 0', 'Part-way 1', 'Part-way 2']));
+  });
+
   it('sends the CRM’s one-off emails through the same mailbox', async () => {
     const before = smtp.messages.length;
     await http.post('/emails/send', { to: BUYER, subject: 'From the contact page', body: 'Hello from SampForce', contactId }).expect(201);

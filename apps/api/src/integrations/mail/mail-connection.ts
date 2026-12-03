@@ -86,9 +86,28 @@ export async function smtpTransport(env: ApiEnv, server: MailServer, login: Mail
   });
 }
 
+/** True for an error from SampForce's own database (Prisma), as opposed to one from the mail server. */
+export function isDatabaseError(err: unknown): boolean {
+  const name = (err as { name?: string; constructor?: { name?: string } } | null)?.constructor?.name ?? (err as { name?: string } | null)?.name ?? '';
+  return /^PrismaClient/.test(name);
+}
+
+/**
+ * Why a sync failed while saving mail, as opposed to talking to the mail server: Prisma's message starts with the call
+ * that failed ("Invalid `prisma.mailMessage.create()` invocation:"), which means nothing to a person; its last line
+ * holds the reason.
+ */
+export function explainSaveError(err: unknown): string {
+  const lines = String((err as { message?: string })?.message ?? err).split('\n').map((l) => l.trim()).filter(Boolean);
+  const reason = lines.filter((l) => !/^Invalid `.*` invocation/i.test(l)).at(-1) ?? 'unknown error';
+  return `SampForce read your mailbox but could not save the new mail, so it will try again at the next check. Reason: ${reason.slice(0, 200)}`;
+}
+
 /** Why the IMAP server refused, in words a person can act on, without echoing the password. */
 export function explainImapError(err: unknown, settings: Pick<MailSettings, 'imap' | 'auth' | 'preset'>): string {
   if (err instanceof UnsafeTargetError) return err.message;
+  // A database error is not the mail server's doing: never label it "The IMAP server refused the connection".
+  if (isDatabaseError(err)) return explainSaveError(err);
   const e = err as { authenticationFailed?: boolean; responseText?: string; serverResponseCode?: string; message?: string; code?: string };
   const msg = e?.responseText || e?.message || String(err);
   const { host, port } = settings.imap;
