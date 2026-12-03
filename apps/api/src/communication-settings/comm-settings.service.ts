@@ -50,7 +50,7 @@ import { type AccountWith, assertAccessChange, canAssign, canManage, canSee, con
 import { centralOwner, CommStore, isCentralOwner, presetOfProvider } from './comm-store';
 
 const bad = (message: string, code = 'VALIDATION_FAILED') => new BadRequestException({ code, message });
-const notFound = (what: string) => new NotFoundException({ code: 'NOT_FOUND', message: `That ${what} no longer exists.` });
+const notFound = (what: string) => new NotFoundException({ code: 'NOT_FOUND', message: `${what} not found.` });
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
 interface Loaded {
@@ -285,7 +285,7 @@ export class CommSettingsService {
   async account(auth: AuthContext, id: string): Promise<EmailAccountRow> {
     const l = await this.load(auth);
     const a = l.accounts.find((x) => x.id === id);
-    if (!a || !canSee(l.viewer, a)) throw notFound('email account');
+    if (!a || !canSee(l.viewer, a)) throw notFound('Email account');
     return this.accountRow(l, a);
   }
 
@@ -421,8 +421,8 @@ export class CommSettingsService {
     const accountIds = new Set(accounts.map((a) => a.id));
     const connIds = new Set(accounts.flatMap((a) => [a.smtpId, a.imapId]).filter((x): x is string => !!x));
     if (v.isSuper) for (const c of l.connections) connIds.add(c.id);
-    if (q.accountId && !accountIds.has(q.accountId)) throw notFound('email account');
-    if (q.connectionId && !connIds.has(q.connectionId)) throw notFound('connection');
+    if (q.accountId && !accountIds.has(q.accountId)) throw notFound('Email account');
+    if (q.connectionId && !connIds.has(q.connectionId)) throw notFound('Connection');
     const before = q.before ? new Date(q.before) : null;
     const rows = await this.prisma.run(auth, (tx) =>
       tx.emailCommEvent.findMany({
@@ -512,7 +512,7 @@ export class CommSettingsService {
     if (input.connectionId && !password) {
       const l = await this.load(auth);
       const c = l.connections.find((x) => x.id === input.connectionId);
-      if (!c || !connectionRights(l.viewer, c, l.accounts).manage) throw notFound('connection');
+      if (!c || !connectionRights(l.viewer, c, l.accounts).manage) throw notFound('Connection');
       password = await this.savedPassword(c);
     } else if (!v.isSuper && !(v.level === 'MANAGER' && v.rights.size) && !(await this.anyManageRight(auth, v))) {
       throw forbidden('You cannot add or change email connections.');
@@ -539,7 +539,7 @@ export class CommSettingsService {
   async test(auth: AuthContext, id: string): Promise<CommTestResult> {
     const l = await this.load(auth);
     const c = l.connections.find((x) => x.id === id);
-    if (!c || !connectionRights(l.viewer, c, l.accounts).manage) throw notFound('connection');
+    if (!c || !connectionRights(l.viewer, c, l.accounts).manage) throw notFound('Connection');
     const result = await this.runTest(c);
     await this.store.record(auth.tenantId, c.id, { ok: result.ok, message: result.message, what: 'test', actorUserId: auth.userId, summary: result.ok ? `${c.kind} test passed: ${result.message}` : undefined });
     if (c.kind === 'IMAP' && result.ok && c.mailboxId) {
@@ -674,14 +674,14 @@ export class CommSettingsService {
   private async connectionById(auth: AuthContext, id: string): Promise<EmailConnectionRow> {
     const rows = await this.connections(auth);
     const row = rows.find((r) => r.id === id);
-    if (!row) throw notFound('connection');
+    if (!row) throw notFound('Connection');
     return row;
   }
 
   async updateConnection(auth: AuthContext, id: string, input: Partial<SmtpConnectionInput & ImapConnectionInput>, meta: RequestMeta): Promise<EmailConnectionRow> {
     const l = await this.load(auth);
     const c = l.connections.find((x) => x.id === id);
-    if (!c || !connectionRights(l.viewer, c, l.accounts).see) throw notFound('connection');
+    if (!c || !connectionRights(l.viewer, c, l.accounts).see) throw notFound('Connection');
     if (!connectionRights(l.viewer, c, l.accounts).manage) throw forbidden(`You cannot change this ${c.kind} connection.`);
     const v = l.viewer;
     if (input.workspaceNodeId !== undefined && !v.isSuper) throw forbidden('Only the Super Workspace moves connections between workspaces.');
@@ -764,7 +764,7 @@ export class CommSettingsService {
   async setConnectionStatus(auth: AuthContext, id: string, status: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED', meta: RequestMeta): Promise<EmailConnectionRow> {
     const l = await this.load(auth);
     const c = l.connections.find((x) => x.id === id);
-    if (!c || !connectionRights(l.viewer, c, l.accounts).see) throw notFound('connection');
+    if (!c || !connectionRights(l.viewer, c, l.accounts).see) throw notFound('Connection');
     if (!connectionRights(l.viewer, c, l.accounts).manage) throw forbidden(`You cannot change this ${c.kind} connection.`);
     if (status === 'SUSPENDED' && !l.viewer.isSuper) throw forbidden('Only the Super Workspace suspends connections.');
     if (c.status === 'SUSPENDED' && !l.viewer.isSuper) throw forbidden('The Super Workspace suspended this connection.');
@@ -807,7 +807,7 @@ export class CommSettingsService {
     const allowed = connectionRights(l.viewer, c, l.accounts).manage || l.accounts.some((a) => a.imapId === c.id && myAccess(l.viewer, a)?.permissions.includes('view_inbox'));
     if (!allowed) throw forbidden('You cannot sync this mailbox.');
     if (c.status !== 'ACTIVE' && c.status !== 'ERROR') throw new ConflictException({ code: 'CONNECTION_OFF', message: 'Activate the connection first.' });
-    if (!c.mailboxId) throw notFound('mailbox');
+    if (!c.mailboxId) throw notFound('Mailbox');
     try {
       const r = await this.syncs.sync(c.mailboxId, auth.tenantId, { trigger: 'manual' });
       await this.store.record(auth.tenantId, c.id, { ok: true, what: 'sync', actorUserId: auth.userId, summary: `Synced ${c.address}: ${r.newMessages} new email${r.newMessages === 1 ? '' : 's'}` });
@@ -822,7 +822,7 @@ export class CommSettingsService {
   async deleteConnection(auth: AuthContext, id: string, meta: RequestMeta): Promise<{ ok: true }> {
     const l = await this.load(auth);
     const c = l.connections.find((x) => x.id === id);
-    if (!c || !connectionRights(l.viewer, c, l.accounts).see) throw notFound('connection');
+    if (!c || !connectionRights(l.viewer, c, l.accounts).see) throw notFound('Connection');
     const v = l.viewer;
     if (!v.isSuper && !(v.level === 'MANAGER' && c.workspaceNodeId && v.branch.has(c.workspaceNodeId) && v.rights.has(c.kind === 'SMTP' ? 'manage_smtp' : 'manage_imap'))) {
       throw forbidden(`You cannot delete this ${c.kind} connection.`);
@@ -884,7 +884,7 @@ export class CommSettingsService {
   async updateAccount(auth: AuthContext, id: string, input: EmailAccountPatch, meta: RequestMeta): Promise<EmailAccountRow> {
     const l = await this.load(auth);
     const a = l.accounts.find((x) => x.id === id);
-    if (!a || !canSee(l.viewer, a)) throw notFound('email account');
+    if (!a || !canSee(l.viewer, a)) throw notFound('Email account');
     const v = l.viewer;
     if (!canManage(v, a)) throw forbidden('You cannot change this email account.');
     if (a.personalUserId && !v.isSuper && (input.sharing || input.smtpId !== undefined || input.imapId !== undefined)) throw bad('A person’s own mailbox keeps its connections.');
@@ -927,7 +927,7 @@ export class CommSettingsService {
   async deleteAccount(auth: AuthContext, id: string, meta: RequestMeta): Promise<{ ok: true }> {
     const l = await this.load(auth);
     const a = l.accounts.find((x) => x.id === id);
-    if (!a || !canSee(l.viewer, a)) throw notFound('email account');
+    if (!a || !canSee(l.viewer, a)) throw notFound('Email account');
     if (!canManage(l.viewer, a) || !(l.viewer.isSuper || l.viewer.rights.has('connect_own'))) throw forbidden('You cannot delete this email account.');
     if (a.personalUserId) throw bad('This is a person’s own mailbox. They disconnect it in Mail settings; you can suspend it instead.');
     await this.prisma.run(auth, async (tx) => {
@@ -942,7 +942,7 @@ export class CommSettingsService {
   async setAllocations(auth: AuthContext, id: string, nodeIds: string[], meta: RequestMeta): Promise<EmailAccountRow> {
     const l = await this.load(auth);
     const a = l.accounts.find((x) => x.id === id);
-    if (!a || !canSee(l.viewer, a)) throw notFound('email account');
+    if (!a || !canSee(l.viewer, a)) throw notFound('Email account');
     const v = l.viewer;
     if (!canAssign(v, a)) throw forbidden('You cannot allocate this email account.');
     const wanted = [...new Set(nodeIds.filter((n) => n !== 'super'))];
@@ -974,7 +974,7 @@ export class CommSettingsService {
   async setAccess(auth: AuthContext, id: string, input: EmailAccessInput, meta: RequestMeta): Promise<EmailAccountRow> {
     const l = await this.load(auth);
     const a = l.accounts.find((x) => x.id === id);
-    if (!a || !canSee(l.viewer, a)) throw notFound('email account');
+    if (!a || !canSee(l.viewer, a)) throw notFound('Email account');
     const perms = normalisePermissions(input.permissions);
     const existing = a.access.find((x) => x.userId === input.userId) ?? null;
     if (!perms.length) return this.revoke(auth, id, input.userId, meta);
@@ -1006,9 +1006,9 @@ export class CommSettingsService {
   async revoke(auth: AuthContext, id: string, userId: string, meta: RequestMeta): Promise<EmailAccountRow> {
     const l = await this.load(auth);
     const a = l.accounts.find((x) => x.id === id);
-    if (!a || !canSee(l.viewer, a)) throw notFound('email account');
+    if (!a || !canSee(l.viewer, a)) throw notFound('Email account');
     const existing = a.access.find((x) => x.userId === userId && x.status === 'ACTIVE');
-    if (!existing) throw notFound('access');
+    if (!existing) throw notFound('Access');
     if (a.personalUserId) throw bad('This is a person’s own mailbox. Suspend the account instead.');
     const v = l.viewer;
     if (!canAssign(v, a) || !v.branchUsers.has(userId) || (!v.isSuper && (!v.rights.has('change_permissions') || (userId !== v.userId && v.nodeOf.get(userId) === v.nodeId)))) {
@@ -1026,7 +1026,7 @@ export class CommSettingsService {
     const l = await this.load(auth);
     const a = l.accounts.find((x) => x.id === accountId);
     const mine = a ? myAccess(l.viewer, a) : null;
-    if (!a || !mine || !mine.permissions.includes('send')) throw notFound('email account');
+    if (!a || !mine || !mine.permissions.includes('send')) throw notFound('Email account');
     await this.prisma.run(auth, async (tx) => {
       await tx.emailAccess.updateMany({ where: { tenantId: auth.tenantId, userId: auth.userId, isDefault: true }, data: { isDefault: false } });
       await tx.emailAccess.update({ where: { id: mine.id }, data: { isDefault: true } });
@@ -1093,8 +1093,8 @@ export class CommSettingsService {
         code: 'COMM_TEST_FAILED',
         message: failed.message,
         details: [
-          ...(smtpTest ? [{ path: 'smtp', message: smtpTest.ok ? 'ok' : smtpTest.message }] : []),
-          ...(imapTest ? [{ path: 'imap', message: imapTest.ok ? 'ok' : imapTest.message }] : []),
+          ...(smtpTest ? [{ path: 'smtp', message: smtpTest.ok ? 'Signed in. It works.' : smtpTest.message }] : []),
+          ...(imapTest ? [{ path: 'imap', message: imapTest.ok ? 'Signed in. It works.' : imapTest.message }] : []),
         ],
       });
     }
