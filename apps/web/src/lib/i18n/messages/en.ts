@@ -63,6 +63,7 @@ export const en = {
   'module.sequences': 'Email Sequences',
   'module.finder': 'Email Finder',
   'module.email-verifier': 'Email Verifier',
+  'module.email-insights': 'Email Insights',
   'module.prospects': 'Prospect Lists',
   'module.website-enquiries': 'Website Enquiry',
   'module.meetings': 'Meetings',

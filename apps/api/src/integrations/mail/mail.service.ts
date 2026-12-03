@@ -29,6 +29,8 @@ import { matchPeople } from '../integrations.service';
 import { ProviderError, type OutgoingEmail } from '../providers';
 import { storeEmail } from '../threading';
 import { MailAccountService } from './mail-account.service';
+import { EmailTracker } from '../../email-insights/email-tracker.service';
+import { buildTrackedBody } from '../../email-insights/tracked-body';
 import { closeImap, explainImapError, explainSendError, openImap, smtpTransport } from './mail-connection';
 import { attachmentOf, attachmentsOf, cleanHtml, messageDocument } from './mail-parse';
 import { folderOrder, MailSyncService } from './mail-sync.service';
@@ -59,6 +61,7 @@ export class MailService {
     private readonly cadence: FollowUpCadenceService,
     private readonly audit: AuditService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly tracker: EmailTracker,
   ) {}
 
   // ───────────── Reading ─────────────
@@ -264,9 +267,27 @@ export class MailService {
     const size = files.reduce((n, f) => n + f.content.length, 0);
     if (size > MAIL_ATTACHMENTS_MAX_BYTES) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: `Attachments come to ${Math.ceil(size / 1048576)} MB; the limit is ${MAIL_ATTACHMENTS_MAX_BYTES / 1048576} MB per email.` });
 
-    const result = await this.deliver(conn, settings, {
-      to: input.to, cc: input.cc, bcc: input.bcc, subject: input.subject, text: input.body, attachments: files, ...headers,
-    });
+    // Email Insights (ADR 0115): one tracked email per outside recipient; colleagues are left out by default.
+    const tracked = input.track === false
+      ? null
+      : await this.tracker.prepare(auth.tenantId, {
+          senderId: auth.userId, connectionId: conn.id, senderAddress: conn.accountEmail, source: 'MAIL',
+          recipients: [...input.to.map((address) => ({ address, type: 'to' as const })), ...input.cc.map((address) => ({ address, type: 'cc' as const })), ...input.bcc.map((address) => ({ address, type: 'bcc' as const }))],
+          subject: input.subject || '(no subject)', templateId: input.templateId, campaignId: input.campaignId,
+        });
+    const built = tracked
+      ? buildTrackedBody(input.body, { trackOpens: tracked.trackOpens, trackClicks: tracked.trackClicks, openUrl: this.tracker.openUrl(tracked.token), clickUrl: (u) => this.tracker.clickUrl(tracked.token, u) })
+      : null;
+    let result: Awaited<ReturnType<MailService['deliver']>>;
+    try {
+      result = await this.deliver(conn, settings, {
+        to: input.to, cc: input.cc, bcc: input.bcc, subject: input.subject, text: input.body, ...(built?.html ? { html: built.html } : {}), attachments: files, ...headers,
+      });
+    } catch (err) {
+      await this.tracker.failed(tracked, errorMessage(err));
+      throw err;
+    }
+    await this.tracker.sent(tracked, { evidence: 'smtp_accepted', providerMessageId: result.messageId, threadKey: original?.m.threadKey ?? result.messageId.toLowerCase(), response: result.response, rejected: result.rejected });
 
     if (input.inReplyToId && original) {
       // Mark the answered email, as Outlook does.
@@ -328,7 +349,7 @@ export class MailService {
    * Sends for the CRM (one-off emails, inbox replies, sequences) when the sender's mailbox is an IMAP one. Answers
    * like the Gmail and Microsoft adapters; provider errors surface as ProviderError.
    */
-  async sendForCrm(conn: IntegrationConnection, mail: OutgoingEmail): Promise<{ providerMessageId: string | null; threadId: string | null }> {
+  async sendForCrm(conn: IntegrationConnection, mail: OutgoingEmail): Promise<{ providerMessageId: string | null; threadId: string | null; response: string | null }> {
     const settings = conn.settings as unknown as MailSettings;
     const thread = mail.threadId && !/^(msg|subject):/.test(mail.threadId) ? mail.threadId : undefined;
     const r = await this.deliver(conn, settings, {
@@ -337,7 +358,7 @@ export class MailService {
     }).catch((err: unknown) => {
       throw err instanceof ConflictException ? new ProviderError((err.getResponse() as { message: string }).message, 409) : err;
     });
-    return { providerMessageId: r.messageId, threadId: thread ?? r.messageId.toLowerCase() };
+    return { providerMessageId: r.messageId, threadId: thread ?? r.messageId.toLowerCase(), response: r.response };
   }
 
   /** Builds the message, sends it over SMTP and files a copy in Sent unless the server does that itself. */
@@ -348,7 +369,7 @@ export class MailService {
       to: string[]; cc: string[]; bcc: string[]; subject: string; text: string; html?: string; headers?: Record<string, string>;
       attachments: { filename: string; contentType: string; content: Buffer }[]; inReplyTo?: string; references?: string[];
     },
-  ): Promise<{ messageId: string; savedToSent: boolean }> {
+  ): Promise<{ messageId: string; savedToSent: boolean; response: string | null; rejected: string[] }> {
     if (conn.status === 'ERROR' && settings.auth === 'microsoft' && /sign-?in/i.test(conn.lastError ?? '')) {
       throw new ConflictException({ code: 'REAUTH_REQUIRED', message: 'Your Microsoft sign-in expired. Sign in with Microsoft again on the Mail settings page.' });
     }
@@ -381,9 +402,13 @@ export class MailService {
       throw err;
     }
     let transport: Awaited<ReturnType<typeof smtpTransport>> | null = null;
+    let response: string | null = null;
+    let rejected: string[] = [];
     try {
       transport = await smtpTransport(this.env, settings.smtp, logins.smtp);
-      await transport.sendMail({ envelope: { from: conn.accountEmail, to: [...mail.to, ...mail.cc, ...mail.bcc] }, raw });
+      const info = (await transport.sendMail({ envelope: { from: conn.accountEmail, to: [...mail.to, ...mail.cc, ...mail.bcc] }, raw })) as { response?: string; rejected?: (string | { address: string })[] };
+      response = typeof info?.response === 'string' ? info.response.slice(0, 500) : null;
+      rejected = (info?.rejected ?? []).map((r) => (typeof r === 'string' ? r : r.address).toLowerCase());
       await this.accounts.recordSend(conn, null);
     } catch (err) {
       const message = explainSendError(err, settings);
@@ -412,7 +437,7 @@ export class MailService {
         this.log.warn({ err: errorMessage(err) }, 'sent, but could not file a copy in Sent');
       }
     }
-    return { messageId, savedToSent };
+    return { messageId, savedToSent, response, rejected };
   }
 
   // ───────────── Helpers ─────────────

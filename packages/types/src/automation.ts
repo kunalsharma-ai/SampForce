@@ -415,6 +415,9 @@ export const sendEmailSchema = z.object({
   leadId: z.string().uuid().optional(),
   /** Reply inside this inbox conversation (same mailbox only). */
   conversationId: z.string().uuid().optional(),
+  /** Email Insights (ADR 0115): the template it was written from and the campaign it belongs to, for reports. */
+  templateId: z.string().uuid().optional(),
+  campaignId: z.string().uuid().optional(),
 });
 export type SendEmailInput = z.infer<typeof sendEmailSchema>;
 

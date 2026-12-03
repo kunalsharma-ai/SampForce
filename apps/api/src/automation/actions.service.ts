@@ -242,7 +242,7 @@ export class WorkflowActions {
         const to = typeof ctx.record?.email === 'string' ? ctx.record.email : null;
         if (!to) throw new ActionError('The record has no email address.');
         const links = entity === 'lead' ? { leadId: id ?? undefined } : entity === 'contact' ? { contactId: id ?? undefined } : {};
-        const email = await this.communication.send(actor, { to, subject: text(action.subject).slice(0, 200), body: text(action.body), ...links }, meta);
+        const email = await this.communication.send(actor, { to, subject: text(action.subject).slice(0, 200), body: text(action.body), ...links }, meta, 'AUTOMATION');
         return { emailId: email.id, to };
       }
     }

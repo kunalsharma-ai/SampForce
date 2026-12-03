@@ -629,6 +629,9 @@ model Tenant {
   companyFiles           CompanyFile[]
   companyLogos           CompanyLogo[]
   emailChecks            EmailCheck[]
+  trackedEmails          TrackedEmail[]
+  trackedEmailEvents     TrackedEmailEvent[]
+  emailTrackingSettings  EmailTrackingSettings?
   companyEnrichments     CompanyEnrichment[]
   leadDrafts             LeadDraft[]
   sampbidxTransfers      SampbidxTransfer[]
@@ -7068,4 +7071,138 @@ model MailMessage {
   @@index([connectionId, threadKey])
   @@index([tenantId, userId])
   @@map("mail_messages")
+}
+
+// ───────────── Email Insights: tracking of every email sent (ADR 0115) ─────────────
+
+/// One recipient of one email that SampForce sent, whatever sent it: a one-off CRM email, a sequence step, an
+/// automation or the Mail page. An email to three people is three documents sharing a groupId. Names, company and
+/// campaign are copied at send time so reports keep their meaning when records change later.
+model TrackedEmail {
+  id                  String    @id @default(uuid()) @map("_id")
+  tenantId            String    @map("tenant_id")
+  senderId            String    @map("sender_id")
+  connectionId        String?   @map("connection_id")
+  senderAddress       String    @map("sender_address")
+  /// DIRECT, SEQUENCE, AUTOMATION or MAIL (TRACKED_EMAIL_SOURCES).
+  source              String
+  groupId             String    @map("group_id")
+  /// to, cc or bcc.
+  recipientType       String    @default("to") @map("recipient_type")
+  /// Lower case.
+  toAddress           String    @map("to_address")
+  toDomain            String    @map("to_domain")
+  toName              String?   @map("to_name")
+  designation         String?
+  contactId           String?   @map("contact_id")
+  leadId              String?   @map("lead_id")
+  companyId           String?   @map("company_id")
+  /// The company id, or "domain:<domain>" for recipients that are not in the CRM, so reports can still group them.
+  companyKey          String    @map("company_key")
+  companyName         String    @map("company_name")
+  subject             String
+  campaignId          String?   @map("campaign_id")
+  campaignName        String?   @map("campaign_name")
+  sequenceId          String?   @map("sequence_id")
+  sequenceName        String?   @map("sequence_name")
+  sequenceMessageId   String?   @map("sequence_message_id")
+  stepLabel           String?   @map("step_label")
+  templateId          String?   @map("template_id")
+  templateName        String?   @map("template_name")
+  emailMessageId      String?   @map("email_message_id")
+  providerMessageId   String?   @map("provider_message_id")
+  /// Lower case; replies in the same conversation carry it.
+  threadKey           String?   @map("thread_key")
+  trackOpens          Boolean   @default(false) @map("track_opens")
+  trackClicks         Boolean   @default(false) @map("track_clicks")
+  /// The open image is shared by every recipient of the email, so an open cannot be put down to one of them.
+  sharedTracking      Boolean   @default(false) @map("shared_tracking")
+  /// The one status shown for the email (EMAIL_INSIGHT_STATUSES), worked out from the fields below after every event.
+  status              String
+  /// PENDING, SENT, DELIVERED, SOFT_BOUNCED, HARD_BOUNCED, REJECTED or FAILED (TRACKED_DELIVERY_STATES).
+  delivery            String
+  /// What delivery rests on: smtp_accepted, api_accepted, provider_event, recipient_activity (DELIVERY_EVIDENCE).
+  deliveryEvidence    String?   @map("delivery_evidence")
+  queuedAt            DateTime  @default(now()) @map("queued_at")
+  sentAt              DateTime? @map("sent_at")
+  deliveredAt         DateTime? @map("delivered_at")
+  serverResponse      String?   @map("server_response")
+  failureReason       String?   @map("failure_reason")
+  bounceCode          String?   @map("bounce_code")
+  bounceReason        String?   @map("bounce_reason")
+  bouncedAt           DateTime? @map("bounced_at")
+  firstOpenedAt       DateTime? @map("first_opened_at")
+  lastOpenedAt        DateTime? @map("last_opened_at")
+  /// Opens that look like a person (or a mail app's image proxy fetching for one).
+  openCount           Int       @default(0) @map("open_count")
+  /// Opens that may be a privacy proxy (Apple Mail Privacy Protection) or a security scanner.
+  uncertainOpenCount  Int       @default(0) @map("uncertain_open_count")
+  firstUncertainOpenAt DateTime? @map("first_uncertain_open_at")
+  firstClickedAt      DateTime? @map("first_clicked_at")
+  lastClickedAt       DateTime? @map("last_clicked_at")
+  clickCount          Int       @default(0) @map("click_count")
+  uncertainClickCount Int       @default(0) @map("uncertain_click_count")
+  repliedAt           DateTime? @map("replied_at")
+  replyCount          Int       @default(0) @map("reply_count")
+  complainedAt        DateTime? @map("complained_at")
+  unsubscribedAt      DateTime? @map("unsubscribed_at")
+  /// Only set from a provider event that says the email went to junk; never guessed.
+  junkAt              DateTime? @map("junk_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  events TrackedEmailEvent[]
+
+  @@index([tenantId, queuedAt(sort: Desc)])
+  @@index([tenantId, companyKey])
+  @@index([tenantId, toAddress])
+  @@index([tenantId, senderId, queuedAt])
+  @@index([tenantId, threadKey])
+  @@index([tenantId, groupId])
+  @@index([sequenceMessageId])
+  @@map("tracked_emails")
+}
+
+/// One thing that happened to a tracked email, for its timeline. `certainty` says how far it can be trusted.
+model TrackedEmailEvent {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @map("tenant_id")
+  emailId   String   @map("email_id")
+  /// TRACKED_EVENT_TYPES.
+  type      String
+  at        DateTime @default(now())
+  /// verified, likely or uncertain.
+  certainty String
+  /// smtp, api, pixel, link, mailbox, provider or system.
+  source    String
+  /// Why an open or click is uncertain (apple_privacy, scanner, prefetch...), or the bounce code.
+  reason    String?
+  detail    String?
+  url       String?
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  email  TrackedEmail @relation(fields: [emailId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([emailId, at])
+  @@index([tenantId, at])
+  @@map("tracked_email_events")
+}
+
+/// Workspace choices for Email Insights (ADR 0115). No document means the defaults.
+model EmailTrackingSettings {
+  id            String   @id @default(uuid()) @map("_id")
+  tenantId      String   @unique @map("tenant_id")
+  /// Open tracking image on one-off and Mail emails (sequences keep their own setting).
+  trackOpens    Boolean  @default(true) @map("track_opens")
+  /// Tracked links on one-off and Mail emails.
+  trackClicks   Boolean  @default(true) @map("track_clicks")
+  /// Leave colleagues (same email domain as the sender) out of tracking and reports.
+  skipInternal  Boolean  @default(true) @map("skip_internal")
+  updatedBy     String?  @map("updated_by")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("email_tracking_settings")
 }

@@ -57,6 +57,7 @@ export const de: Messages = {
   'module.sequences': 'E-Mail-Sequenzen',
   'module.finder': 'E-Mail-Suche',
   'module.email-verifier': 'E-Mail-Prüfung',
+  'module.email-insights': 'E-Mail-Analyse',
   'module.prospects': 'Interessentenlisten',
   'module.website-enquiries': 'Website-Anfragen',
   'module.meetings': 'Meetings',

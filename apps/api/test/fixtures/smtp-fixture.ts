@@ -152,7 +152,7 @@ if (require.main === module) {
         return res.end('[]');
       }
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify(smtp.messages.map(({ from, to, subject, text }) => ({ from, to, subject, text }))));
+      res.end(JSON.stringify(smtp.messages.map(({ from, to, subject, text, raw }) => ({ from, to, subject, text, raw }))));
     });
     http.listen(port + 1, '127.0.0.1', () => process.stdout.write(`SMTP fixture on ${smtp.url}, messages on http://127.0.0.1:${port + 1}/messages\n`));
   })();

@@ -218,6 +218,30 @@ export const engageHelp = {
       'قبل حملة أو بريد أول، وبعد إنشاء عناوين من نمط بريد الشركة في قسم الموظفين / جهات الاتصال.',
     ],
   },
+  'page.emailInsights': {
+    title: 'Email Insights',
+    what: [
+      'Every email you sent from SampForce and what happened to it: delivered, opened, clicked, replied, bounced or rejected, by company, by employee and by campaign, with exact dates and times.',
+      'Cada correo que enviaste desde SampForce y lo que pasó con él: entregado, abierto, con clic, respondido, rebotado o rechazado, por empresa, por empleado y por campaña, con fechas y horas exactas.',
+      'Chaque e-mail envoyé depuis SampForce et ce qu’il est devenu : remis, ouvert, cliqué, répondu, rejeté ou refusé, par entreprise, par employé et par campagne, avec dates et heures exactes.',
+      'Jede E-Mail, die Sie aus SampForce gesendet haben, und was mit ihr geschah: zugestellt, geöffnet, geklickt, beantwortet, zurückgewiesen oder abgelehnt, nach Firma, Mitarbeiter und Kampagne, mit genauem Datum und Uhrzeit.',
+      'كل بريد أرسلته من SampForce وما حدث له: تم تسليمه أو فتحه أو النقر عليه أو الرد عليه أو ارتد أو رُفض، حسب الشركة والموظف والحملة، مع التاريخ والوقت بدقة.',
+    ],
+    how: [
+      'Pick a period, then open a company to see each employee, or a person for their full timeline. Opens from Apple Mail Privacy Protection and security scanners are shown as uncertain and are not counted as opened.',
+      'Elige un periodo y abre una empresa para ver a cada empleado, o una persona para ver su historial completo. Las aperturas de la Protección de privacidad de Apple Mail y de los escáneres de seguridad se muestran como inciertas y no cuentan como abiertas.',
+      'Choisissez une période, puis ouvrez une entreprise pour voir chaque employé, ou une personne pour tout son historique. Les ouvertures dues à la protection de la confidentialité d’Apple Mail et aux scanners de sécurité sont marquées incertaines et ne comptent pas comme ouvertes.',
+      'Wählen Sie einen Zeitraum und öffnen Sie eine Firma, um jeden Mitarbeiter zu sehen, oder eine Person für ihren vollständigen Verlauf. Öffnungen durch den Apple-Mail-Datenschutz und Sicherheitsscanner gelten als unsicher und zählen nicht als geöffnet.',
+      'اختر فترة، ثم افتح شركة لترى كل موظف، أو شخصًا لترى سجله الكامل. تظهر عمليات الفتح من حماية خصوصية Apple Mail وماسحات الأمان على أنها غير مؤكدة ولا تُحسب كفتح.',
+    ],
+    where: [
+      'After a campaign or a round of follow-ups, to see which companies, people and subject lines respond, and who to follow up with next.',
+      'Después de una campaña o una ronda de seguimientos, para ver qué empresas, personas y asuntos responden, y a quién seguir después.',
+      'Après une campagne ou une série de relances, pour voir quelles entreprises, personnes et objets réagissent, et qui relancer ensuite.',
+      'Nach einer Kampagne oder einer Runde Nachfassungen, um zu sehen, welche Firmen, Personen und Betreffzeilen reagieren und wen Sie als Nächstes ansprechen.',
+      'بعد حملة أو جولة متابعات، لترى أي الشركات والأشخاص وسطور الموضوع تستجيب، ومن تتابع بعد ذلك.',
+    ],
+  },
   'page.prospects': {
     title: 'Prospect Lists',
     what: [

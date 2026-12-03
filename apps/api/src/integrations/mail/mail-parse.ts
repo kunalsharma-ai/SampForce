@@ -145,6 +145,8 @@ const safeUrl = (v: string, img: boolean) => {
  * Keeps an email's HTML readable but inert: no scripts, frames, forms or event handlers, only web, mail and phone
  * links. It is still shown in a sandboxed frame with its own strict policy; this is the second wall, not the only one.
  */
+const OWN_TRACKING_PIXEL = /\/api\/v1\/t\/(m\/)?o\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.gif/;
+
 export function cleanHtml(html: string): { html: string; hasRemoteImages: boolean } {
   const doc = parseDocument(html, { decodeEntities: true });
   let remote = false;
@@ -158,6 +160,11 @@ export function cleanHtml(html: string): { html: string; hasRemoteImages: boolea
       const el = n as Element;
       const name = el.name.toLowerCase();
       if (DROP_WITH_CONTENT.has(name)) {
+        DomUtils.removeElement(el);
+        continue;
+      }
+      // SampForce's own open images (sequences, Email Insights): reading your Sent copy must not count as an open.
+      if (name === 'img' && OWN_TRACKING_PIXEL.test(el.attribs.src ?? '')) {
         DomUtils.removeElement(el);
         continue;
       }
