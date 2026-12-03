@@ -22,6 +22,8 @@ const TRANSCRIPT = [
 ].join('\n');
 
 test('turns a calendar meeting into reviewed notes, tasks and a timeline summary', async ({ page }) => {
+  // Sign-up, two meetings, AI notes, review and the timeline: about 20 s here, and past the default 30 s on a busy CI runner.
+  test.setTimeout(90_000);
   await signUp(page, 'Meeting Intel');
   const contact = await post(page, '/contacts', { firstName: 'Tom', lastName: 'Ops', email: 'tom@pilot.test' });
   const stage = (await (await page.request.get('/api/v1/pipelines')).json())[0].stages[0];
