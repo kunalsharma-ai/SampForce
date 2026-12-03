@@ -6,6 +6,9 @@
 # Two settings files sit next to this one (both created by scripts/generate-secrets.sh):
 #   .env          the database passwords and DOMAIN, generated or filled in by the script
 #   sampforce.env optional limits and tuning, passed as-is to the API and the worker
+# Memory caps (optional, in .env): MONGO_CACHE_GB, MONGO_MEMORY_LIMIT, API_MEMORY_LIMIT, WORKER_MEMORY_LIMIT,
+# WEB_MEMORY_LIMIT, NODE_HEAP_MB, WEB_NODE_HEAP_MB. The defaults below suit a server with 8 GB or more; see
+# SERVER_SETUP.md "Memory".
 # Every API key (AI, email, payments, Google, Microsoft, DocuSign, ...) is entered in the operator console under
 # Providers and stored in the database, encrypted with a key that is also kept in the database (ADR 0059).
 # No file holds API keys.
@@ -21,7 +24,8 @@ x-hardened: &hardened
   read_only: true
   cap_drop: [ALL]
   security_opt: ['no-new-privileges:true']
-  tmpfs: [/tmp]
+  # A tmpfs is memory: without a size, files left in /tmp would use RAM with no limit.
+  tmpfs: ['/tmp:size=64m']
   logging:
     driver: json-file
     options: { max-size: 10m, max-file: '5' }
@@ -41,6 +45,8 @@ x-app-env: &app-env
   PUBLIC_WEB_URL: https://${DOMAIN:?set DOMAIN in .env}
   WEB_ORIGINS: ${WEB_ORIGINS:-https://${DOMAIN}}
   METRICS_PORT: '9464'
+  # The JavaScript heap stays near 130 MB in use; the cap makes Node collect garbage before taking more.
+  NODE_OPTIONS: --max-old-space-size=${NODE_HEAP_MB:-768}
 
 # Lets the API and the worker reach services running on this server itself (a self-hosted Ollama, a local mail
 # relay) at host.docker.internal. Inside a container, localhost is the container, not the server.
@@ -53,6 +59,10 @@ services:
     image: mongo:7.0
     restart: unless-stopped
     entrypoint: ['bash', '/sampforce/start.sh']
+    # MongoDB's cache otherwise grows to half of the server's memory minus 1 GB and keeps it: on an 8 GB server that
+    # is 3.5 GB, and it looks like a leak because it climbs as more data is read and never comes down.
+    command: ['--wiredTigerCacheSizeGB', '${MONGO_CACHE_GB:-1}']
+    mem_limit: ${MONGO_MEMORY_LIMIT:-2g}
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?run scripts/generate-secrets.sh}
@@ -103,6 +113,9 @@ services:
     env_file: [sampforce.env]
     environment: *app-env
     extra_hosts: *host-gateway
+    # Room for the headless Chromium company auto-fill opens (about 600 MB while it runs; /tmp holds its profile).
+    mem_limit: ${API_MEMORY_LIMIT:-1536m}
+    tmpfs: ['/tmp:size=512m']
     depends_on:
       migrate: { condition: service_completed_successfully }
     # The image's own HEALTHCHECK calls /api/v1/health/ready.
@@ -116,6 +129,8 @@ services:
     env_file: [sampforce.env]
     environment: *app-env
     extra_hosts: *host-gateway
+    mem_limit: ${WORKER_MEMORY_LIMIT:-1536m}
+    tmpfs: ['/tmp:size=512m']
     depends_on:
       migrate: { condition: service_completed_successfully }
       api: { condition: service_started }
@@ -135,9 +150,12 @@ services:
       dockerfile: apps/web/Dockerfile
       args: { API_INTERNAL_URL: http://api:4000 }
     user: '1000:1000'
-    tmpfs: [/tmp, /app/apps/web/.next/cache]
+    tmpfs: ['/tmp:size=64m', '/app/apps/web/.next/cache:size=256m']
+    mem_limit: ${WEB_MEMORY_LIMIT:-768m}
     environment:
       API_INTERNAL_URL: http://api:4000
+      # Replaces the image's NODE_OPTIONS, so --no-webstorage is repeated (see apps/web/Dockerfile).
+      NODE_OPTIONS: --no-webstorage --max-old-space-size=${WEB_NODE_HEAP_MB:-384}
     depends_on:
       api: { condition: service_healthy }
     healthcheck:

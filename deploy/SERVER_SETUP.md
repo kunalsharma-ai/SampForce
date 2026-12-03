@@ -286,6 +286,30 @@ The users live in the `admin` database. The same works for `sampforce_admin` and
 
 Use letters and digits only (for example `openssl rand -hex 32`), because the password goes into a URL.
 
+### Memory and CPU
+
+What uses memory on a running server, measured with the same load replayed for 25 minutes (December 2026):
+
+| Container | Typical | Why |
+|---|---|---|
+| `mongo` | up to `MONGO_CACHE_GB` + about 0.3 GB | MongoDB keeps recently read data in its cache and does not give it back. Without a cap the cache grows to half the server's memory minus 1 GB, which looks like a leak. Capped at 1 GB by default |
+| `api`, `worker` | 300 to 450 MB each | The image uses the jemalloc memory allocator. Before, each process kept 400 to 500 MB of memory it had already freed and climbed to 750 to 850 MB |
+| Chromium inside `api` or `worker` | about 600 MB while it runs | Company auto-fill opens JavaScript sites in it; it closes after a minute without work |
+| `web`, `caddy` | 100 to 300 MB | |
+
+The caps are set in `.env` (see `.env.example`): `MONGO_CACHE_GB`, `MONGO_MEMORY_LIMIT`, `API_MEMORY_LIMIT`,
+`WORKER_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `NODE_HEAP_MB`, `WEB_NODE_HEAP_MB`. The defaults suit 8 GB or more. On a
+4 GB server use `MONGO_CACHE_GB=0.5`, `MONGO_MEMORY_LIMIT=1g`, `API_MEMORY_LIMIT=1g`, `WORKER_MEMORY_LIMIT=1g`.
+A container that reaches its limit is restarted by Docker (`docker compose ps` shows the restart). Raise the limit
+of a container that keeps restarting, or give the server more memory.
+
+Check: `docker stats --no-stream`. A container's memory that keeps rising for days after these caps is worth a
+report, with `docker stats` taken a day apart.
+
+CPU when nobody is using SampForce is small: the worker checks its queues every 2 seconds while there is work and
+slows to every 10 seconds when there is none (`WORKER_IDLE_POLL_MS` in `sampforce.env`), and MongoDB's health check
+runs every 30 seconds.
+
 ## 12. Troubleshooting
 
 | Symptom | Likely cause and fix |
@@ -293,6 +317,7 @@ Use letters and digits only (for example `openssl rand -hex 32`), because the pa
 | Browser shows a certificate error, Caddy logs `challenge failed` | DNS does not point at this server yet, or port 80 is blocked by the cloud firewall. Fix it; Caddy retries on its own |
 | `api` keeps restarting, logs `Invalid API environment configuration` | A value in `sampforce.env` is malformed or empty. Comment the line out instead of leaving `KEY=` |
 | `migrate` exited with an error | `docker compose -f docker-compose.prod.yml logs migrate`. The previous version keeps serving |
+| A container keeps restarting and `docker inspect <name> --format '{{.State.OOMKilled}}'` says `true` | It reached its memory limit. Raise that container's limit in `.env` (Memory, section 11) and run `docker compose -f docker-compose.prod.yml up -d` |
 | Build stops with `Killed` or `JavaScript heap out of memory` | Not enough RAM: add swap (step 2) and run the build again |
 | `Authentication failed` in the api, worker or migrate logs | `.env` was regenerated after the first start. Restore the original `.env`, or change the user's password (above) |
 | `mongo` stays unhealthy, logs mention the key file | `mongo/keyfile` is missing or was changed. Restore it with `.env`; `scripts/generate-secrets.sh` writes it only once |

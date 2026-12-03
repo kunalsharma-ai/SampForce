@@ -37,6 +37,18 @@ import { ConsoleNotificationSweep } from '../operator/console-notifications.serv
 import { ConsoleHealthService } from '../operator/console-health.service';
 import { ConsoleOverviewService } from '../operator/console-overview.service';
 
+/**
+ * How long to wait before the next pass. A pass that did anything means more may be queued, so the next one comes at
+ * WORKER_POLL_MS. A pass that found nothing doubles the wait, up to WORKER_IDLE_POLL_MS: an idle server checked its
+ * queues 30 times a minute (about 1,000 database commands a minute, and CPU in the worker and MongoDB around the
+ * clock) for nothing.
+ */
+export function nextPollDelay(previous: number, counts: object, env: Pick<ApiEnv, 'WORKER_POLL_MS' | 'WORKER_IDLE_POLL_MS'>): number {
+  const busy = Object.values(counts).some((n) => typeof n === 'number' && n > 0);
+  if (busy) return env.WORKER_POLL_MS;
+  return Math.min(Math.max(previous * 2, env.WORKER_POLL_MS), Math.max(env.WORKER_POLL_MS, env.WORKER_IDLE_POLL_MS));
+}
+
 export interface WorkerTick {
   /** Team approvals expired or escalated, and deleted items past their keep period removed (ADR 0098). */
   teamApprovals: number;
@@ -145,17 +157,20 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
   start(): void {
     if (this.timer) return;
     this.stopped = false;
-    this.log.log(`worker polling every ${this.env.WORKER_POLL_MS} ms`);
+    this.log.log(`worker polling every ${this.env.WORKER_POLL_MS} ms (up to ${Math.max(this.env.WORKER_POLL_MS, this.env.WORKER_IDLE_POLL_MS)} ms while idle)`);
+    let delay = this.env.WORKER_POLL_MS;
     const loop = async () => {
       if (this.stopped) return;
       this.running = this.tick().then(
         (counts) => {
           workerTicks.inc({ outcome: 'ok' });
           for (const [queue, n] of Object.entries(counts)) if (n) workerItems.inc({ queue }, n);
+          delay = nextPollDelay(delay, counts, this.env);
         },
         (err) => {
           workerTicks.inc({ outcome: 'error' });
           this.log.error({ err: errorMessage(err) }, 'worker tick failed');
+          delay = this.env.WORKER_POLL_MS;
         },
       );
       await this.running;
@@ -163,14 +178,14 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       // The Console header reads this to tell whether background work is running (control-center K1).
       await this.system.beat();
       workerLastTick.set(this.lastTickAt / 1000);
-      if (!this.stopped) this.timer = setTimeout(loop, this.env.WORKER_POLL_MS);
+      if (!this.stopped) this.timer = setTimeout(loop, delay);
     };
     this.timer = setTimeout(loop, 0);
   }
 
   /** Healthy while passes keep finishing within five minutes (a failed pass still counts: the loop is alive and retries). */
   isHealthy(): boolean {
-    return !this.stopped && Date.now() - this.lastTickAt < Math.max(300_000, this.env.WORKER_POLL_MS * 10);
+    return !this.stopped && Date.now() - this.lastTickAt < Math.max(300_000, this.env.WORKER_POLL_MS * 10, this.env.WORKER_IDLE_POLL_MS * 3);
   }
 
   /** One pass over every queue. Relays first so new events start their workflows in the same tick. */
