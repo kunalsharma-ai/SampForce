@@ -28,7 +28,7 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, vis
   const compact = width < 360 || routes.length > 5;
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10), backgroundColor: th.background }]}>
-      <View role="tablist" style={[styles.bar, { backgroundColor: th.glass, borderColor: th.border, shadowColor: th.shadow }]}>
+      <View role="tablist" style={[styles.bar, { backgroundColor: th.card, borderColor: th.dark ? th.border : 'transparent', shadowColor: th.shadow, shadowOpacity: th.dark ? 0.5 : 0.1 }]}>
         {routes.map((route) => {
           const index = state.routes.findIndex((r) => r.key === route.key);
           const focused = state.index === index;
@@ -81,7 +81,7 @@ function TabButton({ label, focused, badge, icon, compact, onPress, onLongPress 
           </View>
         ) : null}
       </View>
-      <Text numberOfLines={2} style={[styles.label, { textAlign: 'center', lineHeight: compact ? 12 : 13 }, { color: focused ? th.primaryText : th.muted, fontSize: compact ? 10 : 11, fontWeight: focused ? '800' : '600' }]}>
+      <Text numberOfLines={label.includes(' ') ? 2 : 1} style={[styles.label, { textAlign: 'center', lineHeight: compact ? 12 : 13 }, { color: focused ? th.primaryText : th.muted, fontSize: compact ? 10 : 11, fontWeight: focused ? '800' : '600', letterSpacing: compact ? -0.2 : 0 }]}>
         {label}
       </Text>
     </Pressable>
@@ -90,10 +90,10 @@ function TabButton({ label, focused, badge, icon, compact, onPress, onLongPress 
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 12, paddingTop: 6, alignItems: 'center' },
-  bar: { flexDirection: 'row', width: '100%', maxWidth: 560, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 8, paddingHorizontal: 6, shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 12 },
+  bar: { flexDirection: 'row', width: '100%', maxWidth: 560, borderRadius: 28, borderWidth: 1, paddingVertical: 8, paddingHorizontal: 6, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
   tab: { flex: 1, minWidth: 0, alignItems: 'center', gap: 3, minHeight: 48, justifyContent: 'center' },
-  iconBox: { width: 46, height: 32, alignItems: 'center', justifyContent: 'center' },
-  bubble: { flex: 1, borderRadius: 16, shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  iconBox: { width: 52, height: 34, alignItems: 'center', justifyContent: 'center' },
+  bubble: { flex: 1, borderRadius: 17, shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   badge: { position: 'absolute', top: -4, right: 0, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#E02424', borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
   label: { maxWidth: '100%', paddingHorizontal: 2 },

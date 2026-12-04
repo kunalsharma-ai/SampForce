@@ -26,12 +26,29 @@ const fmt = (d: Date, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(
  * The live clock on the phone's home screen (Kunal, 2026-11-27), matching the web dashboards: the day, the date with
  * month and year, and the hours, minutes and seconds in the phone's own time zone and language.
  */
-export function LiveClock() {
+export function LiveClock({ variant = 'card' }: { variant?: 'card' | 'hero' }) {
   const th = useTheme();
   const now = useNow();
   const parts = fmt(now, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(now);
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   const zone = fmt(now, { timeZoneName: 'long' }).formatToParts(now).find((p) => p.type === 'timeZoneName')?.value ?? '';
+  if (variant === 'hero')
+    return (
+      <View accessibilityRole="timer" accessibilityLabel={t('Current time')} testID="live-clock" style={styles.heroClock}>
+        <View style={styles.time}>
+          <Text style={styles.heroHm}>
+            {part('hour')}:{part('minute')}
+          </Text>
+          <Text testID="live-clock-seconds" style={styles.heroSeconds}>
+            {part('second')}
+          </Text>
+          {part('dayPeriod') ? <Text style={styles.heroPeriod}>{part('dayPeriod')}</Text> : null}
+        </View>
+        <Text testID="live-clock-date" style={styles.heroDate} numberOfLines={2}>
+          {fmt(now, { weekday: 'long' }).format(now)}, {fmt(now, { day: 'numeric', month: 'long', year: 'numeric' }).format(now)}
+        </Text>
+      </View>
+    );
   return (
     <View accessibilityRole="timer" accessibilityLabel={t('Current time')} testID="live-clock" style={[styles.clock, { backgroundColor: th.card, borderColor: th.border }]}>
       <View style={[styles.stripe, { backgroundColor: th.primary }]} />
@@ -102,6 +119,11 @@ export function SpecialDayCard() {
 }
 
 const styles = StyleSheet.create({
+  heroClock: { gap: 2 },
+  heroHm: { color: '#FFFFFF', fontSize: 34, fontWeight: '800', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  heroSeconds: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 8, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2, fontVariant: ['tabular-nums'] },
+  heroPeriod: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  heroDate: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '600' },
   clock: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 14, paddingBottom: 18, overflow: 'hidden' },
   stripe: { position: 'absolute', top: 0, left: 0, right: 0, height: 3 },
   row: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },

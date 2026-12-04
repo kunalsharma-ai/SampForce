@@ -233,6 +233,21 @@ test('previews of the redesigned app and the role dashboards', async ({ page, br
     await phone.goto(`${APP}/more`);
     await phone.waitForTimeout(1000);
     await shot(phone, '10-phone-more-sunset');
+    await look(phone, 'Light', 'SampForce');
+    for (const [path, name] of [['companies', '21-phone-companies'], ['tasks', '22-phone-tasks'], ['follow_ups', '23-phone-follow-ups'], ['profile', '24-phone-profile'], ['notifications', '25-phone-notifications'], ['companies/form', '26-phone-add-company']] as const) {
+      await phone.goto(`${APP}/${path}`);
+      await phone.waitForTimeout(1500);
+      await shot(phone, name);
+    }
+    await phone.goto(`${APP}/companies`);
+    await phone.waitForTimeout(1200);
+    await phone.getByRole('button', { name: /Harbour|Northwind|Bluepeak|Crescent|Silverline|Maple/ }).first().click();
+    await phone.waitForTimeout(1500);
+    await shot(phone, '27-phone-company-detail');
+    await look(phone, 'Dark', 'SampForce');
+    await phone.goto(`${APP}/companies`);
+    await phone.waitForTimeout(1500);
+    await shot(phone, '28-phone-companies-dark');
     await ctx.close();
   }
 

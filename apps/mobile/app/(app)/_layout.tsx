@@ -1,6 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { MOBILE_MODULE_BY_KEY, MOBILE_RECORD_MODULES_LIVE, type MobileModuleKey } from '@dealflow/types';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, Tabs, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
@@ -77,17 +76,19 @@ function AppTabs() {
     <Tabs
       tabBar={(props) => <FloatingTabBar {...props} visible={visible} icons={icons} />}
       screenOptions={{
-        headerStyle: { backgroundColor: th.primary },
-        headerBackground: () => <LinearGradient colors={th.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }} />,
-        headerTintColor: th.onPrimary,
-        headerTitleStyle: { fontWeight: '600' },
+        // A calm header on the screen's own surface: big bold title, the bell in a round button (Ember design).
+        headerStyle: { backgroundColor: th.background },
+        headerShadowVisible: false,
+        headerTitleAlign: 'left',
+        headerTintColor: th.text,
+        headerTitleStyle: { fontWeight: '800', fontSize: 22, color: th.text },
         tabBarActiveTintColor: th.primaryText,
         tabBarInactiveTintColor: th.muted,
         tabBarStyle: { backgroundColor: th.card, borderTopColor: th.border },
         sceneStyle: { backgroundColor: th.background },
         tabBarBadgeStyle: { backgroundColor: '#E02424', color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
         // The bell on every screen's header, with the unread count.
-        ...(bell ? { headerRight: () => <HeaderBell color={th.onPrimary} /> } : {}),
+        ...(bell ? { headerRight: () => <HeaderBell color={th.text} surface={th.card} /> } : {}),
       }}
     >
       {order.map((key) => (
@@ -106,9 +107,9 @@ function AppTabs() {
             ...(key === 'dashboard'
               ? {
                   headerTitle: () => (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <BrandMark name={branding.appName} logo={branding.logoDataUrl} size={28} color={th.onPrimary} />
-                      <Text style={{ color: th.onPrimary, fontSize: 17, fontWeight: '600' }}>{branding.appName}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <BrandMark name={branding.appName} logo={branding.logoDataUrl} size={34} />
+                      <Text style={{ color: th.text, fontSize: 20, fontWeight: '800', letterSpacing: -0.4 }}>{branding.appName}</Text>
                     </View>
                   ),
                 }

@@ -44,7 +44,7 @@ export default function Appearance() {
           {appearance.modes.map((m) => {
             const on = look.mode === m;
             return (
-              <PressScale key={m} role="radio" aria-checked={on} accessibilityState={{ checked: on, disabled: !free }} disabled={!free} onPress={() => void lookStore.update({ mode: m })} style={[styles.mode, { borderColor: on ? th.primary : th.border, backgroundColor: on ? alpha(th.primary, 0.12) : th.raised }]}>
+              <PressScale key={m} role="radio" aria-checked={on} accessibilityState={{ checked: on, disabled: !free }} disabled={!free} onPress={() => void lookStore.update({ mode: m })} outerStyle={{ flexGrow: 1, flexBasis: 90 }} style={[styles.mode, { borderColor: on ? th.primary : th.border, backgroundColor: on ? alpha(th.primary, 0.12) : th.raised }]}>
                 <Ionicons aria-hidden name={MODE_ICON[m]} size={22} color={on ? th.primaryText : th.muted} />
                 <Text style={{ color: on ? th.primaryText : th.text, fontWeight: on ? '800' : '600', fontSize: 14, textAlign: 'center' }}>{tMaybe(MODE_LABEL[m])}</Text>
               </PressScale>

@@ -30,6 +30,8 @@ describe('brand colours as text', () => {
           expect(contrast(th[k], th.raised), `${palette} ${mode} ${k} on raised`).toBeGreaterThanOrEqual(4.5);
         }
         expect(contrast(th.onPrimary, th.primary), `${palette} ${mode} onPrimary`).toBeGreaterThanOrEqual(3);
+        // White text on the hero gradient, from its lightest stop.
+        for (const stop of th.hero) expect(contrast('#FFFFFF', stop), `${palette} ${mode} hero ${stop}`).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

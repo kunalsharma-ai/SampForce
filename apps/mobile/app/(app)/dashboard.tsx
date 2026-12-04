@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { DashboardCard } from '../../src/components/dashboard';
 import { HomeNotificationsCard } from '../../src/components/notification-center';
-import { LiveClock, SpecialDayCard } from '../../src/components/live-clock';
+import { SpecialDayCard } from '../../src/components/live-clock';
 import { Chips } from '../../src/components/records';
 import { BirthdayCard } from '../../src/components/birthdays';
 import { View } from 'react-native';
@@ -50,10 +50,7 @@ export default function Dashboard() {
         switch (card) {
           case 'greeting':
             return (
-              <View key={card} style={{ gap: 12 }}>
-                <GreetingHero />
-                <LiveClock />
-              </View>
+              <GreetingHero key={card} clock />
             );
           case 'quick_actions':
             return <QuickActions key={card} />;

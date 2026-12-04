@@ -199,7 +199,7 @@ export type MobilePhoneAction = (typeof MOBILE_PHONE_ACTIONS)[number];
 export const MOBILE_PALETTES = ['brand', 'ember', 'ocean', 'aurora', 'forest', 'sunset', 'midnight'] as const;
 export type MobilePaletteKey = (typeof MOBILE_PALETTES)[number];
 export const MOBILE_PALETTE_DEFS: Record<MobilePaletteKey, { label: string; primary: string; accent: string; glow: string }> = {
-  brand: { label: 'Our brand', primary: '#0EA5E9', accent: '#7C3AED', glow: '#38BDF8' },
+  brand: { label: 'Our brand', primary: '#E02424', accent: '#F97316', glow: '#FFC857' },
   ember: { label: 'Ember', primary: '#E11D48', accent: '#F97316', glow: '#FB7185' },
   ocean: { label: 'Ocean', primary: '#0284C7', accent: '#06B6D4', glow: '#22D3EE' },
   aurora: { label: 'Aurora', primary: '#7C3AED', accent: '#14B8A6', glow: '#A78BFA' },
@@ -524,7 +524,7 @@ const DEFAULT_TABS: Record<MobileWorkspaceLevel, MobileModuleKey[]> = {
 /** The layout phones use until the Super Workspace publishes its own. */
 export function defaultMobileConfig(): MobileAppConfig {
   return normalizeMobileConfig({
-    branding: { appName: 'SampForce', primaryColor: '#0EA5E9', accentColor: '#7C3AED', theme: 'system', logoDataUrl: null },
+    branding: { appName: 'SampForce', primaryColor: '#E02424', accentColor: '#F97316', theme: 'system', logoDataUrl: null },
     modules: {},
     fields: {},
     dashboard: Object.fromEntries(MOBILE_LEVELS.map((l) => [l, MOBILE_DASHBOARD_CARDS.filter((c) => MOBILE_DASHBOARD_CARD_DEFS[c].levels.includes(l)).map((card) => ({ card, showChart: true }))])) as MobileAppConfigInput['dashboard'],

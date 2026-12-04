@@ -65,3 +65,18 @@ the phone) gives the bundled file for iOS and the Android channel `sf-<category>
 category's channel whenever its configuration loads or changes. A silenced category gets a silent channel and no sound
 file. Pushes follow the organisation's choice; a person's own sound choice applies while the app is open, because the
 server does not know it.
+
+## The Ember design (Kunal, 2026-12-04)
+
+Kunal found the first redesign "too bad" and asked for the whole app again, with the real SampForce logo everywhere,
+leaving the choice of direction to us. The app now uses one design, "Ember":
+
+- Colours from the logo: the default branding is SampForce red #E02424 with orange #F97316. Configurations still on
+  the old default (#0EA5E9 / #7C3AED, never chosen by anyone) are shown in Ember.
+- Calm surfaces: plain backgrounds the same colour as the header (no moving blobs or dot pattern, no seam), white
+  cards with soft depth and no borders in light mode, bold left-aligned titles, the bell in a round button.
+- One bold hero gradient (`theme.hero`), always readable with white text (tested), on home, sign-in and the role
+  dashboards. The home hero holds the greeting, level, live clock and the day's line, with the logo as a watermark.
+- The real logo: bundled from apps/web/public/brand (header mark, sign-in wordmark, pulsing loader, app lock).
+- Lists: search with an icon, pill filters, coloured initials tiles per record.
+- With reduced motion, content appears without fading.

@@ -7,8 +7,10 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { t, tMaybe } from '../lib/i18n';
 import { greetingFor, LEVEL_LABEL } from '../lib/labels';
 import { useApi, useController, useSignedIn, useTheme } from '../lib/session';
-import { mix } from '../lib/theme';
+import { alpha } from '../lib/theme';
+import { SampForceMark } from './brand';
 import { Enter, GradientIcon, PressScale } from './fx';
+import { LiveClock } from './live-clock';
 import { Avatar, Button, Card, Chip, type IconName, SectionLabel } from './ui';
 
 /** Built-in lines under the greeting when the Super Workspace wrote none; one per day, the same all day. */
@@ -18,7 +20,7 @@ const LINES = ['Ready to make today productive?', 'Small steps, big results. Let
  * The greeting at the top of home (ADR 0122): good morning/afternoon/evening with the first name, the photo, the
  * organisation and level, and the Super Workspace's welcome line, on the theme's gradient with a soft glow.
  */
-export function GreetingHero() {
+export function GreetingHero({ clock }: { clock?: boolean }) {
   const s = useSignedIn();
   const th = useTheme();
   const first = s.session.user.name.split(/\s+/)[0] ?? s.session.user.name;
@@ -29,27 +31,38 @@ export function GreetingHero() {
   const icon: IconName = hour < 12 ? 'sunny' : hour < 18 ? 'partly-sunny' : 'moon';
   return (
     <Enter>
-      <LinearGradient colors={[mix(th.primary, '#05070F', 0.38), mix(th.accent, '#05070F', 0.5)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.hero, { shadowColor: th.primary }]}>
+      <LinearGradient colors={th.hero} locations={[0, 0.45, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.hero, { shadowColor: th.primary }]}>
         <View aria-hidden style={styles.heroGlow} />
-        <View style={styles.heroRow}>
-          <Avatar name={s.session.user.name} photoUrl={s.session.user.photoUrl} size={54} />
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            {welcome?.greeting !== false ? (
-              <Text accessibilityRole="header" style={styles.hello}>
-                {t(greetingFor(hour), { name: first })}
-              </Text>
-            ) : (
-              <Text accessibilityRole="header" style={styles.hello}>
-                {first}
-              </Text>
-            )}
-            <Text style={styles.org} numberOfLines={2}>
-              {s.session.organisation.name} · {tMaybe(LEVEL_LABEL[s.session.level])}
-            </Text>
-          </View>
-          <Ionicons aria-hidden name={icon} size={30} color="#FFE7A3" />
+        <View aria-hidden style={styles.heroGlow2} />
+        <View aria-hidden style={styles.watermark}>
+          <SampForceMark size={170} />
         </View>
-        <Text style={styles.line}>{line}</Text>
+        <View style={styles.heroRow}>
+          <View style={styles.avatarRing}>
+            <Avatar name={s.session.user.name} photoUrl={s.session.user.photoUrl} size={48} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={styles.levelPill}>
+              <Ionicons aria-hidden name={icon} size={13} color="#FFE7A3" />
+              <Text style={styles.levelText} numberOfLines={1}>
+                {tMaybe(LEVEL_LABEL[s.session.level])}
+              </Text>
+            </View>
+          </View>
+        </View>
+        <View style={{ gap: 4 }}>
+          <Text accessibilityRole="header" style={styles.hello}>
+            {welcome?.greeting !== false ? t(greetingFor(hour), { name: first }) : first}
+          </Text>
+          <Text style={styles.org} numberOfLines={2}>
+            {s.session.organisation.name} · {tMaybe(LEVEL_LABEL[s.session.level])}
+          </Text>
+        </View>
+        {clock ? <LiveClock variant="hero" /> : null}
+        <View style={styles.lineBox}>
+          <Ionicons aria-hidden name="sparkles" size={15} color="#FFE7A3" />
+          <Text style={styles.line}>{line}</Text>
+        </View>
       </LinearGradient>
     </Enter>
   );
@@ -66,7 +79,7 @@ export function HomeBanner() {
   if (!b?.enabled || !b.text.trim()) return null;
   const color = b.tone === 'success' ? th.success : b.tone === 'warning' ? th.warning : b.tone === 'celebrate' ? th.achievement : th.info;
   const body = (
-    <View style={[styles.banner, { borderColor: color, backgroundColor: th.glass }]} testID="home-banner">
+    <View style={[styles.banner, { backgroundColor: alpha(color, th.dark ? 0.16 : 0.09) }]} testID="home-banner">
       <GradientIcon name={TONE_ICON[b.tone]} size={36} color={color} />
       <Text style={{ color: th.text, fontSize: 15, fontWeight: '600', flex: 1 }}>{b.text}</Text>
       {b.module ? <Ionicons aria-hidden name="chevron-forward" size={18} color={th.muted} /> : null}
@@ -173,13 +186,19 @@ export function AttendanceCard() {
 }
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: 26, padding: 18, gap: 12, overflow: 'hidden', shadowOpacity: 0.35, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 10 },
-  heroGlow: { position: 'absolute', width: 220, height: 220, borderRadius: 110, right: -60, top: -90, backgroundColor: 'rgba(255,255,255,0.14)' },
+  hero: { borderRadius: 30, padding: 20, gap: 14, overflow: 'hidden', shadowOpacity: 0.35, shadowRadius: 28, shadowOffset: { width: 0, height: 14 }, elevation: 10 },
+  heroGlow: { position: 'absolute', width: 260, height: 260, borderRadius: 130, right: -80, top: -120, backgroundColor: 'rgba(255,255,255,0.13)' },
+  heroGlow2: { position: 'absolute', width: 200, height: 200, borderRadius: 100, left: -90, bottom: -110, backgroundColor: 'rgba(255,200,87,0.16)' },
+  watermark: { position: 'absolute', right: -24, bottom: -18, opacity: 0.16, transform: [{ rotate: '-8deg' }] },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  hello: { color: '#FFFFFF', fontSize: 22, fontWeight: '800' },
-  org: { color: 'rgba(255,255,255,0.85)', fontSize: 13.5 },
-  line: { color: '#FFFFFF', fontSize: 15, lineHeight: 21, opacity: 0.95 },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, borderWidth: 1.5 },
+  avatarRing: { padding: 2, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.85)' },
+  levelPill: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, maxWidth: '100%' },
+  levelText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700', flexShrink: 1 },
+  hello: { color: '#FFFFFF', fontSize: 28, lineHeight: 33, fontWeight: '800', letterSpacing: -0.6 },
+  org: { color: '#FFFFFF', fontSize: 14, opacity: 1 },
+  lineBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,0,0,0.16)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
+  line: { color: '#FFFFFF', fontSize: 14.5, lineHeight: 20, flex: 1, fontWeight: '600' },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-start' },
   action: { alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 4, borderRadius: 18, minWidth: 92, flexGrow: 1 },
   attRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },

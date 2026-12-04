@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, type PressableProps, StyleSheet, Text, type TextStyle, View, type ViewStyle } from 'react-native';
-import Svg, { Circle, Defs, G, Path, Pattern, RadialGradient, Rect, Stop, LinearGradient as SvgLinear } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Path, RadialGradient, Stop, LinearGradient as SvgLinear } from 'react-native-svg';
 import { useSession, useTheme } from '../lib/session';
 import { alpha, mix } from '../lib/theme';
 
@@ -73,36 +73,17 @@ function Blob({ color, size }: { color: string; size: number }) {
 }
 
 /**
- * The moving background behind every screen: the theme's gradient, three glowing blobs drifting slowly, and a faint
- * dot pattern. Purely decorative and hidden from screen readers.
+ * The background behind every screen: the plain surface (the same as the header, so there is no seam) with one
+ * faint glow of the brand colour low down. Calm and still (nothing loops, so an idle app costs nothing). Purely decorative, hidden from screen readers.
  */
 export function Aurora({ intensity = 1 }: { intensity?: number }) {
   const th = useTheme();
-  const motion = useMotion();
-  const a = useDrift(9000, motion);
-  const b = useDrift(12000, motion, 1);
-  const c = useDrift(15000, motion, 0.5);
-  const move = (v: Animated.Value, x: number, y: number) => ({ transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-x, x] }) }, { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [y, -y] }) }] });
   return (
     <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={th.backdrop} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Animated.View style={[{ position: 'absolute', top: -120, left: -100, opacity: 0.9 * intensity }, move(a, 40, 30)]}>
-        <Blob color={th.primary} size={380} />
-      </Animated.View>
-      <Animated.View style={[{ position: 'absolute', top: 160, right: -140, opacity: 0.75 * intensity }, move(b, 30, 40)]}>
-        <Blob color={th.accent} size={420} />
-      </Animated.View>
-      <Animated.View style={[{ position: 'absolute', bottom: -160, left: 20, opacity: 0.6 * intensity }, move(c, 50, 20)]}>
-        <Blob color={th.glow} size={360} />
-      </Animated.View>
-      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Defs>
-          <Pattern id="dots" width={22} height={22} patternUnits="userSpaceOnUse">
-            <Circle cx={2} cy={2} r={1} fill={th.dark ? '#FFFFFF' : th.primary} opacity={th.dark ? 0.06 : 0.07} />
-          </Pattern>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#dots)" />
-      </Svg>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: th.background }]} />
+      <View style={{ position: 'absolute', bottom: -220, left: -200, opacity: (th.dark ? 0.4 : 0.28) * intensity }}>
+        <Blob color={th.accent} size={460} />
+      </View>
     </View>
   );
 }
@@ -113,29 +94,40 @@ export function Aurora({ intensity = 1 }: { intensity?: number }) {
  */
 export function GradientIcon({ name, size = 44, color, colors, label }: { name: IconName; size?: number; color?: string; colors?: [string, string]; label?: string }) {
   const th = useTheme();
-  const [from, to] = colors ?? (color ? [mix(color, '#FFFFFF', 0.12), mix(color, '#000000', 0.18)] : th.gradient);
-  const r = size * 0.3;
+  const [from, to] = colors ?? (color ? [mix(color, '#FFFFFF', 0.18), mix(color, '#000000', 0.12)] : th.gradient);
+  const r = size * 0.32;
   return (
-    <View accessibilityLabel={label} role={label ? 'img' : undefined} aria-hidden={label ? undefined : true} style={{ width: size, height: size, borderRadius: r, shadowColor: from, shadowOpacity: th.dark ? 0.55 : 0.35, shadowRadius: size * 0.22, shadowOffset: { width: 0, height: size * 0.12 }, elevation: 6 }}>
-      <LinearGradient colors={[from, to]} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={{ flex: 1, borderRadius: r, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-        <LinearGradient colors={['rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.55 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: size * 0.55 }} />
-        <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: size * 0.18, backgroundColor: 'rgba(0,0,0,0.12)' }} />
-        <Ionicons aria-hidden name={name} size={size * 0.52} color="#FFFFFF" style={{ textShadowColor: 'rgba(0,0,0,0.25)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } }} />
+    <View accessibilityLabel={label} role={label ? 'img' : undefined} aria-hidden={label ? undefined : true} style={{ width: size, height: size, borderRadius: r, shadowColor: to, shadowOpacity: th.dark ? 0.45 : 0.28, shadowRadius: size * 0.2, shadowOffset: { width: 0, height: size * 0.1 }, elevation: 4 }}>
+      <LinearGradient colors={[from, to]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, borderRadius: r, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+        <LinearGradient colors={['rgba(255,255,255,0.32)', 'rgba(255,255,255,0)']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.6 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: size * 0.6 }} />
+        <Ionicons aria-hidden name={name} size={size * 0.5} color="#FFFFFF" />
       </LinearGradient>
+    </View>
+  );
+}
+
+/** A soft tinted icon tile: the quieter partner of GradientIcon, for list rows and settings. */
+export function TintIcon({ name, size = 40, color }: { name: IconName; size?: number; color?: string }) {
+  const th = useTheme();
+  const c = color ?? th.primary;
+  return (
+    <View aria-hidden style={{ width: size, height: size, borderRadius: size * 0.32, backgroundColor: alpha(c, th.dark ? 0.2 : 0.1), alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons aria-hidden name={name} size={size * 0.5} color={th.dark ? mix(c, '#FFFFFF', 0.35) : c} />
     </View>
   );
 }
 
 /**
  * Enters with a short lift and a 3D tilt that settles flat (cards flip up into place); `index` staggers a list.
- * With reduced motion it only fades; with motion off it simply appears.
+ * With reduced motion or motion off it simply appears.
  */
 export function Enter({ children, index = 0, style }: { children: ReactNode; index?: number; style?: ViewStyle | ViewStyle[] }) {
   const motion = useMotion();
-  const v = useRef(new Animated.Value(motion === 'off' ? 1 : 0)).current;
+  // Reduced motion: content is simply there (no fade), so nothing is ever half-transparent while it is read.
+  const v = useRef(new Animated.Value(motion === 'full' ? 0 : 1)).current;
   useEffect(() => {
-    if (motion === 'off') return;
-    Animated.timing(v, { toValue: 1, duration: motion === 'full' ? 520 : 240, delay: Math.min(index, 8) * 60, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+    if (motion !== 'full') return;
+    Animated.timing(v, { toValue: 1, duration: 520, delay: Math.min(index, 8) * 60, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
   }, [index, motion, v]);
   const transform =
     motion === 'full'
@@ -145,13 +137,14 @@ export function Enter({ children, index = 0, style }: { children: ReactNode; ind
 }
 
 /** A pressable that dips slightly when touched and taps the phone's haptics (where it has them). */
-export function PressScale({ children, style, onPress, haptic = true, ...rest }: PressableProps & { children: ReactNode; style?: ViewStyle | ViewStyle[]; haptic?: boolean }) {
+export function PressScale({ children, style, outerStyle, onPress, haptic = true, ...rest }: PressableProps & { children: ReactNode; style?: ViewStyle | ViewStyle[]; outerStyle?: ViewStyle; haptic?: boolean }) {
   const motion = useMotion();
   const s = useRef(new Animated.Value(1)).current;
   const to = (x: number) => motion !== 'off' && Animated.spring(s, { toValue: x, useNativeDriver: native, speed: 40, bounciness: 6 }).start();
   return (
     <Pressable
       {...rest}
+      style={outerStyle}
       onPressIn={(e) => {
         to(0.96);
         rest.onPressIn?.(e);
@@ -347,10 +340,10 @@ export function GradientButton({ label, onPress, busy, disabled, icon, testID }:
   const th = useTheme();
   const off = disabled || busy;
   return (
-    <PressScale accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} testID={testID} style={{ borderRadius: 16, shadowColor: th.primary, shadowOpacity: off ? 0 : 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: off ? 0 : 6, opacity: disabled ? 0.55 : 1 }}>
-      <LinearGradient colors={th.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ minHeight: 54, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18 }}>
+    <PressScale accessibilityRole="button" accessibilityState={{ disabled: off, busy }} disabled={off} onPress={onPress} testID={testID} style={{ borderRadius: 18, shadowColor: th.primary, shadowOpacity: off ? 0 : 0.32, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: off ? 0 : 6, opacity: disabled ? 0.55 : 1 }}>
+      <LinearGradient colors={th.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ minHeight: 56, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18 }}>
         {icon ? <Ionicons aria-hidden name={icon} size={20} color={th.onPrimary} /> : null}
-        <Text style={{ color: th.onPrimary, fontSize: 17, fontWeight: '800', textAlign: 'center', flexShrink: 1 }}>{label}</Text>
+        <Text style={{ color: th.onPrimary, fontSize: 17, fontWeight: '700', letterSpacing: 0.2, textAlign: 'center', flexShrink: 1 }}>{label}</Text>
       </LinearGradient>
     </PressScale>
   );

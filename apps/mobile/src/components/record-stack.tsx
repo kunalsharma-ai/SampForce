@@ -9,9 +9,9 @@ export function RecordStack({ module }: { module: MobileLiveRecordModule }) {
   const th = useTheme();
   const bell = useSignedIn().config.modules.some((m) => m.key === 'notifications');
   return (
-    <Stack screenOptions={{ headerStyle: { backgroundColor: th.primary }, headerTintColor: th.onPrimary, contentStyle: { backgroundColor: th.background } }}>
+    <Stack screenOptions={{ headerStyle: { backgroundColor: th.background }, headerShadowVisible: false, headerTitleAlign: 'left', headerTintColor: th.text, headerTitleStyle: { fontWeight: '800', fontSize: 22, color: th.text }, contentStyle: { backgroundColor: th.background } }}>
       {/* The list keeps the notifications bell (ADR 0075); a record's own screens keep their actions there. */}
-      <Stack.Screen name="index" options={{ title: tMaybe(MOBILE_MODULE_BY_KEY[module].label), ...(bell ? { headerRight: () => <HeaderBell color={th.onPrimary} /> } : {}) }} />
+      <Stack.Screen name="index" options={{ title: tMaybe(MOBILE_MODULE_BY_KEY[module].label), ...(bell ? { headerRight: () => <HeaderBell color={th.text} surface={th.card} /> } : {}) }} />
       <Stack.Screen name="[id]" options={{ title: '' }} />
       <Stack.Screen name="form" options={{ title: '' }} />
     </Stack>

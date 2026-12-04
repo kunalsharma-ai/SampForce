@@ -6,9 +6,9 @@ import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleS
 import { t } from '../lib/i18n';
 import { usePhoto } from '../lib/photos';
 import { useTheme } from '../lib/session';
-import { alpha } from '../lib/theme';
+import { alpha, mix, readableOn } from '../lib/theme';
 import { SampForceMark, SampForcePulse } from './brand';
-import { Aurora, Enter, GradientButton, GradientIcon, Illustration, PressScale, Shimmer } from './fx';
+import { Aurora, Enter, GradientButton, Illustration, PressScale, Shimmer, TintIcon } from './fx';
 
 /**
  * Building blocks shared by every screen (ADR 0122): glass cards over a moving gradient backdrop, gradient buttons,
@@ -44,7 +44,7 @@ export function Card({ children, accent, index }: { children: ReactNode; accent?
   const th = useTheme();
   return (
     <Enter index={index ?? 0}>
-      <View style={[styles.card, { backgroundColor: th.glass, borderColor: alpha(th.dark ? '#FFFFFF' : th.primary, th.dark ? 0.08 : 0.1), shadowColor: th.shadow }]}>
+      <View style={[styles.card, { backgroundColor: th.card, borderColor: th.dark ? th.border : 'transparent', shadowColor: th.shadow, shadowOpacity: th.dark ? 0.35 : 0.07 }]}>
         {accent ? <LinearGradient aria-hidden colors={th.gradient} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.accentEdge} /> : null}
         {children}
       </View>
@@ -79,9 +79,12 @@ export function EmptyState({ icon, title, body, action }: { icon: IconName; titl
 /** A small rounded label, coloured by tone. */
 export function Chip({ label, tone, icon }: { label: string; tone?: 'success' | 'info' | 'warning' | 'danger' | 'achievement' | 'primary'; icon?: IconName }) {
   const th = useTheme();
-  const c = tone === 'primary' || !tone ? th.primaryText : th[tone];
+  const base = tone === 'primary' || !tone ? th.primaryText : th[tone];
+  const bg = mix(th.card, base, th.dark ? 0.2 : 0.1);
+  // Readable on its own tinted background (WCAG AA), not just on the card.
+  const c = readableOn(base, bg, th.dark ? '#FFFFFF' : '#000000');
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: alpha(c, th.dark ? 0.18 : 0.1), borderWidth: 1, borderColor: alpha(c, 0.3), maxWidth: '100%' }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: bg, maxWidth: '100%' }}>
       {icon ? <Ionicons aria-hidden name={icon} size={13} color={c} /> : null}
       <Text style={{ color: c, fontSize: 12.5, fontWeight: '700', flexShrink: 1 }} numberOfLines={2}>
         {label}
@@ -97,7 +100,11 @@ export function Body({ children, muted, style }: { children: ReactNode; muted?: 
 
 export function SectionLabel({ children }: { children: ReactNode }) {
   const th = useTheme();
-  return <Text style={[styles.section, { color: th.muted }]}>{children}</Text>;
+  return (
+    <Text accessibilityRole="header" style={[styles.section, { color: th.text }]}>
+      {children}
+    </Text>
+  );
 }
 
 export function Button({ label, onPress, kind = 'primary', busy, disabled, icon }: { label: string; onPress: () => void; kind?: 'primary' | 'secondary' | 'danger'; busy?: boolean; disabled?: boolean; icon?: IconName }) {
@@ -110,7 +117,7 @@ export function Button({ label, onPress, kind = 'primary', busy, disabled, icon 
       accessibilityState={{ disabled: disabled || busy, busy }}
       disabled={disabled || busy}
       onPress={onPress}
-      style={[styles.button, { backgroundColor: kind === 'danger' ? alpha(th.danger, 0.08) : th.glass, borderColor: kind === 'danger' ? alpha(th.danger, 0.4) : th.border, opacity: disabled ? 0.5 : 1 }]}
+      style={[styles.button, { backgroundColor: kind === 'danger' ? alpha(th.danger, 0.1) : th.raised, borderColor: 'transparent', opacity: disabled ? 0.5 : 1 }]}
     >
       {busy ? (
         <ActivityIndicator color={fg} aria-hidden importantForAccessibility="no-hide-descendants" />
@@ -124,12 +131,14 @@ export function Button({ label, onPress, kind = 'primary', busy, disabled, icon 
   );
 }
 
-export function Field({ label, hint, error, ...input }: TextInputProps & { label: string; hint?: string; error?: string | null }) {
+export function Field({ label, hint, error, icon, hideLabel, ...input }: TextInputProps & { label: string; hint?: string; error?: string | null; icon?: IconName; hideLabel?: boolean }) {
   const th = useTheme();
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
-      <Text style={[styles.label, { color: th.text }]}>{label}</Text>
+      {hideLabel ? null : <Text style={[styles.label, { color: th.text }]}>{label}</Text>}
+      <View style={{ justifyContent: 'center' }}>
+      {icon ? <Ionicons aria-hidden name={icon} size={19} color={focused ? th.primaryText : th.muted} style={{ position: 'absolute', left: 14, zIndex: 1 }} /> : null}
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={th.muted}
@@ -144,27 +153,30 @@ export function Field({ label, hint, error, ...input }: TextInputProps & { label
         }}
         style={[
           styles.input,
-          { color: th.text, borderColor: error ? th.danger : focused ? th.primary : th.border, backgroundColor: th.raised },
-          focused && { shadowColor: th.primary, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } },
+          { color: th.text, borderColor: error ? th.danger : focused ? th.primary : 'transparent', backgroundColor: focused ? th.card : th.raised },
+          icon ? { paddingLeft: 44 } : null,
+          focused && { shadowColor: th.primary, shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 2 } },
           input.multiline && { minHeight: 110, textAlignVertical: 'top' },
         ]}
       />
+      </View>
       {hint ? <Text style={[styles.hint, { color: th.muted }]}>{hint}</Text> : null}
       {error ? <Text style={[styles.hint, { color: th.danger }]}>{error}</Text> : null}
     </View>
   );
 }
 
-export function Row({ icon, label, detail, onPress, last }: { icon?: IconName; label: string; detail?: string; onPress?: () => void; last?: boolean }) {
+export function Row({ icon, label, detail, onPress, last, leading, trailing }: { icon?: IconName; label: string; detail?: string; onPress?: () => void; last?: boolean; leading?: ReactNode; trailing?: ReactNode }) {
   const th = useTheme();
   return (
     <Pressable accessibilityRole={onPress ? 'button' : 'text'} onPress={onPress} style={({ pressed }) => [styles.row, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: th.border }, pressed && onPress && { opacity: 0.7 }]}>
-      {icon ? <GradientIcon name={icon} size={34} /> : null}
+      {leading ?? (icon ? <TintIcon name={icon} size={38} /> : null)}
       <View style={styles.rowText}>
-        <Text style={[styles.body, { color: th.text }]}>{label}</Text>
+        <Text style={[styles.rowLabel, { color: th.text }]}>{label}</Text>
         {detail ? <Text style={[styles.hint, { color: th.muted }]}>{detail}</Text> : null}
       </View>
-      {onPress ? <Ionicons aria-hidden name="chevron-forward" size={18} color={th.muted} /> : null}
+      {trailing}
+      {onPress ? <Ionicons aria-hidden name="chevron-forward" size={18} color={alpha(th.muted, 0.8)} /> : null}
     </Pressable>
   );
 }
@@ -188,7 +200,7 @@ export function Loading() {
     <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel={t('Loading')}>
       <SampForcePulse size={40} />
       {[0, 1, 2].map((i) => (
-        <View key={i} style={[styles.card, { backgroundColor: th.glass, borderColor: th.border, alignSelf: 'stretch' }]}>
+        <View key={i} style={[styles.card, { backgroundColor: th.card, borderColor: th.dark ? th.border : 'transparent', shadowColor: th.shadow, alignSelf: 'stretch' }]}>
           <Shimmer height={18} width="55%" />
           <Shimmer height={12} />
           <Shimmer height={12} width="80%" />
@@ -224,6 +236,20 @@ export function Avatar({ name, photoUrl, size = 40, label }: { name: string; pho
   );
 }
 
+/** A coloured initials tile for a record (a company, a contact): the same name always gets the same colour. */
+const MONO = ['#E02424', '#EA580C', '#D97706', '#059669', '#0891B2', '#2563EB', '#7C3AED', '#DB2777'];
+export function Monogram({ name, size = 42 }: { name: string; size?: number }) {
+  const th = useTheme();
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const c = MONO[h % MONO.length]!;
+  return (
+    <View aria-hidden style={{ width: size, height: size, borderRadius: size * 0.3, backgroundColor: mix(th.card, c, th.dark ? 0.28 : 0.12), alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: th.dark ? mix(c, '#FFFFFF', 0.72) : mix(c, '#000000', 0.5), fontWeight: '800', fontSize: size * 0.36 }}>{initials(name) || '•'}</Text>
+    </View>
+  );
+}
+
 /** The organisation's own logo when the Super Workspace set one, otherwise the SampForce logo mark. */
 export function BrandMark({ logo, size = 32 }: { name: string; logo: string | null; size?: number; color?: string }) {
   if (logo) return <Image source={{ uri: logo }} accessibilityIgnoresInvertColors style={{ width: size, height: size, borderRadius: 6, backgroundColor: '#FFFFFF' }} resizeMode="contain" />;
@@ -235,19 +261,20 @@ export function BrandMark({ logo, size = 32 }: { name: string; logo: string | nu
 }
 
 const styles = StyleSheet.create({
-  screen: { padding: 16, gap: 14, paddingBottom: 40 },
-  card: { borderRadius: 20, borderWidth: 1, padding: 16, gap: 10, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 3, overflow: 'hidden' },
+  screen: { padding: 16, gap: 16, paddingBottom: 48, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  card: { borderRadius: 24, borderWidth: 1, padding: 18, gap: 12, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 3, overflow: 'hidden' },
   accentEdge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.3 },
+  title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
   body: { fontSize: 16, lineHeight: 22 },
-  section: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 8 },
-  button: { minHeight: 50, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  section: { fontSize: 18, fontWeight: '800', letterSpacing: -0.3, marginTop: 6 },
+  button: { minHeight: 52, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   buttonText: { fontSize: 16, fontWeight: '600' },
   field: { gap: 6 },
-  label: { fontSize: 14, fontWeight: '600' },
-  input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16 },
+  label: { fontSize: 14, fontWeight: '700' },
+  input: { minHeight: 52, borderRadius: 16, borderWidth: 1.5, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16 },
   hint: { fontSize: 13, lineHeight: 18 },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingVertical: 10, gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingVertical: 12, gap: 14 },
+  rowLabel: { fontSize: 16, lineHeight: 21, fontWeight: '700' },
   rowIcon: { width: 22 },
   rowText: { flex: 1, gap: 2 },
   loading: { padding: 16, alignItems: 'center', gap: 12 },

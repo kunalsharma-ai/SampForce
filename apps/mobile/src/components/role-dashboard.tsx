@@ -110,7 +110,7 @@ export function RoleDashboard() {
   return (
     <View style={{ gap: 12 }} testID="role-dashboard">
       <Enter>
-        <LinearGradient colors={[mix(th.primary, '#05070F', 0.45), mix(th.accent, '#05070F', 0.55)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.header}>
+        <LinearGradient colors={th.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.header}>
           <View style={styles.headerRow}>
             <GradientIcon name={d ? SCOPE_ICON[d.scope] : 'stats-chart'} size={42} colors={['#FFFFFF33', '#FFFFFF11']} />
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -211,7 +211,7 @@ function Kpis({ d, th }: { d: MobileInsights; th: Theme }) {
           const def = INSIGHT_KPI_DEFS[k.key];
           const hue = KPI_HUE[i % KPI_HUE.length]!;
           return (
-            <View key={k.key} style={[styles.kpi, { width: `${100 / cols - 2.5}%`, backgroundColor: th.raised, borderColor: alpha(hue, 0.25) }]} testID={`kpi-${k.key}`}>
+            <View key={k.key} style={[styles.kpi, { width: `${100 / cols - 2.5}%`, backgroundColor: th.raised, borderColor: 'transparent' }]} testID={`kpi-${k.key}`}>
               <View style={styles.kpiTop}>
                 <GradientIcon name={KPI_ICON[k.key] ?? 'stats-chart'} size={30} color={hue} />
                 <Delta value={k.value} previous={k.previous} th={th} />
@@ -557,12 +557,12 @@ const styles = StyleSheet.create({
   header: { borderRadius: 24, padding: 16, gap: 12 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '800' },
-  headerSub: { color: 'rgba(255,255,255,0.85)', fontSize: 13 },
+  headerSub: { color: '#FFFFFF', fontSize: 13 },
   periods: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   period: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999 },
   dates: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  kpi: { flexGrow: 1, minWidth: 140, padding: 12, borderRadius: 18, gap: 6, borderWidth: 1 },
+  kpi: { flexGrow: 1, minWidth: 140, padding: 14, borderRadius: 20, gap: 6, borderWidth: 1 },
   kpiTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
   kpiValue: { fontSize: 22, fontWeight: '800' },
   delta: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 999 },

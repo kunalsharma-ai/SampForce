@@ -20,8 +20,10 @@ export interface Theme {
   accentText: string;
   /** A light tint of the palette for glows and halos. */
   glow: string;
-  /** Primary → accent: buttons, the header, the active tab. */
+  /** Accent → primary (orange to red for SampForce, like the logo): buttons, the active tab. */
   gradient: [string, string];
+  /** The bold hero gradient: the home header, the sign-in header and dashboard headers. */
+  hero: [string, string, string];
   /** The screen's background, top to bottom. */
   backdrop: [string, string, string];
   background: string;
@@ -43,7 +45,11 @@ export interface Theme {
 }
 
 /** SampForce's own colours, used before sign-in and when no configuration has loaded. */
-export const BASE_PRIMARY = '#E11D48';
+export const BASE_PRIMARY = '#E02424';
+export const BASE_ACCENT = '#F97316';
+
+/** The colours every configuration had before the SampForce Ember default (ADR 0122): treated as "not chosen". */
+const OLD_DEFAULT = ['#0EA5E9', '#7C3AED'];
 
 export interface LookChoice {
   mode: MobileThemeMode;
@@ -53,9 +59,10 @@ export interface LookChoice {
 /** The colours of a palette; 'brand' takes the organisation's primary and accent colours. */
 export function paletteColors(palette: MobilePaletteKey, branding: Pick<MobileResolvedConfig['branding'], 'primaryColor' | 'accentColor'> | null): { primary: string; accent: string; glow: string } {
   if (palette === 'brand') {
-    const primary = branding?.primaryColor ?? BASE_PRIMARY;
-    const accent = branding?.accentColor ?? '#F97316';
-    return { primary, accent, glow: mix(primary, '#FFFFFF', 0.45) };
+    const untouched = !branding || (branding.primaryColor.toUpperCase() === OLD_DEFAULT[0] && branding.accentColor.toUpperCase() === OLD_DEFAULT[1]);
+    const primary = untouched ? BASE_PRIMARY : branding.primaryColor;
+    const accent = untouched ? BASE_ACCENT : branding.accentColor;
+    return { primary, accent, glow: mix(accent, '#FFFFFF', 0.45) };
   }
   return MOBILE_PALETTE_DEFS[palette];
 }
@@ -67,11 +74,11 @@ export function paletteColors(palette: MobilePaletteKey, branding: Pick<MobileRe
 export function themeFor(look: LookChoice, branding: Pick<MobileResolvedConfig['branding'], 'primaryColor' | 'accentColor'> | null, systemDark: boolean): Theme {
   const dark = look.mode === 'dark' || (look.mode === 'system' && systemDark);
   const { primary, accent, glow } = paletteColors(look.palette, branding);
-  const card = dark ? '#101828' : '#FFFFFF';
+  const card = dark ? '#141925' : '#FFFFFF';
   // Raised surfaces sit closer in tone to text than cards do, so readable-on-raised is readable on cards too.
-  const raised = dark ? '#18223A' : '#F1F4F9';
-  const background = dark ? '#070B16' : '#F5F7FB';
-  const text = dark ? '#F8FAFC' : '#0B1220';
+  const raised = dark ? '#1D2333' : '#F2F4F8';
+  const background = dark ? '#0A0D15' : '#F5F6FA';
+  const text = dark ? '#F5F7FB' : '#0E1220';
   return {
     dark,
     palette: look.palette,
@@ -82,16 +89,19 @@ export function themeFor(look: LookChoice, branding: Pick<MobileResolvedConfig['
     onAccent: readableTextOn(accent),
     accentText: readableOn(accent, raised, dark ? '#FFFFFF' : '#000000'),
     glow,
-    gradient: [primary, accent],
-    backdrop: dark ? [mix(primary, '#05070F', 0.78), '#070B16', mix(accent, '#05070F', 0.86)] : [mix(primary, '#FFFFFF', 0.86), '#F5F7FB', mix(accent, '#FFFFFF', 0.9)],
+    gradient: [accent, primary],
+    // White text on the hero stays readable (WCAG AA) from its lightest corner: the start is the brand colour darkened
+    // just enough, the rest deepens from there. The orange glow is drawn on top as decoration.
+    hero: [readableOn(primary, '#FFFFFF', '#12060A'), mix(readableOn(primary, '#FFFFFF', '#12060A'), '#12060A', 0.3), mix(primary, '#12060A', dark ? 0.66 : 0.58)],
+    backdrop: dark ? [mix(primary, background, 0.9), background, background] : [mix(primary, background, 0.94), background, background],
     background,
     card,
-    glass: dark ? 'rgba(16,24,40,0.86)' : 'rgba(255,255,255,0.9)',
+    glass: card,
     raised,
     text,
-    muted: dark ? '#A8B3C7' : '#4A5568',
-    border: dark ? '#243049' : '#E2E8F0',
-    shadow: dark ? '#000000' : mix(primary, '#0B1220', 0.6),
+    muted: dark ? '#9BA4B6' : '#5A6374',
+    border: dark ? '#252C3D' : '#E8EBF1',
+    shadow: dark ? '#000000' : '#1B2340',
     success: dark ? '#4ADE80' : '#15803D',
     info: dark ? '#60A5FA' : '#1D4ED8',
     warning: dark ? '#FBBF24' : '#B45309',
