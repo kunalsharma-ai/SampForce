@@ -1,4 +1,4 @@
-import { type MobileResolvedConfig, type MobileSoundCategory, type MobileSoundKey, soundCategoryOf } from '@dealflow/types';
+import { MOBILE_SOUND_CATEGORIES, mobileSoundChannelId, type MobileResolvedConfig, type MobileSoundCategory, type MobileSoundKey, pushSoundForCategory, soundCategoryOf } from '@dealflow/types';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
@@ -36,9 +36,7 @@ const FILES: Record<Exclude<MobileSoundKey, 'none'>, number> = {
 };
 
 /** The Android channel for a category with its sound and vibration: `sf-task-chime-v`. Push uses the same names. */
-export function channelId(category: MobileSoundCategory, sound: MobileSoundKey, vibrate: boolean): string {
-  return `sf-${category}-${sound}-${vibrate ? 'v' : 'q'}`;
-}
+export const channelId = mobileSoundChannelId;
 
 const made = new Set<string>();
 async function ensureChannel(category: MobileSoundCategory, sound: MobileSoundKey, vibrate: boolean, label: string): Promise<string> {
@@ -53,6 +51,21 @@ async function ensureChannel(category: MobileSoundCategory, sound: MobileSoundKe
   });
   made.add(id);
   return id;
+}
+
+/**
+ * Makes the Android channels that pushes use while the app is closed: one per category, with the organisation's sound
+ * and vibration (pushSoundFor, the same rule the server uses). A push for a channel the phone has not made yet would
+ * fall back to Android's plain channel, so this runs whenever the configuration loads or changes.
+ */
+export async function prepareSoundChannels(config: MobileResolvedConfig, categoryLabel: (c: MobileSoundCategory) => string): Promise<string[]> {
+  if (Platform.OS !== 'android') return [];
+  const ids: string[] = [];
+  for (const category of MOBILE_SOUND_CATEGORIES) {
+    const tone = pushSoundForCategory(config.sounds, category);
+    ids.push(await ensureChannel(category, tone.sound ? config.sounds.categories[category].sound : 'none', tone.vibrate, categoryLabel(category)));
+  }
+  return ids;
 }
 
 let modeSet = false;

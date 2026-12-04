@@ -5,7 +5,7 @@ import { AppState, Platform } from 'react-native';
 import { tMaybe } from './i18n';
 import { pushSupported } from './push';
 import { lookStore, useController, useSession } from './session';
-import { announceSound } from './sounds';
+import { announceSound, prepareSoundChannels } from './sounds';
 
 /*
  * The Notification Center on the phone (ADR 0075, part 4): the same store as the web's bell. One summary feeds the
@@ -39,6 +39,14 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
   const last = useRef<NotificationSummary | null>(null);
   const prefs = useRef<NotificationPreferences | null>(null);
   const pushOn = useRef(false);
+
+  // The Android channels pushes use while the app is closed, made again whenever the sound settings change (ADR 0122).
+  const sounds = s.status === 'signedIn' ? s.config.sounds : null;
+  useEffect(() => {
+    const now = c.state;
+    if (!sounds || now.status !== 'signedIn' || !pushSupported()) return;
+    void prepareSoundChannels(now.config, (k) => tMaybe(MOBILE_SOUND_CATEGORY_LABELS[k])).catch(() => undefined);
+  }, [c, sounds]);
 
   const announce = useCallback(async () => {
     const page = await c.api.get<NotificationPage>('/notifications?filter=unread&limit=1');

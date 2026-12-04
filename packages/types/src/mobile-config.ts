@@ -272,6 +272,28 @@ export function soundCategoryOf(type: string): MobileSoundCategory {
   return 'general';
 }
 
+/** The Android channel for a category with its sound and vibration, such as `sf-task-chime-v`. Phone and push share it. */
+export function mobileSoundChannelId(category: MobileSoundCategory, sound: MobileSoundKey, vibrate: boolean): string {
+  return `sf-${category}-${sound}-${vibrate ? 'v' : 'q'}`;
+}
+
+/**
+ * How a push for this notification type sounds while the app is closed (ADR 0122): the organisation's choice for its
+ * category. Android plays the channel's sound (the phone makes these channels when it loads its configuration); iOS
+ * plays the named file. Silent mode, Do Not Disturb and Focus still apply, because the phone's own system plays it.
+ */
+export function pushSoundFor(sounds: MobileAppConfig['sounds'], type: string): { category: MobileSoundCategory; channelId: string; sound: string | null; vibrate: boolean } {
+  return pushSoundForCategory(sounds, soundCategoryOf(type));
+}
+
+/** pushSoundFor for a category: the phone uses it to make every category's channel ahead of time. */
+export function pushSoundForCategory(sounds: MobileAppConfig['sounds'], category: MobileSoundCategory): { category: MobileSoundCategory; channelId: string; sound: string | null; vibrate: boolean } {
+  const c = sounds.categories[category];
+  const play = sounds.enabled && c.enabled && c.sound !== 'none';
+  const vibrate = c.enabled && c.vibrate;
+  return { category, channelId: mobileSoundChannelId(category, play ? c.sound : 'none', vibrate), sound: play ? `${c.sound}.wav` : null, vibrate };
+}
+
 /** Shortcut buttons for the dashboard's Quick actions card; each needs its module (and create rights where it adds). */
 export const MOBILE_QUICK_ACTIONS = ['add_company', 'add_contact', 'add_follow_up', 'add_task', 'check_in', 'ask_approval', 'open_chat', 'open_targets'] as const;
 export type MobileQuickAction = (typeof MOBILE_QUICK_ACTIONS)[number];

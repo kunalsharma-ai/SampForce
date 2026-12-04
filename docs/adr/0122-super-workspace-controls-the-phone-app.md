@@ -57,3 +57,11 @@ quick actions, and more modules (Attendance first). Changes must reach open apps
 - Phones that do not know a new module simply ignore it; the More screen lists only modules it can open.
 - Each live request costs a few small reads every two seconds per open app. With hundreds of phones this is fine; if
   it is not, the poll can move to an in-process event bus with the same API.
+
+## Push sounds (part 4)
+
+Pushes that arrive while the app is closed now carry their category's sound too: `pushSoundFor` (shared by the API and
+the phone) gives the bundled file for iOS and the Android channel `sf-<category>-<sound>-<v|q>`. The phone makes every
+category's channel whenever its configuration loads or changes. A silenced category gets a silent channel and no sound
+file. Pushes follow the organisation's choice; a person's own sound choice applies while the app is open, because the
+server does not know it.

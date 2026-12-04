@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FEATURE_KEYS } from './features';
 import { PERMISSIONS } from './permissions';
-import { MOBILE_DASHBOARD_CARD_DEFS, defaultMobileConfig, mobileAppConfigSchema, mobileConfigFingerprint, normalizeMobileConfig, resolveMobileConfig, soundCategoryOf, type MobileAppConfig } from './mobile-config';
+import { MOBILE_DASHBOARD_CARD_DEFS, defaultMobileConfig, mobileAppConfigSchema, mobileConfigFingerprint, normalizeMobileConfig, resolveMobileConfig, pushSoundFor, soundCategoryOf, type MobileAppConfig } from './mobile-config';
 
 const everything = { features: [...FEATURE_KEYS], permissions: [...PERMISSIONS] };
 const clone = (c: MobileAppConfig) => JSON.parse(JSON.stringify(c)) as MobileAppConfig;
@@ -131,5 +131,13 @@ describe('mobile experience settings (ADR 0122)', () => {
     expect(n.dashboard.EXECUTIVE.map((c) => c.card)).toEqual(['greeting', 'quick_actions', 'attendance', 'role_dashboard', 'my_tasks', 'recent_notifications', 'special_days']);
     // Saved again with the new sections, the Super Workspace's own list stands.
     expect(normalizeMobileConfig({ ...n, dashboard: { ...n.dashboard, EXECUTIVE: [{ card: 'my_tasks', showChart: true }] } }).dashboard.EXECUTIVE.map((c) => c.card)).toEqual(['my_tasks']);
+  });
+
+  it('gives each push its category’s sound file and Android channel, and a silent channel when the sound is off', () => {
+    const sounds = defaultMobileConfig().sounds;
+    expect(pushSoundFor(sounds, 'approval.rejected')).toEqual({ category: 'rejection', channelId: 'sf-rejection-drop-v', sound: 'drop.wav', vibrate: true });
+    sounds.categories.task = { enabled: true, sound: 'none', vibrate: false };
+    expect(pushSoundFor(sounds, 'task.assigned')).toMatchObject({ channelId: 'sf-task-none-q', sound: null });
+    expect(pushSoundFor({ ...sounds, enabled: false }, 'approval.approved')).toMatchObject({ channelId: 'sf-approval-none-v', sound: null, vibrate: true });
   });
 });
