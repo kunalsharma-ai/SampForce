@@ -56,6 +56,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
               : exception.message,
         requestId,
         ...(Array.isArray(r.details) ? { details: r.details as { path: string; message: string }[] } : {}),
+        ...(Array.isArray(r.duplicates) ? { duplicates: r.duplicates as NonNullable<ApiErrorBody['error']['duplicates']> } : {}),
       };
     } else {
       this.logger.error({ err: exception, requestId }, 'Unhandled error');

@@ -37,6 +37,10 @@ addresses on the page, check who is already in SampForce, and save the right peo
 - "Find prospects" shows people who work at the company whose site you are on, from your workspace's Apollo.io
   account (labelled sample people until the workspace adds its key), and saves the ones you choose to a prospect list
   or as leads. It never reads people from the page or from social networks for this.
+- On LinkedIn (a company's People tab, people search or one profile), lists the people on the page you have open. Tick
+  the ones you want and add them as employees of a company in SampForce, with name, designation and profile link as
+  shown, and an email built from the company's email pattern and checked. Nothing is read from LinkedIn unless you open
+  the panel on that page, and nobody is saved unless you tick them.
 - Optional automatic capture saves new people at a company's own domain as you browse, never personal mailboxes
   such as Gmail, at most 100 a day. It is off until you turn it on.
 

@@ -116,10 +116,10 @@ describe('company logos', () => {
   });
 
   it('looks again when the website changes and drops the automatic logo when it is removed', async () => {
-    const c = (await http.post('/companies', { name: 'Mover', website: 'https://liar.example' }).expect(201)).body;
+    const c = (await http.post('/companies', { name: 'Mover', website: 'https://liar-2.example' }).expect(201)).body;
     await runWorker();
     expect((await company(c.id)).logo.status).toBe('NOT_FOUND');
-    expect((await http.patch(`/companies/${c.id}`, { website: 'https://brightwave.example' }).expect(200)).body.logo.status).toBe('PENDING');
+    expect((await http.patch(`/companies/${c.id}`, { website: 'https://brightwave-2.example' }).expect(200)).body.logo.status).toBe('PENDING');
     await runWorker();
     expect((await company(c.id)).logo).toMatchObject({ status: 'FOUND', width: 180 });
     // Changing something else does not look again.
@@ -128,7 +128,7 @@ describe('company logos', () => {
   });
 
   it('uploads a logo that wins over the website, and goes back to the website when it is removed', async () => {
-    const c = (await http.post('/companies', { name: 'Uploader', website: 'https://brightwave.example' }).expect(201)).body;
+    const c = (await http.post('/companies', { name: 'Uploader', website: 'https://brightwave-3.example' }).expect(201)).body;
     const mine = png(256, [234, 88, 12]);
     const up = await upload(c.id, mine).expect(200);
     expect(up.body).toMatchObject({ source: 'UPLOAD', status: 'FOUND', width: 256 });
@@ -136,7 +136,7 @@ describe('company logos', () => {
     expect((await company(c.id)).logo.source).toBe('UPLOAD');
     expect(Buffer.compare((await image(up.body.url).expect(200)).body as Buffer, mine)).toBe(0);
     // An uploaded logo survives a change of website and cannot be "refreshed" over.
-    expect((await http.patch(`/companies/${c.id}`, { website: 'https://vectorly.example' }).expect(200)).body.logo.source).toBe('UPLOAD');
+    expect((await http.patch(`/companies/${c.id}`, { website: 'https://vectorly-2.example' }).expect(200)).body.logo.source).toBe('UPLOAD');
     expect((await http.post(`/companies/${c.id}/logo/refresh`).expect(409)).body.error.code).toBe('LOGO_UPLOADED');
 
     const removed = (await http.del(`/companies/${c.id}/logo`).expect(200)).body;
@@ -161,7 +161,7 @@ describe('company logos', () => {
   });
 
   it('queues companies saved before logos existed when they are listed', async () => {
-    const c = (await http.post('/companies', { name: 'Legacy', website: 'https://brightwave.example' }).expect(201)).body;
+    const c = (await http.post('/companies', { name: 'Legacy', website: 'https://brightwave-4.example' }).expect(201)).body;
     await asTenant(owner.tenantId, (tx) => tx.companyLogo.deleteMany({ where: { companyId: c.id } }));
     expect((await company(c.id)).logo).toBeNull();
     // The listing queued it after answering.
@@ -172,7 +172,7 @@ describe('company logos', () => {
   });
 
   it('shows a logo only to people who can see the company, and keeps workspaces apart', async () => {
-    const c = (await http.post('/companies', { name: 'Private Co', website: 'https://brightwave.example' }).expect(201)).body;
+    const c = (await http.post('/companies', { name: 'Private Co', website: 'https://brightwave-5.example' }).expect(201)).body;
     await runWorker();
     const url = (await company(c.id)).logo.url as string;
     const member = await inviteMember(app, owner, 'member');

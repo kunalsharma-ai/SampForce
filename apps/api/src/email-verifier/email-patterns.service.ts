@@ -136,10 +136,12 @@ export class EmailPatternsService {
     const taken = new Set<string>();
     if (wanted.length) {
       const [c, l] = await Promise.all([
-        tx.contact.findMany({ where: { tenantId: auth.tenantId, deletedAt: null, email: { in: wanted } }, select: { email: true } }),
+        // Any employee's address counts, not only main ones: an address belongs to one employee (ADR 0118).
+        tx.contact.findMany({ where: { tenantId: auth.tenantId, deletedAt: null, OR: [{ email: { in: wanted } }, { matchKeys: { hasSome: wanted.map((w) => `e:${w}`) } }] }, select: { email: true, matchKeys: true } }),
         tx.lead.findMany({ where: { tenantId: auth.tenantId, deletedAt: null, email: { in: wanted } }, select: { email: true } }),
       ]);
       for (const r of [...c, ...l]) if (r.email) taken.add(r.email.toLowerCase());
+      for (const r of c) for (const k of r.matchKeys) if (k.startsWith('e:')) taken.add(k.slice(2));
     }
     const used = new Set<string>();
     const employees: EmailPatternEmployee[] = people.map((p) => {

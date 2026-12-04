@@ -113,6 +113,9 @@ export const LOGO_SITES: Record<string, Record<string, Entry>> = {
   },
 };
 
+// A website is saved for one company only (ADR 0118), so tests that need the same site again use a copy under another host.
+for (const [copy, of] of [['brightwave-2.example', 'brightwave.example'], ['brightwave-3.example', 'brightwave.example'], ['brightwave-4.example', 'brightwave.example'], ['brightwave-5.example', 'brightwave.example'], ['liar-2.example', 'liar.example'], ['vectorly-2.example', 'vectorly.example']] as const) LOGO_SITES[copy] = LOGO_SITES[of]!;
+
 export interface LogoFixture {
   url: string;
   hits: string[];

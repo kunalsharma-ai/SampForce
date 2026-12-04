@@ -10,7 +10,7 @@ import type {
   Page,
   EmailStatus,
 } from '@dealflow/types';
-import { companyNameKey, type CustomFieldFilter } from '@dealflow/types';
+import { companyNameKey, type CustomFieldFilter, matchKeys } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
 import { PrismaService } from '../common/prisma.service';
@@ -187,10 +187,17 @@ export class LeadsService {
 
       let companyId = input.companyId ?? null;
       if (!companyId && lead.companyName) {
-        // The same company under another legal suffix or spelling of case ("Acme Ltd" / "ACME") is reused.
+        // The same company under another legal suffix or spelling of case ("Acme Ltd" / "ACME"), or with the same
+        // website, is reused: a company is saved once in the organisation (ADR 0118).
+        const siteKeys = matchKeys({ websites: [lead.website] });
         const existing = await tx.company.findFirst({
-          where: { tenantId: auth.tenantId, deletedAt: null, OR: [{ name: { equals: lead.companyName, mode: 'insensitive' } }, { nameKey: companyNameKey(lead.companyName) }] },
+          where: {
+            tenantId: auth.tenantId,
+            deletedAt: null,
+            OR: [{ name: { equals: lead.companyName, mode: 'insensitive' } }, { nameKey: companyNameKey(lead.companyName) }, ...(siteKeys.length ? [{ matchKeys: { hasSome: siteKeys } }] : [])],
+          },
           select: { id: true },
+          orderBy: { createdAt: 'asc' },
         });
         if (existing) companyId = existing.id;
         else {
@@ -208,7 +215,13 @@ export class LeadsService {
         }
       }
 
-      const contact = await tx.contact.create({
+      // The person may already be an employee (same email or phone): that employee is used, never a second one.
+      const personKeys = matchKeys({ emails: [lead.email], phones: [lead.phone] });
+      const already = personKeys.length
+        ? await tx.contact.findFirst({ where: { tenantId: auth.tenantId, deletedAt: null, matchKeys: { hasSome: personKeys } }, orderBy: { createdAt: 'asc' } })
+        : null;
+      if (already && !already.companyId && companyId) await tx.contact.update({ where: { id: already.id }, data: { companyId, updatedById: auth.userId } });
+      const contact = already ?? await tx.contact.create({
         data: {
           tenantId: auth.tenantId,
           ...splitName(lead.fullName),

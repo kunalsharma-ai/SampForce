@@ -161,7 +161,7 @@ export function AddEmployeeDialog({ company, open, onOpenChange, contactId }: { 
           <Skeleton className="h-64" />
         ) : (
           <form onSubmit={submit} noValidate className="space-y-4">
-            <EmployeeFields idPrefix={editing ? 'edit-employee' : 'add-employee'} value={value} onChange={(p) => setValue((v) => ({ ...v, ...p }))} errors={errors} />
+            <EmployeeFields idPrefix={editing ? 'edit-employee' : 'add-employee'} value={value} onChange={(p) => setValue((v) => ({ ...v, ...p }))} errors={errors} excludeId={contactId ?? undefined} />
             {formError && (
               <p role="alert" className="text-sm text-critical">
                 {formError}

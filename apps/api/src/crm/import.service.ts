@@ -32,8 +32,9 @@ import { FollowUpCadenceService } from './follow-up-cadence.service';
 import { CompanyEnrichmentService } from './company-enrichment.service';
 import { CustomFieldsService } from './custom-fields.service';
 import { defaultStatusId, reportingManagerOf } from './companies.service';
+import { lockDuplicates } from './duplicate-guard';
 import { phoneDigits } from './leads.service';
-import { canSeeDetails, companyScope, visibility } from './visibility';
+import { canSeeDetails, companyScope, personRefs, visibility } from './visibility';
 
 export const MAX_IMPORT_ROWS = 5_000;
 
@@ -291,10 +292,13 @@ export class ImportService {
       prepared.push({ row, data, companyName, dupKeys: dupKeys(entity, data) });
     }
 
+    // Saves of the same details at the same moment wait for this import (ADR 0118).
+    if (!req.dryRun && entity !== 'leads') await lockDuplicates(tx, auth.tenantId, entity === 'companies' ? ['company'] : ['company', 'contact']);
     const existing = await this.existingKeys(tx, auth.tenantId, entity, prepared.flatMap((p) => p.dupKeys));
     const toCreate = prepared.filter((p) => {
       const isDup = p.dupKeys.some((k) => existing.has(k));
-      if (isDup && req.duplicateStrategy === 'skip') {
+      // Companies and employees are never saved twice (ADR 0118); inbound contacts follow the chosen strategy.
+      if (isDup && (entity !== 'leads' || req.duplicateStrategy === 'skip')) {
         result.skippedDuplicates++;
         return false;
       }
@@ -387,17 +391,34 @@ export class ImportService {
       });
     }
 
-    // Companies: rows with the same name are one company; an existing company with that name or website is reused.
+    // Companies: rows with the same name are one company, and so are rows sharing a website, email domain, email,
+    // phone or LinkedIn page (ADR 0118). An existing company with the same name or one of those details is reused.
     const groups = new Map<string, { data: Record<string, unknown>; rows: Prepared[] }>();
+    const groupOfKey = new Map<string, string>();
     for (const p of prepared) {
-      const g = groups.get(p.companyKey);
+      const keys = companyKeys(p.company);
+      const key = groups.has(p.companyKey) ? p.companyKey : (keys.map((k) => groupOfKey.get(k)).find((g): g is string => !!g) ?? p.companyKey);
+      p.companyKey = key;
+      const g = groups.get(key);
       if (g) {
         g.rows.push(p);
         fillBlanks(g.data, p.company);
-      } else groups.set(p.companyKey, { data: { ...p.company, customFields: { ...(p.company.customFields as object) } }, rows: [p] });
+      } else groups.set(key, { data: { ...p.company, customFields: { ...(p.company.customFields as object) } }, rows: [p] });
+      for (const k of keys) if (!groupOfKey.has(k)) groupOfKey.set(k, key);
     }
     const v = await visibility(tx, auth);
-    const matched = await this.matchCompanies(tx, auth, v, [...groups.entries()].map(([key, g]) => ({ key, website: g.data.website as string | null })));
+    if (!req.dryRun) await lockDuplicates(tx, auth.tenantId, ['company', 'contact']);
+    const matched = await this.matchCompanies(tx, auth, v, [...groups.entries()].map(([key, g]) => ({ key, keys: companyKeys(g.data) })));
+    // A company someone else keeps, out of the importer's sight, is not changed or added to: its rows are listed.
+    for (const [key, m] of matched) {
+      if (m.visible) continue;
+      const message = m.owner
+        ? tr('{company} is already in SampForce, owned by {owner}. This row was left out: ask them to add it.', { company: m.label, owner: m.owner })
+        : tr('{company} is already in SampForce. This row was left out: ask its owner to add it.', { company: m.label });
+      for (const p of groups.get(key)!.rows) result.errors.push({ row: p.row, message });
+      groups.delete(key);
+      matched.delete(key);
+    }
     // Required company custom fields apply to the companies this import creates.
     const missing: { row: number; message: string }[] = [];
     for (const [key, g] of groups) {
@@ -421,7 +442,8 @@ export class ImportService {
     for (const [key, g] of groups) {
       for (const p of g.rows) {
         if (p.contact) {
-          if (p.contactKeys.some((k) => existing.has(k)) && req.duplicateStrategy === 'skip') {
+          // An employee's email, phone or LinkedIn is never saved twice (ADR 0118), whatever the strategy says.
+          if (p.contactKeys.some((k) => existing.has(k))) {
             result.skippedDuplicates++;
             continue;
           }
@@ -461,20 +483,32 @@ export class ImportService {
     );
   }
 
-  /** Existing companies, visible to the importer, with one of these names or websites. The oldest wins. */
-  private async matchCompanies(tx: TenantTx, auth: AuthContext, v: Awaited<ReturnType<typeof visibility>>, wanted: { key: string; website: string | null }[]) {
-    const out = new Map<string, { id: string; ownerId: string | null }>();
-    const scope = { tenantId: auth.tenantId, deletedAt: null, ...companyScope(v) };
+  /**
+   * Existing companies of the whole organisation with one of these names, websites, email domains, emails, phones or
+   * LinkedIn pages, whoever owns them (ADR 0118). The oldest wins. `visible` says whether the importer may add to it.
+   */
+  private async matchCompanies(tx: TenantTx, auth: AuthContext, v: Awaited<ReturnType<typeof visibility>>, wanted: { key: string; keys: string[] }[]) {
+    type Match = { id: string; ownerId: string | null; visible: boolean; label: string; owner: string | null };
+    const out = new Map<string, Match>();
+    const scope = { tenantId: auth.tenantId, deletedAt: null };
+    const select = { id: true, ownerId: true, nameKey: true, matchKeys: true, name: true, leadNumber: true, createdAt: true } as const;
+    const found: { id: string; ownerId: string | null; nameKey: string | null; matchKeys: string[]; name: string; leadNumber: string | null; createdAt: Date }[] = [];
     for (const part of slices(wanted)) {
-      const rows = await tx.company.findMany({ where: { ...scope, nameKey: { in: part.map((w) => w.key) } }, select: { id: true, ownerId: true, nameKey: true }, orderBy: { createdAt: 'asc' } });
-      for (const r of rows) if (r.nameKey && !out.has(r.nameKey)) out.set(r.nameKey, { id: r.id, ownerId: r.ownerId });
+      found.push(...(await tx.company.findMany({ where: { ...scope, nameKey: { in: part.map((w) => w.key) } }, select })));
+      const keys = [...new Set(part.flatMap((w) => w.keys))];
+      if (keys.length) found.push(...(await tx.company.findMany({ where: { ...scope, matchKeys: { hasSome: keys } }, select })));
     }
-    const byDomain = wanted.filter((w) => !out.has(w.key) && w.website).map((w) => ({ key: w.key, keys: matchKeys({ websites: [w.website] }) })).filter((w) => w.keys.length);
-    for (const part of slices(byDomain)) {
-      const rows = await tx.company.findMany({ where: { ...scope, matchKeys: { hasSome: part.flatMap((w) => w.keys) } }, select: { id: true, ownerId: true, matchKeys: true }, orderBy: { createdAt: 'asc' } });
-      for (const w of part) {
-        const r = rows.find((x) => x.matchKeys.some((k) => w.keys.includes(k)));
-        if (r && !out.has(w.key)) out.set(w.key, { id: r.id, ownerId: r.ownerId });
+    if (!found.length) return out;
+    const oldestFirst = [...new Map(found.map((r) => [r.id, r])).values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const ids = oldestFirst.map((r) => r.id);
+    const visible = v.all ? new Set(ids) : new Set((await tx.company.findMany({ where: { id: { in: ids }, ...companyScope(v) }, select: { id: true } })).map((r) => r.id));
+    const owners = await personRefs(tx, auth.tenantId, oldestFirst.map((r) => r.ownerId));
+    for (const w of wanted) {
+      const r = oldestFirst.find((x) => x.nameKey === w.key) ?? oldestFirst.find((x) => x.matchKeys.some((k) => w.keys.includes(k)));
+      if (r) {
+        out.set(w.key, {
+          id: r.id, ownerId: r.ownerId, visible: visible.has(r.id), label: r.leadNumber ? `${r.leadNumber} ${r.name}` : r.name, owner: r.ownerId ? (owners.get(r.ownerId)?.name ?? null) : null,
+        });
       }
     }
     return out;
@@ -491,6 +525,12 @@ export class ImportService {
     }
     const oldCf = (before.customFields ?? {}) as Record<string, unknown>;
     const newCf = Object.fromEntries(Object.entries(data.customFields as Record<string, unknown>).filter(([k]) => oldCf[k] === undefined || oldCf[k] === null || oldCf[k] === ''));
+    // A detail another company already holds is not copied onto this one (ADR 0118).
+    for (const k of ['website', 'domain', 'linkedinUrl', 'primaryEmail', 'primaryPhone']) {
+      if (patch[k] === undefined) continue;
+      const keys = companyKeys({ [k]: patch[k] }).filter((x) => !before.matchKeys.includes(x));
+      if (keys.length && (await tx.company.count({ where: { tenantId: auth.tenantId, deletedAt: null, id: { not: id }, matchKeys: { hasSome: keys } } }))) delete patch[k];
+    }
     if (!Object.keys(patch).length && !Object.keys(newCf).length) return;
     if (patch.website) patch.websites = [{ value: patch.website, label: null, primary: true }, ...points(before.websites)];
     if (patch.linkedinUrl) patch.linkedinUrls = [{ value: patch.linkedinUrl, label: null, primary: true }, ...points(before.linkedinUrls)];
@@ -700,7 +740,7 @@ function dupKeys(entity: Exclude<ImportEntity, 'companies_contacts'>, data: Reco
   const s = (v: unknown) => (typeof v === 'string' ? v : null);
   if (entity === 'companies') {
     const keys = typeof data.name === 'string' ? [`name:${nameKey(data.name)}`] : [];
-    return [...keys, ...matchKeys({ websites: [s(data.website), s(data.domain)] }).map((k) => `mk:${k}`)];
+    return [...keys, ...companyKeys(data).map((k) => `mk:${k}`)];
   }
   if (entity === 'contacts') return matchKeys({ emails: [s(data.email)], phones: [s(data.phone)], linkedin: [s(data.linkedinUrl)] }).map((k) => `mk:${k}`);
   const keys: string[] = [];

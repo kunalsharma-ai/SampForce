@@ -375,6 +375,36 @@ export class EmailVerifierService {
     return row!;
   }
 
+  /**
+   * Checks several addresses now, one conversation per domain (the browser extension's Check emails button, ADR 0120).
+   * Answers each address's new state.
+   */
+  async checkMany(auth: AuthContext, raw: string[]): Promise<EmailLookupResult> {
+    const emails = [...new Set(raw.map(norm).filter((e): e is string => !!e && !!splitAddress(e)))];
+    const byDomain = new Map<string, string[]>();
+    for (const e of emails) byDomain.set(domainOf(e), [...(byDomain.get(domainOf(e)) ?? []), e]);
+    for (const [domain, list] of byDomain) {
+      const outcomes = await this.checker.checkDomain(domain, list);
+      await this.prisma.run(auth, async (tx) => {
+        const existing = await this.checksFor(tx, auth.tenantId, list);
+        const fresh = list.filter((e) => !existing.has(e));
+        if (fresh.length) {
+          await tx.emailCheck.createMany({
+            data: fresh.map((email) => ({
+              tenantId: auth.tenantId, email, domain, requestedById: auth.userId,
+              role: isRoleAddress(splitAddress(email)?.local ?? ''), disposable: isDisposableDomain(domain), free: isFreeMailbox(email),
+            })),
+          });
+        }
+        for (const email of list) {
+          const o = outcomes.get(email);
+          if (o) await this.save(tx, auth.tenantId, email, o, 1, true);
+        }
+      });
+    }
+    return this.lookup(auth, emails);
+  }
+
   private async lookupRows(auth: AuthContext, emails: string[]): Promise<EmailVerifierRow[]> {
     return this.prisma.run(auth, async (tx) => {
       const held = await this.holders(tx, auth);
@@ -398,6 +428,22 @@ export class EmailVerifierService {
       },
     });
     await this.mirror(tx, tenantId, email, o.status);
+  }
+
+  /**
+   * Copies the verifier's known result to records just saved with these addresses (the extension checks an address
+   * before the employee exists). Returns the addresses that had a result; the rest still need a check.
+   */
+  async copyKnownStatus(tx: TenantTx, tenantId: string, emails: string[]): Promise<string[]> {
+    const checks = await this.checksFor(tx, tenantId, emails);
+    const known: string[] = [];
+    for (const email of emails) {
+      const status = checks.get(email)?.status;
+      if (!isVerifierStatus(status)) continue;
+      await this.mirror(tx, tenantId, email, status);
+      known.push(email);
+    }
+    return known;
   }
 
   private async mirror(tx: TenantTx, tenantId: string, email: string, status: EmailStatus): Promise<void> {

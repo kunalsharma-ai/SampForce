@@ -2,6 +2,7 @@
 
 import {
   type CompanyRow,
+  type DuplicateMatch,
   ENRICH_FIELD_LABELS,
   type EnrichField,
   FIELD_SOURCE_LABELS,
@@ -60,6 +61,7 @@ import { Select, Textarea } from './select';
 import { BRAND_MARKS } from './brand-marks';
 import { INSTAGRAM_GRADIENT, profileLinks } from './social-icons';
 import { CountryFlag } from './status-chip';
+import { DuplicateNotice, duplicatesOf } from './duplicate-notice';
 import { focusSection, useCompanyActions } from './company-actions';
 import { EmailStatusIcon } from '@/components/email/email-status-icon';
 
@@ -595,6 +597,8 @@ function BusinessInfoDialog({ company: c, open, onOpenChange }: { company: Compa
   const [form, setForm] = React.useState<Form>(before);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [formError, setFormError] = React.useState<string | null>(null);
+  // A website, email, phone or name another company already has is refused (ADR 0118): shown with that company.
+  const [refused, setRefused] = React.useState<DuplicateMatch[]>([]);
   const [saving, setSaving] = React.useState(false);
   React.useEffect(() => {
     if (open) {
@@ -660,11 +664,13 @@ function BusinessInfoDialog({ company: c, open, onOpenChange }: { company: Compa
     }
     setSaving(true);
     setFormError(null);
+    setRefused([]);
     try {
       await api(`/companies/${c.id}`, { method: 'PATCH', json: payload });
       await Promise.all([qc.invalidateQueries({ queryKey: ['companies', 'detail', c.id] }), qc.invalidateQueries({ queryKey: ['company-enrichment', c.id] })]);
       onOpenChange(false);
     } catch (err) {
+      setRefused(duplicatesOf(err));
       if (err instanceof ApiError && err.details?.length) {
         setErrors(Object.fromEntries(err.details.map((d) => [d.path.split('.')[0]!, d.message])));
       }
@@ -811,6 +817,7 @@ function BusinessInfoDialog({ company: c, open, onOpenChange }: { company: Compa
               {wide(area('notes', t('Remarks'), undefined, 3))}
             </>,
           )}
+          <DuplicateNotice entity="company" matches={refused} />
           {formError && (
             <p role="alert" className="rounded-md border border-critical/40 bg-critical/10 p-2 text-sm">
               {formError}

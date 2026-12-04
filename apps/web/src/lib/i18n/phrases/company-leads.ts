@@ -33,7 +33,6 @@ export const companyLeads = {
   'Add phone': ['Añadir teléfono', 'Ajouter un téléphone', 'Telefon hinzufügen', 'إضافة هاتف'],
   'Make {value} primary': ['Hacer principal {value}', 'Définir {value} comme principal', '{value} als Hauptadresse festlegen', 'اجعل {value} الأساسي'],
   'primary': ['principal', 'principal', 'Haupt', 'أساسي'],
-  'This company may already be in SampForce': ['Puede que esta empresa ya esté en SampForce', 'Cette entreprise est peut-être déjà dans SampForce', 'Dieses Unternehmen ist eventuell schon in SampForce', 'قد تكون هذه الشركة موجودة في SampForce بالفعل'],
   'owned by {name}': ['de {name}', 'suivi par {name}', 'betreut von {name}', 'يتولاه {name}'],
   'State / province': ['Estado / provincia', 'État / province', 'Bundesland / Provinz', 'الولاية / المقاطعة'],
   'Full address': ['Dirección completa', 'Adresse complète', 'Vollständige Adresse', 'العنوان الكامل'],

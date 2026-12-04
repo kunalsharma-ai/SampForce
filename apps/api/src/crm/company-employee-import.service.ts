@@ -233,6 +233,19 @@ export class CompanyEmployeeImportService {
             result.skipped.push({ row: r.row, message: tr('Already saved as {name} at {company}. Move them from their own page.', { name: fullName(target), company: target.companyName ?? '' }) });
             continue;
           }
+          // An email, phone or LinkedIn profile belongs to one employee (ADR 0118): a row giving this person another
+          // employee's detail is left out rather than saved twice.
+          const clash = r.keys.map((k) => ownByKey.get(k) ?? elsewhere.get(k)).find((c) => c && c.id !== target?.id);
+          if (clash) {
+            const at = (clash as { companyName?: string | null }).companyName ?? null;
+            result.skipped.push({
+              row: r.row,
+              message: at
+                ? tr('This row’s email, phone or LinkedIn is already saved for {name} at {company}.', { name: fullName(clash), company: at })
+                : tr('This row’s email, phone or LinkedIn is already saved for {name}.', { name: fullName(clash) }),
+            });
+            continue;
+          }
           if (target && req.duplicates === 'skip') {
             result.skipped.push({ row: r.row, message: tr('Already saved as {name}; left as it is.', { name: fullName(target) }) });
             continue;

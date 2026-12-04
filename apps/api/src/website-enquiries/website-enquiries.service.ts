@@ -5,6 +5,7 @@ import {
   companyNameKey,
   contactInputSchema,
   domainKey,
+  matchKeys,
   ENQUIRY_CATEGORIES,
   ENQUIRY_CATEGORY_LABELS,
   ENQUIRY_STATUS_LABELS,
@@ -462,9 +463,12 @@ export class WebsiteEnquiriesService {
           if (!found.contact.companyId && companyId) await tx.contact.update({ where: { id: contactId }, data: { companyId, updatedById: auth.userId } });
         } else {
           const { firstName, lastName } = splitName(row.name, row.email);
+          // A phone number already saved for another employee stays on the enquiry only: details are saved once (ADR 0118).
+          const phoneKeys = matchKeys({ phones: [row.phone] });
+          const phoneTaken = phoneKeys.length > 0 && (await tx.contact.count({ where: { tenantId: auth.tenantId, deletedAt: null, matchKeys: { hasSome: phoneKeys } } })) > 0;
           const base = { firstName, lastName, companyId, country: countryCodeOf(row.country), jobTitle: row.designation?.slice(0, 160) ?? null, remarks: enquiryRemarks(row) };
           // Website forms take any phone text; one SampForce cannot read is left out rather than failing the convert.
-          const parsed = contactInputSchema.safeParse({ ...base, email: row.email, phone: row.phone, marketingConsent: row.consent ? 'OPTED_IN' : undefined });
+          const parsed = contactInputSchema.safeParse({ ...base, email: row.email, phone: phoneTaken ? undefined : row.phone, marketingConsent: row.consent ? 'OPTED_IN' : undefined });
           const fallback = parsed.success ? parsed : contactInputSchema.safeParse({ ...base, email: row.email });
           const ok = fallback.success ? fallback : contactInputSchema.safeParse(base);
           if (!ok.success) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: ok.error.issues[0]?.message ?? 'Check the employee details.' });

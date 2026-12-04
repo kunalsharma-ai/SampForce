@@ -12,6 +12,7 @@ import { type LeadPerson, personLabel, useLeadPeople } from '@/lib/company-leads
 import { useT } from '@/lib/i18n';
 import { CountryFlag } from './status-chip';
 import { Select, Textarea } from './select';
+import { DuplicateNotice, useDuplicateCheck } from './duplicate-notice';
 
 /*
  * Building blocks of the lead form and the employee and branch dialogs: lists of emails or phones with one primary,
@@ -372,7 +373,7 @@ export function employeePayload(e: EmployeeValue) {
 export const pointErrors = (errors: Errors, list: string): Errors =>
   Object.fromEntries(Object.entries(errors).filter(([k]) => k.startsWith(`${list}.`)).map(([k, v]) => [k.split('.')[1]!, v]));
 
-export function EmployeeFields({ idPrefix, value, onChange, errors = {} }: { idPrefix: string; value: EmployeeValue; onChange: (patch: Partial<EmployeeValue>) => void; errors?: Errors }) {
+export function EmployeeFields({ idPrefix, value, onChange, errors = {}, excludeId }: { idPrefix: string; value: EmployeeValue; onChange: (patch: Partial<EmployeeValue>) => void; errors?: Errors; /** The employee being edited. */ excludeId?: string }) {
   const t = useT();
   const id = (f: string) => `${idPrefix}-${f}`;
   const name = [value.firstName, value.lastName].filter(Boolean).join(' ');
@@ -407,6 +408,7 @@ export function EmployeeFields({ idPrefix, value, onChange, errors = {} }: { idP
       <div className="sm:col-span-2">
         <PointsEditor id={id('phones')} label={t('Phone numbers')} kind="phone" values={value.phones} onChange={(phones) => onChange({ phones })} errors={pointErrors(errors, 'phones')} addLabel={t('Add phone')} />
       </div>
+      <EmployeeDuplicates value={value} excludeId={excludeId} />
       <div className="sm:col-span-2">
         <LocationFields idPrefix={idPrefix} value={{ ...value, address: '', postalCode: '' }} onChange={onChange} errors={errors} withAddress={false} />
       </div>
@@ -426,4 +428,10 @@ export function EmployeeFields({ idPrefix, value, onChange, errors = {} }: { idP
       </div>
     </div>
   );
+}
+
+/** Employees already saved with one of these emails, phones or the LinkedIn profile (ADR 0118), checked as people type. */
+function EmployeeDuplicates({ value, excludeId }: { value: EmployeeValue; excludeId?: string }) {
+  const matches = useDuplicateCheck('contact', { emails: value.emails.map((p) => p.value), phones: value.phones.map((p) => p.value), linkedinUrl: value.linkedinUrl, excludeId });
+  return <DuplicateNotice entity="contact" matches={matches} className="sm:col-span-2" />;
 }

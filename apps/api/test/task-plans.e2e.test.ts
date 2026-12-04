@@ -87,8 +87,8 @@ describe('recurring tasks, targets and rankings', () => {
     expect(mine.today[0]).toMatchObject({ status: 'IN_PROGRESS', percent: 25 });
     expect(mine.today[0]!.requirements[0]).toMatchObject({ metric: 'QUALIFIED_COMPANIES', done: 1, remaining: 1, percent: 50 });
 
-    // A repeat of the same company, and one nobody can reach, do not count.
-    await api(executive).post('/companies', { name, website: `https://acme-copy-${stamp()}.test` }).expect(201);
+    // A repeat of the same company is refused (ADR 0118), and one nobody can reach does not count.
+    await api(executive).post('/companies', { name, website: `https://acme-copy-${stamp()}.test` }).expect(409);
     await api(executive).post('/companies', { name: `No details ${stamp()}` }).expect(201);
     mine = (await api(executive).get('/task-plans').expect(200)).body as TaskPlansView;
     expect(mine.today[0]!.requirements[0]!.done).toBe(1);

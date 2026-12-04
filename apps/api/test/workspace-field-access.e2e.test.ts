@@ -56,8 +56,8 @@ describe('Field access from the Super Workspace', () => {
     const after = (await api(owner).get(`/companies/${company.id}`).expect(200)).body;
     expect(after).toMatchObject({ primaryEmail: 'sales@lock.test', website: 'https://lock.test', industry: 'Market research' });
     // A locked field can be filled in on a new record.
-    const created = (await api(manager).post('/companies', { name: `Manager Co ${Date.now()}`, primaryEmail: 'new@lock.test' }).expect(201)).body;
-    expect((await api(owner).get(`/companies/${created.id}`).expect(200)).body.primaryEmail).toBe('new@lock.test');
+    const created = (await api(manager).post('/companies', { name: `Manager Co ${Date.now()}`, primaryEmail: 'new@manager-co.test' }).expect(201)).body;
+    expect((await api(owner).get(`/companies/${created.id}`).expect(200)).body.primaryEmail).toBe('new@manager-co.test');
 
     const entry = await db.auditLog.findFirst({ where: { tenantId: owner.tenantId, action: 'workspace.permissions_changed', entityId: manager.workspaceId }, orderBy: { createdAt: 'desc' } });
     expect(entry?.metadata).toMatchObject({ fieldsHidden: ['company.website'], fieldsLocked: ['company.primaryEmail'] });

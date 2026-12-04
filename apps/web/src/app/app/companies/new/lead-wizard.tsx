@@ -4,7 +4,6 @@ import {
   COMPANY_TYPES,
   companyLeadSchema,
   type CustomFieldDef,
-  type DuplicateMatch,
   type EnrichField,
   LEAD_FORM_STEPS,
   type LeadDraftRow,
@@ -40,8 +39,9 @@ import { CustomFieldInput, fieldDefault, fieldLogic, fieldPayloadValue, useField
 import { Select, Textarea } from '@/components/crm/select';
 import { CountryFlag, StatusChip } from '@/components/crm/status-chip';
 import { formatBytes, UploadZone } from '@/components/forms/upload-zone';
+import { DuplicateNotice, useDuplicateCheck } from '@/components/crm/duplicate-notice';
 import { InfoTip } from '@/components/info-tip';
-import { api, ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api';
 import { useCrmStatuses, useDepartments } from '@/lib/company-crm';
 import { personLabel, uploadCompanyFile, useCreateCompanyLead, useLeadDrafts, useLeadDraft, useRemoveLeadDraft, useSaveLeadDraft } from '@/lib/company-leads';
 import { useMembers } from '@/lib/crm';
@@ -684,49 +684,10 @@ function StatusPreview({ id }: { id: string }) {
   );
 }
 
-/** Possible duplicates across the workspace, by name, website, email or phone (names only). */
+/** Companies already saved with this name, website, email or phone, across the organisation (ADR 0118). */
 function DuplicateWarning({ name, website, emails, phones }: { name: string; website?: string; emails: string[]; phones: string[] }) {
-  const t = useT();
-  const [matches, setMatches] = React.useState<DuplicateMatch[]>([]);
-  const key = JSON.stringify({ name: name.trim(), website, emails, phones });
-  React.useEffect(() => {
-    if (name.trim().length < 2 && !website && !emails.length) {
-      setMatches([]);
-      return;
-    }
-    const h = setTimeout(() => {
-      api<DuplicateMatch[]>('/companies/check-duplicates', { method: 'POST', json: { name: name.trim() || undefined, website, emails, phones } })
-        .then(setMatches)
-        .catch(() => setMatches([]));
-    }, 400);
-    return () => clearTimeout(h);
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!matches.length) return null;
-  return (
-    <div role="status" className="mt-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
-      <p className="flex items-center gap-2 font-medium">
-        <AlertTriangle aria-hidden className="size-4" /> {t('This company may already be in SampForce')}
-      </p>
-      <ul className="mt-1 space-y-1">
-        {matches.map((m) => (
-          <li key={m.id}>
-            {m.visible ? (
-              <Link href={`/app/companies/${m.id}`} className="text-primary hover:underline">
-                {m.leadNumber ? `${m.leadNumber} ` : ''}
-                {m.name}
-              </Link>
-            ) : (
-              <span>
-                {m.leadNumber ? `${m.leadNumber} ` : ''}
-                {m.name}
-              </span>
-            )}
-            {m.owner && <span className="text-muted-foreground"> · {t('owned by {name}', { name: m.owner.name })}</span>}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+  const matches = useDuplicateCheck('company', { name, website, emails, phones });
+  return <DuplicateNotice entity="company" matches={matches} className="mt-2" />;
 }
 
 function Review({ form, files, errors, onEdit }: { form: LeadForm; files: File[]; errors: Errors; onEdit: (s: LeadFormStep) => void }) {
