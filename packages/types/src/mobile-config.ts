@@ -14,7 +14,7 @@ import { WORKSPACE_LEVELS_FOR_MOBILE, type MobileWorkspaceLevel } from './mobile
 export const MOBILE_LEVELS = WORKSPACE_LEVELS_FOR_MOBILE;
 
 /** The CRM modules the app offers, each tied to the existing SampForce feature behind it (null = core CRM, every plan). */
-export const MOBILE_MODULES = ['dashboard', 'companies', 'contacts', 'follow_ups', 'tasks', 'deals', 'targets', 'reports', 'chat', 'notifications', 'profile'] as const;
+export const MOBILE_MODULES = ['dashboard', 'companies', 'contacts', 'follow_ups', 'tasks', 'deals', 'targets', 'reports', 'chat', 'notifications', 'profile', 'attendance', 'approvals', 'help'] as const;
 export type MobileModuleKey = (typeof MOBILE_MODULES)[number];
 
 export interface MobileModuleDef {
@@ -45,6 +45,9 @@ export const MOBILE_MODULE_DEFS: MobileModuleDef[] = [
   { key: 'chat', label: 'Internal chat', description: 'The same team chat as on the web.', feature: 'team_chat', customFieldEntity: null, records: false, permission: null },
   { key: 'notifications', label: 'Notifications', description: 'In-app and push notifications.', feature: 'notifications', customFieldEntity: null, records: false, permission: null },
   { key: 'profile', label: 'Profile', description: 'The person’s own profile and photo.', feature: null, customFieldEntity: null, records: false, permission: null, required: true },
+  { key: 'attendance', label: 'Attendance', description: 'Check in, take a break and check out; see who in the team is working.', feature: null, customFieldEntity: null, records: false, permission: null },
+  { key: 'approvals', label: 'Approvals', description: 'Ask for approval and decide your team’s requests.', feature: null, customFieldEntity: null, records: false, permission: null },
+  { key: 'help', label: 'Help', description: 'Help articles and questions to support.', feature: null, customFieldEntity: null, records: false, permission: null },
 ];
 export const MOBILE_MODULE_BY_KEY = Object.fromEntries(MOBILE_MODULE_DEFS.map((m) => [m.key, m])) as Record<MobileModuleKey, MobileModuleDef>;
 
@@ -139,6 +142,9 @@ export const recordRuleSchema = z.object({ view: z.boolean(), create: z.boolean(
 export type RecordRule = z.infer<typeof recordRuleSchema>;
 
 export const MOBILE_DASHBOARD_CARDS = [
+  'greeting',
+  'quick_actions',
+  'attendance',
   'todays_target',
   'leads_today',
   'pending_follow_ups',
@@ -152,10 +158,15 @@ export const MOBILE_DASHBOARD_CARDS = [
   'targets_achievement',
   'pipeline_summary',
   'announcements',
+  'recent_notifications',
+  'special_days',
 ] as const;
 export type MobileDashboardCard = (typeof MOBILE_DASHBOARD_CARDS)[number];
 
 export const MOBILE_DASHBOARD_CARD_DEFS: Record<MobileDashboardCard, { label: string; description: string; levels: MobileWorkspaceLevel[]; module: MobileModuleKey }> = {
+  greeting: { label: 'Greeting', description: 'Good morning, the person’s name, photo and the welcome message.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'dashboard' },
+  quick_actions: { label: 'Quick actions', description: 'Shortcut buttons the Super Workspace chooses.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'dashboard' },
+  attendance: { label: 'Attendance', description: 'Checked in or not, time worked today and a one-tap check-in.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'attendance' },
   todays_target: { label: 'Today’s target', description: 'Companies to create today and progress so far.', levels: ['EXECUTIVE', 'MANAGER'], module: 'targets' },
   leads_today: { label: 'Companies today', description: 'Companies created today.', levels: ['EXECUTIVE', 'MANAGER', 'SUPER'], module: 'companies' },
   pending_follow_ups: { label: 'Pending follow-ups', description: 'Follow-ups due today and overdue.', levels: ['EXECUTIVE', 'MANAGER'], module: 'follow_ups' },
@@ -169,6 +180,8 @@ export const MOBILE_DASHBOARD_CARD_DEFS: Record<MobileDashboardCard, { label: st
   targets_achievement: { label: 'Targets and achievement', description: 'Targets set and how much is achieved.', levels: ['SUPER', 'MANAGER'], module: 'targets' },
   pipeline_summary: { label: 'Pipeline', description: 'Open deals by stage.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'deals' },
   announcements: { label: 'Announcements', description: 'Important notices from the organisation.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'notifications' },
+  recent_notifications: { label: 'Recent notifications', description: 'The latest unread notifications.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'notifications' },
+  special_days: { label: 'Birthdays and special days', description: 'Teammates’ birthdays and work anniversaries.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'dashboard' },
 };
 
 export const MOBILE_NOTIFICATION_TYPES = ['task_assigned', 'task_due_soon', 'task_overdue', 'chat_message', 'lead_assigned', 'follow_up_reminder', 'target_update', 'announcement', 'account_status', 'approval'] as const;
@@ -177,6 +190,102 @@ export type MobileNotificationType = (typeof MOBILE_NOTIFICATION_TYPES)[number];
 /** Things the phone can do with a record beyond editing it. */
 export const MOBILE_PHONE_ACTIONS = ['call', 'email', 'whatsapp', 'directions', 'share'] as const;
 export type MobilePhoneAction = (typeof MOBILE_PHONE_ACTIONS)[number];
+
+
+/** Colour themes the app offers; 'brand' is the organisation's own primary and accent colours from Branding. */
+export const MOBILE_PALETTES = ['brand', 'ember', 'ocean', 'aurora', 'forest', 'sunset', 'midnight'] as const;
+export type MobilePaletteKey = (typeof MOBILE_PALETTES)[number];
+export const MOBILE_PALETTE_DEFS: Record<MobilePaletteKey, { label: string; primary: string; accent: string; glow: string }> = {
+  brand: { label: 'Our brand', primary: '#0EA5E9', accent: '#7C3AED', glow: '#38BDF8' },
+  ember: { label: 'Ember', primary: '#E11D48', accent: '#F97316', glow: '#FB7185' },
+  ocean: { label: 'Ocean', primary: '#0284C7', accent: '#06B6D4', glow: '#22D3EE' },
+  aurora: { label: 'Aurora', primary: '#7C3AED', accent: '#14B8A6', glow: '#A78BFA' },
+  forest: { label: 'Forest', primary: '#059669', accent: '#84CC16', glow: '#34D399' },
+  sunset: { label: 'Sunset', primary: '#EA580C', accent: '#DB2777', glow: '#FDBA74' },
+  midnight: { label: 'Midnight', primary: '#4F46E5', accent: '#EAB308', glow: '#818CF8' },
+};
+export const MOBILE_THEME_MODES = ['system', 'light', 'dark'] as const;
+export type MobileThemeMode = (typeof MOBILE_THEME_MODES)[number];
+
+/** Notification sound categories. Every notification type falls in one (see MOBILE_SOUND_CATEGORY_OF). */
+export const MOBILE_SOUND_CATEGORIES = ['task', 'approval', 'rejection', 'attendance', 'announcement', 'reminder', 'message', 'success', 'warning', 'general'] as const;
+export type MobileSoundCategory = (typeof MOBILE_SOUND_CATEGORIES)[number];
+export const MOBILE_SOUND_CATEGORY_LABELS: Record<MobileSoundCategory, string> = {
+  task: 'New and assigned tasks',
+  approval: 'Approvals',
+  rejection: 'Rejections',
+  attendance: 'Attendance',
+  announcement: 'Announcements',
+  reminder: 'Reminders and follow-ups',
+  message: 'Chat messages',
+  success: 'Wins and success',
+  warning: 'Warnings and overdue',
+  general: 'Everything else',
+};
+/** The app's own sounds, generated for SampForce (no third-party audio, no licence). 'none' = silent. */
+export const MOBILE_SOUNDS = ['none', 'chime', 'pop', 'bell', 'ding', 'marimba', 'sparkle', 'soft', 'alert', 'swoosh', 'drop'] as const;
+export type MobileSoundKey = (typeof MOBILE_SOUNDS)[number];
+export const MOBILE_SOUND_LABELS: Record<MobileSoundKey, string> = {
+  none: 'No sound',
+  chime: 'Chime',
+  pop: 'Pop',
+  bell: 'Bell',
+  ding: 'Ding',
+  marimba: 'Marimba',
+  sparkle: 'Sparkle',
+  soft: 'Soft tap',
+  alert: 'Alert',
+  swoosh: 'Swoosh',
+  drop: 'Drop',
+};
+const DEFAULT_SOUND: Record<MobileSoundCategory, MobileSoundKey> = {
+  task: 'marimba',
+  approval: 'sparkle',
+  rejection: 'drop',
+  attendance: 'soft',
+  announcement: 'bell',
+  reminder: 'ding',
+  message: 'pop',
+  success: 'chime',
+  warning: 'alert',
+  general: 'swoosh',
+};
+
+/**
+ * Which sound category a notification type (the server's `type`, such as task.assigned or approval.rejected) uses.
+ * The first matching rule wins; anything unknown is 'general'.
+ */
+export function soundCategoryOf(type: string): MobileSoundCategory {
+  const t = type.toLowerCase();
+  if (/reject|declin|denied/.test(t)) return 'rejection';
+  if (/approv/.test(t)) return 'approval';
+  if (/overdue|fail|warning|blocked|limit|expir/.test(t)) return 'warning';
+  if (/chat|message|mention/.test(t)) return 'message';
+  if (/announce/.test(t)) return 'announcement';
+  if (/team\.status|attendance|check(ed)?_?(in|out)/.test(t)) return 'attendance';
+  if (/remind|due|follow_?up/.test(t)) return 'reminder';
+  if (/won|complete|achiev|award|recogn|celebrat|success/.test(t)) return 'success';
+  if (/task/.test(t)) return 'task';
+  return 'general';
+}
+
+/** Shortcut buttons for the dashboard's Quick actions card; each needs its module (and create rights where it adds). */
+export const MOBILE_QUICK_ACTIONS = ['add_company', 'add_contact', 'add_follow_up', 'add_task', 'check_in', 'ask_approval', 'open_chat', 'scan_card'] as const;
+export type MobileQuickAction = (typeof MOBILE_QUICK_ACTIONS)[number];
+export const MOBILE_QUICK_ACTION_DEFS: Record<MobileQuickAction, { label: string; module: MobileModuleKey; needsCreate: boolean }> = {
+  add_company: { label: 'Add company', module: 'companies', needsCreate: true },
+  add_contact: { label: 'Add contact', module: 'contacts', needsCreate: true },
+  add_follow_up: { label: 'Add follow-up', module: 'follow_ups', needsCreate: true },
+  add_task: { label: 'Add task', module: 'tasks', needsCreate: true },
+  check_in: { label: 'Check in or out', module: 'attendance', needsCreate: false },
+  ask_approval: { label: 'Ask for approval', module: 'approvals', needsCreate: false },
+  open_chat: { label: 'Open chat', module: 'chat', needsCreate: false },
+  scan_card: { label: 'Add contact from a photo', module: 'contacts', needsCreate: true },
+};
+
+export const MOBILE_BANNER_TONES = ['info', 'success', 'warning', 'celebrate'] as const;
+export type MobileBannerTone = (typeof MOBILE_BANNER_TONES)[number];
+export const MOBILE_ONBOARDING_ICONS = ['rocket', 'sparkles', 'trophy', 'people', 'flash', 'shield-checkmark', 'heart', 'globe'] as const;
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a 6-digit hex colour such as #00D9FF');
 const levelRecord = <T extends z.ZodTypeAny>(item: T) => z.object({ SUPER: item, MANAGER: item, EXECUTIVE: item }).strict();
@@ -199,6 +308,84 @@ export const mobileBrandingSchema = z
   })
   .strict();
 
+
+const text = (max: number, msg: string) => z.string().trim().max(max, msg);
+
+export const mobileAppearanceSchema = z
+  .object({
+    /** Modes people may pick. At least one. */
+    modes: z.array(z.enum(MOBILE_THEME_MODES)).min(1, 'Allow at least one mode.'),
+    /** Colour themes people may pick. At least one. */
+    palettes: z.array(z.enum(MOBILE_PALETTES)).min(1, 'Allow at least one colour theme.'),
+    defaultMode: z.enum(MOBILE_THEME_MODES),
+    defaultPalette: z.enum(MOBILE_PALETTES),
+    /** People may choose their own mode and colour theme among the allowed ones. Off = everyone gets the defaults. */
+    personalChoice: z.boolean(),
+    /** 'full' moving backgrounds and 3D cards, 'reduced' gentle fades only, 'off' no motion. The phone's own reduce-motion setting always wins. */
+    motion: z.enum(['full', 'reduced', 'off']),
+  })
+  .strict();
+export type MobileAppearance = z.infer<typeof mobileAppearanceSchema>;
+
+const soundSettingSchema = z.object({ enabled: z.boolean(), sound: z.enum(MOBILE_SOUNDS), vibrate: z.boolean() }).strict();
+export const mobileSoundsSchema = z
+  .object({
+    /** Sounds on at all. Off = every notification is silent (it still shows). */
+    enabled: z.boolean(),
+    categories: z.record(z.enum(MOBILE_SOUND_CATEGORIES), soundSettingSchema),
+    /** People may turn categories off, change the sound and vibration for themselves. */
+    personalChoice: z.boolean(),
+  })
+  .strict();
+export type MobileSounds = z.infer<typeof mobileSoundsSchema>;
+
+export const mobileWelcomeSchema = z
+  .object({
+    /** Good morning / afternoon / evening with the person's first name. */
+    greeting: z.boolean(),
+    /** A line under the greeting, such as "Ready to make today productive?". Empty = a rotating built-in line. */
+    message: text(140, 'Use up to 140 characters.'),
+    /** Shown on the sign-in screen above the form. Empty = the built-in line. */
+    signInMessage: text(140, 'Use up to 140 characters.'),
+    onboarding: z
+      .object({
+        enabled: z.boolean(),
+        slides: z
+          .array(z.object({ title: text(60, 'Use up to 60 characters.').min(1, 'Give the slide a title.'), body: text(200, 'Use up to 200 characters.'), icon: z.enum(MOBILE_ONBOARDING_ICONS) }).strict())
+          .max(5, 'Use up to 5 slides.'),
+      })
+      .strict(),
+    banner: z
+      .object({
+        enabled: z.boolean(),
+        text: text(160, 'Use up to 160 characters.'),
+        tone: z.enum(MOBILE_BANNER_TONES),
+        /** The module the banner opens when tapped, or null. */
+        module: z.enum(MOBILE_MODULES).nullable(),
+      })
+      .strict(),
+  })
+  .strict();
+export type MobileWelcome = z.infer<typeof mobileWelcomeSchema>;
+
+export const mobileSecuritySchema = z
+  .object({
+    /** Offer "Remember me" on sign-in. Off = every phone signs in again after the short session ends. */
+    rememberMe: z.boolean(),
+    /** How long a remembered phone stays signed in, in days. */
+    rememberDays: z.number().int().min(1, 'Use 1 to 90 days.').max(90, 'Use 1 to 90 days.'),
+    /** How long a phone that did not tick "Remember me" stays signed in, in hours. */
+    sessionHours: z.number().int().min(1, 'Use 1 to 24 hours.').max(24, 'Use 1 to 24 hours.'),
+    /** Offer fingerprint or face unlock on phones that have it. */
+    biometrics: z.boolean(),
+    /** Ask for the fingerprint or face again after the app was in the background this many minutes (0 = never). */
+    lockAfterMinutes: z.number().int().min(0).max(240),
+    /** Keep the last configuration and the records already opened on the phone while offline. */
+    offlineCache: z.boolean(),
+  })
+  .strict();
+export type MobileSecurity = z.infer<typeof mobileSecuritySchema>;
+
 const moduleSettingSchema = z.object({ enabled: z.boolean(), levels: levelRecord(recordRuleSchema) }).strict();
 const fieldKeySchema = z.string().regex(/^(cf\.)?[A-Za-z][A-Za-z0-9_]{0,60}$/, 'Use a field from the list.');
 
@@ -220,6 +407,12 @@ export const mobileAppConfigSchema = z
     notifications: z.object({ enabled: z.boolean(), types: z.record(z.enum(MOBILE_NOTIFICATION_TYPES), z.boolean()) }).strict(),
     profilePictures: z.object({ visible: z.boolean() }).strict(),
     phoneActions: levelRecord(z.array(z.enum(MOBILE_PHONE_ACTIONS)).max(MOBILE_PHONE_ACTIONS.length)),
+    /* Added with the redesign (ADR 0122). Optional so configurations saved before it still read; defaults fill them. */
+    appearance: mobileAppearanceSchema.optional(),
+    sounds: mobileSoundsSchema.optional(),
+    welcome: mobileWelcomeSchema.optional(),
+    security: mobileSecuritySchema.optional(),
+    quickActions: levelRecord(z.array(z.enum(MOBILE_QUICK_ACTIONS)).max(6, 'Choose up to 6 quick actions.')).optional(),
   })
   .strict();
 export type MobileAppConfigInput = z.infer<typeof mobileAppConfigSchema>;
@@ -235,10 +428,50 @@ export interface MobileAppConfig {
   notifications: { enabled: boolean; types: Record<MobileNotificationType, boolean> };
   profilePictures: { visible: boolean };
   phoneActions: Record<MobileWorkspaceLevel, MobilePhoneAction[]>;
+  appearance: MobileAppearance;
+  sounds: { enabled: boolean; personalChoice: boolean; categories: Record<MobileSoundCategory, { enabled: boolean; sound: MobileSoundKey; vibrate: boolean }> };
+  welcome: MobileWelcome;
+  security: MobileSecurity;
+  quickActions: Record<MobileWorkspaceLevel, MobileQuickAction[]>;
 }
 
 export const mobilePublishSchema = z.object({ note: z.string().trim().max(200).optional() }).strict();
 export const mobileRollbackSchema = z.object({ version: z.number().int().min(1) }).strict();
+
+export function defaultAppearance(): MobileAppearance {
+  return { modes: [...MOBILE_THEME_MODES], palettes: [...MOBILE_PALETTES], defaultMode: 'system', defaultPalette: 'brand', personalChoice: true, motion: 'full' };
+}
+export function defaultSounds(): MobileAppConfig['sounds'] {
+  return {
+    enabled: true,
+    personalChoice: true,
+    categories: Object.fromEntries(MOBILE_SOUND_CATEGORIES.map((c) => [c, { enabled: true, sound: DEFAULT_SOUND[c], vibrate: c !== 'general' }])) as MobileAppConfig['sounds']['categories'],
+  };
+}
+export function defaultWelcome(): MobileWelcome {
+  return {
+    greeting: true,
+    message: '',
+    signInMessage: '',
+    onboarding: {
+      enabled: true,
+      slides: [
+        { title: 'Your whole day in one place', body: 'Targets, follow-ups, tasks and approvals, ready the moment you open the app.', icon: 'rocket' },
+        { title: 'Never miss a beat', body: 'Every notification has its own sound, so you know what came in without looking.', icon: 'flash' },
+        { title: 'Make it yours', body: 'Pick light, dark or a colour theme. Your organisation keeps everything secure.', icon: 'sparkles' },
+      ],
+    },
+    banner: { enabled: false, text: '', tone: 'info', module: null },
+  };
+}
+export function defaultSecurity(): MobileSecurity {
+  return { rememberMe: true, rememberDays: 30, sessionHours: 12, biometrics: true, lockAfterMinutes: 0, offlineCache: true };
+}
+const DEFAULT_QUICK_ACTIONS: Record<MobileWorkspaceLevel, MobileQuickAction[]> = {
+  SUPER: ['add_company', 'add_task', 'ask_approval', 'open_chat'],
+  MANAGER: ['add_company', 'add_task', 'check_in', 'open_chat'],
+  EXECUTIVE: ['add_company', 'add_follow_up', 'check_in', 'add_contact'],
+};
 
 const ALL = <T>(v: T): Record<MobileWorkspaceLevel, T> => ({ SUPER: v, MANAGER: v, EXECUTIVE: v });
 
@@ -272,6 +505,11 @@ export function defaultMobileConfig(): MobileAppConfig {
     notifications: { enabled: true, types: {} },
     profilePictures: { visible: true },
     phoneActions: ALL([...MOBILE_PHONE_ACTIONS]),
+    appearance: defaultAppearance(),
+    sounds: defaultSounds(),
+    welcome: defaultWelcome(),
+    security: defaultSecurity(),
+    quickActions: DEFAULT_QUICK_ACTIONS,
   });
 }
 
@@ -327,6 +565,33 @@ export function normalizeMobileConfig(input: MobileAppConfigInput): MobileAppCon
   }
 
   const types = Object.fromEntries(MOBILE_NOTIFICATION_TYPES.map((t) => [t, input.notifications.types[t] ?? true])) as Record<MobileNotificationType, boolean>;
+
+  // Appearance: the defaults must be among the allowed choices.
+  const ap = input.appearance ?? defaultAppearance();
+  const modes = MOBILE_THEME_MODES.filter((m) => ap.modes.includes(m));
+  const palettes = MOBILE_PALETTES.filter((p) => ap.palettes.includes(p));
+  const appearance: MobileAppearance = {
+    modes: modes.length ? modes : ['system'],
+    palettes: palettes.length ? palettes : ['brand'],
+    defaultMode: modes.includes(ap.defaultMode) ? ap.defaultMode : (modes[0] ?? 'system'),
+    defaultPalette: palettes.includes(ap.defaultPalette) ? ap.defaultPalette : (palettes[0] ?? 'brand'),
+    personalChoice: ap.personalChoice,
+    motion: ap.motion,
+  };
+  const sd = defaultSounds();
+  const sounds: MobileAppConfig['sounds'] = {
+    enabled: input.sounds?.enabled ?? sd.enabled,
+    personalChoice: input.sounds?.personalChoice ?? sd.personalChoice,
+    categories: Object.fromEntries(MOBILE_SOUND_CATEGORIES.map((c) => [c, { ...(input.sounds?.categories[c] ?? sd.categories[c]) }])) as MobileAppConfig['sounds']['categories'],
+  };
+  const quickActions = {} as MobileAppConfig['quickActions'];
+  for (const level of MOBILE_LEVELS) {
+    const given = input.quickActions?.[level] ?? DEFAULT_QUICK_ACTIONS[level];
+    quickActions[level] = [...new Set(given)].filter((a) => {
+      const m = modules[MOBILE_QUICK_ACTION_DEFS[a].module];
+      return m.enabled && m.levels[level].view && (!MOBILE_QUICK_ACTION_DEFS[a].needsCreate || m.levels[level].create);
+    });
+  }
   return {
     branding: input.branding,
     modules,
@@ -337,6 +602,12 @@ export function normalizeMobileConfig(input: MobileAppConfigInput): MobileAppCon
     notifications: { enabled: input.notifications.enabled, types },
     profilePictures: input.profilePictures,
     phoneActions,
+    appearance,
+    sounds,
+    // Copies, so editing a normalised configuration never changes the one it came from.
+    welcome: input.welcome ? (JSON.parse(JSON.stringify(input.welcome)) as MobileWelcome) : defaultWelcome(),
+    security: input.security ? { ...input.security } : defaultSecurity(),
+    quickActions,
   };
 }
 
@@ -362,6 +633,12 @@ export interface MobileResolvedConfig {
   notifications: { enabled: boolean; types: MobileNotificationType[] };
   profilePictures: { visible: boolean };
   phoneActions: MobilePhoneAction[];
+  appearance: MobileAppearance;
+  /** Only categories with sound on; a category left out is silent. Empty when sounds are off. */
+  sounds: MobileAppConfig['sounds'];
+  welcome: MobileWelcome;
+  security: MobileSecurity;
+  quickActions: MobileQuickAction[];
 }
 
 export interface MobileAccessContext {
@@ -426,6 +703,14 @@ export function resolveMobileConfig(config: MobileAppConfig, who: MobileAccessCo
     notifications: { enabled: config.notifications.enabled, types: config.notifications.enabled ? MOBILE_NOTIFICATION_TYPES.filter((t) => config.notifications.types[t]) : [] },
     profilePictures: config.profilePictures,
     phoneActions: config.phoneActions[level],
+    appearance: config.appearance,
+    sounds: config.sounds,
+    welcome: { ...config.welcome, banner: { ...config.welcome.banner, module: config.welcome.banner.module && open.has(config.welcome.banner.module) ? config.welcome.banner.module : null } },
+    security: config.security,
+    quickActions: config.quickActions[level].filter((a) => {
+      const m = open.get(MOBILE_QUICK_ACTION_DEFS[a].module);
+      return !!m && (!MOBILE_QUICK_ACTION_DEFS[a].needsCreate || m.create);
+    }),
   };
 }
 
@@ -459,4 +744,28 @@ export interface MobileConfigResponse {
   version: number;
   unchanged: boolean;
   config: MobileResolvedConfig | null;
+  /**
+   * A short hash of the configuration resolved for this person. It changes when a new version is published and also
+   * when their workspace's permissions or plan change, which do not move the version number. Live sync compares it.
+   */
+  fingerprint?: string;
+}
+
+/** GET /mobile/config/live: held open until this person's configuration changes or `wait` seconds pass. */
+export const mobileConfigLiveQuerySchema = z
+  .object({
+    fingerprint: z.string().regex(/^[a-f0-9]{8,64}$/).optional(),
+    wait: z.coerce.number().int().min(0).max(50).default(25),
+  })
+  .strict();
+
+/** A small, stable hash (FNV-1a, 32 bit, hex) of a resolved configuration. API and phone use the same function. */
+export function mobileConfigFingerprint(config: MobileResolvedConfig): string {
+  const json = JSON.stringify(config);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < json.length; i++) {
+    h ^= json.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `${h.toString(16).padStart(8, '0')}${json.length.toString(16).padStart(8, '0')}`;
 }

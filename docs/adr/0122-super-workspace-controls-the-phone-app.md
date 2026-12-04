@@ -1,0 +1,42 @@
+# ADR 0122: The Super Workspace controls the whole phone app, live
+
+Status: accepted (2026-12-04)
+
+## Context
+
+The phone app (ADR 0072) already took its modules, fields, record rules, dashboard cards and tabs from the Super
+Workspace's Mobile Configuration Center, and the API applied the same rules to every phone request. Kunal asked for
+the Super Workspace to control everything else as well: the look (light, dark and colour themes), notification sounds,
+the greeting, a banner, first-time slides, sign-in rules (Remember me, session length, fingerprint or face unlock),
+quick actions, and more modules (Attendance first). Changes must reach open apps within seconds, without a new release.
+
+## Decision
+
+1. **One configuration, more sections.** `MobileAppConfig` gains `appearance`, `sounds`, `welcome`, `security` and
+   `quickActions`. They are optional in the stored JSON and `normalizeMobileConfig` fills defaults, so versions saved
+   before this ADR still read. Drafts, publishing, history and rollback work exactly as before.
+2. **Three more modules:** `attendance` (the existing check-in / break / check-out routes, ADR 0081), `approvals`
+   (ADR 0098) and `help` (ADR 0073). Their web controllers now carry `@MobileModuleAccess(key)`: a phone gets
+   `403 MOBILE_MODULE_OFF` once the module is off for the person; the web is untouched. The availability routes were
+   not reachable from phones before; they are now, behind the module.
+3. **Live sync by long poll.** `GET /mobile/config/live?fingerprint=…&wait=25` holds the request until the
+   configuration *resolved for this person* changes, checking every `MOBILE_LIVE_POLL_MS` (2 s). It compares a
+   fingerprint (FNV-1a of the resolved JSON, shared in `@dealflow/types`), not the version number, so changes to the
+   person's workspace permissions or plan reach the phone too. A plain HTTP request passes every proxy and works with
+   several API instances because each instance reads the database. A block (Console, plan, Super switch-off) ends the
+   wait with the usual `MOBILE_ACCESS_BLOCKED`. The app keeps the last configuration for offline use.
+   A WebSocket was considered (team chat has one, ADR 0069) but would need a ticket, a relay between instances and
+   reconnection logic for one small message every few minutes; the long poll is enough here.
+4. **Remember me is enforced by the server.** `POST /mobile/auth/login` and `/mfa/verify` take `remember`. The session's
+   end date is set at sign-in: `rememberDays` when remembered and allowed, else `sessionHours`; never past the platform
+   refresh lifetime. Refreshes already keep the end date, and a workspace switch keeps it too. Older apps that send
+   nothing are remembered, as before.
+5. **Sounds are ours.** `apps/mobile/scripts/make-sounds.mjs` synthesises ten short WAVs (no samples, nothing to
+   license) into the app and into `apps/web/public/sounds/mobile` for previews. Notification types map to ten sound
+   categories with `soundCategoryOf`.
+
+## Consequences
+
+- Phones that do not know a new module simply ignore it; the More screen lists only modules it can open.
+- Each live request costs a few small reads every two seconds per open app. With hundreds of phones this is fine; if
+  it is not, the poll can move to an in-process event bus with the same API.

@@ -1,3 +1,4 @@
+import { MobileModuleAccess } from '../mobile/mobile-module.guard';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
@@ -12,7 +13,7 @@ import {
 } from '@dealflow/types';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
-import { Auth, type AuthContext, Meta, MobileAccess, Public, type RequestMeta } from '../common/auth-context';
+import { Auth, type AuthContext, Meta, Public, type RequestMeta } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
 import { Operator, type OperatorContext, OperatorGuard, OperatorPermission } from '../operator/operator-auth';
 import { fileFrom, readUpload, sendFile } from '../portal/portal-documents';
@@ -21,7 +22,7 @@ import { SupportService } from './support.service';
 const uuid = new ParseUUIDPipe();
 
 /** Queries raised from Help ("Other: raise a query") by anyone in the workspace (ADR 0073). Phones use the same routes. */
-@MobileAccess()
+@MobileModuleAccess('help')
 @Controller('support/tickets')
 export class SupportController {
   constructor(private readonly support: SupportService) {}
@@ -63,7 +64,7 @@ export class SupportController {
 }
 
 /** Screenshots and files for a new query or a reply: uploaded as the raw body, then sent by id with the message. Phones too. */
-@MobileAccess()
+@MobileModuleAccess('help')
 @Controller('support/attachments')
 export class SupportAttachmentsController {
   constructor(private readonly support: SupportService) {}

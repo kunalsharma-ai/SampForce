@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Put, Query } from '@nestjs/common';
 import { availabilityStatusSchema, type AvailabilityStatusInput, availabilityTeamQuerySchema } from '@dealflow/types';
 import { Auth, type AuthContext } from '../common/auth-context';
+import { MobileModuleAccess } from '../mobile/mobile-module.guard';
 import { ZodPipe } from '../common/zod.pipe';
 import { AvailabilityService } from './availability.service';
 
@@ -8,6 +9,8 @@ import { AvailabilityService } from './availability.service';
  * Working status (ADR 0081): every signed-in person checks in, takes breaks and checks out for themself only. Like
  * notifications it is part of every plan and every workspace level, so it has no plan feature.
  */
+/** Phones reach it while their Mobile Configuration has Attendance (ADR 0122). */
+@MobileModuleAccess('attendance')
 @Controller('availability')
 export class AvailabilityController {
   constructor(private readonly availability: AvailabilityService) {}

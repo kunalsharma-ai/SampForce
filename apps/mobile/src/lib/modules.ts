@@ -14,4 +14,7 @@ export const MODULE_ICON: Record<MobileModuleKey, { on: IconName; off: IconName 
   chat: { on: 'chatbubbles', off: 'chatbubbles-outline' },
   notifications: { on: 'notifications', off: 'notifications-outline' },
   profile: { on: 'person-circle', off: 'person-circle-outline' },
+  attendance: { on: 'time', off: 'time-outline' },
+  approvals: { on: 'checkmark-done-circle', off: 'checkmark-done-circle-outline' },
+  help: { on: 'help-buoy', off: 'help-buoy-outline' },
 };

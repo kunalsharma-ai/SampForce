@@ -1,9 +1,10 @@
+import { MobileModuleAccess } from '../mobile/mobile-module.guard';
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { HELP_ARTICLE_KEY, helpArticleInputSchema, helpArticleListQuerySchema, helpCategoryInputSchema, helpFeedbackSchema, helpSettingsInputSchema, helpViewSchema, operatorHelpSettingsSchema } from '@dealflow/types';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { Auth, type AuthContext, MobileAccess, Public } from '../common/auth-context';
+import { Auth, type AuthContext, Public } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
 import { Operator, type OperatorContext, OperatorGuard, OperatorPermission, OperatorAny } from '../operator/operator-auth';
 import { fileFrom, readUpload, sendFile } from '../portal/portal-documents';
@@ -18,7 +19,7 @@ const feedbackQuerySchema = z.object({
 });
 
 /** What a workspace reader's Help Center adds to the built-in help, and "Was this helpful?" (ADR 0073). Phones use the same routes. */
-@MobileAccess()
+@MobileModuleAccess('help')
 @Controller('help')
 export class HelpContentController {
   constructor(private readonly content: HelpContentService) {}

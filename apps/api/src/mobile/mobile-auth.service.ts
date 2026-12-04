@@ -8,7 +8,8 @@ import type { AuthContext, RequestMeta } from '../common/auth-context';
 import { PrismaService } from '../common/prisma.service';
 import { mobileBlocked, mobileBlockReason } from './mobile-gate';
 import { workspaceLevelOf } from '../workspaces/access';
-import { publishedConfigVersion } from './mobile-config.service';
+import { MobileConfigService, publishedConfigVersion } from './mobile-config.service';
+import type { TenantTx } from '@dealflow/database';
 
 const NO_SESSION = { code: 'NO_SESSION', message: 'Sign in to continue.' };
 
@@ -25,17 +26,32 @@ export class MobileAuthService {
     private readonly auth: AuthService,
     private readonly tokens: TokenService,
     private readonly audit: AuditService,
+    private readonly configs: MobileConfigService,
   ) {}
 
-  async login(input: LoginInput, device: MobileDeviceInfo, meta: RequestMeta): Promise<MobileLoginResponse> {
+  /** `remember` = "Remember me" was ticked (older apps leave it out and are remembered, as before ADR 0122). */
+  async login(input: LoginInput, device: MobileDeviceInfo, meta: RequestMeta, remember = true): Promise<MobileLoginResponse> {
     const r = await this.auth.mobileCheckPassword(input, meta);
     if ('mfaRequired' in r) return r;
-    return this.start(r.userId, r.scope, device, meta);
+    return this.start(r.userId, r.scope, device, meta, undefined, { remember });
   }
 
-  async verifyMfa(challenge: string, code: string, device: MobileDeviceInfo, meta: RequestMeta): Promise<MobileTokens> {
+  async verifyMfa(challenge: string, code: string, device: MobileDeviceInfo, meta: RequestMeta, remember = true): Promise<MobileTokens> {
     const r = await this.auth.mobileCheckSecondFactor(challenge, code, meta);
-    return this.start(r.userId, r.scope, device, meta);
+    return this.start(r.userId, r.scope, device, meta, undefined, { remember });
+  }
+
+  /**
+   * When the new session ends (ADR 0122). The Super Workspace's published sign-in rules decide: a remembered phone
+   * stays signed in for `rememberDays`, any other for `sessionHours`; if the organisation switched Remember me off, every
+   * phone gets the short session. Never longer than the platform's refresh lifetime. Refreshes keep this end date.
+   */
+  private async sessionEnd(tx: TenantTx, tenantId: string, lifetime: { remember: boolean } | { until: Date }): Promise<Date> {
+    const max = Date.now() + this.tokens.refreshTtlMs;
+    if ('until' in lifetime) return new Date(Math.min(max, lifetime.until.getTime()));
+    const rules = await this.configs.securityFor(tx, tenantId);
+    const ms = lifetime.remember && rules.rememberMe ? rules.rememberDays * 86_400_000 : rules.sessionHours * 3_600_000;
+    return new Date(Math.min(max, Date.now() + ms));
   }
 
   /** Organisations of the person where phones may sign in now, in membership order. */
@@ -51,7 +67,7 @@ export class MobileAuthService {
     return { live, firstReason, any: memberships.length > 0 };
   }
 
-  private async start(userId: string, scope: SessionScope, device: MobileDeviceInfo, meta: RequestMeta, preferredTenantId?: string): Promise<MobileTokens> {
+  private async start(userId: string, scope: SessionScope, device: MobileDeviceInfo, meta: RequestMeta, preferredTenantId: string | undefined, lifetime: { remember: boolean } | { until: Date }): Promise<MobileTokens> {
     const { live, firstReason, any } = await this.liveWorkspaces(userId, scope);
     if (!any) {
       if ((await this.auth.listMemberships(userId)).length > 0) {
@@ -83,10 +99,11 @@ export class MobileAuthService {
       // One live session per phone: signing in again ends the phone's earlier session.
       await this.prisma.session.updateMany({ where: { deviceId: row.id, revokedAt: null }, data: { revokedAt: new Date() } });
       const refresh = this.tokens.newRefreshToken();
+      const expiresAt = await this.sessionEnd(tx, tenantId, lifetime);
       const session = await this.prisma.session.create({
         data: {
           userId, activeTenantId: tenantId, refreshTokenHash: refresh.hash, userAgent: meta.userAgent, ipAddress: meta.ipAddress,
-          expiresAt: new Date(Date.now() + this.tokens.refreshTtlMs), authMethod: scope.authMethod, ssoTenantId: scope.ssoTenantId ?? null,
+          expiresAt, authMethod: scope.authMethod, ssoTenantId: scope.ssoTenantId ?? null,
           client: 'MOBILE', deviceId: row.id,
         },
       });
@@ -137,11 +154,13 @@ export class MobileAuthService {
     const live = await this.liveWorkspaces(auth.userId, { authMethod: auth.authMethod, ...(auth.ssoTenantId ? { ssoTenantId: auth.ssoTenantId } : {}) });
     if (!live.live.some((w) => w.tenantId === tenantId)) throw new ForbiddenException({ code: 'NOT_A_MEMBER', message: 'Mobile access is not available in that workspace.' });
     const device = await this.prisma.run(auth, (tx) => tx.mobileDevice.findUniqueOrThrow({ where: { id: auth.deviceId! } }));
+    // The new workspace's session ends when this one would have: switching never turns a short session into a remembered one.
+    const current = await this.prisma.session.findUnique({ where: { id: auth.sessionId }, select: { expiresAt: true } });
     await this.auth.logout(undefined, auth, meta);
     return this.start(auth.userId, { authMethod: auth.authMethod }, {
       platform: device.platform as MobilePlatform, installId: device.installId,
       ...(device.model ? { model: device.model } : {}), ...(device.osVersion ? { osVersion: device.osVersion } : {}), ...(device.appVersion ? { appVersion: device.appVersion } : {}), ...(device.name ? { name: device.name } : {}),
-    }, meta, tenantId);
+    }, meta, tenantId, current ? { until: current.expiresAt } : { remember: true });
   }
 
   /** Who is signed in on the phone. Also records that the phone was seen. */
