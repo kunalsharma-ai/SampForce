@@ -58,6 +58,7 @@ import { useCan } from '@/lib/session';
 import { type CompanyAction, useCompanyAction, useCompanyActions } from './company-actions';
 import { AddEmployeeDialog, LinkContactDialog } from './company-parts';
 import { FindPeopleDialog } from './found-people';
+import { AddFromLinkedinButton } from './add-from-linkedin';
 import { EmailStatusIcon, EmailWithStatus } from '@/components/email/email-status-icon';
 import { EmailPatternDialog } from '@/components/email/email-pattern-builder';
 import { EmployeeExportMenu, EmployeeImportButton } from './company-employee-transfer';
@@ -492,6 +493,8 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
               <UserSearch aria-hidden /> {t('Find people')}
             </Button>
           )}
+          {/* People ticked on the company's LinkedIn People tab, through the browser extension (ADR 0120). */}
+          {canWrite && <AddFromLinkedinButton company={company} />}
           {/* Email pattern builder (ADR 0110): addresses for employees without one, in the company's own pattern. */}
           {canWrite && !!rows.data?.length && (
             <Button size="sm" variant="outline" onClick={() => setBuilding(true)}>

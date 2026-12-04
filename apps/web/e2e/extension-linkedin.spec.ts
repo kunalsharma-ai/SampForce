@@ -154,6 +154,29 @@ test('adds only the people ticked on LinkedIn as employees, with emails built an
   await expect(app.getByText('ravi.kumar@acme.test').first()).toBeVisible();
   await shot(app, '04-ravi-in-sampforce');
 
+  // On the company page: Add from LinkedIn opens its People tab, and the added people are under Employees / POCs.
+  await app.setViewportSize({ width: 1440, height: 1000 });
+  await app.emulateMedia({ reducedMotion: 'reduce' });
+  await app.goto(`/app/companies/${acme.id}`);
+  const employees = app.locator('#company-employees');
+  await expect(employees.getByRole('table', { name: 'Employees / POCs' })).toContainText('Ravi Kumar');
+  await expect(employees.getByRole('table', { name: 'Employees / POCs' })).toContainText('Priya Sharma');
+  await employees.scrollIntoViewIfNeeded();
+  if (PREVIEW_DIR) await employees.screenshot({ path: `${PREVIEW_DIR}/08-company-employees.png` });
+  await employees.getByRole('button', { name: 'Add from LinkedIn' }).click();
+  const how = app.getByRole('dialog', { name: 'Add people from LinkedIn to Acme Panels' });
+  await expect(how.getByRole('link', { name: 'Open People on LinkedIn' })).toHaveAttribute('href', 'https://www.linkedin.com/company/acme-panels/people/');
+  await expect(how).toContainText('Click the SampForce icon');
+  if (PREVIEW_DIR) {
+    // Let the dialog's opening animation finish before the picture.
+    await app.waitForTimeout(1500);
+    await app.screenshot({ path: `${PREVIEW_DIR}/09-add-from-linkedin-on-company.png` });
+  }
+  await how.getByRole('button', { name: 'Cancel' }).click();
+  await app.goto('/app/contacts?q=Sharma');
+  await expect(app.getByText('Priya Sharma').first()).toBeVisible();
+  if (PREVIEW_DIR) await app.screenshot({ path: `${PREVIEW_DIR}/10-in-contacts.png` });
+
   // ─ One profile ─
   const profile = await panelFor('/in/kavya-nair-99/', code);
   const one = profile.getByRole('region', { name: 'People on this LinkedIn page' });
