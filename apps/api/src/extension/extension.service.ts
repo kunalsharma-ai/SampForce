@@ -136,6 +136,10 @@ export class ExtensionService {
           canSave: auth.permissions.includes('prospects:write'),
           canSearch: auth.permissions.includes('prospects:search'),
         },
+        linkedin: {
+          canAdd: auth.permissions.includes('companies:read') && auth.permissions.includes('contacts:write'),
+          canCreateCompany: auth.permissions.includes('companies:write'),
+        },
       };
     });
   }

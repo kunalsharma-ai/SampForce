@@ -28,7 +28,7 @@ function message(e) {
   return e instanceof ApiError ? e.message : 'Something went wrong. Try again.';
 }
 
-let state = { conn: null, page: null, lookup: null, error: null, result: null, busy: false, prospects: null };
+let state = { conn: null, page: null, lookup: null, error: null, result: null, busy: false, prospects: null, li: null };
 
 async function start() {
   state.conn = await connection();
@@ -188,9 +188,11 @@ async function scan() {
     state.pageError = 'unreadable';
     return renderMain();
   }
-  renderMain(true);
+  // LinkedIn pages get their own reader: people with their names and designations, never email addresses (ADR 0120).
+  const linkedin = /^https?:\/\/([a-z0-9-]+\.)*linkedin\.com(:\d+)?\//i.test(tab.url);
+  renderMain(true, linkedin);
   try {
-    const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['lib/page.js'] });
+    const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: [linkedin ? 'lib/linkedin.js' : 'lib/page.js'] });
     state.page = res?.result ?? null;
   } catch {
     state.pageError = 'unreadable';
@@ -200,6 +202,11 @@ async function scan() {
     state.pageError = 'unreadable';
     return renderMain();
   }
+  if (state.page.linkedin) {
+    // Reading the same page again (after scrolling to load more people) keeps what was ticked and typed.
+    if (state.li?.url === state.page.url) Object.assign(state.li, { prep: null, error: null, found: null });
+    return renderMain();
+  }
   try {
     state.lookup = await call('/extension/lookup', { method: 'POST', body: { emails: state.page.people.slice(0, 50).map((p) => p.email), website: state.page.url } });
   } catch (e) {
@@ -207,6 +214,9 @@ async function scan() {
   }
   renderMain();
 }
+
+/** The email patterns SampForce can build (the same list as the Email Verifier's pattern builder). */
+const PATTERNS = ['{first}.{last}', '{first}', '{f}{last}', '{first}{last}', '{first}_{last}', '{f}.{last}', '{last}.{first}', '{first}{l}', '{last}', '{first}-{last}', '{last}{first}', '{last}{f}', '{last}_{first}', '{first}.{l}', '{f}_{last}', '{last}.{f}'];
 
 const FINDER_CHIP = { found: 'On their site', provider: 'Data provider', pattern: 'Pattern', guess: 'Guess' };
 
@@ -259,15 +269,19 @@ function findButton(domain) {
   return h('button', { type: 'button', onclick: findMore, disabled: state.finding }, state.finding ? 'Searching their website…' : `Find more people at ${domain}`);
 }
 
-function renderMain(scanning = false) {
+function renderMain(scanning = false, linkedin = state.page?.linkedin) {
   const { conn } = state;
   const me = conn.me;
   who.textContent = me ? `${me.user.name} · ${me.workspace.name}` : '';
   const parts = [];
   if (state.error) parts.push(alertBox('error', state.error));
-  parts.push(pageSection(scanning));
-  const prospects = prospectsSection();
-  if (prospects) parts.push(prospects);
+  if (linkedin && !state.pageError) {
+    parts.push(linkedinSection(scanning));
+  } else {
+    parts.push(pageSection(scanning));
+    const prospects = prospectsSection();
+    if (prospects) parts.push(prospects);
+  }
   parts.push(autoSection());
   parts.push(
     h('div', { class: 'row end' },
@@ -386,6 +400,319 @@ function pageSection(scanning) {
     update();
   });
   sec.append(out, h('div', { class: 'row end' }, h('button', { type: 'button', onclick: scan }, 'Scan again'), save));
+  return sec;
+}
+
+// ───── LinkedIn: add the people the person ticks as employees of a company (ADR 0120) ─────
+
+const LI_STATUS = {
+  valid: ['Verified', 'ok', 'The company’s mail server accepted this address.'],
+  invalid: ['Invalid', 'bad', 'The company’s mail server says this address does not exist.'],
+  bounced: ['Invalid', 'bad', 'An email to this address bounced.'],
+  catch_all: ['Unverified', 'warn', 'The company accepts every address, so this one cannot be confirmed.'],
+  risky: ['Unverified', 'warn', 'The address may not reach anyone.'],
+  unknown: ['Unverified', 'warn', 'The mail server could not be asked. Checks need outgoing port 25, which many networks block.'],
+};
+
+/** Verified, Unverified or Invalid, as the Email Verifier last saw the address. */
+function liEmailChip(info, email) {
+  if (!email) return null;
+  if (!info?.status) return h('span', { class: 'chip', title: info?.queued ? 'Waiting for the Email Verifier.' : 'Built from the company’s email pattern. Not checked yet.' }, info?.queued ? 'Checking…' : 'Not checked');
+  const [label, kind, why] = LI_STATUS[info.status] ?? ['Unverified', 'warn', ''];
+  return h('span', { class: `chip ${kind}`, title: why }, label);
+}
+
+const LI_EMPTY = {
+  company: 'No people on this part of the company page. Open its People tab, scroll to load the people you want, then read the page again.',
+  search: 'No people in these results yet. Wait for the results to load, then read the page again.',
+  profile: 'SampForce could not read this profile. Wait for it to load, then read the page again.',
+  other: 'Open a company’s People tab, a people search, or someone’s profile on LinkedIn, then read the page again.',
+};
+
+function liState() {
+  if (state.li?.url !== state.page?.url) {
+    state.li = { url: state.page?.url, prep: null, error: null, busy: false, ticked: new Set(), edits: new Map(), outcome: null, results: null, q: '', found: null, companyId: null, pattern: '', domain: '', statuses: {}, polling: false };
+  }
+  return state.li;
+}
+
+/** Asks SampForce which company the page is about and what each person's address would be. */
+async function liPrepare(extra = {}) {
+  const li = liState();
+  li.busy = true;
+  li.error = null;
+  renderMain();
+  try {
+    li.prep = await call('/extension/linkedin/prepare', {
+      method: 'POST',
+      body: {
+        ...(li.companyId ? { companyId: li.companyId } : {}),
+        company: Object.fromEntries(Object.entries(state.page.company ?? {}).filter(([, v]) => v)),
+        people: state.page.people.map((p) => ({ fullName: p.fullName, ...(p.jobTitle ? { jobTitle: p.jobTitle.slice(0, 160) } : {}), linkedinUrl: p.linkedinUrl })),
+        ...(li.pattern ? { pattern: li.pattern } : {}),
+        ...(li.domain ? { domain: li.domain } : {}),
+        ...extra,
+      },
+    });
+    li.companyId = li.prep.company?.id ?? null;
+    for (const p of li.prep.people) if (p.email && p.emailStatus) li.statuses[p.email] = p.emailStatus;
+  } catch (e) {
+    li.error = message(e);
+  }
+  li.busy = false;
+  renderMain();
+}
+
+async function liSearch() {
+  const li = liState();
+  if (!li.q.trim()) return;
+  try {
+    li.found = await call(`/extension/linkedin/companies?q=${encodeURIComponent(li.q.trim())}`);
+  } catch (e) {
+    li.error = message(e);
+  }
+  renderMain();
+}
+
+async function liCreateCompany(name) {
+  const li = liState();
+  li.busy = true;
+  li.error = null;
+  renderMain();
+  try {
+    const c = state.page.company ?? {};
+    const created = await call('/extension/linkedin/companies', { method: 'POST', body: { name, ...(c.linkedinUrl ? { linkedinUrl: c.linkedinUrl } : {}), ...(c.website ? { website: c.website } : {}) } });
+    li.companyId = created.id;
+    li.found = null;
+    li.busy = false;
+    return liPrepare();
+  } catch (e) {
+    li.error = message(e);
+  }
+  li.busy = false;
+  renderMain();
+}
+
+/** The values the person sees for one row: the page's, or what they typed over them. */
+function liRow(p) {
+  const li = liState();
+  const e = li.edits.get(p.linkedinUrl) ?? {};
+  return { jobTitle: e.jobTitle ?? p.jobTitle ?? '', email: e.email ?? p.email ?? '' };
+}
+
+function liChosen() {
+  const li = liState();
+  return (li.prep?.people ?? []).filter((p) => li.ticked.has(p.linkedinUrl) && !p.existing);
+}
+
+async function liCheck() {
+  const li = liState();
+  const emails = [...new Set(liChosen().map((p) => liRow(p).email.trim().toLowerCase()).filter(Boolean))].slice(0, 25);
+  if (!emails.length) return;
+  li.checking = true;
+  li.error = null;
+  renderMain();
+  try {
+    Object.assign(li.statuses, await call('/extension/linkedin/check-emails', { method: 'POST', body: { emails } }));
+  } catch (e) {
+    li.error = message(e);
+  }
+  li.checking = false;
+  renderMain();
+}
+
+/** After saving, follows the Email Verifier until each address has a result (about half a minute at most). */
+async function liPoll(emails) {
+  const li = liState();
+  if (li.polling || !emails.length) return;
+  li.polling = true;
+  for (let i = 0; i < 10 && state.li === li; i++) {
+    await new Promise((r) => globalThis.setTimeout(r, 3000));
+    try {
+      Object.assign(li.statuses, await call('/extension/linkedin/email-status', { method: 'POST', body: { emails } }));
+    } catch {
+      break;
+    }
+    renderMain();
+    if (emails.every((e) => li.statuses[e]?.status)) break;
+  }
+  li.polling = false;
+}
+
+async function liAdd() {
+  const li = liState();
+  const chosen = liChosen().slice(0, 25);
+  if (!chosen.length || !li.companyId) return;
+  li.busy = true;
+  li.error = null;
+  li.outcome = null;
+  renderMain();
+  try {
+    const res = await call('/extension/linkedin/add', {
+      method: 'POST',
+      body: {
+        companyId: li.companyId,
+        people: chosen.map((p) => {
+          const r = liRow(p);
+          return { fullName: p.fullName, linkedinUrl: p.linkedinUrl, ...(r.jobTitle.trim() ? { jobTitle: r.jobTitle.trim().slice(0, 160) } : {}), ...(r.email.trim() ? { email: r.email.trim().toLowerCase() } : {}) };
+        }),
+        ...(li.prep.email.pattern ? { pattern: li.prep.email.pattern } : {}),
+        ...(li.prep.email.basedOn ? { basedOn: li.prep.email.basedOn } : {}),
+        sourceUrl: state.page.url,
+      },
+    });
+    li.outcome = res;
+    for (const r of res.results) if (r.outcome === 'added') li.ticked.delete(r.linkedinUrl);
+    li.busy = false;
+    await liPrepare();
+    liPoll(res.results.filter((r) => r.outcome === 'added' && r.email).map((r) => r.email));
+    return;
+  } catch (e) {
+    li.error = message(e);
+  }
+  li.busy = false;
+  renderMain();
+}
+
+function liOutcome(res) {
+  const added = res.results.filter((r) => r.outcome === 'added').length;
+  const lines = [`Added ${added} ${added === 1 ? 'person' : 'people'} to ${res.company.name}. They are in its Employees / POCs and in Contacts.`];
+  if (res.queued) lines.push(`${res.queued} email${res.queued === 1 ? '' : 's'} sent to the Email Verifier.`);
+  return lines.join(' ');
+}
+
+function linkedinSection(scanning) {
+  const me = state.conn.me;
+  const sec = h('section', { 'aria-labelledby': 'li-h' }, h('h2', { id: 'li-h' }, 'People on this LinkedIn page'));
+  if (scanning || !state.page) {
+    sec.append(h('p', { class: 'muted' }, 'Reading the page…'));
+    return sec;
+  }
+  const li = liState();
+  const page = state.page;
+  sec.append(h('p', { class: 'muted small' }, 'SampForce reads only this page, and saves only the people you tick. Nothing is taken from LinkedIn in the background.'));
+  if (!page.people.length) {
+    sec.append(h('p', {}, LI_EMPTY[page.kind] ?? LI_EMPTY.other), h('button', { type: 'button', onclick: scan }, 'Read the page again'));
+    return sec;
+  }
+  if (!li.prep && !li.busy && !li.error) {
+    li.busy = true;
+    globalThis.queueMicrotask(() => liPrepare());
+  }
+  if (li.error) sec.append(alertBox('error', li.error));
+  const prep = li.prep;
+  if (!prep) {
+    sec.append(li.busy ? h('p', { class: 'muted' }, 'Looking them up in SampForce…') : h('button', { type: 'button', onclick: () => liPrepare() }, 'Try again'));
+    return sec;
+  }
+  if (!me?.linkedin?.canAdd || !prep.canAdd) sec.append(h('p', { class: 'muted small' }, 'Your role can look people up but not add employees to companies.'));
+
+  // ─ The company they go to ─
+  const options = [...prep.suggestions];
+  if (prep.company && !options.some((c) => c.id === prep.company.id)) options.unshift(prep.company);
+  for (const c of li.found ?? []) if (!options.some((o) => o.id === c.id)) options.push(c);
+  const label = (c) => `${c.leadNumber ? `${c.leadNumber} ` : ''}${c.name}${c.domain ? ` (${c.domain})` : ''}`;
+  const pick = h('select', { id: 'li-company' }, h('option', { value: '' }, options.length ? 'Choose a company' : 'No matching company yet'), options.map((c) => h('option', { value: c.id, selected: c.id === li.companyId }, label(c))));
+  pick.addEventListener('change', () => {
+    li.companyId = pick.value || null;
+    li.pattern = '';
+    li.domain = '';
+    if (li.companyId) liPrepare();
+    else renderMain();
+  });
+  sec.append(h('label', { for: 'li-company' }, 'Add them to company'), pick);
+  const why = prep.company?.reasons?.length ? `Matched by its ${prep.company.reasons.map((r) => (r === 'linkedin' ? 'LinkedIn page' : r === 'domain' ? 'website' : 'name')).join(' and ')}.` : '';
+  if (why && prep.company?.id === li.companyId) sec.append(h('p', { class: 'small muted' }, why));
+
+  const q = h('input', { id: 'li-q', type: 'text', value: li.q, placeholder: 'Company name or ID' });
+  q.addEventListener('input', () => (li.q = q.value));
+  q.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    liSearch();
+  });
+  sec.append(h('label', { for: 'li-q' }, 'Find another company in SampForce'), h('div', { class: 'row' }, h('div', { class: 'grow' }, q), h('button', { type: 'button', onclick: liSearch }, 'Search')));
+  if (li.found && !li.found.length) sec.append(h('p', { class: 'small muted' }, 'No company with that name.'));
+  const pageName = page.company?.name;
+  if (prep.canCreateCompany && pageName && !options.some((c) => c.name.toLowerCase() === pageName.toLowerCase())) {
+    sec.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', disabled: li.busy, onclick: () => liCreateCompany(pageName) }, `Create ${pageName} in SampForce`)));
+  }
+
+  // ─ How their emails are built ─
+  const em = prep.email;
+  if (li.companyId) {
+    const box = h('div', { class: 'small', style: 'margin-top:10px' });
+    if (em.pattern && em.domain) {
+      box.append(h('p', { class: 'small' }, `Emails are built as ${em.pattern.replace(/[{}]/g, '')}@${em.domain}${em.basedOn ? `, learned from ${em.basedOn}` : em.patternSource === 'chosen' ? ' (your choice)' : ''}. They are not on LinkedIn, so check them before you rely on them.`));
+    } else {
+      box.append(h('p', { class: 'small' }, em.domain ? `SampForce does not know how ${prep.company?.name ?? 'this company'} writes email addresses yet. Choose a pattern, or save one real address for an employee in SampForce first.` : 'This company has no website or email domain in SampForce. Enter its email domain and choose a pattern to build addresses.'));
+    }
+    const pat = h('select', { id: 'li-pattern' }, h('option', { value: '' }, em.patternSource === 'detected' ? 'As learned' : 'Choose a pattern'), PATTERNS.map((p) => h('option', { value: p, selected: p === (li.pattern || (em.patternSource === 'chosen' ? em.pattern : '')) }, p.replace(/[{}]/g, ''))));
+    const dom = h('input', { id: 'li-domain', type: 'text', value: li.domain || em.domain || '', placeholder: 'company.com' });
+    box.append(
+      h('div', { class: 'row' },
+        h('div', { class: 'grow' }, h('label', { for: 'li-pattern' }, 'Email pattern'), pat),
+        h('div', { class: 'grow' }, h('label', { for: 'li-domain' }, 'Email domain'), dom),
+      ),
+      h('div', { class: 'row end', style: 'margin-top:6px' }, h('button', { type: 'button', disabled: li.busy, onclick: () => { li.pattern = pat.value; li.domain = dom.value.trim().toLowerCase() === em.domain ? '' : dom.value.trim().toLowerCase(); li.edits.forEach((e) => delete e.email); liPrepare(); } }, 'Build emails')),
+    );
+    sec.append(box);
+  }
+
+  // ─ The people, none ticked until the person ticks them ─
+  const rows = prep.people.map((p, i) => {
+    const r = liRow(p);
+    const box = h('input', { type: 'checkbox', id: `li${i}`, checked: li.ticked.has(p.linkedinUrl), disabled: !!p.existing || !prep.canAdd });
+    box.addEventListener('change', () => {
+      if (box.checked) li.ticked.add(p.linkedinUrl);
+      else li.ticked.delete(p.linkedinUrl);
+      update();
+    });
+    const shown = page.people.find((x) => x.linkedinUrl === p.linkedinUrl);
+    const edit = (field) => (ev) => li.edits.set(p.linkedinUrl, { ...(li.edits.get(p.linkedinUrl) ?? {}), [field]: ev.target.value });
+    const title = h('input', { type: 'text', value: r.jobTitle, placeholder: 'Designation', 'aria-label': `Designation for ${p.fullName}`, oninput: edit('jobTitle') });
+    const email = h('input', { type: 'email', value: r.email, placeholder: 'Email (optional)', 'aria-label': `Email for ${p.fullName}`, oninput: edit('email') });
+    const status = liEmailChip(li.statuses[r.email.trim().toLowerCase()], r.email.trim());
+    const note = p.emailState === 'taken' ? 'The built address already belongs to someone in SampForce, so it is left out.' : p.emailState === 'missing_name' ? 'The pattern needs a last name, which this person does not show.' : null;
+    return {
+      p, box,
+      el: h('li', {},
+        box,
+        h('label', { for: `li${i}`, class: 'addr', style: 'margin:0;font-size:13px' }, p.fullName, p.existing ? h('span', { class: 'chip ok' }, 'Already in SampForce') : null, status),
+        h('div', { class: 'name' },
+          p.existing
+            ? p.existing.visible
+              ? h('a', { href: `${state.conn.baseUrl}/app/contacts/${p.existing.id}`, target: '_blank', rel: 'noopener', class: 'small' }, `Open ${p.existing.name}${p.existing.company ? ` at ${p.existing.company.name}` : ''} in SampForce`)
+              : h('span', { class: 'small muted' }, `Saved as ${p.existing.name}${p.existing.company ? ` at ${p.existing.company.name}` : ''} by a colleague.`)
+            : [title, h('div', { style: 'margin-top:4px' }, email)],
+          shown?.headline ? h('p', { class: 'small muted', style: 'margin:4px 0 0' }, shown.headline) : null,
+          note && !p.existing ? h('p', { class: 'small muted', style: 'margin:4px 0 0' }, note) : null,
+        ),
+      ),
+    };
+  });
+  sec.append(h('p', { class: 'small' }, `${prep.people.length} ${prep.people.length === 1 ? 'person' : 'people'} on this page. Tick the ones you want.`), h('ul', { class: 'people', 'aria-label': 'People on this page' }, rows.map((x) => x.el)));
+
+  const out = h('div');
+  if (li.outcome) {
+    out.append(alertBox('success', liOutcome(li.outcome)));
+    const notes = li.outcome.results.filter((r) => r.outcome !== 'added');
+    if (notes.length) out.append(h('ul', { class: 'log small', 'aria-label': 'Not added' }, notes.map((r) => h('li', {}, `${r.name}: ${r.message ?? 'not added'}`))));
+  }
+  const check = h('button', { type: 'button', onclick: liCheck });
+  const add = h('button', { class: 'primary', type: 'button', onclick: liAdd });
+  const company = options.find((c) => c.id === li.companyId);
+  function update() {
+    const chosen = liChosen();
+    const withEmail = chosen.filter((p) => liRow(p).email.trim()).length;
+    check.textContent = li.checking ? 'Checking emails…' : withEmail ? `Check ${withEmail} email${withEmail === 1 ? '' : 's'}` : 'Check emails';
+    check.disabled = !withEmail || li.checking || li.busy;
+    check.hidden = !me?.linkedin?.canAdd;
+    add.textContent = !chosen.length ? 'Tick people to add' : !company ? 'Choose a company first' : `Add ${chosen.length} to ${company.name}`;
+    add.disabled = !chosen.length || !company || li.busy || !prep.canAdd;
+  }
+  update();
+  sec.append(out, h('div', { class: 'row end' }, h('button', { type: 'button', onclick: scan }, 'Read the page again'), check, add));
   return sec;
 }
 
@@ -602,7 +929,7 @@ async function disconnect() {
   // End the connection in SampForce too; if SampForce cannot be reached, it still lapses on its own.
   await call('/extension/disconnect', { method: 'POST' }).catch(() => {});
   await chrome.storage.local.remove(['token', 'me', 'autoCapture']);
-  state = { conn: null, page: null, lookup: null, error: null, result: null, busy: false, prospects: null };
+  state = { conn: null, page: null, lookup: null, error: null, result: null, busy: false, prospects: null, li: null };
   renderConnect();
 }
 
