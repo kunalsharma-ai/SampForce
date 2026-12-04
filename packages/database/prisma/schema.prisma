@@ -7393,6 +7393,8 @@ model DiscoveryProfile {
   sizes           String[]
   foundedFrom     Int?      @map("founded_from")
   foundedTo       Int?      @map("founded_to")
+  /// Who the companies serve (ADR 0119): a company must mention one, when any are chosen.
+  audiences       String[]  @default([])
   includeKeywords String[]  @map("include_keywords")
   excludeKeywords String[]  @map("exclude_keywords")
   requireWebsite  Boolean   @default(true) @map("require_website")
