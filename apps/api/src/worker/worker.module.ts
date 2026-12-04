@@ -23,11 +23,12 @@ import { CompanyClosureService } from '../tenants/company-closure.service';
 import { MyOrganizationModule } from '../my-organization/my-organization.module';
 import { LearningModule } from '../learning/learning.module';
 import { EmailVerifierModule } from '../email-verifier/email-verifier.module';
+import { CompanyDiscoveryModule } from '../company-discovery/company-discovery.module';
 import { WorkerService } from './worker.service';
 
 /** The background loop over every queue (Phase 3 automation plus Phase 4 queued agent runs). */
 @Module({
-  imports: [ConsoleNotificationsModule, OperatorModule, AppsModule, AutomationModule, AiModule, CommercialModule, RevenueModule, BillingModule, SequencesModule, IntelligenceModule, GamificationModule, WebsiteEnquiriesModule, ProspectsModule, MobileModule, CrmModule, MyOrganizationModule, LearningModule, EmailVerifierModule],
+  imports: [ConsoleNotificationsModule, OperatorModule, AppsModule, AutomationModule, AiModule, CommercialModule, RevenueModule, BillingModule, SequencesModule, IntelligenceModule, GamificationModule, WebsiteEnquiriesModule, ProspectsModule, MobileModule, CrmModule, MyOrganizationModule, LearningModule, EmailVerifierModule, CompanyDiscoveryModule],
   providers: [WorkerService, CrmRemindersService, CompanyLogosService, CompanyEnrichmentService, HunterClient, NotificationsService, CompanyClosureService],
   exports: [WorkerService],
 })

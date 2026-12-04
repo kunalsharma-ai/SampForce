@@ -8,6 +8,7 @@ import { OrgExpiryRemindersService } from '../my-organization/org-expiry-reminde
 import { LearningRemindersService } from '../learning/reminders.service';
 import { CompanyLogosService } from '../crm/company-logos.service';
 import { EmailVerifierService } from '../email-verifier/email-verifier.service';
+import { CompanyDiscoveryService } from '../company-discovery/company-discovery.service';
 import { CompanyEnrichmentService } from '../crm/company-enrichment.service';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { AiRunner } from '../ai/ai-runner.service';
@@ -78,6 +79,8 @@ export interface WorkerTick {
   autofills: number;
   /** Addresses checked by the Email Verifier (ADR 0110). */
   emailChecks: number;
+  /** Company Discovery background refills started (ADR 0119). */
+  discoveryRefills: number;
   /** Phone notifications sent through Expo (ADR 0072, M8). */
   pushes: number;
   /** Closed companies whose 30 days passed, erased (workspace redesign W7). */
@@ -137,6 +140,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     private readonly cadence: FollowUpCadenceService,
     private readonly logos: CompanyLogosService,
     private readonly emailChecks: EmailVerifierService,
+    private readonly discovery: CompanyDiscoveryService,
     private readonly autofill: CompanyEnrichmentService,
     private readonly pushes: MobilePushService,
     private readonly closures: CompanyClosureService,
@@ -217,6 +221,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const autofills = await this.autofill.runDue();
     // New addresses anywhere in the CRM are queued first, so they are checked in the same pass (ADR 0110).
     const emailChecks = (await this.emailChecks.discover()) + (await this.emailChecks.runDue());
+    const discoveryRefills = this.discovery.runDue();
     // After everything that notifies, so a reminder written in this pass reaches phones in the same pass.
     const pushes = await this.pushes.sendDue();
     const erasures = await this.closures.eraseDue();
@@ -240,7 +245,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       // The Overview's KPI values for today (C5b), once a day.
       await this.overview.snapshot();
     }
-    return { teamApprovals, deletedItemsPurged, events, executions, deliveries, approvalsExpired, syncs, aiRuns, contracts, health, billing, sequences, badges, websiteEnquiries, prospectImports, reminders, cadenceMoves, logos, autofills, emailChecks, pushes, erasures, consoleNotifications, clientHealth, sampbidxChat, taskPlans, recognition, orgDocuments, learningReminders };
+    return { teamApprovals, deletedItemsPurged, events, executions, deliveries, approvalsExpired, syncs, aiRuns, contracts, health, billing, sequences, badges, websiteEnquiries, prospectImports, reminders, cadenceMoves, logos, autofills, emailChecks, discoveryRefills, pushes, erasures, consoleNotifications, clientHealth, sampbidxChat, taskPlans, recognition, orgDocuments, learningReminders };
   }
 
   /** Runs ticks until the queues are idle (tests and the "run now" paths use this). */
@@ -262,5 +267,6 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     await this.logos.settle();
     await this.autofill.settle();
     await this.emailChecks.settle();
+    await this.discovery.settle();
   }
 }

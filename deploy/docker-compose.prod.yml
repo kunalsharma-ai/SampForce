@@ -45,6 +45,8 @@ x-app-env: &app-env
   PUBLIC_WEB_URL: https://${DOMAIN:?set DOMAIN in .env}
   WEB_ORIGINS: ${WEB_ORIGINS:-https://${DOMAIN}}
   METRICS_PORT: '9464'
+  # Company Discovery's web search (ADR 0119): the SearXNG server below. An organisation can set its own address instead.
+  SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
   # The JavaScript heap stays near 130 MB in use; the cap makes Node collect garbage before taking more.
   NODE_OPTIONS: --max-old-space-size=${NODE_HEAP_MB:-768}
 
@@ -164,6 +166,25 @@ services:
       timeout: 3s
       retries: 3
       start_period: 20s
+
+  # Free web search for Company Discovery (ADR 0119): a private SearXNG that only the API and the worker reach. It asks
+  # public search engines and answers in JSON (searxng/settings.yml). Nothing else uses it; stop it to turn web search off.
+  searxng:
+    image: searxng/searxng:2026.11.17-b99cf7496
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    security_opt: ['no-new-privileges:true']
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+      # Falls back to a value from the database password on servers set up before this line existed.
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-${SAMPFORCE_APP_PASSWORD}}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    mem_limit: ${SEARXNG_MEMORY_LIMIT:-256m}
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
 
   # Public entry point: HTTPS with automatic certificates, /api/v1/* to the API, everything else to the web app.
   caddy:

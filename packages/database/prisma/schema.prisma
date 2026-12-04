@@ -635,6 +635,11 @@ model Tenant {
   companyFiles             CompanyFile[]
   companyLogos             CompanyLogo[]
   emailChecks              EmailCheck[]
+  discoveryProfiles        DiscoveryProfile[]
+  discoveredCompanies      DiscoveredCompany[]
+  discoveryOptions         DiscoveryOption[]
+  discoveryUsage           DiscoveryUsage[]
+  discoverySettings        DiscoverySettings?
   trackedEmails            TrackedEmail[]
   trackedEmailEvents       TrackedEmailEvent[]
   emailTrackingSettings    EmailTrackingSettings?
@@ -7369,4 +7374,146 @@ model EmailCommEvent {
   @@index([accountId, at])
   @@index([connectionId, at])
   @@map("email_comm_events")
+}
+
+/// Company Discovery (ADR 0119): a person's saved search for fresh companies. Private to its owner.
+model DiscoveryProfile {
+  id              String    @id @default(uuid()) @map("_id")
+  tenantId        String    @map("tenant_id")
+  userId          String    @map("user_id")
+  name            String
+  industries      String[]
+  services        String[]
+  /// ISO 3166-1 alpha-2 codes.
+  countries       String[]
+  regions         String[]
+  states          String[]
+  cities          String[]
+  sizes           String[]
+  foundedFrom     Int?      @map("founded_from")
+  foundedTo       Int?      @map("founded_to")
+  includeKeywords String[]  @map("include_keywords")
+  excludeKeywords String[]  @map("exclude_keywords")
+  requireWebsite  Boolean   @default(true) @map("require_website")
+  sources         String[]
+  autoRefill      Boolean   @default(true) @map("auto_refill")
+  /// Where each search of the plan has got to: { "<query key>": { "next": page or offset, "done": bool } }.
+  cursor          Json      @default("{}")
+  /// Every search the filters allow has been run.
+  exhausted       Boolean   @default(false)
+  lastSearchAt    DateTime? @map("last_search_at")
+  /// When the worker may next refill this profile on its own.
+  nextRefillAt    DateTime? @map("next_refill_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  companies DiscoveredCompany[]
+
+  @@index([tenantId, userId])
+  @@index([nextRefillAt])
+  @@map("discovery_profiles")
+}
+
+/// A company Company Discovery found (ADR 0119). Kept for good, whatever its status, so it is never suggested twice.
+model DiscoveredCompany {
+  id           String    @id @default(uuid()) @map("_id")
+  tenantId     String    @map("tenant_id")
+  profileId    String    @map("profile_id")
+  userId       String    @map("user_id")
+  name         String
+  /// companyNameKey(name).
+  nameKey      String    @map("name_key")
+  /// "d:<domain>" when there is a website, else "n:<name key>": one company per organisation.
+  uniqueKey    String    @map("unique_key")
+  website      String?
+  domain       String?
+  country      String?
+  state        String?
+  city         String?
+  industry     String?
+  description  String?
+  foundedYear  Int?      @map("founded_year")
+  employees    Int?
+  size         String?
+  matched      String[]
+  score        Int       @default(0)
+  source       String
+  sourceUrl    String?   @map("source_url")
+  /// The source's own id: a Wikidata item, an LEI, an OpenStreetMap element.
+  sourceRef    String?   @map("source_ref")
+  /// NEW, CONVERTED, DISMISSED or IN_CRM.
+  status       String    @default("NEW")
+  companyId    String?   @map("company_id")
+  decidedAt    DateTime? @map("decided_at")
+  decidedById  String?   @map("decided_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profile DiscoveryProfile @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, uniqueKey])
+  @@index([tenantId, nameKey])
+  @@index([profileId, status, score])
+  @@index([tenantId, userId, createdAt])
+  @@map("discovered_companies")
+}
+
+/// A filter option a person added, renamed or hid (ADR 0119). Private to its owner.
+model DiscoveryOption {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @map("tenant_id")
+  userId    String   @map("user_id")
+  /// industry, service, region, state, city or keyword.
+  kind      String
+  label     String
+  /// The ready-made option this row renames or hides; null for one the person added.
+  builtIn   String?  @map("built_in")
+  hidden    Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenantId, userId, kind])
+  @@map("discovery_options")
+}
+
+/// Look-ups sent to each Company Discovery source per day, for the organisation's daily limits (ADR 0119).
+model DiscoveryUsage {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @map("tenant_id")
+  /// YYYY-MM-DD (UTC).
+  day       String
+  source    String
+  queries   Int      @default(0)
+  found     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, day, source])
+  @@map("discovery_usage")
+}
+
+/// The organisation's Company Discovery settings (ADR 0119): web search addresses, keys and daily limits.
+model DiscoverySettings {
+  id                 String   @id @default(uuid()) @map("_id")
+  tenantId           String   @unique @map("tenant_id")
+  searxngUrl         String?  @map("searxng_url")
+  googleKeyEncrypted String?  @map("google_key_encrypted")
+  googleKeyHint      String?  @map("google_key_hint")
+  googleCx           String?  @map("google_cx")
+  /// { source: look-ups a day }.
+  limits             Json     @default("{}")
+  companiesPerDay    Int?     @map("companies_per_day")
+  updatedById        String?  @map("updated_by_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("discovery_settings")
 }
