@@ -203,6 +203,8 @@ export interface ExtensionLinkedinAddResult {
   }[];
   /** Addresses sent to the Email Verifier. */
   queued: number;
+  /** Addresses already checked in the panel, whose result was kept. */
+  checked: number;
 }
 
 export const extensionEmailListSchema = z.object({

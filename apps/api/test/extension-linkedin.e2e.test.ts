@@ -135,7 +135,8 @@ describe('browser extension: people from LinkedIn', () => {
         .expect(200)
     ).body;
     expect(res.company).toEqual({ id: acmeId, name: 'Acme Panels Pvt. Ltd.' });
-    expect(res.queued).toBe(1);
+    // Ravi's address was checked a moment ago: the result is kept on the new employee instead of a second check.
+    expect(res).toMatchObject({ queued: 0, checked: 1 });
     const [ravi, priya, meera] = res.results;
     expect(ravi).toMatchObject({ name: 'Ravi Kumar', outcome: 'added', email: 'ravi.kumar@acme.test' });
     expect(priya).toMatchObject({ name: 'Priya Sharma', outcome: 'added', email: null });
@@ -144,6 +145,7 @@ describe('browser extension: people from LinkedIn', () => {
     expect(meera.message).toContain('Meera Iyer at Globex Research');
 
     const saved = (await http.get(`/contacts/${ravi.contactId}`).expect(200)).body;
+    expect(saved.emailStatus).toBe('valid');
     expect(saved).toMatchObject({ firstName: 'Ravi', lastName: 'Kumar', jobTitle: 'Project Manager', email: 'ravi.kumar@acme.test', linkedinUrl: 'https://www.linkedin.com/in/ravi-kumar-12ab', company: { id: acmeId } });
     expect(saved.remarks).toContain('Added from LinkedIn with the SampForce browser extension');
     expect(saved.remarks).toContain(PAGE);

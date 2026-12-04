@@ -243,9 +243,18 @@ export class LinkedinService {
       }
     }
 
-    // Built addresses go to the Email Verifier, marked as built from the pattern.
+    // Addresses checked in the panel keep their result on the new employees; the rest go to the Email Verifier.
+    // Both are marked as built from the company's pattern.
+    let checked: string[] = [];
+    let queued: string[] = [];
     if (saved.length) {
-      await this.prisma.run(auth, (tx) => this.verifier.enqueue(tx, auth, saved, input.pattern ? { pattern: input.pattern, from: input.basedOn ?? null } : undefined));
+      const guess = input.pattern ? { pattern: input.pattern, from: input.basedOn ?? null } : undefined;
+      await this.prisma.run(auth, async (tx) => {
+        checked = await this.verifier.copyKnownStatus(tx, auth.tenantId, saved);
+        if (guess && checked.length) await this.verifier.markGuessed(tx, auth, checked, guess);
+        queued = saved.filter((e) => !checked.includes(e));
+        if (queued.length) await this.verifier.enqueue(tx, auth, queued, guess);
+      });
     }
     await this.prisma.run(auth, (tx) =>
       this.audit.record(tx, {
@@ -254,7 +263,7 @@ export class LinkedinService {
         meta,
       }),
     );
-    return { company, results, queued: saved.length };
+    return { company, results, queued: queued.length, checked: checked.length };
   }
 
   /** Checks addresses now (the panel's Check emails button), before or after saving. */

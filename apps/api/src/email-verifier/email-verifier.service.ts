@@ -430,6 +430,22 @@ export class EmailVerifierService {
     await this.mirror(tx, tenantId, email, o.status);
   }
 
+  /**
+   * Copies the verifier's known result to records just saved with these addresses (the extension checks an address
+   * before the employee exists). Returns the addresses that had a result; the rest still need a check.
+   */
+  async copyKnownStatus(tx: TenantTx, tenantId: string, emails: string[]): Promise<string[]> {
+    const checks = await this.checksFor(tx, tenantId, emails);
+    const known: string[] = [];
+    for (const email of emails) {
+      const status = checks.get(email)?.status;
+      if (!isVerifierStatus(status)) continue;
+      await this.mirror(tx, tenantId, email, status);
+      known.push(email);
+    }
+    return known;
+  }
+
   private async mirror(tx: TenantTx, tenantId: string, email: string, status: EmailStatus): Promise<void> {
     await tx.contact.updateMany({ where: { tenantId, ...LIVE, email: { equals: email, mode: 'insensitive' } }, data: { emailStatus: status } });
     await tx.lead.updateMany({ where: { tenantId, ...LIVE, email: { equals: email, mode: 'insensitive' } }, data: { emailStatus: status } });

@@ -70,12 +70,18 @@ async function post(app: Page, path: string, data: object): Promise<{ id: string
 }
 
 /** Opens the panel for a LinkedIn page, connecting it the first time. */
-async function panelFor(path: string, code: string): Promise<Page> {
+async function panelFor(path: string, code: string, fresh = false): Promise<Page> {
   const url = `http://www.linkedin.com:${port}${path}`;
   const tab = await context.newPage();
   await tab.goto(url);
   const panel = await context.newPage();
   await panel.goto(`chrome-extension://${extensionId}/panel.html?tab=${await tabIdFor(url)}`);
+  // The extension keeps its connection between tests: connect it to this test's workspace.
+  await expect(panel.getByRole('heading', { name: 'Connect to SampForce' }).or(panel.getByRole('button', { name: 'Disconnect' }))).toBeVisible();
+  if (fresh && (await panel.getByRole('button', { name: 'Disconnect' }).isVisible())) {
+    await panel.getByRole('button', { name: 'Disconnect' }).click();
+    await expect(panel.getByRole('heading', { name: 'Connect to SampForce' })).toBeVisible();
+  }
   if (await panel.getByLabel('Connection code').isVisible().catch(() => false)) {
     await panel.getByLabel('Your SampForce address').fill('http://localhost:3000');
     await panel.getByLabel('Connection code').fill(code);
@@ -103,7 +109,7 @@ test('adds only the people ticked on LinkedIn as employees, with emails built an
   const code = (await app.getByTestId('extension-code').textContent())!.trim();
 
   // ─ The company's People tab ─
-  const panel = await panelFor('/company/acme-panels/people/', code);
+  const panel = await panelFor('/company/acme-panels/people/', code, true);
   const section = panel.getByRole('region', { name: 'People on this LinkedIn page' });
   await expect(section.getByText('4 people on this page. Tick the ones you want.')).toBeVisible();
   await expect(section.getByLabel('Add them to company')).toHaveValue(acme.id);
@@ -133,14 +139,14 @@ test('adds only the people ticked on LinkedIn as employees, with emails built an
   // The person can clear an address the check refused; Priya is still added, without it.
   await section.getByLabel('Email for Priya Sharma').fill('');
   await section.getByRole('button', { name: 'Add 2 to Acme Panels' }).click();
-  await expect(section.getByRole('status').filter({ hasText: 'Added 2 people to Acme Panels. They are in its Employees / POCs and in Contacts. 1 email sent to the Email Verifier.' })).toBeVisible();
+  await expect(section.getByRole('status').filter({ hasText: 'Added 2 people to Acme Panels. They are in its Employees / POCs and in Contacts. 1 checked email kept with its result.' })).toBeVisible();
   await expect(section.getByRole('checkbox', { name: /Ravi Kumar.*Already in SampForce/ })).toBeDisabled();
   await shot(panel, '03-added');
 
   const contacts = await (await app.request.get(`/api/v1/contacts?companyId=${acme.id}&pageSize=50`)).json();
   const byName = Object.fromEntries(contacts.items.map((c: { firstName: string }) => [c.firstName, c]));
   expect(Object.keys(byName).sort()).toEqual(['Jane', 'Priya', 'Ravi']);
-  expect(byName.Ravi).toMatchObject({ lastName: 'Kumar', jobTitle: 'Project Manager', email: 'ravi.kumar@acme.test', linkedinUrl: 'https://www.linkedin.com/in/ravi-kumar-12ab' });
+  expect(byName.Ravi).toMatchObject({ emailStatus: 'valid', lastName: 'Kumar', jobTitle: 'Project Manager', email: 'ravi.kumar@acme.test', linkedinUrl: 'https://www.linkedin.com/in/ravi-kumar-12ab' });
   expect(byName.Priya).toMatchObject({ lastName: 'Sharma', jobTitle: 'VP Marketing & Insights', email: null });
 
   // The same people in SampForce: under the company, and in Contacts.
@@ -177,9 +183,10 @@ test('picks a pattern for a company SampForce has no emails for, and creates a m
   await app.getByRole('button', { name: 'Create connection code' }).click();
   const code = (await app.getByTestId('extension-code').textContent())!.trim();
 
-  const panel = await panelFor('/company/acme-panels/people/', code);
+  const panel = await panelFor('/company/acme-panels/people/', code, true);
   const section = panel.getByRole('region', { name: 'People on this LinkedIn page' });
   await expect(section.getByLabel('Add them to company')).toHaveValue('');
+  await section.getByRole('checkbox', { name: /Arjun Mehta/ }).check();
   await expect(section.getByRole('button', { name: 'Choose a company first' })).toBeDisabled();
   await section.getByRole('button', { name: 'Create Acme Panels in SampForce' }).click();
   await expect(section.getByLabel('Add them to company')).not.toHaveValue('');

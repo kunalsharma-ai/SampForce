@@ -577,6 +577,7 @@ async function liAdd() {
 function liOutcome(res) {
   const added = res.results.filter((r) => r.outcome === 'added').length;
   const lines = [`Added ${added} ${added === 1 ? 'person' : 'people'} to ${res.company.name}. They are in its Employees / POCs and in Contacts.`];
+  if (res.checked) lines.push(`${res.checked} checked email${res.checked === 1 ? '' : 's'} kept with ${res.checked === 1 ? 'its' : 'their'} result.`);
   if (res.queued) lines.push(`${res.queued} email${res.queued === 1 ? '' : 's'} sent to the Email Verifier.`);
   return lines.join(' ');
 }
