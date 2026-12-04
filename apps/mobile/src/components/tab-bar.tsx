@@ -81,7 +81,7 @@ function TabButton({ label, focused, badge, icon, compact, onPress, onLongPress 
           </View>
         ) : null}
       </View>
-      <Text numberOfLines={1} style={[styles.label, { color: focused ? th.primaryText : th.muted, fontSize: compact ? 10 : 11, fontWeight: focused ? '800' : '600' }]}>
+      <Text numberOfLines={2} style={[styles.label, { textAlign: 'center', lineHeight: compact ? 12 : 13 }, { color: focused ? th.primaryText : th.muted, fontSize: compact ? 10 : 11, fontWeight: focused ? '800' : '600' }]}>
         {label}
       </Text>
     </Pressable>
