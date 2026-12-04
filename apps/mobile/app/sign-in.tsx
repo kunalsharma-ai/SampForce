@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { SampForceLogo, SampForceMark } from '../src/components/brand';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -155,21 +156,15 @@ export default function SignIn() {
             <Enter>
               <LinearGradient colors={hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
                 <View style={styles.brandRow}>
-                  {look?.logoDataUrl ? (
-                    <Image source={{ uri: look.logoDataUrl }} style={styles.logoImage} accessibilityIgnoresInvertColors aria-hidden />
+                  {look && (look.logoDataUrl || look.appName !== 'SampForce') ? (
+                    <>
+                      {look.logoDataUrl ? <Image source={{ uri: look.logoDataUrl }} style={styles.logoImage} accessibilityIgnoresInvertColors aria-hidden /> : <SampForceMark size={36} />}
+                      <Text style={styles.brand} numberOfLines={1}>
+                        {look.appName}
+                      </Text>
+                    </>
                   ) : (
-                    <LinearGradient colors={th.gradient} style={styles.logo}>
-                      <Ionicons aria-hidden name="flash" size={18} color="#FFFFFF" />
-                    </LinearGradient>
-                  )}
-                  {look && look.appName !== 'SampForce' ? (
-                    <Text style={styles.brand} numberOfLines={1}>
-                      {look.appName}
-                    </Text>
-                  ) : (
-                    <Text style={styles.brand}>
-                      Samp<Text style={{ color: mix(th.primary, '#FFFFFF', 0.45) }}>Force</Text>
-                    </Text>
+                    <SampForceLogo height={46} tone="onDark" />
                   )}
                 </View>
                 <SceneGreeting variant={variant} />

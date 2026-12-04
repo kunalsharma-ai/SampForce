@@ -7,6 +7,7 @@ import { t } from '../lib/i18n';
 import { usePhoto } from '../lib/photos';
 import { useTheme } from '../lib/session';
 import { alpha } from '../lib/theme';
+import { SampForceMark, SampForcePulse } from './brand';
 import { Aurora, Enter, GradientButton, GradientIcon, Illustration, PressScale, Shimmer } from './fx';
 
 /**
@@ -185,7 +186,7 @@ export function Loading() {
   const th = useTheme();
   return (
     <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel={t('Loading')}>
-      <ActivityIndicator color={th.primary} aria-hidden importantForAccessibility="no-hide-descendants" />
+      <SampForcePulse size={40} />
       {[0, 1, 2].map((i) => (
         <View key={i} style={[styles.card, { backgroundColor: th.glass, borderColor: th.border, alignSelf: 'stretch' }]}>
           <Shimmer height={18} width="55%" />
@@ -223,12 +224,12 @@ export function Avatar({ name, photoUrl, size = 40, label }: { name: string; pho
   );
 }
 
-/** The organisation's logo, or its initials when it has none. */
-export function BrandMark({ name, logo, size = 32, color }: { name: string; logo: string | null; size?: number; color: string }) {
+/** The organisation's own logo when the Super Workspace set one, otherwise the SampForce logo mark. */
+export function BrandMark({ logo, size = 32 }: { name: string; logo: string | null; size?: number; color?: string }) {
   if (logo) return <Image source={{ uri: logo }} accessibilityIgnoresInvertColors style={{ width: size, height: size, borderRadius: 6, backgroundColor: '#FFFFFF' }} resizeMode="contain" />;
   return (
-    <View style={{ width: size, height: size, borderRadius: 6, borderWidth: 1, borderColor: color, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color, fontWeight: '700', fontSize: size * 0.4 }}>{initials(name)}</Text>
+    <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+      <SampForceMark size={size * 0.86} />
     </View>
   );
 }

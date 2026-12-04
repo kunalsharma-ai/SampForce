@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { t } from '../lib/i18n';
 import { useController, useLook, useSession, useTheme } from '../lib/session';
+import { SampForceLogo } from './brand';
 import { Aurora, Enter, GradientButton, GradientIcon } from './fx';
 import { Button } from './ui';
 
@@ -68,6 +69,7 @@ export function AppLock() {
       <View style={styles.body}>
         <Enter>
           <View style={{ alignItems: 'center', gap: 14 }}>
+            <SampForceLogo height={44} />
             <GradientIcon name="finger-print" size={88} />
             <Text accessibilityRole="header" style={[styles.title, { color: th.text }]}>
               {t('SampForce is locked')}

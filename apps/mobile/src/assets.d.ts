@@ -3,3 +3,9 @@ declare module '*.wav' {
   const asset: number;
   export default asset;
 }
+
+/** Bundled images (the SampForce logo) resolve to an asset id for <Image source>. */
+declare module '*.png' {
+  const asset: number;
+  export default asset;
+}
