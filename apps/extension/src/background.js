@@ -37,6 +37,8 @@ async function autoCapture(tabId, url) {
     return;
   }
   if (!/^https?:$/.test(page.protocol) || page.origin === conn.baseUrl) return;
+  // Never on LinkedIn: people there are added only by hand, the ones the person ticks (ADR 0120).
+  if (/(^|\.)linkedin\.com$/i.test(page.hostname)) return;
   if (!(await chrome.permissions.contains({ origins: [`${page.origin}/*`] }))) return;
 
   const key = page.origin + page.pathname;

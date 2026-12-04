@@ -10,7 +10,8 @@ export const EXTENSION_TOKEN_PREFIX = 'dfx_';
 export const EXTENSION_TOKEN_DAYS = 90;
 export const MAX_EXTENSION_TOKENS = 5;
 /** What an extension token can do, at most. The person's role still has to allow each one. */
-export const EXTENSION_SCOPES = ['leads:read', 'leads:write', 'contacts:read', 'companies:read', 'sequences:read', 'sequences:write', 'prospects:read', 'prospects:write', 'prospects:search'] as const;
+// contacts:write and companies:write: adding people from LinkedIn to a company (ADR 0120); the routes are under /extension.
+export const EXTENSION_SCOPES = ['leads:read', 'leads:write', 'contacts:read', 'contacts:write', 'companies:read', 'companies:write', 'sequences:read', 'sequences:write', 'prospects:read', 'prospects:write', 'prospects:search'] as const;
 export const EXTENSION_USER_AGENT = 'SampForce browser extension';
 
 /**
@@ -86,6 +87,8 @@ export interface ExtensionMe {
   sequences: { id: string; name: string }[];
   /** Prospect discovery (Part 2): what this person's role allows from the extension. */
   prospects: { canRead: boolean; canSave: boolean; canSearch: boolean };
+  /** Adding people from LinkedIn pages to companies (ADR 0120). */
+  linkedin: { canAdd: boolean; canCreateCompany: boolean };
 }
 
 const email = z.string().trim().toLowerCase().email().max(254);

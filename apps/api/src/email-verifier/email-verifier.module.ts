@@ -10,6 +10,6 @@ import { EmailVerifierService } from './email-verifier.service';
   imports: [CrmModule],
   controllers: [EmailVerifierController, EmailPatternController],
   providers: [EmailChecker, EmailVerifierService, EmailPatternsService],
-  exports: [EmailVerifierService],
+  exports: [EmailVerifierService, EmailPatternsService],
 })
 export class EmailVerifierModule {}
