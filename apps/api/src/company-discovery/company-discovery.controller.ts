@@ -18,9 +18,9 @@ import {
 } from '@dealflow/types';
 import { z } from 'zod';
 import { Auth, type AuthContext, Meta, type RequestMeta, RequireFeature, RequirePermissions } from '../common/auth-context';
-import { NoPasswordConfirmation } from '../common/password-confirmation';
 import { ZodPipe } from '../common/zod.pipe';
 import { CompanyDiscoveryService } from './company-discovery.service';
+import { NoPasswordConfirmation } from '../common/password-confirmation';
 
 const uuid = new ParseUUIDPipe();
 const sourceSchema = z.object({ source: z.enum(DISCOVERY_SOURCES) });
