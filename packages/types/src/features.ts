@@ -39,6 +39,7 @@ export const FEATURE_KEYS = [
   'marketing',
   'campaigns',
   'website_enquiries',
+  'company_discovery',
   'meeting_intelligence',
   'voice_notes',
   // Intelligence
@@ -171,6 +172,7 @@ export const FEATURES: FeatureDef[] = [
   // ADR 0095: replaces Website visitors (ADR 0029, removed). The Console Admin switches it on for the organisation that
   // receives the company website's enquiries (Providers > Website enquiries does it when it names the workspace).
   { key: 'website_enquiries', group: 'Engage', label: 'Website enquiries', description: 'Every enquiry, download form, live chat enquiry, newsletter sign-up and review from your company website, in real time, with conversion into companies and employees.', defaultFrom: 'free', paths: ['/app/website-enquiries'], since: 6, optIn: true },
+  { key: 'company_discovery', group: 'Engage', label: 'Company discovery', description: 'Fresh companies that are not in your CRM yet, found from free public sources by your own industries, services, places and keywords, 20 at a time, converted into companies with one click.', defaultFrom: 'free', paths: ['/app/company-discovery'], since: 7 },
   { key: 'meeting_intelligence', group: 'Engage', label: 'Meeting recordings', description: 'Meeting recordings, transcripts and AI summaries.', defaultFrom: 'growth', paths: ['/app/meetings/records'] },
   { key: 'voice_notes', group: 'Engage', label: 'Voice to CRM', description: 'Voice notes turned into suggested CRM updates.', defaultFrom: 'professional', paths: [] },
 
@@ -245,7 +247,7 @@ export const FEATURES: FeatureDef[] = [
 ];
 
 /** The catalogue version this release writes with every plan list it saves (see FeatureDef.since). */
-export const FEATURE_CATALOG_VERSION = 6;
+export const FEATURE_CATALOG_VERSION = 7;
 
 /** Subfeatures of a feature, in catalogue order. */
 export function subfeaturesOf(feature: FeatureKey): FeatureKey[] {

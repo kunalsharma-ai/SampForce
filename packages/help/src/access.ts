@@ -75,6 +75,7 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.prospects': 'outreach',
   'page.prospectList': 'outreach',
   'page.websiteEnquiries': 'outreach',
+  'page.companyDiscovery': 'outreach',
   'page.marketing': 'outreach',
   'page.campaigns': 'outreach',
   'page.quotes': 'documents',
@@ -167,6 +168,7 @@ const GUIDE_RULES: Readonly<Partial<Record<HelpId, { permission?: Permission; le
   'page.prospects': { permission: 'prospects:read' },
   'page.prospectList': { permission: 'prospects:read' },
   'page.websiteEnquiries': { permission: 'enquiries:read', feature: 'website_enquiries' },
+  'page.companyDiscovery': { permission: 'companies:read', feature: 'company_discovery' },
 };
 
 /** The routes each page topic explains (`page.dealRecord` → `/app/deals/[id]`). */

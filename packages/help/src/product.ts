@@ -137,7 +137,7 @@ export const PRODUCT_BRIEFS: readonly ProductBrief[] = [
       ['Chat that also works on an office network without internet', 'Chat que funciona también en una red de oficina sin internet', 'Un chat qui marche aussi sur un réseau de bureau sans internet', 'Chat, der auch im Büronetz ohne Internet funktioniert', 'دردشة تعمل أيضًا على شبكة المكتب دون إنترنت'],
       ['Seen, typing and online status', 'Visto, escribiendo y en línea', 'Lu, en train d’écrire et en ligne', 'Gelesen, schreibt gerade und online', 'تمت المشاهدة ويكتب الآن ومتصل'],
     ]),
-  b('outreach', 'feature', 'outreach', { icon: 'send', tone: 6 }, ['sequences', 'email_templates', 'email_finder', 'prospect_lists', 'browser_extension', 'marketing', 'campaigns', 'website_enquiries'], ['page.sequences', 'page.finder', 'page.prospects', 'page.marketing', 'page.campaigns', 'page.websiteEnquiries'],
+  b('outreach', 'feature', 'outreach', { icon: 'send', tone: 6 }, ['sequences', 'email_templates', 'email_finder', 'prospect_lists', 'browser_extension', 'marketing', 'campaigns', 'website_enquiries', 'company_discovery'], ['page.sequences', 'page.finder', 'page.prospects', 'page.marketing', 'page.campaigns', 'page.websiteEnquiries', 'page.companyDiscovery'],
     ['Prospecting and outreach', 'Prospección y alcance', 'Prospection et campagnes', 'Akquise und Outreach', 'البحث عن العملاء والتواصل'],
     ['Find the right people and reach them', 'Encuentra a las personas adecuadas y llega a ellas', 'Trouvez les bonnes personnes et contactez-les', 'Die richtigen Personen finden und erreichen', 'اعثر على الأشخاص المناسبين وتواصل معهم'],
     [

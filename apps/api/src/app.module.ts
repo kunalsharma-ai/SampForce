@@ -42,6 +42,7 @@ import { SequencesModule } from './sequences/sequences.module';
 import { ExtensionModule } from './extension/extension.module';
 import { FinderModule } from './finder/finder.module';
 import { EmailVerifierModule } from './email-verifier/email-verifier.module';
+import { CompanyDiscoveryModule } from './company-discovery/company-discovery.module';
 import { EmailInsightsModule } from './email-insights/email-insights.module';
 import { GamificationModule } from './gamification/gamification.module';
 import { ProspectsModule } from './prospects/prospects.module';
@@ -128,6 +129,7 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     ExtensionModule,
     FinderModule,
     EmailVerifierModule,
+    CompanyDiscoveryModule,
     EmailInsightsModule,
     GamificationModule,
     WebsiteEnquiriesModule,

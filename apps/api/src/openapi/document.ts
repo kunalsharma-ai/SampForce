@@ -137,6 +137,11 @@ import {
   extensionTokenCreateSchema,
   finderSaveSchema,
   emailCheckSchema,
+  discoveryDecisionSchema,
+  discoveryOptionInputSchema,
+  discoveryOptionUpdateSchema,
+  discoveryProfileInputSchema,
+  discoverySettingsInputSchema,
   emailLookupSchema,
   emailPatternApplySchema,
   emailPatternPreviewSchema,
@@ -789,6 +794,24 @@ export function buildOpenApiDocument(): object {
   action('post', '/email-verifier/check', 'Email verifier', 'Check one address now: spelling, domain, mail server, mailbox (SMTP RCPT, nothing sent) and accept-all test (contacts:write)', emailCheckSchema);
   action('post', '/companies/{id}/email-pattern/preview', 'Email verifier', 'Learn the company’s address pattern from known employee addresses and show the address each employee without one would get (companies:read, contacts:read)', emailPatternPreviewSchema);
   action('post', '/companies/{id}/email-pattern/apply', 'Email verifier', 'Save the pattern’s addresses for the chosen employees, marked as guessed, and optionally queue them for checking (companies:read, contacts:write)', emailPatternApplySchema);
+  // ADR 0119: Company Discovery (free public sources, rule-based, no AI).
+  action('get', '/company-discovery/profiles', 'Company discovery', 'Your discovery profiles with their backlog counts (companies:read)');
+  action('post', '/company-discovery/profiles', 'Company discovery', 'Save a profile: industries, services, places, size, founding years, keywords and sources (companies:write)', discoveryProfileInputSchema);
+  action('put', '/company-discovery/profiles/{id}', 'Company discovery', 'Change a profile; changed search words start its searches again (companies:write)', discoveryProfileInputSchema);
+  action('delete', '/company-discovery/profiles/{id}', 'Company discovery', 'Delete a profile; its found companies are still never suggested again (companies:write)');
+  action('get', '/company-discovery/profiles/{id}/feed', 'Company discovery', 'The next 20 new companies, best match first, with today’s usage (companies:read)');
+  action('get', '/company-discovery/profiles/{id}/companies', 'Company discovery', 'Companies of a profile by status: NEW, CONVERTED, DISMISSED or IN_CRM (companies:read)');
+  action('post', '/company-discovery/profiles/{id}/search', 'Company discovery', 'Search the free sources for up to 20 more new companies, within the daily limits (companies:write)');
+  action('post', '/company-discovery/profiles/{id}/convert', 'Company discovery', 'Create the chosen companies in Companies; auto-fill then fills their details (companies:write)', discoveryDecisionSchema);
+  action('post', '/company-discovery/profiles/{id}/dismiss', 'Company discovery', 'Mark the chosen companies Not relevant (companies:write)', discoveryDecisionSchema);
+  action('post', '/company-discovery/profiles/{id}/restore', 'Company discovery', 'Put Not relevant companies back in the list (companies:write)', discoveryDecisionSchema);
+  action('get', '/company-discovery/options', 'Company discovery', 'Your filter options: ready-made ones (renamed or hidden) and your own (companies:read)');
+  action('post', '/company-discovery/options', 'Company discovery', 'Add a filter option, or rename or hide a ready-made one (companies:write)', discoveryOptionInputSchema);
+  action('put', '/company-discovery/options/{id}', 'Company discovery', 'Rename, hide or show one of your filter options (companies:write)', discoveryOptionUpdateSchema);
+  action('delete', '/company-discovery/options/{id}', 'Company discovery', 'Delete your own option, or restore a ready-made one (companies:write)');
+  action('get', '/company-discovery/settings', 'Company discovery', 'Web search set-up, daily limits and today’s usage (companies:read)');
+  action('put', '/company-discovery/settings', 'Company discovery', 'Change web search set-up and daily limits, up to each source’s free maximum (integrations:manage, Super Workspace)', discoverySettingsInputSchema);
+  action('post', '/company-discovery/settings/test', 'Company discovery', 'Run one small test search through a source (integrations:manage, Super Workspace)', z.object({ source: z.string() }));
   action('post', '/extension/find', 'Browser extension', 'Run the email finder for the domain the extension is on (leads:read, extension token)', z.object({ domain: z.string() }));
   r.registerPath({ method: 'get', path: '/t/o/{token}', tags: ['Sequences'], summary: 'Public: open-tracking image (signed token, no auth)', request: { params: z.object({ token: z.string() }) }, responses: { 200: { description: 'GIF', content: { 'image/gif': { schema: z.string() } } } } });
   r.registerPath({ method: 'get', path: '/t/c/{token}', tags: ['Sequences'], summary: 'Public: signed click redirect (no auth)', request: { params: z.object({ token: z.string() }), query: z.object({ u: z.string(), s: z.string() }) }, responses: { 302: { description: 'Redirect to the signed URL' }, 400: json(error, 'Invalid link') } });

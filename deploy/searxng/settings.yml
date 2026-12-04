@@ -1,0 +1,25 @@
+# SearXNG for SampForce Company Discovery (ADR 0119). Reached only by the API and the worker on the internal network.
+# The secret comes from SEARXNG_SECRET (docker-compose.prod.yml). Docs: https://docs.searxng.org/admin/settings/
+use_default_settings: true
+
+general:
+  instance_name: SampForce search
+
+server:
+  # Replaced by SEARXNG_SECRET at start.
+  secret_key: change-me-by-searxng-secret
+  # Only SampForce calls it, so the bot limiter (which needs Redis/Valkey) is off.
+  limiter: false
+  image_proxy: false
+  public_instance: false
+
+search:
+  safe_search: 1
+  # SampForce reads results as JSON.
+  formats:
+    - html
+    - json
+
+outgoing:
+  request_timeout: 6.0
+  max_request_timeout: 12.0

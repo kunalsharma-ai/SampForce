@@ -128,6 +128,14 @@ export default defineConfig({
       env: { WEBSITE_FIXTURE_PORT: '4980' },
     },
     {
+      // Local stand-in for Company Discovery's free sources: Wikidata, GLEIF, OpenStreetMap, SearXNG, Google (ADR 0119).
+      command: 'npx tsx test/fixtures/discovery-fixture.ts',
+      cwd: '../api',
+      url: 'http://127.0.0.1:4990/health',
+      reuseExistingServer: !process.env.CI,
+      env: { DISCOVERY_FIXTURE_PORT: '4990' },
+    },
+    {
       command: 'node dist/main.js',
       cwd: '../api',
       url: 'http://localhost:4000/api/v1/health/ready',
@@ -186,6 +194,9 @@ export default defineConfig({
         // No automatic checks here: other specs' addresses would be marked invalid by the DNS fixture. The API tests
         // cover automatic checks.
         EMAIL_VERIFIER_AUTO: 'false',
+        // Company Discovery (ADR 0119): every source answers from the stand-in above; web search is a made-up SearXNG.
+        DISCOVERY_FIXTURE_URL: 'http://127.0.0.1:4990',
+        SEARXNG_URL: 'https://search.discovery.test',
       },
     },
     {
