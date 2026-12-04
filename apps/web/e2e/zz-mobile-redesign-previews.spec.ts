@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, renameSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { approveMobile, signUp } from './helpers';
@@ -328,5 +328,7 @@ test('previews of the redesigned app and the role dashboards', async ({ page, br
     }
   }
 
-  console.log(`OVERLAPS (${overlaps.length}):\n${overlaps.join('\n')}`);
+  // The overlap report goes next to the pictures; the run fails if any text overlaps.
+  writeFileSync(join(PREVIEW_DIR!, 'overlaps.txt'), `${overlaps.length} overlaps\n${overlaps.join('\n')}\n`);
+  expect(overlaps).toEqual([]);
 });
