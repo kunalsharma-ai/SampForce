@@ -238,6 +238,7 @@ export const RECORD_MODEL_LABEL: Record<string, [singular: string, plural: strin
   Contact: ['Contact', 'Contacts'],
   Lead: ['Company record', 'Company records'],
   Opportunity: ['Deal', 'Deals'],
+  RecycleBatch: ['Deleted item', 'Deleted items'],
   Pipeline: ['Pipeline', 'Pipelines'],
   PipelineStage: ['Pipeline stage', 'Pipeline stages'],
   Task: ['Task', 'Tasks'],

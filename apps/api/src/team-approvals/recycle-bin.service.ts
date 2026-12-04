@@ -1,8 +1,9 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type RecycleScope, type TenantTx, unpackRecord } from '@dealflow/database';
-import { recordModelLabel, type RecycleBatchRow, type RestoreResult, approvalReference } from '@dealflow/types';
+import { type BulkActionResult, type DeleteAllInput, recordModelLabel, type RecycleBatchRow, type RestoreResult, approvalReference, z } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
+import { deleteAllMatching, parseListQuery } from '../common/delete-all';
 import { PrismaService } from '../common/prisma.service';
 import { scan } from '../worker/queue';
 import { callerOf } from '../workspace-work/hierarchy';
@@ -11,6 +12,10 @@ import { nameOfRecord, recordOfRoute } from './record-of-route';
 import { TeamApprovalsService } from './team-approvals.service';
 
 const DAY = 86_400_000;
+
+/** The Deleted items list's filters: the search box and the Show menu. */
+export const deletedItemsQuerySchema = z.object({ q: z.string().trim().max(100).optional(), state: z.enum(['kept', 'restored', 'any']).default('kept') });
+export type DeletedItemsQuery = z.infer<typeof deletedItemsQuerySchema>;
 const CHUNK = 500;
 
 type Delegate = {
@@ -92,18 +97,23 @@ export class RecycleBinService {
     return [auth.userId];
   }
 
+  /** What the list shows for these filters: the batches the caller sees, still inside the keep period. */
+  private async listWhere(tx: TenantTx, auth: AuthContext, q: { q?: string; state?: 'kept' | 'restored' | 'any' }): Promise<Prisma.RecycleBatchWhereInput> {
+    const actors = await this.actorsVisible(tx, auth);
+    return {
+      tenantId: auth.tenantId,
+      purgeAfter: { gt: new Date() },
+      ...(actors ? { actorUserId: { in: actors } } : {}),
+      ...(q.state === 'kept' ? { OR: [{ restoredAt: null }, { restoredAt: { isSet: false } }] } : q.state === 'restored' ? { restoredAt: { not: null } } : {}),
+      ...(q.q ? { label: { contains: q.q, mode: 'insensitive' as const } } : {}),
+    };
+  }
+
   list(auth: AuthContext, q: { q?: string; state?: 'kept' | 'restored' | 'any' }): Promise<RecycleBatchRow[]> {
     return this.prisma.run(auth, async (tx) => {
-      const actors = await this.actorsVisible(tx, auth);
       const org = await resolveOrganisation(tx, auth.tenantId);
       const me = callerOf(auth, org);
-      const where: Prisma.RecycleBatchWhereInput = {
-        tenantId: auth.tenantId,
-        purgeAfter: { gt: new Date() },
-        ...(actors ? { actorUserId: { in: actors } } : {}),
-        ...(q.state === 'kept' ? { OR: [{ restoredAt: null }, { restoredAt: { isSet: false } }] } : q.state === 'restored' ? { restoredAt: { not: null } } : {}),
-        ...(q.q ? { label: { contains: q.q, mode: 'insensitive' as const } } : {}),
-      };
+      const where = await this.listWhere(tx, auth, q);
       const rows = await tx.recycleBatch.findMany({ where, orderBy: { createdAt: 'desc' }, take: 300 });
       const users = new Map((await tx.user.findMany({ where: { id: { in: [...new Set(rows.flatMap((r) => [r.actorUserId, r.restoredById]).filter((v): v is string => !!v))] } }, select: { id: true, name: true } })).map((u) => [u.id, u]));
       const approvals = new Map((await tx.teamApproval.findMany({ where: { tenantId: auth.tenantId, id: { in: rows.map((r) => r.approvalId).filter((v): v is string => !!v) } }, select: { id: true, number: true } })).map((a) => [a.id, a.number]));
@@ -193,6 +203,24 @@ export class RecycleBinService {
       await tx.recycleBatch.delete({ where: { id } });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'records.purged', entityType: 'recycle_batch', entityId: id, metadata: { label: batch.label, count: batch.count, recordType: batch.recordType }, meta });
     });
+  }
+
+  /**
+   * Every batch the list shows for its filters, past the 300 the screen loads. Each one is one the caller may remove:
+   * the list already shows an executive only their own deletes.
+   */
+  async matchingIds(auth: AuthContext, query: Record<string, string>): Promise<string[]> {
+    const q = parseListQuery(deletedItemsQuerySchema, query);
+    return this.prisma.run(auth, async (tx) => (await tx.recycleBatch.findMany({ where: await this.listWhere(tx, auth, q), select: { id: true } })).map((r) => r.id));
+  }
+
+  /**
+   * "Remove all for good": every batch the list shows for its filters goes through the single remove, so each keeps
+   * its own check and audit entry, and one more entry records the whole action. If the list no longer has the count
+   * the person confirmed, nothing is removed.
+   */
+  async purgeAll(auth: AuthContext, input: DeleteAllInput, meta: RequestMeta): Promise<BulkActionResult> {
+    return deleteAllMatching({ prisma: this.prisma, audit: this.audit }, auth, meta, 'recycle_batch', input, await this.matchingIds(auth, input.query), (id) => this.purge(auth, id, meta));
   }
 
   /** Removes batches past their keep period (the worker). */

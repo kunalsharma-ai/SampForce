@@ -251,6 +251,42 @@ describe('team approvals and deleted items', () => {
     expect((await api(outsider).get('/deleted-items').expect(200)).body).toEqual([]);
   });
 
+  it('removes every deleted item the list shows for good in one go, within what each workspace sees', async () => {
+    const del = async (u: TestUser, title: string) => {
+      const id = (await api(u).post('/tasks', { title }).expect(201)).body.id as string;
+      await api(u).del(`/tasks/${id}`).expect(204);
+    };
+    await del(owner, 'Wipe One');
+    await del(owner, 'Wipe Two');
+    await del(manager, 'Wipe Three');
+    await del(owner, 'Keep This One');
+    const query = { q: 'Wipe', state: 'any' };
+    const count = async (u: TestUser) => (await api(u).post('/deleted-items/count-all', { query }).expect(200)).body.count as number;
+    // Each sees what their own list shows: the manager its team's, an outsider nothing.
+    expect(await count(owner)).toBe(3);
+    expect(await count(manager)).toBe(1);
+    expect(await count(outsider)).toBe(0);
+
+    // Like any delete it needs the password, and an executive asks the manager first.
+    await api(owner).post('/deleted-items/delete-all', { query, expected: 3 }).expect(403);
+    expect((await api(executive).postConfirmed('/deleted-items/delete-all', { query, expected: 1 }).expect(403)).body.error.code).toBe('APPROVAL_REQUIRED');
+    // The count the person confirmed must still hold, or nothing is removed.
+    expect((await api(owner).postConfirmed('/deleted-items/delete-all', { query, expected: 2 }).expect(409)).body.error.code).toBe('SELECTION_CHANGED');
+    expect(await count(owner)).toBe(3);
+
+    expect((await api(owner).postConfirmed('/deleted-items/delete-all', { query, expected: 3 }).expect(200)).body).toEqual({ updated: 3, failed: [] });
+    const left = (await api(owner).get('/deleted-items?state=any').expect(200)).body as { label: string }[];
+    expect(left.map((b) => b.label)).not.toEqual(expect.arrayContaining(['Wipe One']));
+    expect(left.filter((b) => b.label.startsWith('Wipe'))).toEqual([]);
+    // What the search left out stays.
+    expect(left.map((b) => b.label)).toContain('Keep This One');
+    // One audit entry for the whole action, and one for each item.
+    await asTenant(owner.tenantId, async (tx) => {
+      expect(await tx.auditLog.count({ where: { tenantId: owner.tenantId, action: 'records.bulk_delete', entityType: 'recycle_batch' } })).toBe(1);
+      expect(await tx.auditLog.count({ where: { tenantId: owner.tenantId, action: 'records.purged' } })).toBeGreaterThanOrEqual(3);
+    });
+  });
+
   it('switches Delete on once for organisations that never saved the rules, and leaves saved rules alone', async () => {
     // An organisation from before this change: its manager has no Delete, and it has no saved rules.
     const older = await registerUser(app, 'Older Org');
