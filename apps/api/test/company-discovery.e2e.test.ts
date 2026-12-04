@@ -1,0 +1,235 @@
+import type { INestApplication } from '@nestjs/common';
+import type { DiscoveredCompanyCard, DiscoveryConvertResult, DiscoveryFeed, DiscoveryOptions, DiscoveryProfileRow, DiscoverySearchResult, DiscoverySettingsView } from '@dealflow/types';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { API_ENV, type ApiEnv } from '../src/common/env';
+import { CompanyDiscoveryService } from '../src/company-discovery/company-discovery.service';
+import { isCompanySite, judge, looksLikeListPage, nameFromTitle, registrableDomain } from '../src/company-discovery/match';
+import { discoveryNet } from '../src/company-discovery/net';
+import { type DiscoveryFixture, SEARXNG_TEST_URL, startDiscoveryFixture } from './fixtures/discovery-fixture';
+import { api, asTenant, inviteMember, registerUser, startApp, type TestUser } from './helpers';
+
+/*
+ * ADR 0119: Company Discovery. Every free source (Wikidata, GLEIF, OpenStreetMap, SearXNG, Google) is the local
+ * stand-in in fixtures/discovery-fixture, so nothing leaves the machine and the answers are known in advance.
+ */
+const base = '/company-discovery';
+const profileBody = {
+  name: 'Healthcare research in India',
+  industries: ['Healthcare'],
+  services: ['Market research'],
+  countries: ['IN'],
+  includeKeywords: [],
+  excludeKeywords: ['logistics'],
+};
+
+describe('company discovery', () => {
+  let app: INestApplication;
+  let fx: DiscoveryFixture;
+  let owner: TestUser;
+  let http: ReturnType<typeof api>;
+  let service: CompanyDiscoveryService;
+  let profile: DiscoveryProfileRow;
+  let first: DiscoverySearchResult;
+
+  beforeAll(async () => {
+    fx = await startDiscoveryFixture();
+    app = await startApp();
+    const env: ApiEnv = app.get(API_ENV);
+    Object.assign(env, { SEARXNG_URL: SEARXNG_TEST_URL, DISCOVERY_FIXTURE_URL: fx.url, DISCOVERY_AUTO_REFILL: true });
+    service = app.get(CompanyDiscoveryService);
+    service.net = discoveryNet({ fixtureUrl: fx.url, allowPrivate: true });
+    owner = await registerUser(app, 'Discovery Org');
+    http = api(owner);
+    // Already in the CRM: the same website as a search result, and the same name as a Wikidata item.
+    await http.post('/companies', { name: 'Existing CRM Co', country: 'IN', website: 'https://existing-crm-co.example' }).expect(201);
+    await http.post('/companies', { name: 'Arogya Survey Partners', country: 'IN' }).expect(201);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await fx?.close();
+  });
+
+  it('refuses a profile without any industry, service or keyword', async () => {
+    const res = await http.post(`${base}/profiles`, { name: 'Empty', industries: [], services: [], includeKeywords: [] }).expect(400);
+    expect(JSON.stringify(res.body)).toContain('at least one industry');
+  });
+
+  it('saves a profile privately and remembers typed-in options for next time', async () => {
+    profile = (await http.post(`${base}/profiles`, { ...profileBody, services: ['Market research', 'Patient panels'] }).expect(201)).body as DiscoveryProfileRow;
+    expect(profile).toMatchObject({ name: profileBody.name, industries: ['Healthcare'], countries: ['IN'], backlog: 0, requireWebsite: true });
+    const opts = (await http.get(`${base}/options`).expect(200)).body as DiscoveryOptions;
+    const services = opts.options.filter((o) => o.kind === 'service');
+    expect(services.find((o) => o.label === 'Patient panels')).toMatchObject({ builtIn: null });
+    expect(services.some((o) => o.builtIn === 'Healthcare Research')).toBe(true);
+    // Back to the words the rest of the suite expects.
+    profile = (await http.put(`${base}/profiles/${profile.id}`, profileBody).expect(200)).body as DiscoveryProfileRow;
+    // Somebody else in the organisation does not see it.
+    const other = await inviteMember(app, owner, 'admin');
+    const theirs = (await api(other).get(`${base}/profiles`).expect(200)).body as DiscoveryProfileRow[];
+    expect(theirs).toHaveLength(0);
+    await api(other).get(`${base}/profiles/${profile.id}/feed`).expect(404);
+  });
+
+  it('finds matching companies only, never ones already in the CRM, directories or other countries', async () => {
+    first = (await http.post(`${base}/profiles/${profile.id}/search`, {}).expect(200)).body as DiscoverySearchResult;
+    expect(first.errors).toEqual([]);
+    expect(first.added).toBeGreaterThan(0);
+    const cards = first.feed.cards;
+    expect(cards.length).toBeLessThanOrEqual(20);
+    const names = cards.map((c) => c.name);
+    const domains = cards.map((c) => c.domain);
+    expect(names).toContain('Medivista Insights');
+    expect(domains).toContain('sunrise-healthresearch.example');
+    expect(domains).toContain('healthbridge-research.co.in');
+    // In the CRM already, by website and by name.
+    expect(domains).not.toContain('existing-crm-co.example');
+    expect(names).not.toContain('Arogya Survey Partners');
+    // Not a company page, wrong industry, excluded word, dissolved, other country.
+    for (const bad of ['linkedin.com', 'justdial.com', 'topfirms.example', 'northwind-steel.example', 'ironclad-logistics.example', 'oldhealth.example', 'ukhealthinsight.co.uk']) expect(domains).not.toContain(bad);
+    // Every card says which of the person's words it matched.
+    for (const c of cards) expect(c.matched.length).toBeGreaterThan(0);
+    expect(cards.find((c) => c.name === 'Medivista Insights')).toMatchObject({ website: 'https://www.medivista-insights.example', country: 'IN', city: 'Pune', foundedYear: 2009, source: 'wikidata' });
+    // Usage is counted.
+    expect(first.feed.usage.found).toBe(first.added);
+    expect(first.feed.usage.sources.find((s) => s.source === 'searxng')?.used).toBeGreaterThan(0);
+  });
+
+  it('keeps the rest in the backlog, shows 20 at a time and never suggests a company twice', async () => {
+    const feed = (await http.get(`${base}/profiles/${profile.id}/feed`).expect(200)).body as DiscoveryFeed;
+    expect(feed.profile.backlog).toBe(first.added);
+    expect(feed.cards.length).toBe(Math.min(20, first.added));
+    const before = (await http.get(`${base}/profiles/${profile.id}/companies?limit=100`).expect(200)).body as { rows: DiscoveredCompanyCard[]; total: number };
+    const again = (await http.post(`${base}/profiles/${profile.id}/search`, {}).expect(200)).body as DiscoverySearchResult;
+    const after = (await http.get(`${base}/profiles/${profile.id}/companies?limit=100`).expect(200)).body as { rows: DiscoveredCompanyCard[]; total: number };
+    expect(after.total).toBe(before.total + again.added);
+    const keys = after.rows.map((r) => r.domain ?? r.name.toLowerCase());
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('converts a company into the CRM and the next one takes its place', async () => {
+    const feed = (await http.get(`${base}/profiles/${profile.id}/feed`).expect(200)).body as DiscoveryFeed;
+    const pick = feed.cards.find((c) => c.name === 'Medivista Insights')!;
+    const res = (await http.post(`${base}/profiles/${profile.id}/convert`, { ids: [pick.id] }).expect(200)).body as DiscoveryConvertResult;
+    expect(res.converted).toEqual([expect.objectContaining({ id: pick.id, companyName: 'Medivista Insights' })]);
+    expect(res.feed.cards.map((c) => c.id)).not.toContain(pick.id);
+    expect(res.feed.profile.converted).toBe(1);
+    const company = (await http.get(`/companies/${res.converted[0]!.companyId}`).expect(200)).body as { name: string; website: string | null; industry: string | null };
+    expect(company).toMatchObject({ name: 'Medivista Insights', website: 'https://www.medivista-insights.example', industry: 'Healthcare' });
+    // Converting again does nothing new.
+    const twice = (await http.post(`${base}/profiles/${profile.id}/convert`, { ids: [pick.id] }).expect(200)).body as DiscoveryConvertResult;
+    expect(twice.converted).toEqual([]);
+  });
+
+  it('leaves a company someone else already added to the CRM, instead of making a duplicate', async () => {
+    const feed = (await http.get(`${base}/profiles/${profile.id}/feed`).expect(200)).body as DiscoveryFeed;
+    const pick = feed.cards.find((c) => c.domain === 'healthbridge-research.co.in')!;
+    await http.post('/companies', { name: 'HealthBridge Research Pvt Ltd', website: 'https://healthbridge-research.co.in' }).expect(201);
+    const res = (await http.post(`${base}/profiles/${profile.id}/convert`, { ids: [pick.id] }).expect(200)).body as DiscoveryConvertResult;
+    expect(res.converted).toEqual([]);
+    expect(res.alreadyInCrm).toEqual([expect.objectContaining({ id: pick.id })]);
+    expect(res.feed.cards.map((c) => c.id)).not.toContain(pick.id);
+    const companies = (await http.get('/companies?q=HealthBridge').expect(200)).body as { data?: unknown[]; items?: unknown[]; rows?: unknown[] };
+    expect((companies.data ?? companies.items ?? companies.rows ?? []).length).toBe(1);
+  });
+
+  it('marks companies not relevant and puts them back', async () => {
+    const feed = (await http.get(`${base}/profiles/${profile.id}/feed`).expect(200)).body as DiscoveryFeed;
+    const ids = feed.cards.slice(0, 2).map((c) => c.id);
+    const after = (await http.post(`${base}/profiles/${profile.id}/dismiss`, { ids }).expect(200)).body as DiscoveryFeed;
+    for (const id of ids) expect(after.cards.map((c) => c.id)).not.toContain(id);
+    const dismissed = (await http.get(`${base}/profiles/${profile.id}/companies?status=DISMISSED`).expect(200)).body as { rows: DiscoveredCompanyCard[] };
+    expect(dismissed.rows.map((r) => r.id).sort()).toEqual([...ids].sort());
+    const back = (await http.post(`${base}/profiles/${profile.id}/restore`, { ids: [ids[0]] }).expect(200)).body as DiscoveryFeed;
+    expect(back.cards.map((c) => c.id)).toContain(ids[0]);
+  });
+
+  it('lets the admin raise limits up to each free maximum, and no further', async () => {
+    const view = (await http.get(`${base}/settings`).expect(200)).body as DiscoverySettingsView;
+    expect(view.canManage).toBe(true);
+    await http.put(`${base}/settings`, { limits: { osm: 5000 } }).expect(400);
+    const saved = (await http.put(`${base}/settings`, { companiesPerDay: 2000, limits: { wikidata: 2000, searxng: 1000 } }).expect(200)).body as DiscoverySettingsView;
+    expect(saved).toMatchObject({ companiesPerDay: 2000, limits: expect.objectContaining({ wikidata: 2000, searxng: 1000 }) });
+    expect(saved.usage.foundLimit).toBe(2000);
+    // Google: a wrong key fails the test, the right one passes and is kept hidden.
+    await http.put(`${base}/settings`, { googleApiKey: 'AIza-wrong-key-000', googleCx: 'cx-test' }).expect(200);
+    expect(((await http.post(`${base}/settings/test`, { source: 'google' }).expect(200)).body as { ok: boolean }).ok).toBe(false);
+    const withKey = (await http.put(`${base}/settings`, { googleApiKey: 'AIzaTestKey-discovery-0001' }).expect(200)).body as DiscoverySettingsView;
+    expect(withKey.googleKeySet).toBe(true);
+    expect(JSON.stringify(withKey)).not.toContain('AIzaTestKey-discovery-0001');
+    expect(((await http.post(`${base}/settings/test`, { source: 'google' }).expect(200)).body as { ok: boolean }).ok).toBe(true);
+    expect(((await http.post(`${base}/settings/test`, { source: 'searxng' }).expect(200)).body as { ok: boolean }).ok).toBe(true);
+    // A daily limit of 0 stops a source.
+    await http.put(`${base}/settings`, { limits: { searxng: 0 } }).expect(200);
+    const stopped = (await http.post(`${base}/settings/test`, { source: 'searxng' }).expect(200)).body as { ok: boolean };
+    expect(typeof stopped.ok).toBe('boolean');
+    await http.put(`${base}/settings`, { limits: { searxng: 200 }, googleApiKey: null }).expect(200);
+  });
+
+  it('shows the limits to everyone but only the Super Workspace admin changes them', async () => {
+    const member = await inviteMember(app, owner, 'member');
+    const view = (await api(member).get(`${base}/settings`).expect(200)).body as DiscoverySettingsView;
+    expect(view.canManage).toBe(false);
+    await api(member).put(`${base}/settings`, { companiesPerDay: 50 }).expect(403);
+  });
+
+  it('stops at the daily company limit', async () => {
+    const p2 = (await http.post(`${base}/profiles`, { ...profileBody, name: 'Limit check', excludeKeywords: [] }).expect(201)).body as DiscoveryProfileRow;
+    await asTenant(owner.tenantId, (tx) => tx.discoverySettings.update({ where: { tenantId: owner.tenantId }, data: { companiesPerDay: 20 } }));
+    const used = ((await http.get(`${base}/settings`).expect(200)).body as DiscoverySettingsView).usage.found;
+    const res = (await http.post(`${base}/profiles/${p2.id}/search`, {}).expect(200)).body as DiscoverySearchResult;
+    expect(res.added).toBe(Math.max(0, 20 - used));
+    expect(res.stop).toBe('daily_companies');
+    await asTenant(owner.tenantId, (tx) => tx.discoverySettings.update({ where: { tenantId: owner.tenantId }, data: { companiesPerDay: 2000 } }));
+  });
+
+  it('fills a low backlog in the background', async () => {
+    const p3 = (await http.post(`${base}/profiles`, { ...profileBody, name: 'Background', services: ['Healthcare research'] }).expect(201)).body as DiscoveryProfileRow;
+    // The screen searches a new profile itself; the background waits a few minutes before stepping in.
+    const due = await asTenant(owner.tenantId, (tx) => tx.discoveryProfile.findUniqueOrThrow({ where: { id: p3.id } }));
+    expect(due.nextRefillAt!.getTime()).toBeGreaterThan(Date.now() + 60_000);
+    await asTenant(owner.tenantId, (tx) => tx.discoveryProfile.update({ where: { id: p3.id }, data: { nextRefillAt: new Date(Date.now() - 1000) } }));
+    expect(service.runDue()).toBe(1);
+    await service.settle();
+    const feed = (await http.get(`${base}/profiles/${p3.id}/feed`).expect(200)).body as DiscoveryFeed;
+    expect(feed.profile.backlog).toBeGreaterThan(0);
+    expect(feed.profile.lastSearchAt).not.toBeNull();
+  });
+
+  it('lets a second search wait for the running one instead of failing', async () => {
+    const p5 = (await http.post(`${base}/profiles`, { ...profileBody, name: 'Twice', services: ['Patient research'] }).expect(201)).body as DiscoveryProfileRow;
+    const [a, b] = await Promise.all([http.post(`${base}/profiles/${p5.id}/search`, {}), http.post(`${base}/profiles/${p5.id}/search`, {})]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect((a.body as DiscoverySearchResult).feed.cards.map((c) => c.id).sort()).toEqual((b.body as DiscoverySearchResult).feed.cards.map((c) => c.id).sort());
+  });
+
+  it('deletes a profile', async () => {
+    const p4 = (await http.post(`${base}/profiles`, { ...profileBody, name: 'To delete' }).expect(201)).body as DiscoveryProfileRow;
+    await http.del(`${base}/profiles/${p4.id}`).expect(204);
+    const list = (await http.get(`${base}/profiles`).expect(200)).body as DiscoveryProfileRow[];
+    expect(list.map((p) => p.id)).not.toContain(p4.id);
+  });
+});
+
+describe('company discovery rules', () => {
+  const filters = { industries: ['Healthcare'], services: ['Market research'], includeKeywords: [], excludeKeywords: ['logistics'], countries: ['IN'], regions: [], cities: [], states: [], sizes: [], foundedFrom: null, foundedTo: null, requireWebsite: true } as unknown as Parameters<typeof judge>[1];
+  const found = (over: Partial<Parameters<typeof judge>[0]>) => ({ name: 'X', website: 'https://x.example', domain: 'x.example', country: 'IN', state: null, city: null, industry: null, description: '', foundedYear: null, employees: null, source: 'searxng', sourceUrl: null, sourceRef: null, text: over.description ?? '', ...over }) as Parameters<typeof judge>[0];
+
+  it('needs the industry and the service words, and drops excluded words', () => {
+    expect(judge(found({ description: 'Healthcare market research agency' }), filters, new Set(['IN'])).ok).toBe(true);
+    expect(judge(found({ description: 'Market research for retail' }), filters, new Set(['IN'])).ok).toBe(false);
+    expect(judge(found({ description: 'Healthcare logistics and market research' }), filters, new Set(['IN'])).ok).toBe(false);
+    expect(judge(found({ description: 'Healthcare market research', country: 'GB' }), filters, new Set(['IN'])).ok).toBe(false);
+    expect(judge(found({ description: 'Healthcare market research', website: null, domain: null }), filters, null).ok).toBe(false);
+  });
+
+  it('tells company sites from directories, social networks and list pages', () => {
+    expect(isCompanySite('linkedin.com')).toBe(false);
+    expect(isCompanySite('justdial.com')).toBe(false);
+    expect(isCompanySite('acme-research.co.in')).toBe(true);
+    expect(looksLikeListPage('https://x.example/top-10-healthcare-research-companies', 'Top 10 healthcare research companies')).toBe(true);
+    expect(looksLikeListPage('https://acme.example/', 'Acme Research | Healthcare')).toBe(false);
+    expect(registrableDomain('https://www.healthbridge-research.co.in/about')).toBe('healthbridge-research.co.in');
+    expect(nameFromTitle('Sunrise Health Research | Healthcare Market Research Agency in Pune', 'sunrise-healthresearch.example')).toBe('Sunrise Health Research');
+  });
+});

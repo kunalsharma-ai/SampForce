@@ -362,6 +362,30 @@ export const engageHelp = {
       'راجعها أول كل يوم: الرد السريع على استفسار الموقع يجلب عملًا أكثر. الحالة التي تحددها تُرسل إلى الموقع.',
     ],
   },
+  'page.companyDiscovery': {
+    title: 'Company Discovery',
+    what: [
+      'Fresh companies that are not in your CRM yet, found from free public sources (Wikidata, GLEIF, OpenStreetMap and web search) by your own industries, services, places and keywords. No AI and no paid tools.',
+      'Empresas nuevas que aún no están en tu CRM, encontradas en fuentes públicas gratuitas (Wikidata, GLEIF, OpenStreetMap y búsqueda web) según tus sectores, servicios, lugares y palabras clave. Sin IA ni herramientas de pago.',
+      'Des entreprises nouvelles qui ne sont pas encore dans votre CRM, trouvées dans des sources publiques gratuites (Wikidata, GLEIF, OpenStreetMap et recherche web) selon vos secteurs, services, lieux et mots-clés. Sans IA ni outil payant.',
+      'Neue Firmen, die noch nicht in Ihrem CRM sind, aus kostenlosen öffentlichen Quellen (Wikidata, GLEIF, OpenStreetMap und Websuche) nach Ihren eigenen Branchen, Leistungen, Orten und Stichwörtern. Ohne KI und ohne kostenpflichtige Tools.',
+      'شركات جديدة ليست في نظام CRM لديك بعد، من مصادر عامة مجانية (Wikidata وGLEIF وOpenStreetMap والبحث على الويب) حسب قطاعاتك وخدماتك وأماكنك وكلماتك. بلا ذكاء اصطناعي وبلا أدوات مدفوعة.',
+    ],
+    how: [
+      'Make a profile: pick industries, services, countries and words from the lists or type your own. SampForce shows 20 matching companies at a time and keeps the rest in a backlog. Convert one to add it to Companies, where auto-fill completes its details, or mark it Not relevant.',
+      'Crea un perfil: elige sectores, servicios, países y palabras de las listas o escribe los tuyos. SampForce muestra 20 empresas a la vez y guarda el resto en reserva. Convierte una para añadirla a Empresas, donde el autocompletado rellena sus datos, o márcala como No relevante.',
+      'Créez un profil : choisissez secteurs, services, pays et mots dans les listes ou saisissez les vôtres. SampForce affiche 20 entreprises à la fois et garde le reste en réserve. Convertissez-en une pour l’ajouter aux Entreprises, où le remplissage automatique complète ses données, ou marquez-la Non pertinente.',
+      'Legen Sie ein Profil an: Branchen, Leistungen, Länder und Wörter aus den Listen wählen oder eigene eintippen. SampForce zeigt 20 passende Firmen auf einmal und hebt den Rest im Vorrat auf. Wandeln Sie eine um, damit sie in Firmen landet und automatisch ergänzt wird, oder markieren Sie sie als Nicht relevant.',
+      'أنشئ ملفًا: اختر القطاعات والخدمات والدول والكلمات من القوائم أو اكتب ما تريد. يعرض SampForce عشرين شركة في كل مرة ويحتفظ بالباقي في المخزون. حوّل شركة لتُضاف إلى الشركات حيث يكمل الملء التلقائي بياناتها، أو ضع عليها غير مناسبة.',
+    ],
+    where: [
+      'Companies already in your CRM, and any company suggested before, are never shown again. The Super Workspace admin sets the daily limits under Limits & sources, up to what each free source allows.',
+      'Las empresas que ya están en tu CRM y las sugeridas antes nunca vuelven a aparecer. El administrador del Super Workspace fija los límites diarios en Límites y fuentes, hasta lo que permite cada fuente gratuita.',
+      'Les entreprises déjà dans votre CRM, et celles déjà proposées, ne réapparaissent jamais. L’administrateur du Super Workspace fixe les limites quotidiennes dans Limites et sources, jusqu’au maximum de chaque source gratuite.',
+      'Firmen, die schon im CRM sind, und bereits vorgeschlagene Firmen erscheinen nie wieder. Der Admin des Super Workspace legt die Tageslimits unter Limits & Quellen fest, bis zum Maximum jeder kostenlosen Quelle.',
+      'الشركات الموجودة في CRM والشركات التي اقتُرحت من قبل لا تظهر مرة أخرى. يضبط مسؤول مساحة العمل الرئيسية الحدود اليومية في الحدود والمصادر، حتى أقصى ما يسمح به كل مصدر مجاني.',
+    ],
+  },
   'enquiries.convert': {
     title: 'Convert into a company and employee',
     what: [

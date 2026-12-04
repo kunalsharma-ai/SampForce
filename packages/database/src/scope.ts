@@ -130,7 +130,8 @@ const WORKER_ALL = new Set([
 // Contact: the follow-up cadence job (ADR 0096) finds contacts whose period after the first email has passed; it reads ids only and moves each one inside its own workspace.
 // LearningAssignment: learning deadline reminders (ADR 0097) find the workspaces with assignments due; each is sent in its context.
 // OrgIntegration: the website enquiry pull (ADR 0105) finds every organisation's live website connection; each is synced in its own context.
-const WORKER_READ = new Set(['OrgIntegration', 'LearningAssignment', 'ChatMessage', 'Contact', 'Contract', 'CrmSettings', 'OrgDocument', 'ProspectImport', 'Rfq', 'Subscription', 'Task', 'Tenant']);
+// DiscoveryProfile: Company Discovery's background refill (ADR 0119) finds profiles whose backlog runs low; each is searched in its own workspace.
+const WORKER_READ = new Set(['DiscoveryProfile', 'OrgIntegration', 'LearningAssignment', 'ChatMessage', 'Contact', 'Contract', 'CrmSettings', 'OrgDocument', 'ProspectImport', 'Rfq', 'Subscription', 'Task', 'Tenant']);
 /** Collections the operator console may read across workspaces (`operator_scan`). */
 const OPERATOR_READ = new Set([
   'Tenant',

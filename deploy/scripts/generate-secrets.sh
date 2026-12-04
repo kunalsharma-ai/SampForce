@@ -20,7 +20,7 @@ cp .env.example .env
 # Hex only, so every value is safe inside a mongodb:// URL and in YAML.
 # Only the database passwords: ENCRYPTION_KEY and the session signing secrets are created by the API in the database
 # on its first start (ADR 0059).
-for key in MONGO_ROOT_PASSWORD SAMPFORCE_ADMIN_PASSWORD SAMPFORCE_APP_PASSWORD SAMPFORCE_BACKUP_PASSWORD; do
+for key in MONGO_ROOT_PASSWORD SAMPFORCE_ADMIN_PASSWORD SAMPFORCE_APP_PASSWORD SAMPFORCE_BACKUP_PASSWORD SEARXNG_SECRET; do
   sed -i "s/^${key}=$/${key}=$(openssl rand -hex 32)/" .env
 done
 [ -n "$DOMAIN" ] && sed -i "s/^DOMAIN=.*/DOMAIN=${DOMAIN}/" .env

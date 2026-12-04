@@ -101,6 +101,16 @@ export const apiEnvSchema = z.object({
   EMAIL_VERIFIER_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(25),
   /** Tests only (refused in production): JSON {"domain": ["mx host", ...]} answering the verifier's DNS look-ups. */
   EMAIL_VERIFIER_DNS_FIXTURE: z.string().optional().or(z.literal('').transform(() => undefined)),
+  /**
+   * Company Discovery (ADR 0119): the server's own SearXNG search server (free, open source), such as
+   * http://searxng:8080 in the self-host package. Every organisation uses it unless it sets its own public one. It may
+   * be on the private network, because only the server's operator sets it.
+   */
+  SEARXNG_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)),
+  /** Tests only: Company Discovery (ADR 0119) reads https://<host>/<path> from <fixture>/site/<host>/<path>. */
+  DISCOVERY_FIXTURE_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)),
+  /** Company Discovery's background refill of profiles whose backlog runs low. False for a server that never searches on its own. */
+  DISCOVERY_AUTO_REFILL: bool.default('true'),
   /** Tests only: company logo look-ups (ADR 0070) read https://<host>/<path> from <fixture>/site/<host>/<path>. */
   LOGO_FIXTURE_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)),
   /** Tests only: learning video look-ups (ADR 0097) read https://<host>/<path> from <fixture>/site/<host>/<path>. */
@@ -273,6 +283,9 @@ export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.EMAIL_VERIFIER_DNS_FIXTURE) {
     throw new Error('EMAIL_VERIFIER_DNS_FIXTURE is for tests only and cannot be used in production');
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.DISCOVERY_FIXTURE_URL) {
+    throw new Error('DISCOVERY_FIXTURE_URL is for tests only and cannot be used in production');
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.LOGO_FIXTURE_URL) {
     throw new Error('LOGO_FIXTURE_URL is for tests only and cannot be used in production');

@@ -123,6 +123,27 @@ export const teamApprovals = {
   ],
   'Restored.': ['Recuperado.', 'Restauré.', 'Wiederhergestellt.', 'تمت الاستعادة.'],
   'Remove for good': ['Eliminar para siempre', 'Supprimer définitivement', 'Endgültig entfernen', 'إزالة نهائيًا'],
+  'Remove all for good': ['Eliminar todo para siempre', 'Tout supprimer définitivement', 'Alle endgültig entfernen', 'إزالة الكل نهائيًا'],
+  'Remove all deleted items for good?': [
+    '¿Eliminar para siempre todos los elementos eliminados?',
+    'Supprimer définitivement tous les éléments supprimés ?',
+    'Alle gelöschten Elemente endgültig entfernen?',
+    'إزالة كل العناصر المحذوفة نهائيًا؟',
+  ],
+  'They can never be restored after this. Each removal is recorded in the audit log.': [
+    'Después ya no se podrán recuperar. Cada eliminación queda registrada en el registro de auditoría.',
+    'Ils ne pourront plus jamais être restaurés. Chaque suppression est consignée dans le journal d’audit.',
+    'Danach können sie nie mehr wiederhergestellt werden. Jede Entfernung wird im Prüfprotokoll festgehalten.',
+    'لن يمكن استعادتها بعد ذلك أبدًا. وتُسجَّل كل إزالة في سجل التدقيق.',
+  ],
+  'This removes all {count} deleted items that match your search and the Show menu, not only the ones on screen.': [
+    'Esto elimina los {count} elementos eliminados que coinciden con tu búsqueda y el menú Mostrar, no solo los que ves en pantalla.',
+    'Cela supprime les {count} éléments supprimés qui correspondent à votre recherche et au menu Afficher, pas seulement ceux à l’écran.',
+    'Damit werden alle {count} gelöschten Elemente entfernt, die zu Ihrer Suche und dem Menü „Anzeigen“ passen, nicht nur die sichtbaren.',
+    'سيؤدي هذا إلى إزالة كل العناصر المحذوفة البالغ عددها {count} التي تطابق بحثك وقائمة العرض، وليس فقط الظاهرة على الشاشة.',
+  ],
+  'Remove all {count} for good': ['Eliminar los {count} para siempre', 'Supprimer les {count} définitivement', 'Alle {count} endgültig entfernen', 'إزالة الكل ({count}) نهائيًا'],
+  'Removed {count} for good.': ['{count} eliminados para siempre.', '{count} supprimés définitivement.', '{count} endgültig entfernt.', 'تمت إزالة {count} نهائيًا.'],
   // Rules (Super Workspace)
   'Manager and Executive Workspaces can delete': [
     'Los espacios de gerente y de ejecutivo pueden eliminar',

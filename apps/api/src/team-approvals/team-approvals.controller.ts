@@ -2,6 +2,9 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Pu
 import {
   type CreateTeamApprovalInput,
   createTeamApprovalSchema,
+  type DeleteAllInput,
+  deleteAllCountSchema,
+  deleteAllSchema,
   decideTeamApprovalSchema,
   type TeamApprovalQuery,
   teamApprovalQuerySchema,
@@ -12,7 +15,7 @@ import {
 import { Auth, type AuthContext, Meta, MobileAccess, type RequestMeta } from '../common/auth-context';
 import { ConfirmPassword } from '../common/password-confirmation';
 import { ZodPipe } from '../common/zod.pipe';
-import { RecycleBinService } from './recycle-bin.service';
+import { type DeletedItemsQuery, deletedItemsQuerySchema, RecycleBinService } from './recycle-bin.service';
 import { TeamApprovalsService } from './team-approvals.service';
 
 const uuid = new ParseUUIDPipe();
@@ -64,16 +67,29 @@ export class TeamApprovalsController {
   }
 }
 
-const deletedQuery = z.object({ q: z.string().trim().max(100).optional(), state: z.enum(['kept', 'restored', 'any']).default('kept') });
-
 /** Deleted items: what delete requests removed, restorable until the keep period ends. */
 @Controller('deleted-items')
 export class DeletedItemsController {
   constructor(private readonly bin: RecycleBinService) {}
 
   @Get()
-  list(@Auth() auth: AuthContext, @Query(new ZodPipe(deletedQuery)) q: z.infer<typeof deletedQuery>) {
+  list(@Auth() auth: AuthContext, @Query(new ZodPipe(deletedItemsQuerySchema)) q: DeletedItemsQuery) {
     return this.bin.list(auth, q);
+  }
+
+  /** How many items "Remove all for good" would remove for the list's filters, shown before the person confirms. */
+  @Post('count-all')
+  @HttpCode(200)
+  async countAll(@Auth() auth: AuthContext, @Body(new ZodPipe(deleteAllCountSchema)) body: { query: Record<string, string> }) {
+    return { count: (await this.bin.matchingIds(auth, body.query)).length };
+  }
+
+  /** Removes for good every item the list shows for its filters (search and Show), password first like any delete. */
+  @ConfirmPassword()
+  @Post('delete-all')
+  @HttpCode(200)
+  purgeAll(@Auth() auth: AuthContext, @Body(new ZodPipe(deleteAllSchema)) body: DeleteAllInput, @Meta() meta: RequestMeta) {
+    return this.bin.purgeAll(auth, body, meta);
   }
 
   @Post(':id/restore')

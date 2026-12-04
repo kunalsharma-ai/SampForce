@@ -26,6 +26,7 @@ export * from './email-template-library';
 export * from './extension';
 export * from './finder';
 export * from './email-verifier';
+export * from './company-discovery';
 export * from './intelligence';
 export * from './meetings';
 export * from './portal';

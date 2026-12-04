@@ -25,6 +25,8 @@ export default defineConfig({
       // Email Verifier (ADR 0110): no automatic checks of every test's addresses (they would ask real DNS); the
       // verifier's own tests turn them on against a local mail server.
       EMAIL_VERIFIER_AUTO: 'false',
+      // Company Discovery (ADR 0119): no background searches of real sources; its own tests call the refill directly.
+      DISCOVERY_AUTO_REFILL: 'false',
       // The Console's cross-client sweeps (notifications, client health, Overview snapshot) read every workspace the
       // suite has made so far; their tests call them directly, so a test file's worker never runs them on its own.
       CONSOLE_NOTIFY_INTERVAL_MS: '3600000',

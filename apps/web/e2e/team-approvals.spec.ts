@@ -110,3 +110,39 @@ test('an executive asks their manager before deleting, deletes once approved, an
   await manager.context().close();
   await executive.context().close();
 });
+
+test('Remove all for good empties Deleted items in one go, following the search', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { password } = await signUp(page, 'Clean Bin Research');
+  // Four deletes kept in Deleted items: three companies and one that the search leaves out.
+  for (const name of ['Old Panel One Pvt', 'Old Panel Two Pvt', 'Old Panel Three Pvt', 'Keep Panel Ltd']) {
+    const created = await page.request.post('/api/v1/companies', { data: { name, country: 'IN' }, headers: ORIGIN });
+    expect(created.ok(), await created.text()).toBe(true);
+    const id = ((await created.json()) as { id: string }).id;
+    const pass = ((await (await page.request.post('/api/v1/auth/confirm-password', { data: { password }, headers: ORIGIN })).json()) as { token: string }).token;
+    expect((await page.request.delete(`/api/v1/companies/${id}`, { headers: { ...ORIGIN, 'x-password-confirmation': pass } })).ok()).toBe(true);
+  }
+  await page.goto('/app/approvals?box=deleted');
+  const cards = page.locator('[data-deleted-item]');
+  await expect(cards).toHaveCount(4);
+  await shot(page, '09-remove-all-button');
+
+  // Searching narrows what "Remove all" removes; the dialog counts every match before anything goes.
+  await page.getByPlaceholder('Search deleted items').fill('Old Panel');
+  await expect(cards).toHaveCount(3);
+  await page.getByRole('button', { name: 'Remove all for good' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Remove all deleted items for good?' });
+  await expect(dialog).toContainText('This removes all 3 deleted items');
+  await shot(page, '10-remove-all-confirm');
+  await dialog.getByRole('button', { name: 'Remove all 3 for good' }).click();
+  // The password is asked once (answered by autoConfirmDeletion), then the list is empty.
+  await expect(page.getByText('Nothing deleted here yet.')).toBeVisible();
+
+  // What the search left out is still there and can still be restored.
+  await page.getByPlaceholder('Search deleted items').fill('');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText('Keep Panel Ltd');
+  await shot(page, '11-after-remove-all');
+  const left = (await (await page.request.get('/api/v1/deleted-items?state=any', { headers: ORIGIN })).json()) as { label: string }[];
+  expect(left.map((b) => b.label)).toEqual(['Keep Panel Ltd']);
+});

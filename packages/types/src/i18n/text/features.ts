@@ -60,6 +60,13 @@ export const features = {
   'Prospect lists': ['Listas de prospectos', 'Listes de prospection', 'Interessentenlisten', 'قوائم العملاء المستهدفين'],
   'Browser extension': ['Extensión del navegador', 'Extension de navigateur', 'Browsererweiterung', 'إضافة المتصفح'],
   'Website enquiries': ['Consultas del sitio web', 'Demandes du site web', 'Website-Anfragen', 'استفسارات الموقع الإلكتروني'],
+  'Company discovery': ['Descubrimiento de empresas', 'Découverte d’entreprises', 'Firmensuche', 'اكتشاف الشركات'],
+  'Fresh companies that are not in your CRM yet, found from free public sources by your own industries, services, places and keywords, 20 at a time, converted into companies with one click.': [
+    'Empresas nuevas que aún no están en tu CRM, encontradas en fuentes públicas gratuitas según tus propios sectores, servicios, lugares y palabras clave, de 20 en 20, y convertidas en empresas con un clic.',
+    'Des entreprises nouvelles, pas encore dans votre CRM, trouvées dans des sources publiques gratuites selon vos propres secteurs, services, lieux et mots-clés, 20 à la fois, et converties en entreprises en un clic.',
+    'Neue Firmen, die noch nicht in Ihrem CRM sind, aus kostenlosen öffentlichen Quellen nach Ihren eigenen Branchen, Leistungen, Orten und Stichwörtern gefunden, 20 auf einmal, mit einem Klick in Firmen umgewandelt.',
+    'شركات جديدة غير موجودة في نظامك بعد، يتم العثور عليها من مصادر عامة مجانية حسب قطاعاتك وخدماتك وأماكنك وكلماتك المفتاحية، 20 في كل مرة، وتتحول إلى شركات بنقرة واحدة.',
+  ],
   'Segments and contact forms': ['Segmentos y formularios de contacto', 'Segments et formulaires de contact', 'Segmente und Kontaktformulare', 'الشرائح ونماذج جهات الاتصال'],
   'Meeting recordings': ['Grabaciones de reuniones', 'Enregistrements de réunions', 'Besprechungsaufzeichnungen', 'تسجيلات الاجتماعات'],
   'Voice to CRM': ['Voz al CRM', 'Voix vers le CRM', 'Sprache ins CRM', 'من الصوت إلى CRM'],
