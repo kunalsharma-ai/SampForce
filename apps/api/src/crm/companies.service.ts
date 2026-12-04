@@ -12,6 +12,7 @@ import { CustomFieldsService } from './custom-fields.service';
 import { CompanyLogosService } from './company-logos.service';
 import { CompanyEnrichmentService, publicSources } from './company-enrichment.service';
 import type { CompanyNow } from './enrichment/merge';
+import { assertCompanyUnique, companyMatches } from './duplicate-guard';
 import { canSeeDetails, companyScope, personRefs, reportingTree, scopeOf, visibility, type Visibility } from './visibility';
 
 const SORTABLE = ['name', 'domain', 'createdAt', 'updatedAt', 'industry', 'country', 'leadSeq', 'statusChangedAt'] as const;
@@ -162,7 +163,7 @@ export class CompaniesService {
   }
 
   /** Creates a company lead inside the caller's transaction (also used by the lead form). Returns its id. */
-  async createIn(tx: TenantTx, auth: AuthContext, input: CompanyInput, meta: RequestMeta, autofillSkip: EnrichField[] = []): Promise<string> {
+  async createIn(tx: TenantTx, auth: AuthContext, input: CompanyInput, meta: RequestMeta, autofillSkip: EnrichField[] = [], pathPrefix = ''): Promise<string> {
     const ownerId = input.ownerId ?? auth.userId;
     await assertRefs(tx, auth.tenantId, { ownerId, parentCompanyId: input.parentCompanyId });
     await assertCompanyRefs(tx, auth.tenantId, input);
@@ -171,6 +172,8 @@ export class CompaniesService {
     const statusId = input.statusId ?? (await defaultStatusId(tx, auth.tenantId, 'COMPANY'));
     const managerId = input.managerId !== undefined ? input.managerId : await reportingManagerOf(tx, auth.tenantId, ownerId);
     const data = normalise(input);
+    // The same company may be saved once in the organisation (ADR 0118).
+    await assertCompanyUnique(tx, auth, data as Record<string, unknown>, null, pathPrefix);
     const row = await tx.company.create({
       data: {
         ...data,
@@ -258,6 +261,10 @@ export class CompaniesService {
       const customFields = await this.fields.validateFor(tx, auth, 'COMPANY', input.customFields, before.customFields as Record<string, unknown>);
       const { customFields: _cf, ...rest } = input;
       const data = normalise(rest, before);
+      // Only a changed name and newly added details are checked, so companies saved twice before can still be edited.
+      if (COMPANY_IDENTITY.some((k) => rest[k] !== undefined)) {
+        await assertCompanyUnique(tx, auth, data as Record<string, unknown>, before);
+      }
       // What people type or clear is theirs: auto-fill never writes it again (ADR 0076).
       const sources = this.enrichment.userEdits(before as unknown as CompanyNow, rest as Record<string, unknown>, auth.userId);
       if (sources) data.fieldSources = sources as unknown as Prisma.InputJsonValue;
@@ -313,46 +320,22 @@ export class CompaniesService {
     });
   }
 
-  /** Possible duplicates across the whole workspace, whoever owns them. Names only (DuplicateMatch). */
+  /** Possible duplicates across the whole organisation, whoever owns them. Names only (DuplicateMatch). */
   duplicates(auth: AuthContext, input: CompanyDuplicateCheck): Promise<DuplicateMatch[]> {
-    return this.prisma.run(auth, async (tx) => {
-      const v = await visibility(tx, auth);
-      const nameKey = companyNameKey(input.name);
-      const keys = matchKeys({ websites: [input.website], emails: input.emails, phones: input.phones, linkedin: [input.linkedinUrl], emailDomains: true });
-      if (!nameKey && !keys.length) return [];
-      const or: Prisma.CompanyWhereInput[] = [];
-      if (nameKey) or.push({ nameKey });
-      if (keys.length) or.push({ matchKeys: { hasSome: keys } });
-      const rows = await tx.company.findMany({
-        where: { tenantId: auth.tenantId, deletedAt: null, OR: or, ...(input.excludeId ? { id: { not: input.excludeId } } : {}) },
-        select: { id: true, name: true, leadNumber: true, ownerId: true, nameKey: true, matchKeys: true },
-        take: 10,
-      });
-      const visible = new Set(
-        v.all ? rows.map((r) => r.id) : (await tx.company.findMany({ where: { id: { in: rows.map((r) => r.id) }, ...companyScope(v) }, select: { id: true } })).map((r) => r.id),
-      );
-      const people = await personRefs(tx, auth.tenantId, rows.map((r) => r.ownerId));
-      return rows.map((r) => ({
-        id: r.id,
-        entity: 'company' as const,
-        name: r.name,
-        leadNumber: r.leadNumber,
-        company: null,
-        owner: r.ownerId ? { id: r.ownerId, name: people.get(r.ownerId)?.name ?? '' } : null,
-        reasons: reasons(r.nameKey === nameKey && !!nameKey, r.matchKeys, keys),
-        visible: visible.has(r.id),
-      }));
-    });
+    return this.prisma.run(auth, (tx) =>
+      companyMatches(tx, auth, {
+        nameKey: companyNameKey(input.name),
+        keys: matchKeys({ websites: [input.website], emails: input.emails, phones: input.phones, linkedin: [input.linkedinUrl], emailDomains: true }),
+        excludeId: input.excludeId,
+      }),
+    );
   }
 }
 
-export function reasons(nameMatch: boolean, have: string[], wanted: string[]): DuplicateMatch['reasons'] {
-  const out = new Set<DuplicateMatch['reasons'][number]>();
-  if (nameMatch) out.add('name');
-  const kinds = { d: 'domain', e: 'email', p: 'phone', l: 'linkedin' } as const;
-  for (const k of have) if (wanted.includes(k)) out.add(kinds[k[0] as keyof typeof kinds]);
-  return [...out];
-}
+export { reasons } from './duplicate-guard';
+
+/** The fields the duplicate rule reads (ADR 0118); an edit that leaves them alone is never checked. */
+const COMPANY_IDENTITY = ['name', 'website', 'websites', 'domain', 'primaryEmail', 'emails', 'primaryPhone', 'phones', 'linkedinUrl', 'linkedinUrls'] as const;
 
 /** Primary entries mirror the lists; duplicate keys follow every change. */
 function normalise(input: Partial<CompanyInput>, before?: Prisma.CompanyGetPayload<object>): Prisma.CompanyUncheckedUpdateInput & Prisma.CompanyUncheckedCreateInput {

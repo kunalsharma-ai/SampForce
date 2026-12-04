@@ -296,19 +296,23 @@ export function ImportWizard() {
                 </tbody>
               </table>
             </div>
-            <Field
-              id="import-dupes"
-              label={
-                entity === 'companies_contacts'
-                  ? t('When an employee is already in SampForce (same email, phone or LinkedIn)')
-                  : t('When a row matches an existing record (same email or phone; for companies, same name or domain)')
-              }
-            >
-              <Select value={duplicateStrategy} onChange={(e) => { setDuplicateStrategy(e.target.value as 'skip' | 'create'); setChecked(null); }}>
-                <option value="skip">{t('Skip the row')}</option>
-                <option value="create">{t('Import it anyway')}</option>
-              </Select>
-            </Field>
+            {entity === 'leads' ? (
+              <Field id="import-dupes" label={t('When a row matches an existing record (same email or phone; for companies, same name or domain)')}>
+                <Select value={duplicateStrategy} onChange={(e) => { setDuplicateStrategy(e.target.value as 'skip' | 'create'); setChecked(null); }}>
+                  <option value="skip">{t('Skip the row')}</option>
+                  <option value="create">{t('Import it anyway')}</option>
+                </Select>
+              </Field>
+            ) : (
+              // Companies and employees are saved once in the organisation (ADR 0118): known ones are always skipped.
+              <p data-import-duplicates className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+                {entity === 'contacts'
+                  ? t('Employees already in SampForce (same email, phone or LinkedIn, at any company) are skipped.')
+                  : entity === 'companies'
+                    ? t('Companies already in SampForce (same name, website, email domain, phone or LinkedIn) are skipped.')
+                    : t('Companies already in SampForce (same name, website, email domain, phone or LinkedIn) get the new rows’ employees and fill their empty details. Employees already in SampForce are skipped.')}
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" onClick={() => run.mutate(true)} disabled={run.isPending}>
                 {t('Check file')}

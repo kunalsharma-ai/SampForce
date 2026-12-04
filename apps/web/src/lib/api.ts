@@ -1,4 +1,4 @@
-import { type ApiErrorBody, APPROVAL_REQUIRED, PASSWORD_CONFIRMATION_HEADER, PASSWORD_CONFIRMATION_REQUIRED } from '@dealflow/types';
+import { type ApiErrorBody, type DuplicateMatch, APPROVAL_REQUIRED, PASSWORD_CONFIRMATION_HEADER, PASSWORD_CONFIRMATION_REQUIRED } from '@dealflow/types';
 import { approvalAsker, approvalAskOf } from './approval-asker';
 import { passwordConfirmationAsker } from './password-confirmation';
 import { useRegional } from '@/stores/regional';
@@ -17,6 +17,8 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     readonly details?: { path: string; message: string }[],
+    /** DUPLICATE_COMPANY / DUPLICATE_EMPLOYEE (ADR 0118): the saved records that already hold these details. */
+    readonly duplicates?: DuplicateMatch[],
   ) {
     super(message);
   }
@@ -79,6 +81,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
       err?.code ?? 'ERROR',
       err?.message ?? 'Something went wrong. Please try again.',
       err?.details,
+      err?.duplicates,
     );
   }
   // A change went through: tell the celebration host, which asks the API whether it earned an achievement (ADR 0090).

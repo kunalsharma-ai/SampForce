@@ -7,7 +7,8 @@ import { PrismaService } from '../common/prisma.service';
 import { assertRefs, diff, notFound, orderBy, paging, consentFields } from './crm-helpers';
 import { CustomFieldsService } from './custom-fields.service';
 import { FollowUpCadenceService } from './follow-up-cadence.service';
-import { assertStatus, defaultStatusId, reasons, statusRefs, withOnePrimary } from './companies.service';
+import { assertStatus, defaultStatusId, statusRefs, withOnePrimary } from './companies.service';
+import { assertContactUnique, contactMatches } from './duplicate-guard';
 import { canSeeDetails, contactScope, personRefs, visibility, type Visibility } from './visibility';
 
 const SORTABLE = ['firstName', 'lastName', 'email', 'jobTitle', 'createdAt', 'updatedAt', 'nextFollowUpAt', 'statusChangedAt'] as const;
@@ -86,9 +87,12 @@ export class ContactsService {
     await assertStatus(tx, auth.tenantId, 'EMPLOYEE', input.statusId, `${fieldPrefix}statusId`);
     const customFields = await this.fields.validateFor(tx, auth, 'CONTACT', input.customFields);
     const statusId = input.statusId ?? (await defaultStatusId(tx, auth.tenantId, 'EMPLOYEE'));
+    const data = normaliseContact(input);
+    // An email, phone or LinkedIn profile belongs to one employee in the organisation (ADR 0118).
+    await assertContactUnique(tx, auth, data, null, fieldPrefix);
     const row = await tx.contact.create({
       data: {
-        ...(normaliseContact(input) as Prisma.ContactUncheckedCreateInput),
+        ...(data as Prisma.ContactUncheckedCreateInput),
         ...consentFields(input.marketingConsent, 'manual'),
         ownerId,
         statusId,
@@ -132,10 +136,13 @@ export class ContactsService {
       const customFields = await this.fields.validateFor(tx, auth, 'CONTACT', input.customFields, before.customFields as Record<string, unknown>);
       const { customFields: _cf, ...rest } = input;
       const statusChanged = input.statusId !== undefined && input.statusId !== before.statusId;
+      const data = normaliseContact(rest, before);
+      // Only newly added details are checked, so employees saved twice before can still be edited.
+      if (CONTACT_IDENTITY.some((k) => rest[k] !== undefined)) await assertContactUnique(tx, auth, data, before);
       const row = await tx.contact.update({
         where: { id },
         data: {
-          ...normaliseContact(rest, before),
+          ...data,
           ...(statusChanged ? { statusChangedAt: new Date(), statusChangedById: auth.userId } : {}),
           updatedById: auth.userId,
           ...(input.marketingConsent && input.marketingConsent !== before.marketingConsent ? consentFields(input.marketingConsent, 'manual') : {}),
@@ -214,29 +221,11 @@ function normaliseContact(input: Partial<ContactInput>, before?: Prisma.ContactG
   return out;
 }
 
-export async function contactDuplicates(tx: TenantTx, auth: AuthContext, input: ContactDuplicateCheck): Promise<DuplicateMatch[]> {
-  const keys = matchKeys({ emails: input.emails, phones: input.phones, linkedin: [input.linkedinUrl] });
-  if (!keys.length) return [];
-  const v = await visibility(tx, auth);
-  const rows = await tx.contact.findMany({
-    where: { tenantId: auth.tenantId, deletedAt: null, matchKeys: { hasSome: keys }, ...(input.excludeId ? { id: { not: input.excludeId } } : {}) },
-    select: { id: true, firstName: true, lastName: true, ownerId: true, matchKeys: true, company: { select: { id: true, name: true } } },
-    take: 10,
-  });
-  const visible = new Set(
-    v.all ? rows.map((r) => r.id) : (await tx.contact.findMany({ where: { id: { in: rows.map((r) => r.id) }, ...contactScope(v) }, select: { id: true } })).map((r) => r.id),
-  );
-  const people = await personRefs(tx, auth.tenantId, rows.map((r) => r.ownerId));
-  return rows.map((r) => ({
-    id: r.id,
-    entity: 'contact' as const,
-    name: [r.firstName, r.lastName].filter(Boolean).join(' '),
-    leadNumber: null,
-    company: r.company,
-    owner: r.ownerId ? { id: r.ownerId, name: people.get(r.ownerId)?.name ?? '' } : null,
-    reasons: reasons(false, r.matchKeys, keys),
-    visible: visible.has(r.id),
-  }));
+/** The fields the duplicate rule reads (ADR 0118); an edit that leaves them alone is never checked. */
+const CONTACT_IDENTITY = ['email', 'emails', 'phone', 'phones', 'linkedinUrl'] as const;
+
+export function contactDuplicates(tx: TenantTx, auth: AuthContext, input: ContactDuplicateCheck): Promise<DuplicateMatch[]> {
+  return contactMatches(tx, auth, { keys: matchKeys({ emails: input.emails, phones: input.phones, linkedin: [input.linkedinUrl] }), excludeId: input.excludeId });
 }
 
 export function toContactRow(r: ContactWith, owners: Map<string, { id: string; name: string }>, ctx?: ContactContext): ContactRow {

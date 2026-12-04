@@ -2,7 +2,7 @@
 
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
 import { Plus, Trash2 } from 'lucide-react';
-import { type CompanyLeadResult, contactInputSchema, DEAL_SOURCES, type CustomFieldDef, type TenantDetails } from '@dealflow/types';
+import { type CompanyLeadResult, contactInputSchema, DEAL_SOURCES, type CustomFieldDef, type DuplicateMatch, type TenantDetails } from '@dealflow/types';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
@@ -15,6 +15,7 @@ import { Segmented } from '@/components/forms/segmented';
 import { useFormDraft } from '@/components/forms/use-form-draft';
 import { relativeTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { DuplicateNotice, duplicatesOf, useDuplicateCheck } from './duplicate-notice';
 import { CustomFieldInput, fieldDefault, fieldFormValue, fieldLogic, fieldPayloadValue } from './custom-field-input';
 import { type PickerValue, RecordPicker } from './record-picker';
 import { useHiddenKeys, useLockedKeys } from '@/lib/session';
@@ -47,6 +48,18 @@ export function RecordFormDialog({ entity, open, onOpenChange, recordId, initial
   // A new company can be saved with its employees in one go (ADR 0066).
   const withEmployees = entity === 'companies' && mode === 'create';
   const [employees, setEmployees] = useState<QuickEmployee[]>([]);
+  // Companies and employees are saved once in the organisation (ADR 0118): checked as people type, refused on save.
+  const dupEntity = entity === 'companies' ? 'company' : 'contact';
+  const identity = entity === 'companies' ? ['name', 'domain'] : ['email', 'phone'];
+  const identityChanged = mode === 'create' || identity.some((k) => (values[k] ?? '') !== (initial?.[k] ?? ''));
+  const liveMatches = useDuplicateCheck(
+    dupEntity,
+    entity === 'companies'
+      ? { name: values.name as string, website: values.domain as string, excludeId: recordId }
+      : { emails: [values.email as string], phones: [values.phone as string], excludeId: recordId },
+    open && (entity === 'companies' || entity === 'contacts') && identityChanged,
+  );
+  const [refused, setRefused] = useState<DuplicateMatch[]>([]);
 
   useEffect(() => {
     if (open) {
@@ -55,6 +68,7 @@ export function RecordFormDialog({ entity, open, onOpenChange, recordId, initial
       setFormError(null);
       setEmployees([]);
       setDuplicate(null);
+      setRefused([]);
     }
   }, [open, initial]);
 
@@ -82,6 +96,7 @@ export function RecordFormDialog({ entity, open, onOpenChange, recordId, initial
     e?.preventDefault();
     setFormError(null);
     setDuplicate(null);
+    setRefused([]);
     // Read-only and hidden fields are not sent; the API keeps read-only values and clears hidden ones.
     const editable = cfDefs.filter((d) => d.access.edit && logic.shows(d));
     const sendable = { ...values, ...Object.fromEntries(editable.map((d) => [`cf.${d.key}`, fieldPayloadValue(d, values[`cf.${d.key}`])])) };
@@ -131,6 +146,7 @@ export function RecordFormDialog({ entity, open, onOpenChange, recordId, initial
           return;
         }
       }
+      setRefused(duplicatesOf(err));
       if (err instanceof ApiError && err.details?.length) {
         setErrors(Object.fromEntries(err.details.map((d) => [d.path.startsWith('customFields.') ? `cf.${d.path.slice(13)}` : d.path.replace(/^company\./, '').replace(/\.0\.value$|\.value$/, ''), d.message])));
       }
@@ -185,6 +201,7 @@ export function RecordFormDialog({ entity, open, onOpenChange, recordId, initial
               ))}
             </fieldset>
           )}
+          {(entity === 'companies' || entity === 'contacts') && <DuplicateNotice entity={refused[0]?.entity ?? dupEntity} matches={refused.length ? refused : liveMatches} className="sm:col-span-2" />}
           {withEmployees && <QuickEmployees idPrefix={`${formId}-emp`} value={employees} onChange={setEmployees} errors={errors} />}
           {duplicate && (
             <div
@@ -487,6 +504,7 @@ function QuickEmployees({ idPrefix, value, onChange, errors }: { idPrefix: strin
                 <Trash2 aria-hidden />
               </Button>
             </div>
+            <QuickEmployeeDuplicates value={e} />
           </div>
         );
       })}
@@ -495,4 +513,10 @@ function QuickEmployees({ idPrefix, value, onChange, errors }: { idPrefix: strin
       </Button>
     </fieldset>
   );
+}
+
+/** Employees already saved with this email or phone (ADR 0118). */
+function QuickEmployeeDuplicates({ value }: { value: QuickEmployee }) {
+  const matches = useDuplicateCheck('contact', { emails: [value.email], phones: [value.phone] });
+  return <DuplicateNotice entity="contact" matches={matches} className="sm:col-span-5" />;
 }
