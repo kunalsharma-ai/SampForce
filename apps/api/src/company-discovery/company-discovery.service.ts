@@ -61,6 +61,8 @@ type Accepted = Found & { matched: string[]; score: number; nameKey: string; uni
 const SEARCH_BUDGET_MS = 25_000;
 const REFILL_BUDGET_MS = 20_000;
 const REFILL_EVERY_MS = 6 * 3600_000;
+/** A new or changed profile is searched by the screen right away; the background refill waits this long so the two do not overlap. */
+const FIRST_REFILL_DELAY_MS = 3 * 60_000;
 const REFILL_AFTER_LIMIT_MS = 24 * 3600_000;
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -71,7 +73,8 @@ const notFound = () => new NotFoundException({ code: 'NOT_FOUND', message: 'Disc
 export class CompanyDiscoveryService {
   private readonly logger = new Logger(CompanyDiscoveryService.name);
   /** Profiles being searched right now in this server, so one profile never runs two searches at once. */
-  private readonly searching = new Set<string>();
+  /** Searches running in this process, by profile: a second request waits for the running one instead of starting another. */
+  private readonly searching = new Map<string, Promise<Omit<DiscoverySearchResult, 'feed'>>>();
   private refill: Promise<void> | null = null;
   /** Tests replace the network. */
   net: DiscoveryNet;
@@ -103,7 +106,7 @@ export class CompanyDiscoveryService {
     return this.prisma.run(this.ctx(auth), async (tx) => {
       const count = await tx.discoveryProfile.count({ where: { tenantId: auth.tenantId, userId: auth.userId, deletedAt: null } });
       if (count >= 25) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'You can keep up to 25 discovery profiles. Delete one you no longer use.' });
-      const row = await tx.discoveryProfile.create({ data: { ...profileData(input), tenantId: auth.tenantId, userId: auth.userId, nextRefillAt: new Date() } });
+      const row = await tx.discoveryProfile.create({ data: { ...profileData(input), tenantId: auth.tenantId, userId: auth.userId, nextRefillAt: new Date(Date.now() + FIRST_REFILL_DELAY_MS) } });
       await this.rememberCustom(tx, auth, input);
       return this.profileRow(tx, row);
     });
@@ -117,7 +120,7 @@ export class CompanyDiscoveryService {
       const searchChanged = (['industries', 'services', 'countries', 'regions', 'states', 'cities', 'includeKeywords', 'excludeKeywords', 'sources'] as const).some((k) => JSON.stringify(before[k]) !== JSON.stringify(data[k])) || before.requireWebsite !== data.requireWebsite;
       const row = await tx.discoveryProfile.update({
         where: { id },
-        data: { ...data, ...(searchChanged ? { cursor: {}, exhausted: false, nextRefillAt: new Date() } : {}) },
+        data: { ...data, ...(searchChanged ? { cursor: {}, exhausted: false, nextRefillAt: new Date(Date.now() + FIRST_REFILL_DELAY_MS) } : {}) },
       });
       await this.rememberCustom(tx, auth, input);
       return this.profileRow(tx, row);
@@ -488,7 +491,6 @@ export class CompanyDiscoveryService {
   // ─── Searching ───
 
   async search(auth: AuthContext, profileId: string): Promise<DiscoverySearchResult> {
-    if (this.searching.has(profileId)) throw new ConflictException({ code: 'SEARCH_RUNNING', message: 'A search for this profile is already running. Its companies appear in a moment.' });
     const outcome = await this.searchFor(this.ctx(auth), profileId, DISCOVERY_PAGE, SEARCH_BUDGET_MS);
     return { ...outcome, feed: await this.feed(auth, profileId) };
   }
@@ -498,13 +500,11 @@ export class CompanyDiscoveryService {
    * daily limits are reached or every search is done.
    */
   async searchFor(ctx: Ctx, profileId: string, want: number, budgetMs: number): Promise<Omit<DiscoverySearchResult, 'feed'>> {
-    if (this.searching.has(profileId)) return { added: 0, queries: {}, skippedKnown: 0, skippedNoMatch: 0, stop: 'time', errors: [] };
-    this.searching.add(profileId);
-    try {
-      return await this.runSearch(ctx, profileId, want, budgetMs);
-    } finally {
-      this.searching.delete(profileId);
-    }
+    const running = this.searching.get(profileId);
+    if (running) return running;
+    const run = this.runSearch(ctx, profileId, want, budgetMs).finally(() => this.searching.delete(profileId));
+    this.searching.set(profileId, run);
+    return run;
   }
 
   private async runSearch(ctx: Ctx, profileId: string, want: number, budgetMs: number): Promise<Omit<DiscoverySearchResult, 'feed'>> {

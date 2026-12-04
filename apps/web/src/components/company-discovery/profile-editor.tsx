@@ -82,20 +82,21 @@ export function ProfileEditor({ profile, onClose, onSaved }: { profile: Discover
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="top-[5%] max-h-[90dvh] max-w-3xl p-0">
+      <DialogContent className="top-[5%] flex max-h-[90dvh] max-w-3xl flex-col overflow-hidden p-0">
         <form
+          className="flex min-h-0 flex-1 flex-col"
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
             save();
           }}
         >
-          <div className="space-y-1 border-b border-border px-5 py-4 pe-12">
+          <div className="shrink-0 space-y-1 border-b border-border px-5 py-4 pe-12">
             <DialogTitle className="text-lg font-semibold">{profile ? t('Edit discovery profile') : t('New discovery profile')}</DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground">{t('Pick from the lists or type your own value and press Enter. Your own values are saved for next time.')}</DialogDescription>
           </div>
 
-          <div className="space-y-6 px-5 py-5">
+          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
             <Field id="cd-name" label={t('Profile name')} error={problems.name}>
               <Input id="cd-name" value={form.name} maxLength={80} onChange={(e) => set('name', e.target.value)} placeholder={t('For example: Healthcare research, India')} aria-invalid={!!problems.name} />
             </Field>
@@ -207,7 +208,7 @@ export function ProfileEditor({ profile, onClose, onSaved }: { profile: Discover
             )}
           </div>
 
-          <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-border bg-popover px-5 py-3">
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-popover px-5 py-3">
             {profile && (
               <Button
                 type="button"

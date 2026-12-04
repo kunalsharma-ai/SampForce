@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { signUp } from './helpers';
-import { expectCleanLayout } from './layout-check';
+import { expectCleanLayout, setMode } from './layout-check';
 
 /*
  * Company Discovery (ADR 0119), end to end: a saved profile finds fresh companies from the free sources (the local
@@ -102,12 +102,19 @@ test('finds fresh companies by a saved profile and converts them into Companies'
   await expect(cards.first()).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expectCleanLayout(page, 'main');
-  await shot(page, '05-cards-phone');
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await shot(page, '05-top-phone');
+  await cards.first().scrollIntoViewIfNeeded();
+  await shot(page, '06-cards-phone');
+  // Light mode too.
+  await setMode(page, 'light');
+  await page.reload();
+  await expect(cards.first()).toBeVisible();
   await expectCleanLayout(page, 'main');
-  await shot(page, '06-cards-phone-dark');
-  await page.emulateMedia({ colorScheme: 'light' });
+  await cards.first().scrollIntoViewIfNeeded();
+  await shot(page, '07-cards-phone-light');
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expectCleanLayout(page, 'main');
+  await shot(page, '08-cards-desktop-light');
 });
 
 test('keeps your own filter options and lets the admin raise daily limits to each free maximum', async ({ page }) => {
@@ -133,7 +140,7 @@ test('keeps your own filter options and lets the admin raise daily limits to eac
   await filters.getByRole('button', { name: 'Hide Patient insight' }).click();
   await expect(filters.getByText(/Hidden/)).toBeVisible();
   await expectCleanLayout(page, '[role="dialog"]');
-  await shot(page, '07-manage-filters-desktop');
+  await shot(page, '09-manage-filters-desktop');
   await page.keyboard.press('Escape');
 
   // The new option is offered in a profile.
@@ -147,9 +154,9 @@ test('keeps your own filter options and lets the admin raise daily limits to eac
   // Limits & sources: raise to the maximum, which the server keeps.
   await main.getByRole('button', { name: 'Limits & sources' }).click();
   const settings = page.getByRole('dialog');
-  await settings.getByRole('button', { name: 'Maximum (2000)' }).click();
+  await settings.getByRole('button', { name: 'Maximum (2,000)' }).click();
   const wikidata = settings.getByRole('listitem').filter({ hasText: 'Wikidata' });
-  await expect(wikidata).toContainText('Free maximum: 2000 a day');
+  await expect(wikidata).toContainText('Free maximum: 2,000 a day');
   await wikidata.getByRole('button', { name: 'Use maximum' }).click();
   await expect(settings.getByRole('spinbutton', { name: 'Searches a day for Wikidata' })).toHaveValue('2000');
   // Typing above the maximum stops at the maximum.
@@ -160,11 +167,11 @@ test('keeps your own filter options and lets the admin raise daily limits to eac
   await settings.getByRole('button', { name: 'Save settings' }).click();
   await expect(settings.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   await expectCleanLayout(page, '[role="dialog"]');
-  await shot(page, '08-limits-desktop');
+  await shot(page, '10-limits-desktop');
   const saved = await (await page.request.get('/api/v1/company-discovery/settings', { headers: ORIGIN })).json();
   expect(saved).toMatchObject({ companiesPerDay: 2000, limits: expect.objectContaining({ wikidata: 2000, osm: 300 }) });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expectCleanLayout(page, '[role="dialog"]');
-  await shot(page, '09-limits-phone');
+  await shot(page, '11-limits-phone');
 });

@@ -185,11 +185,22 @@ describe('company discovery', () => {
 
   it('fills a low backlog in the background', async () => {
     const p3 = (await http.post(`${base}/profiles`, { ...profileBody, name: 'Background', services: ['Healthcare research'] }).expect(201)).body as DiscoveryProfileRow;
+    // The screen searches a new profile itself; the background waits a few minutes before stepping in.
+    const due = await asTenant(owner.tenantId, (tx) => tx.discoveryProfile.findUniqueOrThrow({ where: { id: p3.id } }));
+    expect(due.nextRefillAt!.getTime()).toBeGreaterThan(Date.now() + 60_000);
+    await asTenant(owner.tenantId, (tx) => tx.discoveryProfile.update({ where: { id: p3.id }, data: { nextRefillAt: new Date(Date.now() - 1000) } }));
     expect(service.runDue()).toBe(1);
     await service.settle();
     const feed = (await http.get(`${base}/profiles/${p3.id}/feed`).expect(200)).body as DiscoveryFeed;
     expect(feed.profile.backlog).toBeGreaterThan(0);
     expect(feed.profile.lastSearchAt).not.toBeNull();
+  });
+
+  it('lets a second search wait for the running one instead of failing', async () => {
+    const p5 = (await http.post(`${base}/profiles`, { ...profileBody, name: 'Twice', services: ['Patient research'] }).expect(201)).body as DiscoveryProfileRow;
+    const [a, b] = await Promise.all([http.post(`${base}/profiles/${p5.id}/search`, {}), http.post(`${base}/profiles/${p5.id}/search`, {})]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect((a.body as DiscoverySearchResult).feed.cards.map((c) => c.id).sort()).toEqual((b.body as DiscoverySearchResult).feed.cards.map((c) => c.id).sort());
   });
 
   it('deletes a profile', async () => {
