@@ -32,9 +32,10 @@ import { fmtLocale } from '@/lib/i18n/locale';
 import { MOBILE_LEVEL_LABEL, MOBILE_NOTIFICATION_LABEL, MOBILE_PHONE_ACTION_LABEL } from '@/lib/mobile';
 import { useCan } from '@/lib/session';
 import { AppearanceStep, SignInStep, SoundsStep, WelcomeStep } from './experience-steps';
+import { InsightsStep } from './insights-step';
 import { PhonePreview } from './phone-preview';
 
-const STEPS = ['Modules', 'Fields', 'Workspace permissions', 'Dashboard and navigation', 'Appearance', 'Notification sounds', 'Welcome and banner', 'Sign-in and quick actions', 'Preview', 'Publish'] as const;
+const STEPS = ['Modules', 'Fields', 'Workspace permissions', 'Dashboard and navigation', 'Role dashboards', 'Appearance', 'Notification sounds', 'Welcome and banner', 'Sign-in and quick actions', 'Preview', 'Publish'] as const;
 type Step = (typeof STEPS)[number];
 const KEY = ['mobile-config'];
 const clone = (c: MobileAppConfig) => JSON.parse(JSON.stringify(c)) as MobileAppConfig;
@@ -107,6 +108,7 @@ export function MobileConfigCenterScreen() {
       {step === 'Fields' && <FieldsStep draft={draft} edit={edit} customFields={center.customFields} />}
       {step === 'Workspace permissions' && <PermissionsStep draft={draft} edit={edit} />}
       {step === 'Dashboard and navigation' && <DashboardStep draft={draft} edit={edit} />}
+      {step === 'Role dashboards' && <InsightsStep draft={draft} edit={edit} />}
       {step === 'Appearance' && <AppearanceStep draft={draft} edit={edit} />}
       {step === 'Notification sounds' && <SoundsStep draft={draft} edit={edit} />}
       {step === 'Welcome and banner' && <WelcomeStep draft={draft} edit={edit} />}

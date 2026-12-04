@@ -8,6 +8,7 @@ import { Chips } from '../../src/components/records';
 import { BirthdayCard } from '../../src/components/birthdays';
 import { View } from 'react-native';
 import { AttendanceCard, GreetingHero, HomeBanner, QuickActions } from '../../src/components/home-cards';
+import { RoleDashboard } from '../../src/components/role-dashboard';
 import { Body, Card, ErrorNote, Loading, Screen } from '../../src/components/ui';
 import { t, tMaybe } from '../../src/lib/i18n';
 import { useApi, useController, useSignedIn } from '../../src/lib/session';
@@ -58,6 +59,8 @@ export default function Dashboard() {
             return <QuickActions key={card} />;
           case 'attendance':
             return <AttendanceCard key={card} />;
+          case 'role_dashboard':
+            return <RoleDashboard key={card} />;
           case 'recent_notifications':
             // The second way to a notification (ADR 0075): the newest unread, on the home screen.
             return s.config.modules.some((m) => m.key === 'notifications') ? <HomeNotificationsCard key={card} /> : null;
@@ -89,5 +92,5 @@ export default function Dashboard() {
 }
 
 /** Cards the phone draws itself, with no figures from /mobile/dashboard. */
-const HOME_ONLY = new Set<MobileDashboardCard>(['greeting', 'quick_actions', 'attendance', 'recent_notifications', 'special_days']);
+const HOME_ONLY = new Set<MobileDashboardCard>(['greeting', 'quick_actions', 'attendance', 'role_dashboard', 'recent_notifications', 'special_days']);
 const firstFigure = (order: MobileDashboardCard[]) => order.find((k) => !HOME_ONLY.has(k));

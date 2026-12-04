@@ -4,6 +4,7 @@ import type { FeatureKey } from './features';
 import type { Permission } from './permissions';
 import { type ActionGrants, actionAllowed, type WorkspaceAction } from './workspaces';
 import { WORKSPACE_LEVELS_FOR_MOBILE, type MobileWorkspaceLevel } from './mobile';
+import { defaultInsights, type MobileInsightsLevel, type MobileInsightsSettings, mobileInsightsSchema, normalizeInsights } from './mobile-insights';
 
 /*
  * The Mobile Configuration Center (ADR 0072, M2). The Super Workspace edits a draft and publishes it; each publish is a
@@ -145,6 +146,7 @@ export const MOBILE_DASHBOARD_CARDS = [
   'greeting',
   'quick_actions',
   'attendance',
+  'role_dashboard',
   'todays_target',
   'leads_today',
   'pending_follow_ups',
@@ -167,6 +169,7 @@ export const MOBILE_DASHBOARD_CARD_DEFS: Record<MobileDashboardCard, { label: st
   greeting: { label: 'Greeting', description: 'Good morning, the person’s name, photo and the welcome message.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'dashboard' },
   quick_actions: { label: 'Quick actions', description: 'Shortcut buttons the Super Workspace chooses.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'dashboard' },
   attendance: { label: 'Attendance', description: 'Checked in or not, time worked today and a one-tap check-in.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'attendance' },
+  role_dashboard: { label: 'Performance dashboard', description: 'The organisation, team or personal dashboard, set up under Role dashboards.', levels: ['SUPER', 'MANAGER', 'EXECUTIVE'], module: 'dashboard' },
   todays_target: { label: 'Today’s target', description: 'Companies to create today and progress so far.', levels: ['EXECUTIVE', 'MANAGER'], module: 'targets' },
   leads_today: { label: 'Companies today', description: 'Companies created today.', levels: ['EXECUTIVE', 'MANAGER', 'SUPER'], module: 'companies' },
   pending_follow_ups: { label: 'Pending follow-ups', description: 'Follow-ups due today and overdue.', levels: ['EXECUTIVE', 'MANAGER'], module: 'follow_ups' },
@@ -413,6 +416,8 @@ export const mobileAppConfigSchema = z
     welcome: mobileWelcomeSchema.optional(),
     security: mobileSecuritySchema.optional(),
     quickActions: levelRecord(z.array(z.enum(MOBILE_QUICK_ACTIONS)).max(6, 'Choose up to 6 quick actions.')).optional(),
+    /** Role dashboards (ADR 0123). */
+    insights: mobileInsightsSchema.optional(),
   })
   .strict();
 export type MobileAppConfigInput = z.infer<typeof mobileAppConfigSchema>;
@@ -433,6 +438,7 @@ export interface MobileAppConfig {
   welcome: MobileWelcome;
   security: MobileSecurity;
   quickActions: Record<MobileWorkspaceLevel, MobileQuickAction[]>;
+  insights: MobileInsightsSettings;
 }
 
 export const mobilePublishSchema = z.object({ note: z.string().trim().max(200).optional() }).strict();
@@ -510,6 +516,7 @@ export function defaultMobileConfig(): MobileAppConfig {
     welcome: defaultWelcome(),
     security: defaultSecurity(),
     quickActions: DEFAULT_QUICK_ACTIONS,
+    insights: defaultInsights(),
   });
 }
 
@@ -564,7 +571,7 @@ export function normalizeMobileConfig(input: MobileAppConfigInput): MobileAppCon
   for (const level of MOBILE_LEVELS) {
     const seen = new Set<MobileDashboardCard>();
     const given = legacy
-      ? [...(['greeting', 'quick_actions', 'attendance'] as const).map((card) => ({ card, showChart: true })), ...input.dashboard[level], ...(['recent_notifications', 'special_days'] as const).map((card) => ({ card, showChart: true }))]
+      ? [...(['greeting', 'quick_actions', 'attendance', 'role_dashboard'] as const).map((card) => ({ card, showChart: true })), ...input.dashboard[level], ...(['recent_notifications', 'special_days'] as const).map((card) => ({ card, showChart: true }))]
       : input.dashboard[level];
     dashboard[level] = given.filter((c) => MOBILE_DASHBOARD_CARD_DEFS[c.card].levels.includes(level) && !seen.has(c.card) && seen.add(c.card));
     navigation[level] = [...new Set(input.navigation[level])].filter((m) => modules[m].enabled && modules[m].levels[level].view).slice(0, 5);
@@ -615,6 +622,7 @@ export function normalizeMobileConfig(input: MobileAppConfigInput): MobileAppCon
     welcome: input.welcome ? (JSON.parse(JSON.stringify(input.welcome)) as MobileWelcome) : defaultWelcome(),
     security: input.security ? { ...input.security } : defaultSecurity(),
     quickActions,
+    insights: normalizeInsights(input.insights),
   };
 }
 
@@ -646,6 +654,8 @@ export interface MobileResolvedConfig {
   welcome: MobileWelcome;
   security: MobileSecurity;
   quickActions: MobileQuickAction[];
+  /** The level's role dashboard settings; null when its card is not on this person's home screen. */
+  insights: MobileInsightsLevel | null;
 }
 
 export interface MobileAccessContext {
@@ -718,6 +728,7 @@ export function resolveMobileConfig(config: MobileAppConfig, who: MobileAccessCo
       const m = open.get(MOBILE_QUICK_ACTION_DEFS[a].module);
       return !!m && (!MOBILE_QUICK_ACTION_DEFS[a].needsCreate || m.create);
     }),
+    insights: open.has('dashboard') && config.dashboard[level].some((c) => c.card === 'role_dashboard') ? { ...config.insights[level], sections: [...config.insights[level].sections], kpis: [...config.insights[level].kpis] } : null,
   };
 }
 

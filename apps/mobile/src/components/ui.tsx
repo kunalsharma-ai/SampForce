@@ -112,7 +112,7 @@ export function Button({ label, onPress, kind = 'primary', busy, disabled, icon 
       style={[styles.button, { backgroundColor: kind === 'danger' ? alpha(th.danger, 0.08) : th.glass, borderColor: kind === 'danger' ? alpha(th.danger, 0.4) : th.border, opacity: disabled ? 0.5 : 1 }]}
     >
       {busy ? (
-        <ActivityIndicator color={fg} />
+        <ActivityIndicator color={fg} aria-hidden importantForAccessibility="no-hide-descendants" />
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           {icon ? <Ionicons aria-hidden name={icon} size={18} color={fg} /> : null}
@@ -185,7 +185,7 @@ export function Loading() {
   const th = useTheme();
   return (
     <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel={t('Loading')}>
-      <ActivityIndicator color={th.primary} />
+      <ActivityIndicator color={th.primary} aria-hidden importantForAccessibility="no-hide-descendants" />
       {[0, 1, 2].map((i) => (
         <View key={i} style={[styles.card, { backgroundColor: th.glass, borderColor: th.border, alignSelf: 'stretch' }]}>
           <Shimmer height={18} width="55%" />

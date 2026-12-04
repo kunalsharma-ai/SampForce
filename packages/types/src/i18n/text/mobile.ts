@@ -144,4 +144,8 @@ export const mobile = {
   'This is not a push token from the SampForce app.': ['Este no es un token de notificaciones de la aplicación de SampForce.', 'Ce n’est pas un jeton de notification de l’application SampForce.', 'Dies ist kein Push-Token der SampForce-App.', 'هذا ليس رمز إشعارات من تطبيق SampForce.'],
   'Give the announcement a title.': ['Ponle un título al anuncio.', 'Donnez un titre à l’annonce.', 'Geben Sie der Ankündigung einen Titel.', 'أعطِ الإعلان عنوانًا.'],
   'Write the announcement.': ['Escribe el anuncio.', 'Rédigez l’annonce.', 'Schreiben Sie die Ankündigung.', 'اكتب الإعلان.'],
+  'Choose at least one figure.': ['Elige al menos una cifra.', 'Choisissez au moins un chiffre.', 'Wählen Sie mindestens eine Kennzahl.', 'اختر رقمًا واحدًا على الأقل.'],
+  'Choose how often it refreshes.': ['Elige cada cuánto se actualiza.', 'Choisissez la fréquence d’actualisation.', 'Wählen Sie, wie oft aktualisiert wird.', 'اختر عدد مرات التحديث.'],
+  'Choose a start and an end date.': ['Elige una fecha de inicio y de fin.', 'Choisissez une date de début et de fin.', 'Wählen Sie ein Start- und ein Enddatum.', 'اختر تاريخ البداية والنهاية.'],
+  'Choose up to one year.': ['Elige hasta un año.', 'Choisissez jusqu’à un an.', 'Wählen Sie höchstens ein Jahr.', 'اختر مدة حتى سنة واحدة.'],
 } satisfies TextTable;

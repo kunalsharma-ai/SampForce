@@ -128,7 +128,7 @@ describe('mobile experience settings (ADR 0122)', () => {
     delete (old as Partial<MobileAppConfig>).appearance;
     old.dashboard.EXECUTIVE = [{ card: 'my_tasks', showChart: true }];
     const n = normalizeMobileConfig(old);
-    expect(n.dashboard.EXECUTIVE.map((c) => c.card)).toEqual(['greeting', 'quick_actions', 'attendance', 'my_tasks', 'recent_notifications', 'special_days']);
+    expect(n.dashboard.EXECUTIVE.map((c) => c.card)).toEqual(['greeting', 'quick_actions', 'attendance', 'role_dashboard', 'my_tasks', 'recent_notifications', 'special_days']);
     // Saved again with the new sections, the Super Workspace's own list stands.
     expect(normalizeMobileConfig({ ...n, dashboard: { ...n.dashboard, EXECUTIVE: [{ card: 'my_tasks', showChart: true }] } }).dashboard.EXECUTIVE.map((c) => c.card)).toEqual(['my_tasks']);
   });
