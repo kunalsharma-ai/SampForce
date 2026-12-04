@@ -132,12 +132,12 @@ export function companyFields(data: Record<string, unknown>): KeyedField[] {
   list('emails', (v) => matchKeys({ emails: [v], emailDomains: true }));
   list('phones', (v) => matchKeys({ phones: [v] }));
   list('linkedinUrls', (v) => matchKeys({ linkedin: [v] }));
-  const one = (name: string, keys: string[]) => typeof data[name] === 'string' && out.push({ path: name, keys });
-  one('website', matchKeys({ websites: [data.website as string] }));
-  one('domain', matchKeys({ websites: [data.domain as string] }));
-  one('primaryEmail', matchKeys({ emails: [data.primaryEmail as string], emailDomains: true }));
-  one('primaryPhone', matchKeys({ phones: [data.primaryPhone as string] }));
-  one('linkedinUrl', matchKeys({ linkedin: [data.linkedinUrl as string] }));
+  const scalar = (name: string, keys: string[]) => typeof data[name] === 'string' && out.push({ path: name, keys });
+  scalar('website', matchKeys({ websites: [data.website as string] }));
+  scalar('domain', matchKeys({ websites: [data.domain as string] }));
+  scalar('primaryEmail', matchKeys({ emails: [data.primaryEmail as string], emailDomains: true }));
+  scalar('primaryPhone', matchKeys({ phones: [data.primaryPhone as string] }));
+  scalar('linkedinUrl', matchKeys({ linkedin: [data.linkedinUrl as string] }));
   return out;
 }
 

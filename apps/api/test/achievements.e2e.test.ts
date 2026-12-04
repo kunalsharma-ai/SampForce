@@ -145,14 +145,14 @@ describe('achievements', () => {
     await company(lead, 'Alpha Insights');
     expect((await claim(lead)).map((a) => [a.kind, a.details.percent])).toEqual([['LEAD_MILESTONE', 25]]);
 
-    // Incomplete (no website, email, phone or LinkedIn) and repeated companies do not count.
+    // An incomplete company (no website, email, phone or LinkedIn) does not count, and a repeated one is refused (ADR 0118).
     await company(lead, 'Bare Name Only', {});
     await company(other, 'Zeta Fieldwork', { domain: 'zetafield.example' });
-    await company(lead, 'Zeta Fieldwork Copy', { domain: 'zetafield.example' });
-    await company(lead, 'Alpha Insights', { website: 'https://alpha-again.example' });
+    await api(lead).post('/companies', { name: 'Zeta Fieldwork Copy', domain: 'zetafield.example', ownerId: lead.userId }).expect(409);
+    await api(lead).post('/companies', { name: 'Alpha Insights', website: 'https://alpha-again.example', ownerId: lead.userId }).expect(409);
     expect(await claim(lead)).toEqual([]);
     let summary = (await api(lead).get('/achievements/summary').expect(200)).body as AchievementSummary;
-    expect(summary.leads.today).toMatchObject({ target: 4, targetSource: 'PERSONAL', actual: 1, percent: 25, remaining: 3, notCounted: 3 });
+    expect(summary.leads.today).toMatchObject({ target: 4, targetSource: 'PERSONAL', actual: 1, percent: 25, remaining: 3, notCounted: 1 });
 
     await company(lead, 'Beta Panels');
     expect((await claim(lead)).map((a) => a.details.percent)).toEqual([50]);

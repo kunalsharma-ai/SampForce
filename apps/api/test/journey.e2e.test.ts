@@ -20,7 +20,7 @@ describe('Company journey', () => {
           company: { name, country: 'GB', ownerId: rep.userId },
           employees: employees.map((n) => {
             const [firstName, lastName] = n.split(' ');
-            return { firstName, lastName, ownerId: rep.userId, emails: [{ value: `${firstName!.toLowerCase()}.${name.length}@journey.example` }] };
+            return { firstName, lastName, ownerId: rep.userId, emails: [{ value: `${firstName!.toLowerCase()}@${name.toLowerCase().replace(/\W+/g, '-')}.journey.example` }] };
           }),
         })
         .expect(201)
@@ -106,7 +106,7 @@ describe('Company journey', () => {
     const b = await board();
     expect(b.columns.map((c) => c.stage.key)).not.toContain('INITIAL_EMAIL');
     expect(b.columns.find((c) => c.stage.key === 'FOLLOW_UP')!.stage.name).toBe('Chasing');
-    const c = await make('Fabrikam Insights');
+    const c = await make('Fabrikam Studios');
     await api(rep).post(`/contacts/${c.contactIds[0]}/initial-email`, {}).expect(200);
     expect((await cardOf(c.id)).stage).toBe('FRESH_EMAIL');
   });
