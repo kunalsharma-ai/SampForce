@@ -213,13 +213,13 @@ test('the daily company target counts only valid new companies, with 25, 50 and 
   await shot(page, '06-lead-milestone-25');
   await close(page, quarter);
 
-  // A name alone, or a company already in SampForce, does not count.
+  // A name alone does not count, and a company already in SampForce cannot be saved again (ADR 0118).
   await add('Bare Name Only', {});
-  await add('Alpha Insights Copy', { domain: 'alpha.example' });
+  expect((await page.request.post('/api/v1/companies', { data: { name: 'Alpha Insights Copy', domain: 'alpha.example' }, headers: ORIGIN })).status()).toBe(409);
   await page.reload();
   await expectNoCelebration(page);
   await expect(page.locator('[data-lead-progress="DAY"]')).toContainText('1 of 4 valid companies');
-  await expect(page.locator('[data-lead-progress="DAY"]')).toContainText('2 not counted');
+  await expect(page.locator('[data-lead-progress="DAY"]')).toContainText('1 not counted');
 
   await add('Beta Panels', { primaryEmail: 'hello@beta.example' });
   await add('Gamma Field', { primaryPhone: '+44 20 7946 0000' });

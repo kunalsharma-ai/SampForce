@@ -94,8 +94,8 @@ test('a daily task fills in from real records, celebrates, changes from now on, 
   await axe(priya);
 
   await post(priya.request, '/companies', { name: `Kantar Panels ${stamp}`, website: `https://kantar-${stamp}.test` });
-  // A repeat of the same company and one nobody can reach do not count.
-  await post(priya.request, '/companies', { name: `Kantar Panels ${stamp}`, website: `https://kantar-copy-${stamp}.test` });
+  // A repeat of the same company is refused (ADR 0118), and one nobody can reach does not count.
+  expect((await priya.request.post('/api/v1/companies', { data: { name: `Kantar Panels ${stamp}`, website: `https://kantar-copy-${stamp}.test` }, headers: ORIGIN })).status()).toBe(409);
   await post(priya.request, '/companies', { name: `No details ${stamp}` });
   await priya.reload();
   const half = priya.locator('[data-celebration-host] [data-celebration]').first();
