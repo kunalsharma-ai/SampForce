@@ -65,6 +65,7 @@ const DELETE_ALL: [RegExp, string][] = [
   [new RegExp(`^/companies/${UUID}/interactions/delete-all$`), 'Activity'],
   [/^\/calls\/delete-all$/, 'PhoneCall'],
   [/^\/voice-notes\/delete-all$/, 'VoiceNote'],
+  [/^\/deleted-items\/delete-all$/, 'RecycleBatch'],
 ];
 
 const TABLE_MODEL: Record<string, string> = { companies: 'Company', contacts: 'Contact', leads: 'Lead', deals: 'Opportunity' };

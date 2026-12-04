@@ -33,6 +33,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { CATEGORY_LOOK, IconTile, PersonDot, STATUS_LOOK } from '@/components/approvals/approval-visuals';
 import { Select, Textarea } from '@/components/crm/select';
+import { DeleteAllButton } from '@/components/delete-all-button';
 import { ApiError } from '@/lib/api';
 import { formatDate } from '@/lib/crm';
 import { relativeTime } from '@/lib/format';
@@ -479,11 +480,31 @@ function DeletedItems() {
       ) : !list.data?.length ? (
         <Empty icon={ArchiveRestore} text={t('Nothing deleted here yet.')} />
       ) : (
-        <ul className="grid gap-3 lg:grid-cols-2" aria-label={t('Deleted items')}>
+        <>
+          {list.data.some((b) => b.canPurge) && (
+            <div className="flex flex-wrap items-center justify-end gap-2" data-remove-all>
+              <DeleteAllButton
+                path="/deleted-items"
+                query={{ q: q.trim() || undefined, state }}
+                hasItems
+                invalidate={['deleted-items', 'team-approvals']}
+                text={{
+                  button: t('Remove all for good'),
+                  title: t('Remove all deleted items for good?'),
+                  description: t('They can never be restored after this. Each removal is recorded in the audit log.'),
+                  note: (count) => t('This removes all {count} deleted items that match your search and the Show menu, not only the ones on screen.', { count }),
+                  confirm: (count) => t('Remove all {count} for good', { count }),
+                  done: (count) => t('Removed {count} for good.', { count }),
+                }}
+              />
+            </div>
+          )}
+          <ul className="grid gap-3 lg:grid-cols-2" aria-label={t('Deleted items')}>
           {list.data.map((b) => (
             <DeletedCard key={b.id} row={b} />
           ))}
-        </ul>
+          </ul>
+        </>
       )}
     </div>
   );
