@@ -372,10 +372,10 @@ export const engageHelp = {
       'شركات جديدة ليست في نظام CRM لديك بعد، من مصادر عامة مجانية (Wikidata وGLEIF وOpenStreetMap والبحث على الويب) حسب قطاعاتك وخدماتك وأماكنك وكلماتك. بلا ذكاء اصطناعي وبلا أدوات مدفوعة.',
     ],
     how: [
-      'Make a profile: pick industries, services, countries and words from the lists or type your own. SampForce shows 20 matching companies at a time and keeps the rest in a backlog. Convert one to add it to Companies, where auto-fill completes its details, or mark it Not relevant.',
-      'Crea un perfil: elige sectores, servicios, países y palabras de las listas o escribe los tuyos. SampForce muestra 20 empresas a la vez y guarda el resto en reserva. Convierte una para añadirla a Empresas, donde el autocompletado rellena sus datos, o márcala como No relevante.',
-      'Créez un profil : choisissez secteurs, services, pays et mots dans les listes ou saisissez les vôtres. SampForce affiche 20 entreprises à la fois et garde le reste en réserve. Convertissez-en une pour l’ajouter aux Entreprises, où le remplissage automatique complète ses données, ou marquez-la Non pertinente.',
-      'Legen Sie ein Profil an: Branchen, Leistungen, Länder und Wörter aus den Listen wählen oder eigene eintippen. SampForce zeigt 20 passende Firmen auf einmal und hebt den Rest im Vorrat auf. Wandeln Sie eine um, damit sie in Firmen landet und automatisch ergänzt wird, oder markieren Sie sie als Nicht relevant.',
+      'Make a profile: pick industries, services, countries and words from the lists or type your own. You see 20 matching companies at a time; the rest wait in a backlog. Convert one to add it to Companies, or mark it Not relevant.',
+      'Crea un perfil: elige sectores, servicios, países y palabras de las listas o escribe los tuyos. Ves 20 empresas a la vez; el resto queda en reserva. Convierte una para añadirla a Empresas o márcala como No relevante.',
+      'Créez un profil : prenez secteurs, services, pays et mots dans les listes ou saisissez les vôtres. Vous voyez 20 entreprises à la fois, le reste attend. Convertissez-en une pour l’ajouter aux Entreprises, ou marquez-la Non pertinente.',
+      'Legen Sie ein Profil an: Branchen, Leistungen, Länder und Wörter aus den Listen wählen oder eigene eintippen. Sie sehen 20 Firmen auf einmal, der Rest wartet. Wandeln Sie eine in eine Firma um oder markieren Sie sie als Nicht relevant.',
       'أنشئ ملفًا: اختر القطاعات والخدمات والدول والكلمات من القوائم أو اكتب ما تريد. يعرض SampForce عشرين شركة في كل مرة ويحتفظ بالباقي في المخزون. حوّل شركة لتُضاف إلى الشركات حيث يكمل الملء التلقائي بياناتها، أو ضع عليها غير مناسبة.',
     ],
     where: [
