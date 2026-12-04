@@ -37,21 +37,25 @@ and ends on 1 January 2027, so it can only be an extra for organisations that al
    (`d:<registrable domain>`, else `n:<name key>`), so nothing is suggested again, to anyone, after being converted or
    marked Not relevant. Before saving, before showing and before converting, the CRM is checked by name key and
    website domain; a company someone added meanwhile moves to "Already in CRM" instead of becoming a duplicate.
-4. **Profiles are private** to the person who made them (`discovery_profiles`), up to 25 each. Filter options are
+4. **Ready-made lists cover every kind of business** (added 2026-12-04 at Kunal's ask): about 100 industries (A to
+   Z, each with its own match words), about 300 services and segments in 11 areas, and a **Who they serve** filter of
+   about 50 audiences and markets (B2B, B2C, SMEs, enterprises, patients, doctors, students, local, national, global
+   and more, each with its words). When audiences are chosen, a company must mention one. Anything missing can be typed.
+5. **Profiles are private** to the person who made them (`discovery_profiles`), up to 25 each. Filter options are
    ready-made lists plus each person's own (`discovery_options`): typed values are remembered; ready-made ones can be
    renamed (searched by the new name), hidden and restored. Regions expand to their countries.
-5. **Backlog of 20 at a time.** A search runs until 40 new companies, 25 seconds, the daily limits or the end of the
+6. **Backlog of 20 at a time.** A search runs until 40 new companies, 25 seconds, the daily limits or the end of the
    plan; its position is saved so the next search goes further. The screen shows the best 20 New companies; converting
    or dismissing one brings the next. The worker refills a profile whose backlog is below 20 (within the limits) and
    looks again 6 hours later when it is full. `DISCOVERY_AUTO_REFILL=false` turns that off.
-6. **Convert** creates the company with `CompaniesService.createIn` (name, website, country, city, industry, size,
+7. **Convert** creates the company with `CompaniesService.createIn` (name, website, country, city, industry, size,
    founding year, a note naming the source), which queues the logo look-up and auto-fill exactly as a company typed in
    by hand. Auto-fill is not changed.
-7. **Daily limits per organisation** (`discovery_settings`, `discovery_usage`): new companies a day per person
+8. **Daily limits per organisation** (`discovery_settings`, `discovery_usage`): new companies a day per person
    (20 to 2000, default 100) and look-ups a day per source up to each free source's maximum (Wikidata 2000, GLEIF 2000,
    OpenStreetMap 300, SearXNG 1000, Google 100). Everyone sees today's usage; only the Super Workspace's integration
    admins (`integrations:manage`) change limits, the SearXNG address and the Google key (sealed like other keys).
-8. **Plan feature** `company_discovery` (catalogue version 7), on for every plan; permission `companies:read` to see,
+9. **Plan feature** `company_discovery` (catalogue version 7), on for every plan; permission `companies:read` to see,
    `companies:write` to search, convert and dismiss.
 
 ## Consequences

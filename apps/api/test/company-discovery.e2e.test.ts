@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { DISCOVERY_AUDIENCES, DISCOVERY_INDUSTRIES, DISCOVERY_SERVICES } from '@dealflow/types';
 import type { DiscoveredCompanyCard, DiscoveryConvertResult, DiscoveryFeed, DiscoveryOptions, DiscoveryProfileRow, DiscoverySearchResult, DiscoverySettingsView } from '@dealflow/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { API_ENV, type ApiEnv } from '../src/common/env';
@@ -63,6 +64,11 @@ describe('company discovery', () => {
     expect(services.find((o) => o.label === 'Patient panels')).toMatchObject({ builtIn: null });
     expect(services.some((o) => o.builtIn === 'Healthcare Research')).toBe(true);
     // Back to the words the rest of the suite expects.
+    const withAudience = (await http.put(`${base}/profiles/${profile.id}`, { ...profileBody, audiences: ['Doctors & physicians', 'Clinic chains'] }).expect(200)).body as DiscoveryProfileRow;
+    expect(withAudience.audiences).toEqual(['Doctors & physicians', 'Clinic chains']);
+    const remembered = (await http.get(`${base}/options`).expect(200)).body as DiscoveryOptions;
+    expect(remembered.options.find((o) => o.kind === 'audience' && o.label === 'Clinic chains')).toMatchObject({ builtIn: null });
+    expect(remembered.options.some((o) => o.kind === 'audience' && o.builtIn === 'B2B (businesses)')).toBe(true);
     profile = (await http.put(`${base}/profiles/${profile.id}`, profileBody).expect(200)).body as DiscoveryProfileRow;
     // Somebody else in the organisation does not see it.
     const other = await inviteMember(app, owner, 'admin');
@@ -221,6 +227,28 @@ describe('company discovery rules', () => {
     expect(judge(found({ description: 'Healthcare logistics and market research' }), filters, new Set(['IN'])).ok).toBe(false);
     expect(judge(found({ description: 'Healthcare market research', country: 'GB' }), filters, new Set(['IN'])).ok).toBe(false);
     expect(judge(found({ description: 'Healthcare market research', website: null, domain: null }), filters, null).ok).toBe(false);
+  });
+
+  it('offers a full ready-made list of industries, A to Z, each with its own words', () => {
+    const labels = DISCOVERY_INDUSTRIES.map((i) => i.label);
+    for (const want of ['Market Research', 'Digital Marketing', 'Information Technology', 'IT Services & Outsourcing', 'Finance', 'Financial Services', 'Healthcare', 'Consulting']) expect(labels).toContain(want);
+    expect(labels.length).toBeGreaterThanOrEqual(100);
+    expect(new Set(labels.map((l) => l.toLowerCase())).size).toBe(labels.length);
+    expect([...labels].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))).toEqual(labels);
+    const p = { ...filters, industries: ['Digital Marketing'], services: [] };
+    expect(judge(found({ description: 'SEO and performance marketing agency' }), p, new Set(['IN'])).ok).toBe(true);
+    expect(judge(found({ description: 'Steel tubes manufacturer' }), p, new Set(['IN'])).ok).toBe(false);
+    const it = { ...filters, industries: ['IT Services & Outsourcing'], services: [] };
+    expect(judge(found({ description: 'Managed services and software development for banks' }), it, new Set(['IN'])).ok).toBe(true);
+    // Who they serve: when chosen, a company must mention one.
+    const aud = { ...filters, audiences: ['Doctors & physicians', 'Patients'] };
+    expect(judge(found({ description: 'Healthcare market research with physicians across India' }), aud, new Set(['IN'])).matched).toEqual(expect.arrayContaining(['Doctors & physicians']));
+    expect(judge(found({ description: 'Healthcare market research with physicians across India' }), aud, new Set(['IN'])).ok).toBe(true);
+    expect(judge(found({ description: 'Healthcare market research for retailers' }), aud, new Set(['IN'])).ok).toBe(false);
+    expect(DISCOVERY_SERVICES.length).toBeGreaterThanOrEqual(250);
+    expect(new Set(DISCOVERY_SERVICES.map((x) => x.toLowerCase())).size).toBe(DISCOVERY_SERVICES.length);
+    for (const want of ['Digital Marketing', 'Search Engine Optimisation (SEO)', 'IT Services', 'Accounting', 'Logistics', 'Online Courses']) expect(DISCOVERY_SERVICES).toContain(want);
+    expect(DISCOVERY_AUDIENCES.map((x) => x.label)).toEqual(expect.arrayContaining(['B2B (businesses)', 'B2C (consumers)', 'SMEs & small businesses', 'Patients']));
   });
 
   it('tells company sites from directories, social networks and list pages', () => {

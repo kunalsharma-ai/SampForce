@@ -33,6 +33,7 @@ const EMPTY: DiscoveryProfileInput = {
   sizes: [],
   foundedFrom: null,
   foundedTo: null,
+  audiences: [],
   includeKeywords: [],
   excludeKeywords: [],
   requireWebsite: true,
@@ -41,8 +42,8 @@ const EMPTY: DiscoveryProfileInput = {
 };
 
 function fromRow(p: DiscoveryProfileRow): DiscoveryProfileInput {
-  const { name, industries, services, countries, regions, states, cities, sizes, foundedFrom, foundedTo, includeKeywords, excludeKeywords, requireWebsite, sources, autoRefill } = p;
-  return { name, industries, services, countries, regions, states, cities, sizes, foundedFrom, foundedTo, includeKeywords, excludeKeywords, requireWebsite, sources, autoRefill };
+  const { name, industries, services, countries, regions, states, cities, sizes, foundedFrom, foundedTo, audiences, includeKeywords, excludeKeywords, requireWebsite, sources, autoRefill } = p;
+  return { name, industries, services, countries, regions, states, cities, sizes, foundedFrom, foundedTo, audiences, includeKeywords, excludeKeywords, requireWebsite, sources, autoRefill };
 }
 
 /** Creating or changing a profile: every filter is a list to pick from, and anything typed that is not there is added. */
@@ -103,10 +104,13 @@ export function ProfileEditor({ profile, onClose, onSaved }: { profile: Discover
 
             <Section icon={Building2} title="What companies do">
               <Field id="cd-industries" label={t('Industries')} hint={t('Only companies in these industries are shown.')} error={problems.industries}>
-                <MultiCombobox id="cd-industries" aria-label={t('Industries')} options={optionsOf('industry')} value={form.industries} onChange={(v) => set('industries', v)} creatable max={20} maxLength={80} placeholder={t('Choose or type an industry')} />
+                <MultiCombobox id="cd-industries" aria-label={t('Industries')} options={optionsOf('industry')} maxShown={200} value={form.industries} onChange={(v) => set('industries', v)} creatable max={20} maxLength={80} placeholder={t('Choose or type an industry')} />
               </Field>
               <Field id="cd-services" label={t('Services & segments')} hint={t('For example Market Research or Clinical Trials. A company must mention at least one.')}>
-                <MultiCombobox id="cd-services" aria-label={t('Services & segments')} options={optionsOf('service')} value={form.services} onChange={(v) => set('services', v)} creatable max={30} maxLength={80} placeholder={t('Choose or type a service')} />
+                <MultiCombobox id="cd-services" aria-label={t('Services & segments')} options={optionsOf('service')} maxShown={400} value={form.services} onChange={(v) => set('services', v)} creatable max={30} maxLength={80} placeholder={t('Choose or type a service')} />
+              </Field>
+              <Field id="cd-audiences" label={t('Who they serve')} hint={t('Their audience or market, such as B2B, SMEs, patients or doctors. Leave empty for anyone; when chosen, a company must mention one.')}>
+                <MultiCombobox id="cd-audiences" aria-label={t('Who they serve')} options={optionsOf('audience')} maxShown={200} value={form.audiences} onChange={(v) => set('audiences', v)} creatable max={20} maxLength={80} placeholder={t('Choose or type an audience')} />
               </Field>
             </Section>
 
@@ -116,7 +120,7 @@ export function ProfileEditor({ profile, onClose, onSaved }: { profile: Discover
                   <MultiCombobox id="cd-countries" aria-label={t('Countries')} options={countryOptions(t.formatLocale)} value={form.countries} onChange={(v) => set('countries', v)} max={60} placeholder={t('Any country')} />
                 </Field>
                 <Field id="cd-regions" label={t('Regions')}>
-                  <MultiCombobox id="cd-regions" aria-label={t('Regions')} options={optionsOf('region')} value={form.regions} onChange={(v) => set('regions', v)} creatable max={10} maxLength={80} placeholder={t('For example Gulf (GCC) or Europe')} />
+                  <MultiCombobox id="cd-regions" aria-label={t('Regions')} options={optionsOf('region')} maxShown={200} value={form.regions} onChange={(v) => set('regions', v)} creatable max={10} maxLength={80} placeholder={t('For example Gulf (GCC) or Europe')} />
                 </Field>
                 <Field id="cd-states" label={t('States or provinces')}>
                   <MultiCombobox id="cd-states" aria-label={t('States or provinces')} options={optionsOf('state', placeExtra(DISCOVERY_STATES))} value={form.states} onChange={(v) => set('states', v)} creatable max={20} maxLength={80} placeholder={t('Any state')} />
