@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   extensionCompanySearchSchema,
@@ -15,11 +15,14 @@ import {
   extensionLookupSchema,
   type ExtensionTokenCreateInput,
   extensionTokenCreateSchema,
+  type LinkedinTargetsInput,
+  linkedinTargetsSchema,
 } from '@dealflow/types';
 import { Auth, type AuthContext, ExtensionAccess, Meta, type RequestMeta, RequirePermissions, RequireFeature } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
 import { ExtensionService } from './extension.service';
 import { LinkedinService } from './linkedin.service';
+import { LinkedinTargetsService } from './linkedin-targets.service';
 import { NoPasswordConfirmation } from '../common/password-confirmation';
 
 /** Connections are managed from the web app only; an extension token cannot create or list them. */
@@ -90,7 +93,24 @@ export class ExtensionController {
 @RequireFeature('browser_extension')
 @ExtensionAccess()
 export class ExtensionLinkedinController {
-  constructor(private readonly linkedin: LinkedinService) {}
+  constructor(
+    private readonly linkedin: LinkedinService,
+    private readonly targets: LinkedinTargetsService,
+  ) {}
+
+  /** The person's target roles (ADR 0121), also editable in the panel. */
+  @Get('targets')
+  @RequirePermissions('companies:read')
+  getTargets(@Auth() auth: AuthContext) {
+    return this.targets.get(auth);
+  }
+
+  @Put('targets')
+  @RequirePermissions('companies:read')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  saveTargets(@Auth() auth: AuthContext, @Body(new ZodPipe(linkedinTargetsSchema)) body: LinkedinTargetsInput) {
+    return this.targets.save(auth, body);
+  }
 
   @Post('prepare')
   @HttpCode(200)
@@ -137,5 +157,25 @@ export class ExtensionLinkedinController {
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   status(@Auth() auth: AuthContext, @Body(new ZodPipe(extensionEmailListSchema)) body: { emails: string[] }) {
     return this.linkedin.status(auth, body.emails);
+  }
+}
+
+/** The same target roles from the web app (the company page's Add from LinkedIn), with the person's own session. */
+@Controller('linkedin-targets')
+@RequireFeature('browser_extension')
+export class LinkedinTargetsController {
+  constructor(private readonly targets: LinkedinTargetsService) {}
+
+  @Get()
+  @RequirePermissions('companies:read')
+  get(@Auth() auth: AuthContext) {
+    return this.targets.get(auth);
+  }
+
+  @Put()
+  @RequirePermissions('companies:read')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  save(@Auth() auth: AuthContext, @Body(new ZodPipe(linkedinTargetsSchema)) body: LinkedinTargetsInput) {
+    return this.targets.save(auth, body);
   }
 }

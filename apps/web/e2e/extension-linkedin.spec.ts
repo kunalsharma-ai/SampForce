@@ -18,6 +18,7 @@ const FIXTURES = join(__dirname, 'fixtures/linkedin');
 const PREVIEW_DIR = process.env.PREVIEW_DIR;
 const PAGES: Record<string, string> = {
   '/company/acme-panels/people/': 'company-people.html',
+  '/company/acme-health/people/': 'company-people-roles.html',
   '/search/results/people/': 'search-people.html',
   '/in/kavya-nair-99/': 'profile.html',
 };
@@ -166,13 +167,13 @@ test('adds only the people ticked on LinkedIn as employees, with emails built an
   await employees.getByRole('button', { name: 'Add from LinkedIn' }).click();
   const how = app.getByRole('dialog', { name: 'Add people from LinkedIn to Acme Panels' });
   await expect(how.getByRole('link', { name: 'Open People on LinkedIn' })).toHaveAttribute('href', 'https://www.linkedin.com/company/acme-panels/people/');
-  await expect(how).toContainText('Click the SampForce icon');
+  await expect(how).toContainText('click the SampForce icon');
   if (PREVIEW_DIR) {
     // Let the dialog's opening animation finish before the picture.
     await app.waitForTimeout(1500);
     await app.screenshot({ path: `${PREVIEW_DIR}/09-add-from-linkedin-on-company.png` });
   }
-  await how.getByRole('button', { name: 'Cancel' }).click();
+  await how.getByRole('button', { name: 'Done' }).click();
   await app.goto('/app/contacts?q=Sharma');
   await expect(app.getByText('Priya Sharma').first()).toBeVisible();
   if (PREVIEW_DIR) await app.screenshot({ path: `${PREVIEW_DIR}/10-in-contacts.png` });
@@ -226,4 +227,138 @@ test('picks a pattern for a company SampForce has no emails for, and creates a m
 
   const contacts = await (await app.request.get('/api/v1/contacts?q=Mehta')).json();
   expect(contacts.items.map((c: { firstName: string; email: string; company: { name: string } }) => [c.firstName, c.email, c.company.name])).toEqual([['Arjun', 'amehta@acmepanels.test', 'Acme Panels']]);
+});
+
+/** The tab the panel reads: its address, as the browser has it. */
+async function tabUrl(id: number): Promise<string> {
+  const worker = context.serviceWorkers()[0]!;
+  type Tabs = { tabs: { get(id: number): Promise<{ url?: string; pendingUrl?: string }> } };
+  return worker.evaluate(async (tabId) => {
+    const { chrome } = globalThis as unknown as { chrome: Tabs };
+    const t = await chrome.tabs.get(tabId);
+    return t.pendingUrl ?? t.url ?? '';
+  }, id);
+}
+
+test('target roles: only the wanted kinds of people are picked and added, the rest are skipped (ADR 0121)', async () => {
+  test.setTimeout(120_000);
+  const app = await context.newPage();
+  await signUp(app, 'LinkedIn Targets');
+  const acme = await post(app, '/companies', { name: 'Acme Health', country: 'IN', website: 'https://acmehealth.test', linkedinUrls: [{ value: 'https://www.linkedin.com/company/acme-health/', primary: true }] });
+  await post(app, '/contacts', { firstName: 'Jane', lastName: 'Doe', email: 'jane.doe@acmehealth.test', companyId: acme.id });
+  await app.goto('/app/integrations?tab=developer');
+  await app.getByLabel('Name this connection').fill('Chrome targets');
+  await app.getByRole('button', { name: 'Create connection code' }).click();
+  const code = (await app.getByTestId('extension-code').textContent())!.trim();
+
+  const panel = await panelFor('/company/acme-health/people/', code, true);
+  const section = panel.getByRole('region', { name: 'People on this LinkedIn page' });
+  // No target roles yet: everyone is listed, nobody ticked, as before.
+  await expect(section.getByText('10 people on this page. Tick the ones you want.')).toBeVisible();
+  await section.getByRole('button', { name: 'Choose target roles' }).click();
+  const want = section.getByLabel('People I want');
+  for (const k of ['Director', 'Founder', 'Healthcare', 'Consumer', 'Business Development', 'Sales', 'Project Management', 'Research']) {
+    await want.fill(k);
+    await want.press('Enter');
+  }
+  const never = section.getByLabel('Never add (wins over the wanted words)');
+  for (const k of ['Accounts', 'Finance', 'IT', 'Graphic Design']) {
+    await never.fill(k);
+    await never.press('Enter');
+  }
+  await expect(section.getByRole('button', { name: 'Remove Business Development' })).toBeVisible();
+  await shot(panel, '11-target-roles-editor');
+  await section.getByRole('button', { name: 'Save target roles' }).click();
+
+  // Only the five matching people are listed, and they are ticked.
+  await expect(section.getByText('5 of 10 people on this page match your target roles and are ticked. 5 people skipped.')).toBeVisible();
+  const matches = section.getByRole('list', { name: 'People matching your target roles' }).getByRole('listitem');
+  await expect(matches).toHaveCount(5);
+  for (const name of ['Ravi Kumar', 'Priya Sharma', 'Lena Ortiz', 'Fatima Khan', 'Kiran Joshi']) await expect(section.getByRole('checkbox', { name: new RegExp(name) })).toBeChecked();
+  await expect(matches.filter({ hasText: 'Kiran Joshi' })).toContainText('Matches Healthcare, Project Management');
+  await expect(matches.filter({ hasText: 'Lena Ortiz' })).toContainText('Matches Consumer, Research');
+  await expect(section.getByLabel('Email for Fatima Khan')).toHaveValue('fatima.khan@acmehealth.test');
+  await expect(section.getByRole('button', { name: 'Add 5 matches to Acme Health' })).toBeEnabled();
+  // LinkedIn's own searches for each role on the company's People tab.
+  await expect(section.getByRole('button', { name: 'Business Development' })).toBeVisible();
+  await expect(section.getByRole('button', { name: 'All roles in one search' })).toBeVisible();
+  const axe = await new AxeBuilder({ page: panel }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  await shot(panel, '12-only-matching-people');
+
+  // The skipped people can be shown, with the reason.
+  await section.getByRole('button', { name: 'Show the 5 people who do not match' }).click();
+  const all = section.getByRole('list', { name: 'People matching your target roles' }).getByRole('listitem');
+  await expect(all).toHaveCount(10);
+  await expect(all.filter({ hasText: 'Neil Das' })).toContainText('Skipped: Finance');
+  await expect(all.filter({ hasText: 'Asha Rao' })).toContainText('Skipped: Accounts');
+  await expect(all.filter({ hasText: 'Arjun Mehta' })).toContainText('Skipped: IT');
+  await expect(all.filter({ hasText: 'Sara Lim' })).toContainText('No target role');
+  await expect(section.getByRole('checkbox', { name: /Neil Das/ })).not.toBeChecked();
+  await shot(panel, '13-skipped-people-shown');
+  await section.getByRole('button', { name: 'Hide the people who do not match' }).click();
+
+  // The person can still leave one out; the rest are added in one click.
+  await section.getByRole('checkbox', { name: /Lena Ortiz/ }).uncheck();
+  await section.getByRole('button', { name: 'Add 4 matches to Acme Health' }).click();
+  await expect(section.getByRole('status').filter({ hasText: 'Added 4 people to Acme Health. They are in its Employees / POCs and in Contacts.' })).toBeVisible();
+  await shot(panel, '14-matches-added');
+  const saved = await (await app.request.get(`/api/v1/contacts?companyId=${acme.id}&pageSize=50`)).json();
+  expect(saved.items.map((c: { firstName: string }) => c.firstName).sort()).toEqual(['Fatima', 'Jane', 'Kiran', 'Priya', 'Ravi']);
+  const fatima = saved.items.find((c: { firstName: string }) => c.firstName === 'Fatima');
+  expect(fatima).toMatchObject({ jobTitle: 'Business Development Manager', email: 'fatima.khan@acmehealth.test', linkedinUrl: 'https://www.linkedin.com/in/fatima-khan-21' });
+
+  // A role button opens the company's People tab searched for that role, in the same tab.
+  const tabId = Number(new URL(panel.url()).searchParams.get('tab'));
+  await section.getByRole('button', { name: 'Business Development' }).click();
+  await expect.poll(() => tabUrl(tabId)).toBe('https://www.linkedin.com/company/acme-health/people/?keywords=Business%20Development');
+  // (The stand-in only answers plain http, so that tab cannot load here; close it and the panel that followed it.)
+  for (const p of context.pages()) if (p !== app && (p.url().includes('linkedin.com') || p === panel)) await p.close();
+
+  // Adding automatically: with the option on, opening the page adds the matching people straight away.
+  const put = await app.request.put('/api/v1/linkedin-targets', { data: { keywords: ['Director', 'Founder', 'Healthcare', 'Consumer', 'Business Development', 'Sales', 'Project Management', 'Research'], excludes: ['Accounts', 'Finance', 'IT', 'Graphic Design'], autoAdd: true }, headers: ORIGIN });
+  expect(put.ok()).toBe(true);
+  const again = await panelFor('/company/acme-health/people/', code);
+  const second = again.getByRole('region', { name: 'People on this LinkedIn page' });
+  await expect(second.getByRole('status').filter({ hasText: 'Added automatically: 1 person to Acme Health.' })).toBeVisible();
+  await expect(second.getByRole('checkbox', { name: /Lena Ortiz.*Already in SampForce/ })).toBeDisabled();
+  const after = await (await app.request.get(`/api/v1/contacts?companyId=${acme.id}&pageSize=50`)).json();
+  expect(after.items.map((c: { firstName: string }) => c.firstName).sort()).toEqual(['Fatima', 'Jane', 'Kiran', 'Lena', 'Priya', 'Ravi']);
+
+  // On the company page: the same target roles, editable, with LinkedIn searches for each.
+  await app.setViewportSize({ width: 1440, height: 1000 });
+  await app.emulateMedia({ reducedMotion: 'reduce' });
+  await app.goto(`/app/companies/${acme.id}`);
+  const employees = app.locator('#company-employees');
+  await expect(employees.getByRole('table', { name: 'Employees / POCs' })).toContainText('Fatima Khan');
+  await employees.getByRole('button', { name: 'Add from LinkedIn' }).click();
+  const dialog = app.getByRole('dialog', { name: 'Add people from LinkedIn to Acme Health' });
+  await expect(dialog.getByRole('button', { name: 'Remove keyword Project Management' })).toBeVisible();
+  const searches = dialog.getByRole('list', { name: 'LinkedIn searches for your target roles' });
+  await expect(searches.getByRole('link', { name: 'Director' })).toHaveAttribute('href', 'https://www.linkedin.com/company/acme-health/people/?keywords=Director');
+  await expect(searches.getByRole('link', { name: 'All roles in one search' })).toHaveAttribute('href', /search\/results\/people\/\?keywords=/);
+  await expect(dialog.getByRole('checkbox', { name: /Add matching people automatically/ })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Remove keyword Consumer' }).click();
+  await dialog.getByRole('combobox', { name: 'People I want' }).fill('Clinical Trials');
+  await dialog.getByRole('combobox', { name: 'People I want' }).press('Enter');
+  // Escape closes the suggestions, not the dialog.
+  await dialog.getByRole('combobox', { name: 'People I want' }).press('Escape');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save target roles' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Target roles saved.');
+  await expect(searches.getByRole('link', { name: 'Clinical Trials' })).toBeVisible();
+  const dialogAxe = await new AxeBuilder({ page: app }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(dialogAxe.violations.map((v) => v.id)).toEqual([]);
+  const now = await (await app.request.get('/api/v1/linkedin-targets')).json();
+  expect(now.keywords).toEqual(['Director', 'Founder', 'Healthcare', 'Business Development', 'Sales', 'Project Management', 'Research', 'Clinical Trials']);
+  expect(now.options).toEqual(['Clinical Trials']);
+  if (PREVIEW_DIR) {
+    await app.waitForTimeout(1500);
+    await app.screenshot({ path: `${PREVIEW_DIR}/15-company-target-roles-desktop.png` });
+    await app.setViewportSize({ width: 390, height: 844 });
+    await app.waitForTimeout(500);
+    await app.screenshot({ path: `${PREVIEW_DIR}/16-company-target-roles-phone.png` });
+    await dialog.getByRole('heading', { name: '2. Open LinkedIn for these people' }).scrollIntoViewIfNeeded();
+    await app.screenshot({ path: `${PREVIEW_DIR}/17-company-target-roles-phone-searches.png` });
+  }
 });

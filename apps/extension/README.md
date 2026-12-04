@@ -5,6 +5,9 @@ leads in your SampForce workspace, and finds prospects at the company on screen 
 (Mock Mode sample people without one). On LinkedIn (a company's People tab, people search or one profile) it lists
 the people on the page; you tick the ones you want and add them as employees of a company, with their email built
 from the company's email pattern and checked ([ADR 0120](../../docs/adr/0120-linkedin-people-from-the-extension.md)).
+With target roles (Director, Founder, Healthcare, Business Development...), only the people whose designation or
+headline matches are listed and ticked, the rest are skipped, and matches can be added automatically
+([ADR 0121](../../docs/adr/0121-linkedin-target-roles.md)).
 Design and security: [ADR 0015](../../docs/adr/0015-browser-extension.md) and
 [ADR 0030](../../docs/adr/0030-prospect-lists-and-discovery.md).
 
@@ -34,6 +37,8 @@ pnpm --filter @dealflow/extension build   # dist/ and sampforce-extension-<versi
 - `apps/web/e2e/extension-linkedin.spec.ts`: the LinkedIn reader on stand-in LinkedIn pages (`e2e/fixtures/linkedin`),
   ticking people, building and checking emails, and adding them to a company.
 - `apps/api/test/extension-linkedin.e2e.test.ts`: company suggestions, email building, duplicates, checks and roles.
+- `apps/api/test/linkedin-targets.e2e.test.ts` and `packages/types/src/linkedin-targets.test.ts`: target roles and
+  the word matching.
 - `apps/web/e2e/extension.spec.ts`: loads the extension into Chromium against a stand-in company site and the real
   API: connect, scan, save, duplicate handling, automatic capture and disconnect, and password sign-in with prospect
   discovery and import in Mock Mode.

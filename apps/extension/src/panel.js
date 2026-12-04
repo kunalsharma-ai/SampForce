@@ -204,7 +204,7 @@ async function scan() {
   }
   if (state.page.linkedin) {
     // Reading the same page again (after scrolling to load more people) keeps what was ticked and typed.
-    if (state.li?.url === state.page.url) Object.assign(state.li, { prep: null, error: null, found: null });
+    if (state.li?.url === state.page.url) Object.assign(state.li, { prep: null, error: null, found: null, autoDone: false });
     return renderMain();
   }
   try {
@@ -431,7 +431,7 @@ const LI_EMPTY = {
 
 function liState() {
   if (state.li?.url !== state.page?.url) {
-    state.li = { url: state.page?.url, prep: null, error: null, busy: false, ticked: new Set(), edits: new Map(), outcome: null, results: null, q: '', found: null, companyId: null, pattern: '', domain: '', statuses: {}, polling: false };
+    state.li = { url: state.page?.url, prep: null, error: null, busy: false, ticked: new Set(), unticked: new Set(), edits: new Map(), outcome: null, results: null, q: '', found: null, companyId: null, pattern: '', domain: '', statuses: {}, polling: false, autoDone: false, auto: false, showOthers: false, adding: false, autoTried: new Set() };
   }
   return state.li;
 }
@@ -448,7 +448,7 @@ async function liPrepare(extra = {}) {
       body: {
         ...(li.companyId ? { companyId: li.companyId } : {}),
         company: Object.fromEntries(Object.entries(state.page.company ?? {}).filter(([, v]) => v)),
-        people: state.page.people.map((p) => ({ fullName: p.fullName, ...(p.jobTitle ? { jobTitle: p.jobTitle.slice(0, 160) } : {}), linkedinUrl: p.linkedinUrl })),
+        people: state.page.people.map((p) => ({ fullName: p.fullName, ...(p.jobTitle ? { jobTitle: p.jobTitle.slice(0, 160) } : {}), ...(p.headline ? { headline: p.headline.slice(0, 300) } : {}), linkedinUrl: p.linkedinUrl })),
         ...(li.pattern ? { pattern: li.pattern } : {}),
         ...(li.domain ? { domain: li.domain } : {}),
         ...extra,
@@ -456,11 +456,58 @@ async function liPrepare(extra = {}) {
     });
     li.companyId = li.prep.company?.id ?? null;
     for (const p of li.prep.people) if (p.email && p.emailStatus) li.statuses[p.email] = p.emailStatus;
+    state.targets = li.prep.targets;
+    // Target roles (ADR 0121): the people who match are ticked for the person; the ones they untick stay unticked.
+    if (liFiltering()) for (const p of li.prep.people) if (p.target?.isTarget && !p.existing && !li.unticked.has(p.linkedinUrl)) li.ticked.add(p.linkedinUrl);
   } catch (e) {
     li.error = message(e);
   }
   li.busy = false;
   renderMain();
+  // "Add matching people straight away": once per reading of the page, when SampForce knows the company.
+  // Each person is tried once, so reading the page again while a save is under way never adds anyone twice.
+  const prep = li.prep;
+  if (prep && !li.error && !li.autoDone && !li.adding && prep.targets?.autoAdd && liFiltering() && li.companyId && prep.canAdd) {
+    const fresh = liChosen().filter((p) => !li.autoTried.has(p.linkedinUrl));
+    if (!fresh.length) return;
+    li.autoDone = true;
+    li.auto = true;
+    for (const p of fresh) li.autoTried.add(p.linkedinUrl);
+    await liAdd(fresh);
+  }
+}
+
+/** Whether the person has chosen target roles, so only matching people are listed and ticked. */
+function liFiltering() {
+  const t = state.targets;
+  return !!t && (t.keywords.length > 0 || t.excludes.length > 0);
+}
+
+async function liSaveTargets(draft) {
+  const li = liState();
+  li.savingTargets = true;
+  li.error = null;
+  renderMain();
+  try {
+    state.targets = await call('/extension/linkedin/targets', { method: 'PUT', body: { keywords: draft.keywords, excludes: draft.excludes, options: state.targets?.options ?? [], autoAdd: draft.autoAdd } });
+    state.tedit = null;
+    // Ticks follow the new roles: start again from the matches.
+    li.ticked = new Set();
+    li.unticked = new Set();
+    li.autoDone = true;
+    li.savingTargets = false;
+    return liPrepare();
+  } catch (e) {
+    li.error = message(e);
+  }
+  li.savingTargets = false;
+  renderMain();
+}
+
+/** Opens one of LinkedIn's own searches in the same tab; the panel reads it when it has loaded. */
+async function liOpen(url) {
+  const tab = await targetTab();
+  if (tab?.id) await chrome.tabs.update(tab.id, { url });
 }
 
 async function liSearch() {
@@ -539,31 +586,38 @@ async function liPoll(emails) {
   li.polling = false;
 }
 
-async function liAdd() {
+async function liAdd(people) {
   const li = liState();
-  const chosen = liChosen().slice(0, 25);
-  if (!chosen.length || !li.companyId) return;
+  const all = people ?? liChosen();
+  if (!all.length || !li.companyId || li.adding) return;
+  li.adding = true;
   li.busy = true;
   li.error = null;
   li.outcome = null;
   renderMain();
   try {
-    const res = await call('/extension/linkedin/add', {
-      method: 'POST',
-      body: {
-        companyId: li.companyId,
-        people: chosen.map((p) => {
-          const r = liRow(p);
-          return { fullName: p.fullName, linkedinUrl: p.linkedinUrl, ...(r.jobTitle.trim() ? { jobTitle: r.jobTitle.trim().slice(0, 160) } : {}), ...(r.email.trim() ? { email: r.email.trim().toLowerCase() } : {}) };
-        }),
-        ...(li.prep.email.pattern ? { pattern: li.prep.email.pattern } : {}),
-        ...(li.prep.email.basedOn ? { basedOn: li.prep.email.basedOn } : {}),
-        sourceUrl: state.page.url,
-      },
-    });
+    // SampForce saves up to 25 people per request: a bigger selection goes in turns.
+    let res = null;
+    for (let i = 0; i < all.length; i += 25) {
+      const part = await call('/extension/linkedin/add', {
+        method: 'POST',
+        body: {
+          companyId: li.companyId,
+          people: all.slice(i, i + 25).map((p) => {
+            const r = liRow(p);
+            return { fullName: p.fullName, linkedinUrl: p.linkedinUrl, ...(r.jobTitle.trim() ? { jobTitle: r.jobTitle.trim().slice(0, 160) } : {}), ...(r.email.trim() ? { email: r.email.trim().toLowerCase() } : {}) };
+          }),
+          ...(li.prep.email.pattern ? { pattern: li.prep.email.pattern } : {}),
+          ...(li.prep.email.basedOn ? { basedOn: li.prep.email.basedOn } : {}),
+          sourceUrl: state.page.url,
+        },
+      });
+      res = res ? { ...part, results: [...res.results, ...part.results], queued: res.queued + part.queued, checked: res.checked + part.checked } : part;
+    }
     li.outcome = res;
     for (const r of res.results) if (r.outcome === 'added') li.ticked.delete(r.linkedinUrl);
     li.busy = false;
+    li.adding = false;
     await liPrepare();
     liPoll(res.results.filter((r) => r.outcome === 'added' && r.email).map((r) => r.email));
     return;
@@ -571,12 +625,13 @@ async function liAdd() {
     li.error = message(e);
   }
   li.busy = false;
+  li.adding = false;
   renderMain();
 }
 
 function liOutcome(res) {
   const added = res.results.filter((r) => r.outcome === 'added').length;
-  const lines = [`Added ${added} ${added === 1 ? 'person' : 'people'} to ${res.company.name}. They are in its Employees / POCs and in Contacts.`];
+  const lines = [`${state.li?.auto ? 'Added automatically: ' : 'Added '}${added} ${added === 1 ? 'person' : 'people'} to ${res.company.name}. They are in its Employees / POCs and in Contacts.`];
   if (res.checked) lines.push(`${res.checked} checked email${res.checked === 1 ? '' : 's'} kept with ${res.checked === 1 ? 'its' : 'their'} result.`);
   if (res.queued) lines.push(`${res.queued} email${res.queued === 1 ? '' : 's'} sent to the Email Verifier.`);
   return lines.join(' ');
@@ -607,6 +662,9 @@ function linkedinSection(scanning) {
     return sec;
   }
   if (!me?.linkedin?.canAdd || !prep.canAdd) sec.append(h('p', { class: 'muted small' }, 'Your role can look people up but not add employees to companies.'));
+
+  // ─ Target roles (ADR 0121): only the kinds of people the person wants ─
+  sec.append(targetsBox(prep));
 
   // ─ The company they go to ─
   const options = [...prep.suggestions];
@@ -660,13 +718,24 @@ function linkedinSection(scanning) {
     sec.append(box);
   }
 
-  // ─ The people, none ticked until the person ticks them ─
-  const rows = prep.people.map((p, i) => {
+  const filtering = liFiltering();
+  const wanted = (p) => !filtering || p.target?.isTarget;
+  const listed = prep.people.filter((p) => wanted(p) || li.showOthers);
+  const skipped = prep.people.length - prep.people.filter(wanted).length;
+
+  // ─ The people: with target roles, the matching ones are ticked; otherwise none until the person ticks them ─
+  const rows = listed.map((p) => {
+    const i = prep.people.indexOf(p);
     const r = liRow(p);
     const box = h('input', { type: 'checkbox', id: `li${i}`, checked: li.ticked.has(p.linkedinUrl), disabled: !!p.existing || !prep.canAdd });
     box.addEventListener('change', () => {
-      if (box.checked) li.ticked.add(p.linkedinUrl);
-      else li.ticked.delete(p.linkedinUrl);
+      if (box.checked) {
+        li.ticked.add(p.linkedinUrl);
+        li.unticked.delete(p.linkedinUrl);
+      } else {
+        li.ticked.delete(p.linkedinUrl);
+        li.unticked.add(p.linkedinUrl);
+      }
       update();
     });
     const shown = page.people.find((x) => x.linkedinUrl === p.linkedinUrl);
@@ -680,6 +749,7 @@ function linkedinSection(scanning) {
       el: h('li', {},
         box,
         h('label', { for: `li${i}`, class: 'addr', style: 'margin:0;font-size:13px' }, p.fullName, p.existing ? h('span', { class: 'chip ok' }, 'Already in SampForce') : null, status),
+        filtering ? targetChips(p.target) : null,
         h('div', { class: 'name' },
           p.existing
             ? p.existing.visible
@@ -692,7 +762,18 @@ function linkedinSection(scanning) {
       ),
     };
   });
-  sec.append(h('p', { class: 'small' }, `${prep.people.length} ${prep.people.length === 1 ? 'person' : 'people'} on this page. Tick the ones you want.`), h('ul', { class: 'people', 'aria-label': 'People on this page' }, rows.map((x) => x.el)));
+  const count = (n) => `${n} ${n === 1 ? 'person' : 'people'}`;
+  const summary = filtering
+    ? `${prep.people.length - skipped} of ${count(prep.people.length)} on this page ${prep.people.length - skipped === 1 ? 'matches' : 'match'} your target roles and ${prep.people.length - skipped === 1 ? 'is' : 'are'} ticked.${skipped ? ` ${count(skipped)} skipped.` : ''}`
+    : `${count(prep.people.length)} on this page. Tick the ones you want.`;
+  sec.append(h('p', { class: 'small', role: 'status' }, summary));
+  if (filtering && skipped) {
+    sec.append(
+      h('button', { type: 'button', class: 'link', 'aria-expanded': li.showOthers ? 'true' : 'false', onclick: () => { li.showOthers = !li.showOthers; renderMain(); } }, li.showOthers ? 'Hide the people who do not match' : `Show the ${count(skipped)} who do not match`),
+    );
+  }
+  if (rows.length) sec.append(h('ul', { class: 'people', 'aria-label': filtering ? 'People matching your target roles' : 'People on this page' }, rows.map((x) => x.el)));
+  else if (filtering) sec.append(h('p', { class: 'muted small' }, 'Nobody on this part of the page matches. Scroll LinkedIn to load more people, open a role search below, or change your target roles.'));
 
   const out = h('div');
   if (li.outcome) {
@@ -701,7 +782,7 @@ function linkedinSection(scanning) {
     if (notes.length) out.append(h('ul', { class: 'log small', 'aria-label': 'Not added' }, notes.map((r) => h('li', {}, `${r.name}: ${r.message ?? 'not added'}`))));
   }
   const check = h('button', { type: 'button', onclick: liCheck });
-  const add = h('button', { class: 'primary', type: 'button', onclick: liAdd });
+  const add = h('button', { class: 'primary', type: 'button', onclick: () => { li.auto = false; liAdd(); } });
   const company = options.find((c) => c.id === li.companyId);
   function update() {
     const chosen = liChosen();
@@ -709,12 +790,96 @@ function linkedinSection(scanning) {
     check.textContent = li.checking ? 'Checking emails…' : withEmail ? `Check ${withEmail} email${withEmail === 1 ? '' : 's'}` : 'Check emails';
     check.disabled = !withEmail || li.checking || li.busy;
     check.hidden = !me?.linkedin?.canAdd;
-    add.textContent = !chosen.length ? 'Tick people to add' : !company ? 'Choose a company first' : `Add ${chosen.length} to ${company.name}`;
+    add.textContent = !chosen.length ? (filtering ? 'No matches ticked' : 'Tick people to add') : !company ? 'Choose a company first' : `Add ${chosen.length} ${filtering ? (chosen.length === 1 ? 'match' : 'matches') : ''} to ${company.name}`.replace('  ', ' ');
     add.disabled = !chosen.length || !company || li.busy || !prep.canAdd;
   }
   update();
   sec.append(out, h('div', { class: 'row end' }, h('button', { type: 'button', onclick: scan }, 'Read the page again'), check, add));
+  if (filtering) sec.append(h('p', { class: 'muted small', style: 'margin-top:8px' }, 'LinkedIn shows people a few at a time. Scroll down or go to the next page of results, then read the page again: SampForce picks the matching people from what has loaded.'));
   return sec;
+}
+
+const ROLE_OPTIONS = ['Director', 'Founder', 'CEO', 'Owner', 'Partner', 'Vice President', 'Head of', 'Business Development', 'Sales', 'Project Management', 'Research', 'Market Research', 'Insights', 'Healthcare', 'Pharma', 'Consumer', 'Strategy', 'Procurement', 'Operations', 'Marketing', 'Analytics', 'Product', 'Account Management', 'Client Services'];
+const EXCLUDE_OPTIONS = ['Accounts', 'Finance', 'IT', 'Software Engineer', 'Software Developer', 'Graphic Design', 'HR', 'Recruiter', 'Talent Acquisition', 'Payroll', 'Admin', 'Intern', 'Student'];
+
+/** Why a person is listed or skipped: the target roles found in their designation or headline. */
+function targetChips(t) {
+  if (!t) return null;
+  const wrap = h('div', { class: 'name small' });
+  if (t.excludedBy?.length) wrap.append(h('span', { class: 'chip bad', style: 'margin-left:0' }, `Skipped: ${t.excludedBy.join(', ')}`));
+  else if (t.matched?.length) wrap.append(h('span', { class: 'chip ok', style: 'margin-left:0' }, `Matches ${t.matched.join(', ')}`));
+  else if (!t.isTarget) wrap.append(h('span', { class: 'chip', style: 'margin-left:0' }, 'No target role'));
+  return wrap;
+}
+
+/** One keyword list as removable chips, with a field that suggests the ready-made options. */
+function keywordEditor(id, label, list, options, onChange) {
+  const chips = h('div', { class: 'row', style: 'gap:6px' }, list.map((k) => h('span', { class: 'kw' }, k, h('button', { type: 'button', class: 'x', 'aria-label': `Remove ${k}`, onclick: () => onChange(list.filter((x) => x !== k)) }, '×'))));
+  const dl = `${id}-options`;
+  const input = h('input', { id, type: 'text', list: dl, placeholder: 'Choose or type a keyword', maxlength: '60' });
+  const addIt = () => {
+    const v = input.value.trim().replace(/\s+/g, ' ');
+    if (!v || list.some((k) => k.toLowerCase() === v.toLowerCase()) || list.length >= 30) return;
+    onChange([...list, v]);
+  };
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ',') return;
+    ev.preventDefault();
+    addIt();
+  });
+  input.addEventListener('change', () => {
+    // Picking an option from the list adds it at once.
+    if (options.some((o) => o.toLowerCase() === input.value.trim().toLowerCase())) addIt();
+  });
+  return h('div', {},
+    h('label', { for: id }, label),
+    list.length ? chips : null,
+    h('div', { class: 'row', style: 'margin-top:6px' }, h('div', { class: 'grow' }, input), h('button', { type: 'button', onclick: addIt }, 'Add')),
+    h('datalist', { id: dl }, options.filter((o) => !list.some((k) => k.toLowerCase() === o.toLowerCase())).map((o) => h('option', { value: o }))),
+  );
+}
+
+/** The person's target roles: shown as chips, edited in place, with LinkedIn's own searches for them. */
+function targetsBox(prep) {
+  const li = liState();
+  const t = state.targets ?? prep.targets ?? { keywords: [], excludes: [], options: [], autoAdd: false };
+  const box = h('div', { class: 'targets', role: 'group', 'aria-labelledby': 'tr-h' }, h('h3', { id: 'tr-h' }, 'Target roles'));
+  if (state.tedit) {
+    const d = state.tedit;
+    const own = t.options ?? [];
+    box.append(
+      h('p', { class: 'small muted' }, 'Only people whose designation or LinkedIn headline contains one of these words are picked. Leave it empty to list everyone.'),
+      keywordEditor('tr-want', 'People I want', d.keywords, [...ROLE_OPTIONS, ...own], (v) => { d.keywords = v; renderMain(); }),
+      keywordEditor('tr-skip', 'Never add (wins over the wanted words)', d.excludes, [...EXCLUDE_OPTIONS, ...own], (v) => { d.excludes = v; renderMain(); }),
+      h('label', { class: 'switch', style: 'margin-top:10px' },
+        h('input', { type: 'checkbox', checked: d.autoAdd, onchange: (ev) => (d.autoAdd = ev.target.checked) }),
+        h('span', {}, 'Add matching people as soon as I open a LinkedIn page, when SampForce knows the company'),
+      ),
+      h('div', { class: 'row end', style: 'margin-top:8px' },
+        h('button', { type: 'button', onclick: () => { state.tedit = null; renderMain(); } }, 'Cancel'),
+        h('button', { type: 'button', class: 'primary', disabled: li.savingTargets, onclick: () => liSaveTargets(d) }, li.savingTargets ? 'Saving…' : 'Save target roles'),
+      ),
+    );
+    return box;
+  }
+  if (!t.keywords.length && !t.excludes.length) {
+    box.append(h('p', { class: 'small' }, 'Choose the kinds of people you want, such as Director, Founder, Healthcare or Business Development. SampForce then picks only them from LinkedIn pages and skips everyone else.'));
+  } else {
+    if (t.keywords.length) box.append(h('p', { class: 'small', style: 'margin-bottom:4px' }, 'Wanted: '), h('div', { class: 'row', style: 'gap:6px' }, t.keywords.map((k) => h('span', { class: 'kw' }, k))));
+    if (t.excludes.length) box.append(h('p', { class: 'small', style: 'margin:8px 0 4px' }, 'Never: '), h('div', { class: 'row', style: 'gap:6px' }, t.excludes.map((k) => h('span', { class: 'kw no' }, k))));
+    if (t.autoAdd) box.append(h('p', { class: 'small muted', style: 'margin-top:8px' }, 'Matching people are added as soon as a page is read.'));
+  }
+  box.append(h('div', { class: 'row end', style: 'margin-top:8px' }, h('button', { type: 'button', onclick: () => { state.tedit = { keywords: [...t.keywords], excludes: [...t.excludes], autoAdd: t.autoAdd }; renderMain(); } }, t.keywords.length || t.excludes.length ? 'Change target roles' : 'Choose target roles')));
+
+  const s = prep.searches;
+  if (s && (s.peopleTab.length || s.all)) {
+    box.append(h('p', { class: 'small', style: 'margin:10px 0 4px' }, 'Find more of them on LinkedIn (opens in this tab):'));
+    const links = h('div', { class: 'row', style: 'gap:6px' });
+    for (const x of s.peopleTab) links.append(h('button', { type: 'button', class: 'small', onclick: () => liOpen(x.url), title: `Search ${prep.company?.name ?? 'the company'}’s People tab for ${x.keyword}` }, x.keyword));
+    if (s.all) links.append(h('button', { type: 'button', class: 'small', onclick: () => liOpen(s.all) }, 'All roles in one search'));
+    box.append(links);
+  }
+  return box;
 }
 
 // ───── Prospects at this company (Part 2: prospect discovery) ─────
