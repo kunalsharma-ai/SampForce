@@ -54,9 +54,16 @@ test('the phone signs in on its animated scene and shows notifications in the be
   await expect(phone.getByLabel('Password')).not.toHaveAttribute('type', 'password');
   await phone.getByRole('button', { name: 'Hide characters' }).click();
   await expect(phone.getByLabel('Password')).toHaveAttribute('type', 'password');
-  await expect(phone.getByRole('link', { name: 'Forgot your password?' })).toBeVisible();
   await phone.getByRole('button', { name: 'Use another server' }).click();
   await phone.getByLabel('Server address').fill(API);
+  // Forgot password happens right here (ADR 0122): the email carries over and the reset link is sent from the app.
+  await phone.getByRole('button', { name: 'Forgot your password?' }).click();
+  await expect(phone.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
+  await expect(phone.getByLabel('Email')).toHaveValue(me.user.email);
+  await phone.getByRole('button', { name: 'Send reset link' }).click();
+  await expect(phone.getByText('If an account uses this email, a reset link is on its way. Check your inbox.')).toBeVisible();
+  await phone.getByRole('button', { name: 'Back to sign in' }).click();
+  await expect(phone.getByRole('checkbox', { name: 'Remember me' })).toBeChecked();
   await shot(phone, '40-app-sign-in-scene');
   await expectNoA11yViolations(phone);
   await phone.getByRole('button', { name: 'Sign in', exact: true }).click();

@@ -11,7 +11,7 @@
     "backgroundColor": "#111827",
     "ios": {
       "bundleIdentifier": "com.sampledge.sampforce",
-      "supportsTablet": false,
+      "supportsTablet": true,
       "icon": "./assets/icon.png",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -88,7 +88,19 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#E02424"
+          "color": "#E02424",
+          "sounds": [
+            "./assets/sounds/chime.wav",
+            "./assets/sounds/pop.wav",
+            "./assets/sounds/bell.wav",
+            "./assets/sounds/ding.wav",
+            "./assets/sounds/marimba.wav",
+            "./assets/sounds/sparkle.wav",
+            "./assets/sounds/soft.wav",
+            "./assets/sounds/alert.wav",
+            "./assets/sounds/swoosh.wav",
+            "./assets/sounds/drop.wav"
+          ]
         }
       ],
       [
@@ -98,6 +110,12 @@
           "imageWidth": 180,
           "resizeMode": "contain",
           "backgroundColor": "#111827"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "SampForce uses Face ID to unlock the app when you switch the lock on."
         }
       ]
     ],

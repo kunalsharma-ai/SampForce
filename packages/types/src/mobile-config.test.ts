@@ -121,4 +121,15 @@ describe('mobile experience settings (ADR 0122)', () => {
     expect(mobileConfigFingerprint(a)).not.toBe(mobileConfigFingerprint(b));
     expect(mobileConfigFingerprint(a)).toBe(mobileConfigFingerprint(resolveMobileConfig(normalizeMobileConfig(c), who)));
   });
+
+  it('keeps the greeting, notifications and special days on home for a configuration saved before these settings', () => {
+    const old = clone(defaultMobileConfig()) as Partial<MobileAppConfig> & MobileAppConfig;
+    delete (old as Partial<MobileAppConfig>).welcome;
+    delete (old as Partial<MobileAppConfig>).appearance;
+    old.dashboard.EXECUTIVE = [{ card: 'my_tasks', showChart: true }];
+    const n = normalizeMobileConfig(old);
+    expect(n.dashboard.EXECUTIVE.map((c) => c.card)).toEqual(['greeting', 'quick_actions', 'attendance', 'my_tasks', 'recent_notifications', 'special_days']);
+    // Saved again with the new sections, the Super Workspace's own list stands.
+    expect(normalizeMobileConfig({ ...n, dashboard: { ...n.dashboard, EXECUTIVE: [{ card: 'my_tasks', showChart: true }] } }).dashboard.EXECUTIVE.map((c) => c.card)).toEqual(['my_tasks']);
+  });
 });

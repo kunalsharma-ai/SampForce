@@ -35,6 +35,23 @@ quick actions, and more modules (Attendance first). Changes must reach open apps
    license) into the app and into `apps/web/public/sounds/mobile` for previews. Notification types map to ten sound
    categories with `soundCategoryOf`.
 
+### The redesigned app (part 2)
+
+- Theme = mode (system/light/dark) + palette. Personal choices live in `LookStore` on the phone and are always narrowed
+  to what the configuration allows (`effectiveLook`); a palette withdrawn by the Super Workspace falls back at once.
+- Motion: React Native `Animated` on the native driver only (transforms, opacity). The configuration's motion setting
+  and the phone's reduce-motion setting both stop loops.
+- Sign-in reads a small "sign-in look" (`sampforce.signin`: name, colours, logo, sign-in message, Remember me and
+  biometrics allowed, onboarding) saved at each sync and kept after sign-out; it holds nothing private.
+- Remember me off: tokens stay in memory only (`RememberingTokens`), the email is forgotten, and the server gives the
+  short session. Forgot password posts to `/auth/password-reset/request` from the app.
+- Biometric lock is the person's choice where the configuration allows it; "Sign out" is always offered on the lock.
+- Notification sounds play through the phone's notification system (an Android channel per category, sound and
+  vibration; the file name on iOS), so silent mode and Do Not Disturb always win.
+- A configuration saved before this ADR gets the greeting, quick actions, attendance, newest notifications and special
+  days cards on home, so nothing people saw disappears; once saved again the Super Workspace's own list stands.
+- iPad is supported (`supportsTablet`); layouts keep one column of at most ~520–560 pt in the middle.
+
 ## Consequences
 
 - Phones that do not know a new module simply ignore it; the More screen lists only modules it can open.

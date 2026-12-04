@@ -15,6 +15,29 @@ export interface StoredTokens {
   deviceId: string;
 }
 
+/**
+ * Keeps tokens in memory, and in the phone's secure store only when the person ticked "Remember me" (ADR 0122). Not
+ * remembered: closing the app signs them out on this phone, and the server ends the short session anyway.
+ */
+export class RememberingTokens implements TokenStore {
+  private memory: StoredTokens | null | undefined;
+  private remember = true;
+  constructor(private readonly persisted: TokenStore) {}
+  /** Called before sign-in. `false` also forgets any copy left in the secure store. */
+  async setRemember(remember: boolean): Promise<void> {
+    this.remember = remember;
+    if (!remember) await this.persisted.set(null);
+  }
+  async get(): Promise<StoredTokens | null> {
+    if (this.memory === undefined) this.memory = await this.persisted.get();
+    return this.memory;
+  }
+  async set(t: StoredTokens | null): Promise<void> {
+    this.memory = t;
+    if (t === null || this.remember) await this.persisted.set(t);
+  }
+}
+
 export interface TokenStore {
   get(): Promise<StoredTokens | null>;
   set(tokens: StoredTokens | null): Promise<void>;
@@ -152,14 +175,15 @@ export class ApiClient {
     return this.authed<Blob>('GET', path, undefined, true);
   }
 
-  async login(email: string, password: string, device: MobileDeviceInfo): Promise<MobileLoginResponse> {
-    const res = await this.send<MobileLoginResponse>('POST', '/mobile/auth/login', { email, password, device }, null);
+  /** `remember`: the person ticked "Remember me"; the server then keeps the session for the organisation's remember period. */
+  async login(email: string, password: string, device: MobileDeviceInfo, remember = true): Promise<MobileLoginResponse> {
+    const res = await this.send<MobileLoginResponse>('POST', '/mobile/auth/login', { email, password, device, remember }, null);
     if (!('mfaRequired' in res)) await this.keep(res);
     return res;
   }
 
-  async verifyMfa(challenge: string, code: string, device: MobileDeviceInfo): Promise<MobileTokens> {
-    const res = await this.send<MobileTokens>('POST', '/mobile/auth/mfa/verify', { challenge, code, device }, null);
+  async verifyMfa(challenge: string, code: string, device: MobileDeviceInfo, remember = true): Promise<MobileTokens> {
+    const res = await this.send<MobileTokens>('POST', '/mobile/auth/mfa/verify', { challenge, code, device, remember }, null);
     await this.keep(res);
     return res;
   }
@@ -180,6 +204,11 @@ export class ApiClient {
     } finally {
       await this.opts.store.set(null);
     }
+  }
+
+  /** Asks for a password reset email. The server answers the same whether or not the address has an account. */
+  async requestPasswordReset(email: string): Promise<void> {
+    await this.send<{ ok: true }>('POST', '/auth/password-reset/request', { email }, null);
   }
 
   async hasTokens(): Promise<boolean> {

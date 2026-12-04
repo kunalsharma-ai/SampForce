@@ -1,9 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { MOBILE_MODULE_BY_KEY, MOBILE_RECORD_MODULES_LIVE, type MobileModuleKey } from '@dealflow/types';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, Tabs, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
+import { AppLock } from '../../src/components/app-lock';
 import { HeaderBell, NotificationBanner } from '../../src/components/notification-center';
+import { Onboarding } from '../../src/components/onboarding';
+import { SyncToast } from '../../src/components/sync-toast';
+import { FloatingTabBar } from '../../src/components/tab-bar';
 import { BrandMark, Loading } from '../../src/components/ui';
 import { WelcomeScene } from '../../src/components/sign-in-scene';
 import { t, tMaybe } from '../../src/lib/i18n';
@@ -18,7 +23,7 @@ import { useController, useSession, useTheme } from '../../src/lib/session';
  */
 const NOT_A_TAB = { tabBarButton: () => null, tabBarItemStyle: { display: 'none' } } as const;
 
-const MODULE_ROUTES: MobileModuleKey[] = ['dashboard', 'companies', 'contacts', 'follow_ups', 'tasks', 'deals', 'targets', 'reports', 'chat', 'notifications', 'profile'];
+const MODULE_ROUTES: MobileModuleKey[] = ['dashboard', 'companies', 'contacts', 'follow_ups', 'tasks', 'deals', 'targets', 'reports', 'attendance', 'chat', 'notifications', 'profile'];
 
 /**
  * The bottom tabs come from the published Mobile Configuration for this person's level (ADR 0072, M2): up to five
@@ -48,7 +53,10 @@ export default function AppLayout() {
       <AppTabs />
       {/* Something new slides down over every screen; right after signing in, the level's welcome (ADR 0075). */}
       <NotificationBanner />
+      <SyncToast />
+      <Onboarding />
       <WelcomeScene />
+      <AppLock />
     </NotificationCenterProvider>
   );
 }
@@ -62,11 +70,15 @@ function AppTabs() {
   const allowed = new Set(modules.map((m) => m.key));
   const order = [...tabs, ...MODULE_ROUTES.filter((k) => !tabs.includes(k))];
   const bell = allowed.has('notifications');
+  const visible = [...tabs.filter((k) => allowed.has(k)), 'more'];
+  const icons = { ...MODULE_ICON, more: { on: 'menu', off: 'menu-outline' } } as const;
 
   return (
     <Tabs
+      tabBar={(props) => <FloatingTabBar {...props} visible={visible} icons={icons} />}
       screenOptions={{
         headerStyle: { backgroundColor: th.primary },
+        headerBackground: () => <LinearGradient colors={th.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1 }} />,
         headerTintColor: th.onPrimary,
         headerTitleStyle: { fontWeight: '600' },
         tabBarActiveTintColor: th.primaryText,
@@ -113,6 +125,7 @@ function AppTabs() {
       />
       <Tabs.Screen name="help" options={{ ...NOT_A_TAB, headerShown: false, title: t('Help') }} />
       <Tabs.Screen name="approvals" options={{ ...NOT_A_TAB, title: t('Approvals') }} />
+      <Tabs.Screen name="appearance" options={{ ...NOT_A_TAB, title: t('Appearance and security') }} />
     </Tabs>
   );
 }

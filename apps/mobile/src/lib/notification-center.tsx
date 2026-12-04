@@ -1,10 +1,11 @@
-import { type CenterNotification, type MobilePushStatus, type NotificationPage, type NotificationPreferences, type NotificationSummary, notificationCategoryOf, notificationChimes } from '@dealflow/types';
+import { type CenterNotification, MOBILE_SOUND_CATEGORY_LABELS, type MobilePushStatus, type NotificationPage, type NotificationPreferences, type NotificationSummary, notificationCategoryOf, notificationChimes } from '@dealflow/types';
 import { usePathname } from 'expo-router';
-import * as Notifications from 'expo-notifications';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
+import { tMaybe } from './i18n';
 import { pushSupported } from './push';
-import { useController, useSession } from './session';
+import { lookStore, useController, useSession } from './session';
+import { announceSound } from './sounds';
 
 /*
  * The Notification Center on the phone (ADR 0075, part 4): the same store as the web's bell. One summary feeds the
@@ -44,9 +45,12 @@ export function NotificationCenterProvider({ children }: { children: ReactNode }
     const n = page.items[0];
     if (!n) return;
     setBanner(n);
-    // The chime: the phone's own notification sound, unless muted, or the push already brought it.
+    // The sound: the category's own sound as the Super Workspace and the person chose (ADR 0122), unless the person
+    // muted the chime, or the push already brought it.
     if (!pushSupported() || pushOn.current || !prefs.current || !notificationChimes(prefs.current, n.type, notificationCategoryOf)) return;
-    await Notifications.scheduleNotificationAsync({ content: { title: n.title, body: n.body ?? undefined, sound: 'default', data: { route: '/notifications' } }, trigger: null });
+    const now = c.state;
+    if (now.status !== 'signedIn') return;
+    await announceSound({ type: n.type, title: n.title, body: n.body }, now.config, lookStore.current, (k) => tMaybe(MOBILE_SOUND_CATEGORY_LABELS[k]));
   }, [c]);
 
   const refresh = useCallback(() => {

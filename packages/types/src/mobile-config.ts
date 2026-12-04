@@ -270,7 +270,7 @@ export function soundCategoryOf(type: string): MobileSoundCategory {
 }
 
 /** Shortcut buttons for the dashboard's Quick actions card; each needs its module (and create rights where it adds). */
-export const MOBILE_QUICK_ACTIONS = ['add_company', 'add_contact', 'add_follow_up', 'add_task', 'check_in', 'ask_approval', 'open_chat', 'scan_card'] as const;
+export const MOBILE_QUICK_ACTIONS = ['add_company', 'add_contact', 'add_follow_up', 'add_task', 'check_in', 'ask_approval', 'open_chat', 'open_targets'] as const;
 export type MobileQuickAction = (typeof MOBILE_QUICK_ACTIONS)[number];
 export const MOBILE_QUICK_ACTION_DEFS: Record<MobileQuickAction, { label: string; module: MobileModuleKey; needsCreate: boolean }> = {
   add_company: { label: 'Add company', module: 'companies', needsCreate: true },
@@ -280,7 +280,7 @@ export const MOBILE_QUICK_ACTION_DEFS: Record<MobileQuickAction, { label: string
   check_in: { label: 'Check in or out', module: 'attendance', needsCreate: false },
   ask_approval: { label: 'Ask for approval', module: 'approvals', needsCreate: false },
   open_chat: { label: 'Open chat', module: 'chat', needsCreate: false },
-  scan_card: { label: 'Add contact from a photo', module: 'contacts', needsCreate: true },
+  open_targets: { label: 'Open my targets', module: 'targets', needsCreate: false },
 };
 
 export const MOBILE_BANNER_TONES = ['info', 'success', 'warning', 'celebrate'] as const;
@@ -557,9 +557,16 @@ export function normalizeMobileConfig(input: MobileAppConfigInput): MobileAppCon
   const dashboard = {} as MobileAppConfig['dashboard'];
   const navigation = {} as MobileAppConfig['navigation'];
   const phoneActions = {} as MobileAppConfig['phoneActions'];
+  // A configuration saved before ADR 0122 has no welcome or appearance section: its home screen always showed the
+  // greeting, the newest notifications and special days, so those cards (and the new quick actions and attendance)
+  // are put in for it, keeping what people saw. Once saved again, the Super Workspace's own list is kept as it is.
+  const legacy = !input.welcome && !input.appearance;
   for (const level of MOBILE_LEVELS) {
     const seen = new Set<MobileDashboardCard>();
-    dashboard[level] = input.dashboard[level].filter((c) => MOBILE_DASHBOARD_CARD_DEFS[c.card].levels.includes(level) && !seen.has(c.card) && seen.add(c.card));
+    const given = legacy
+      ? [...(['greeting', 'quick_actions', 'attendance'] as const).map((card) => ({ card, showChart: true })), ...input.dashboard[level], ...(['recent_notifications', 'special_days'] as const).map((card) => ({ card, showChart: true }))]
+      : input.dashboard[level];
+    dashboard[level] = given.filter((c) => MOBILE_DASHBOARD_CARD_DEFS[c.card].levels.includes(level) && !seen.has(c.card) && seen.add(c.card));
     navigation[level] = [...new Set(input.navigation[level])].filter((m) => modules[m].enabled && modules[m].levels[level].view).slice(0, 5);
     phoneActions[level] = [...new Set(input.phoneActions[level])];
   }

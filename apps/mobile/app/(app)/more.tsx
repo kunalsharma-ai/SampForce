@@ -12,7 +12,7 @@ export default function More() {
   const router = useRouter();
   // Approvals and Help have their own rows below; each shows only while the Super Workspace has the module on.
   const has = (k: string) => s.config.modules.some((m) => m.key === k);
-  const rest = s.config.more.filter((k) => k !== 'approvals' && k !== 'help' && k !== 'attendance');
+  const rest = s.config.more.filter((k) => k !== 'approvals' && k !== 'help');
   const showProfile = !s.config.tabs.includes('profile') && !rest.includes('profile');
   return (
     <Screen>
@@ -48,6 +48,9 @@ export default function More() {
           />
         </Card>
       ) : null}
+      <Card>
+        <Row icon="color-palette-outline" label={t('Appearance and security')} detail={t('Light or dark, colour theme, sounds and lock')} onPress={() => router.push('/appearance')} last />
+      </Card>
       {has('help') ? <SectionLabel>{t('Help and support')}</SectionLabel> : null}
       {has('help') ? (
         <Card>

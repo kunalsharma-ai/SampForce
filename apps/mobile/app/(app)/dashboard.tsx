@@ -1,4 +1,4 @@
-import { MOBILE_DASHBOARD_CARD_DEFS, type MobileDashboard, WORKSPACE_DASHBOARD_PERIOD_LABEL, WORKSPACE_DASHBOARD_PERIODS, type WorkspaceDashboardPeriod } from '@dealflow/types';
+import { MOBILE_DASHBOARD_CARD_DEFS, type MobileDashboard, type MobileDashboardCard, WORKSPACE_DASHBOARD_PERIOD_LABEL, WORKSPACE_DASHBOARD_PERIODS, type WorkspaceDashboardPeriod } from '@dealflow/types';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { DashboardCard } from '../../src/components/dashboard';
@@ -7,9 +7,9 @@ import { LiveClock, SpecialDayCard } from '../../src/components/live-clock';
 import { Chips } from '../../src/components/records';
 import { BirthdayCard } from '../../src/components/birthdays';
 import { View } from 'react-native';
-import { Avatar, Body, Card, ErrorNote, Loading, Screen, Title } from '../../src/components/ui';
+import { AttendanceCard, GreetingHero, HomeBanner, QuickActions } from '../../src/components/home-cards';
+import { Body, Card, ErrorNote, Loading, Screen } from '../../src/components/ui';
 import { t, tMaybe } from '../../src/lib/i18n';
-import { greetingFor, LEVEL_LABEL } from '../../src/lib/labels';
 import { useApi, useController, useSignedIn } from '../../src/lib/session';
 
 /**
@@ -23,7 +23,6 @@ export default function Dashboard() {
   const [period, setPeriod] = useState<WorkspaceDashboardPeriod>('MONTH');
   const data = useApi<MobileDashboard>(`/mobile/dashboard?period=${period}`);
   const [refreshing, setRefreshing] = useState(false);
-  const first = s.session.user.name.split(/\s+/)[0] ?? s.session.user.name;
   const reload = data.reload;
   // Fresh figures each time the home screen comes back into view.
   useFocusEffect(useCallback(() => reload(), [reload]));
@@ -33,38 +32,62 @@ export default function Dashboard() {
     data.reload();
     setRefreshing(false);
   };
-  // Cards follow the configuration on the phone; figures for a card the server no longer sends are left out.
-  const cards = (data.data?.cards ?? []).filter((x) => s.config.dashboard.some((d) => d.card === x.card));
+  // Cards follow the configuration on the phone, in the Super Workspace's order (ADR 0122). The greeting, quick
+  // actions, attendance, newest notifications and special days are drawn here; the rest carry figures from the server.
+  const figures = new Map((data.data?.cards ?? []).map((x) => [x.card, x]));
+  const order = s.config.dashboard.map((d) => d.card);
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Avatar name={s.session.user.name} photoUrl={s.session.user.photoUrl} size={48} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Title>{t(greetingFor(new Date().getHours()), { name: first })}</Title>
-          <Body muted>
-            {s.session.organisation.name} · {tMaybe(LEVEL_LABEL[s.session.level])}
-          </Body>
-        </View>
-      </View>
-      <LiveClock />
-      <SpecialDayCard />
-      {/* The second way to a notification (ADR 0075): the newest unread, on the home screen. */}
-      {s.config.modules.some((m) => m.key === 'notifications') ? <HomeNotificationsCard /> : null}
-      <BirthdayCard />
-      {s.config.dashboard.length === 0 ? (
+      {order.includes('greeting') ? null : <GreetingHero />}
+      <HomeBanner />
+      {order.length === 0 ? (
         <Card>
           <Body muted>{t('Your administrator has not chosen any cards for your home screen.')}</Body>
         </Card>
-      ) : (
-        <>
-          <Chips label={t('Period')} value={period} onChange={(v) => v && setPeriod(v as WorkspaceDashboardPeriod)} options={WORKSPACE_DASHBOARD_PERIODS.map((p) => ({ value: p, label: tMaybe(WORKSPACE_DASHBOARD_PERIOD_LABEL[p]) }))} />
-          {data.error && !data.data ? <ErrorNote message={data.error} onRetry={data.reload} /> : null}
-          {!data.data && data.loading ? <Loading /> : null}
-          {data.data
-            ? cards.map((card) => <DashboardCard key={card.card} data={card} title={tMaybe(MOBILE_DASHBOARD_CARD_DEFS[card.card].label)} />)
-            : null}
-        </>
-      )}
+      ) : null}
+      {order.map((card) => {
+        switch (card) {
+          case 'greeting':
+            return (
+              <View key={card} style={{ gap: 12 }}>
+                <GreetingHero />
+                <LiveClock />
+              </View>
+            );
+          case 'quick_actions':
+            return <QuickActions key={card} />;
+          case 'attendance':
+            return <AttendanceCard key={card} />;
+          case 'recent_notifications':
+            // The second way to a notification (ADR 0075): the newest unread, on the home screen.
+            return s.config.modules.some((m) => m.key === 'notifications') ? <HomeNotificationsCard key={card} /> : null;
+          case 'special_days':
+            return (
+              <View key={card} style={{ gap: 12 }}>
+                <SpecialDayCard />
+                <BirthdayCard />
+              </View>
+            );
+          default: {
+            const f = figures.get(card);
+            if (card === firstFigure(order)) {
+              return (
+                <View key={card} style={{ gap: 12 }}>
+                  <Chips label={t('Period')} value={period} onChange={(v) => v && setPeriod(v as WorkspaceDashboardPeriod)} options={WORKSPACE_DASHBOARD_PERIODS.map((p) => ({ value: p, label: tMaybe(WORKSPACE_DASHBOARD_PERIOD_LABEL[p]) }))} />
+                  {data.error && !data.data ? <ErrorNote message={data.error} onRetry={data.reload} /> : null}
+                  {!data.data && data.loading ? <Loading /> : null}
+                  {f ? <DashboardCard data={f} title={tMaybe(MOBILE_DASHBOARD_CARD_DEFS[card].label)} /> : null}
+                </View>
+              );
+            }
+            return f ? <DashboardCard key={card} data={f} title={tMaybe(MOBILE_DASHBOARD_CARD_DEFS[card].label)} /> : null;
+          }
+        }
+      })}
     </Screen>
   );
 }
+
+/** Cards the phone draws itself, with no figures from /mobile/dashboard. */
+const HOME_ONLY = new Set<MobileDashboardCard>(['greeting', 'quick_actions', 'attendance', 'recent_notifications', 'special_days']);
+const firstFigure = (order: MobileDashboardCard[]) => order.find((k) => !HOME_ONLY.has(k));
