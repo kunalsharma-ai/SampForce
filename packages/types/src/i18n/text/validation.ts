@@ -9,12 +9,6 @@ export const validation = {
   Required: ['Obligatorio', 'Obligatoire', 'Pflichtfeld', 'مطلوب'],
   Invalid: ['No válido', 'Non valide', 'Ungültig', 'غير صالح'],
   'Give a phone number to be called on.': ['Indica un número de teléfono para llamarte.', 'Indiquez un numéro où vous rappeler.', 'Geben Sie eine Telefonnummer für den Rückruf an.', 'أدخل رقم هاتف للاتصال بك.'],
-  // People from LinkedIn pages, added from the browser extension (ADR 0120).
-  'Use the person’s LinkedIn profile link (linkedin.com/in/...)': ['Usa el enlace del perfil de LinkedIn de la persona (linkedin.com/in/...)', 'Utilisez le lien du profil LinkedIn de la personne (linkedin.com/in/...)', 'Verwenden Sie den Link zum LinkedIn-Profil der Person (linkedin.com/in/...)', 'استخدم رابط ملف الشخص على LinkedIn ‏(linkedin.com/in/...)'],
-  'Enter the person’s name': ['Introduce el nombre de la persona', 'Saisissez le nom de la personne', 'Geben Sie den Namen der Person ein', 'أدخل اسم الشخص'],
-  'Enter a domain such as acme.com': ['Introduce un dominio como acme.com', 'Saisissez un domaine comme acme.com', 'Geben Sie eine Domain wie acme.com ein', 'أدخل نطاقًا مثل acme.com'],
-  'Add up to {n} people at a time': ['Añade hasta {n} personas a la vez', 'Ajoutez jusqu’à {n} personnes à la fois', 'Fügen Sie bis zu {n} Personen auf einmal hinzu', 'أضف حتى {n} أشخاص في المرة الواحدة'],
-  'Tick at least one person': ['Marca al menos una persona', 'Cochez au moins une personne', 'Wählen Sie mindestens eine Person aus', 'حدّد شخصًا واحدًا على الأقل'],
   // Personal profiles (ADR 0087).
   'Enter a LinkedIn address, such as linkedin.com/in/your-name': ['Introduce una dirección de LinkedIn, como linkedin.com/in/tu-nombre', 'Saisissez une adresse LinkedIn, par exemple linkedin.com/in/votre-nom', 'Geben Sie eine LinkedIn-Adresse ein, z. B. linkedin.com/in/ihr-name', 'أدخل عنوان LinkedIn، مثل linkedin.com/in/your-name'],
   'Send the date as YYYY-MM-DD.': ['Envía la fecha como AAAA-MM-DD.', 'Envoyez la date au format AAAA-MM-JJ.', 'Senden Sie das Datum als JJJJ-MM-TT.', 'أرسل التاريخ بالصيغة YYYY-MM-DD.'],
@@ -363,12 +357,6 @@ export const validation = {
   // Team approvals (ADR 0098)
   'Say why, in a few words': ['Di por qué, en pocas palabras', 'Dites pourquoi, en quelques mots', 'Sagen Sie kurz, warum', 'اذكر السبب بكلمات قليلة'],
   'Describe what you are asking for': ['Describe lo que pides', 'Décrivez ce que vous demandez', 'Beschreiben Sie, worum Sie bitten', 'صف ما تطلبه'],
-  // Extension: add LinkedIn people to companies (ADR 0120)
-  'Use the person’s LinkedIn profile link (linkedin.com/in/...)': ['Usa el enlace del perfil de LinkedIn de la persona (linkedin.com/in/...)', 'Utilisez le lien du profil LinkedIn de la personne (linkedin.com/in/...)', 'Verwenden Sie den Link zum LinkedIn-Profil der Person (linkedin.com/in/...)', 'استخدم رابط ملف LinkedIn الشخصي للشخص (linkedin.com/in/...)'],
-  'Enter the person’s name': ['Introduce el nombre de la persona', 'Saisissez le nom de la personne', 'Geben Sie den Namen der Person ein', 'أدخل اسم الشخص'],
-  'Enter a domain such as acme.com': ['Introduce un dominio como acme.com', 'Saisissez un domaine comme acme.com', 'Geben Sie eine Domain wie acme.com ein', 'أدخل نطاقًا مثل acme.com'],
-  'Add up to {count} people at a time': ['Añade hasta {count} personas a la vez', 'Ajoutez jusqu’à {count} personnes à la fois', 'Fügen Sie bis zu {count} Personen auf einmal hinzu', 'أضف حتى {count} أشخاص في المرة الواحدة'],
-  'Tick at least one person': ['Marca al menos una persona', 'Cochez au moins une personne', 'Wählen Sie mindestens eine Person aus', 'حدّد شخصًا واحدًا على الأقل'],
   // People from LinkedIn (ADR 0120) and target roles (ADR 0121).
   'Use the person’s LinkedIn profile link (linkedin.com/in/...)': ['Usa el enlace del perfil de LinkedIn de la persona (linkedin.com/in/...)', 'Utilisez le lien du profil LinkedIn de la personne (linkedin.com/in/...)', 'Verwenden Sie den LinkedIn-Profillink der Person (linkedin.com/in/...)', 'استخدم رابط الملف الشخصي للشخص على LinkedIn (linkedin.com/in/...)'],
   'Enter the person’s name': ['Introduce el nombre de la persona', 'Saisissez le nom de la personne', 'Geben Sie den Namen der Person ein', 'أدخل اسم الشخص'],
