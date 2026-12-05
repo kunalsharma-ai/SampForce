@@ -9,7 +9,14 @@ WORKDIR /repo
 FROM base AS build
 COPY . .
 RUN pnpm install --frozen-lockfile
-RUN pnpm --filter @dealflow/api... build
+# The image only needs the JavaScript, so the build emits it without type checking (build:image = tsc --noCheck).
+# A full check of the API and of packages/database each needs about 2.9 GB of JavaScript heap (the Prisma types for
+# the whole schema are ~900k lines), which ran past Node's default ~2 GB limit on a server and stopped the build
+# with "JavaScript heap out of memory". Without the check they need ~1.4 and ~1.9 GB and emit the same .js files.
+# Type checking still runs in CI (pnpm build and pnpm typecheck), where it belongs. The heap limit is raised for this
+# stage only, for headroom; the runtime image keeps its own caps (deploy/docker-compose.prod.yml NODE_HEAP_MB).
+ARG BUILD_NODE_HEAP_MB=3072
+RUN NODE_OPTIONS="--max-old-space-size=${BUILD_NODE_HEAP_MB}" pnpm --filter @dealflow/api... run build:image
 RUN pnpm deploy --filter @dealflow/api --prod --legacy /out
 # The generated Prisma client lives in the workspace store; copy it into the deployed tree, beside the
 # @prisma/client package that loads it. (At the top of node_modules it cannot find @prisma/client/runtime, which

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --watch --env-file-if-exists=../../.env -r @swc-node/register src/main.ts",
     "build": "tsc -p tsconfig.build.json",
+    "build:image": "tsc -p tsconfig.build.json --noCheck",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src test scripts evals",

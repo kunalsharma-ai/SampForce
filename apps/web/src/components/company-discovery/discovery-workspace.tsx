@@ -258,7 +258,7 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
 
 function ProfileHero({ profile: p, usage, searching, onSearch, onEdit }: { profile: DiscoveryProfileRow; usage: DiscoveryUsage | null; searching: boolean; onSearch: (() => void) | null; onEdit: (() => void) | null }) {
   const t = useT();
-  const targets = [...p.industries, ...p.services];
+  const targets = [...p.industries, ...p.services, ...p.audiences];
   const places = [...p.cities, ...p.states, ...p.countries.map((c) => `${flagOf(c)} ${countryName(c, t.formatLocale)}`), ...p.regions];
   const dayFull = !!usage && usage.found >= usage.foundLimit;
   return (

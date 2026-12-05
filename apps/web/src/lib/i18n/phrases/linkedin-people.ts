@@ -1,44 +1,86 @@
 import type { PhraseTable } from './types';
 
-/** "Add from LinkedIn" on a company's Employees / POCs (ADR 0120). */
+/** "Add from LinkedIn" on a company's Employees / POCs (ADR 0120), with target roles (ADR 0121). */
 export const linkedinPeople = {
   'Add from LinkedIn': ['Añadir desde LinkedIn', 'Ajouter depuis LinkedIn', 'Aus LinkedIn hinzufügen', 'إضافة من LinkedIn'],
   'Add people from LinkedIn to {company}': ['Añadir personas de LinkedIn a {company}', 'Ajouter des personnes de LinkedIn à {company}', 'Personen aus LinkedIn zu {company} hinzufügen', 'إضافة أشخاص من LinkedIn إلى {company}'],
-  'Free and without AI. You choose each person; nobody is added unless you tick them.': [
-    'Gratis y sin IA. Tú eliges a cada persona; no se añade a nadie que no marques.',
-    'Gratuit et sans IA. Vous choisissez chaque personne ; personne n’est ajouté sans être coché.',
-    'Kostenlos und ohne KI. Sie wählen jede Person aus; niemand wird hinzugefügt, den Sie nicht ankreuzen.',
-    'مجاني وبدون ذكاء اصطناعي. أنت تختار كل شخص؛ لا يُضاف أحد ما لم تحدده.',
+  'Free and without AI. Choose the kinds of people you want; everyone else on LinkedIn is skipped.': [
+    'Gratis y sin IA. Elige el tipo de personas que quieres; el resto de LinkedIn se omite.',
+    'Gratuit et sans IA. Choisissez le type de personnes voulu ; les autres sur LinkedIn sont ignorés.',
+    'Kostenlos und ohne KI. Wählen Sie, welche Art von Personen Sie möchten; alle anderen auf LinkedIn werden übersprungen.',
+    'مجاني وبدون ذكاء اصطناعي. اختر نوع الأشخاص الذين تريدهم؛ ويُتخطى الباقون على LinkedIn.',
   ],
-  'Open the company’s People tab on LinkedIn with the button below.': [
-    'Abre la pestaña Personas de la empresa en LinkedIn con el botón de abajo.',
-    'Ouvrez l’onglet Personnes de l’entreprise sur LinkedIn avec le bouton ci-dessous.',
-    'Öffnen Sie mit der Schaltfläche unten den Reiter „Personen“ des Unternehmens auf LinkedIn.',
-    'افتح تبويب الأشخاص الخاص بالشركة على LinkedIn بالزر أدناه.',
+  '1. Target roles': ['1. Puestos objetivo', '1. Postes cibles', '1. Zielrollen', '1. الأدوار المستهدفة'],
+  'Only people whose designation or LinkedIn headline contains one of these words are picked, for example Director, Founder, Healthcare or Business Development. Your list is saved for every company and in the browser extension.': [
+    'Solo se eligen personas cuyo cargo o titular de LinkedIn contenga una de estas palabras, por ejemplo Director, Founder, Healthcare o Business Development. Tu lista se guarda para todas las empresas y en la extensión del navegador.',
+    'Seules les personnes dont le poste ou le titre LinkedIn contient l’un de ces mots sont retenues, par exemple Director, Founder, Healthcare ou Business Development. Votre liste est enregistrée pour toutes les entreprises et dans l’extension du navigateur.',
+    'Es werden nur Personen gewählt, deren Position oder LinkedIn-Überschrift eines dieser Wörter enthält, zum Beispiel Director, Founder, Healthcare oder Business Development. Ihre Liste gilt für alle Unternehmen und in der Browsererweiterung.',
+    'يُختار فقط الأشخاص الذين يحتوي مسماهم الوظيفي أو عنوانهم في LinkedIn على إحدى هذه الكلمات، مثل Director أو Founder أو Healthcare أو Business Development. تُحفظ قائمتك لكل الشركات وفي إضافة المتصفح.',
   ],
-  'Open a LinkedIn people search for this company with the button below. Save the company’s LinkedIn page here to open its People tab instead.': [
-    'Abre una búsqueda de personas de esta empresa en LinkedIn con el botón de abajo. Guarda aquí la página de LinkedIn de la empresa para abrir su pestaña Personas.',
-    'Ouvrez une recherche de personnes de cette entreprise sur LinkedIn avec le bouton ci-dessous. Enregistrez ici la page LinkedIn de l’entreprise pour ouvrir plutôt son onglet Personnes.',
-    'Öffnen Sie mit der Schaltfläche unten eine LinkedIn-Personensuche für dieses Unternehmen. Speichern Sie hier die LinkedIn-Seite des Unternehmens, um stattdessen den Reiter „Personen“ zu öffnen.',
-    'افتح بحثًا عن أشخاص هذه الشركة على LinkedIn بالزر أدناه. احفظ صفحة الشركة على LinkedIn هنا لفتح تبويب الأشخاص بدلًا من ذلك.',
+  'People I want': ['Personas que quiero', 'Personnes voulues', 'Gewünschte Personen', 'الأشخاص الذين أريدهم'],
+  keyword: ['palabra clave', 'mot-clé', 'Stichwort', 'كلمة مفتاحية'],
+  'Choose or type a role or keyword': ['Elige o escribe un puesto o palabra clave', 'Choisissez ou saisissez un poste ou un mot-clé', 'Rolle oder Stichwort wählen oder eingeben', 'اختر أو اكتب دورًا أو كلمة مفتاحية'],
+  'Never add': ['No añadir nunca', 'Ne jamais ajouter', 'Nie hinzufügen', 'لا تُضف أبدًا'],
+  'For example Accounts, Finance, IT': ['Por ejemplo Accounts, Finance, IT', 'Par exemple Accounts, Finance, IT', 'Zum Beispiel Accounts, Finance, IT', 'مثل Accounts أو Finance أو IT'],
+  'These win over the wanted words: a Director of Finance is skipped when Finance is here.': [
+    'Estas ganan a las palabras deseadas: un Director of Finance se omite si Finance está aquí.',
+    'Ils l’emportent sur les mots voulus : un Director of Finance est ignoré si Finance figure ici.',
+    'Diese haben Vorrang vor den gewünschten Wörtern: Ein Director of Finance wird übersprungen, wenn Finance hier steht.',
+    'هذه لها الأولوية على الكلمات المطلوبة: يُتخطى Director of Finance إذا كانت Finance هنا.',
   ],
-  'Click the SampForce icon in your browser’s toolbar. The panel lists the people on the page, with their name, designation and LinkedIn link.': [
-    'Haz clic en el icono de SampForce en la barra del navegador. El panel muestra las personas de la página, con su nombre, cargo y enlace de LinkedIn.',
-    'Cliquez sur l’icône SampForce dans la barre d’outils du navigateur. Le panneau liste les personnes de la page, avec leur nom, leur poste et leur lien LinkedIn.',
-    'Klicken Sie auf das SampForce-Symbol in der Symbolleiste Ihres Browsers. Das Feld listet die Personen der Seite mit Name, Position und LinkedIn-Link auf.',
-    'انقر على أيقونة SampForce في شريط أدوات المتصفح. تعرض اللوحة الأشخاص في الصفحة مع الاسم والمسمى الوظيفي ورابط LinkedIn.',
+  'Add matching people automatically': ['Añadir automáticamente a las personas que coincidan', 'Ajouter automatiquement les personnes correspondantes', 'Passende Personen automatisch hinzufügen', 'إضافة الأشخاص المطابقين تلقائيًا'],
+  'When you open a LinkedIn page of a company that is in SampForce, the extension adds the matching people straight away, with emails built from the company’s pattern. Otherwise they are ticked for you to add with one click.': [
+    'Al abrir en LinkedIn la página de una empresa que está en SampForce, la extensión añade enseguida a las personas que coinciden, con correos creados según el patrón de la empresa. Si no, quedan marcadas para añadirlas con un clic.',
+    'Quand vous ouvrez sur LinkedIn la page d’une entreprise présente dans SampForce, l’extension ajoute aussitôt les personnes correspondantes, avec des e-mails construits selon le modèle de l’entreprise. Sinon, elles sont cochées pour être ajoutées en un clic.',
+    'Wenn Sie auf LinkedIn die Seite eines Unternehmens öffnen, das in SampForce ist, fügt die Erweiterung passende Personen sofort hinzu, mit E-Mails nach dem Muster des Unternehmens. Sonst werden sie angekreuzt und mit einem Klick hinzugefügt.',
+    'عند فتح صفحة شركة موجودة في SampForce على LinkedIn، تضيف الإضافة الأشخاص المطابقين فورًا، مع بريد مبني على نمط الشركة. وإلا فإنهم يُحددون لتضيفهم بنقرة واحدة.',
   ],
-  'Tick the people you want. Their email is built from this company’s email pattern; press Check emails to mark each one Verified, Unverified or Invalid.': [
-    'Marca a las personas que quieras. Su correo se crea con el patrón de correo de esta empresa; pulsa Comprobar correos para marcar cada uno como Verificado, No verificado o No válido.',
-    'Cochez les personnes voulues. Leur e-mail est construit selon le modèle d’e-mail de cette entreprise ; appuyez sur Vérifier les e-mails pour marquer chacun Vérifié, Non vérifié ou Invalide.',
-    'Kreuzen Sie die gewünschten Personen an. Ihre E-Mail wird nach dem E-Mail-Muster dieses Unternehmens gebildet; mit „E-Mails prüfen“ wird jede als Bestätigt, Unbestätigt oder Ungültig markiert.',
-    'حدد الأشخاص الذين تريدهم. يُنشأ بريدهم من نمط بريد هذه الشركة؛ اضغط فحص البريد لتمييز كل عنوان كموثّق أو غير موثّق أو غير صالح.',
+  'Target roles saved.': ['Puestos objetivo guardados.', 'Postes cibles enregistrés.', 'Zielrollen gespeichert.', 'حُفظت الأدوار المستهدفة.'],
+  'Save target roles': ['Guardar puestos objetivo', 'Enregistrer les postes cibles', 'Zielrollen speichern', 'حفظ الأدوار المستهدفة'],
+  '2. Open LinkedIn for these people': ['2. Abre LinkedIn para estas personas', '2. Ouvrir LinkedIn pour ces personnes', '2. LinkedIn für diese Personen öffnen', '2. افتح LinkedIn لهؤلاء الأشخاص'],
+  'Each button searches the company’s People tab for one role. The last one searches all of LinkedIn for every role at once.': [
+    'Cada botón busca un puesto en la pestaña Personas de la empresa. El último busca todos los puestos a la vez en todo LinkedIn.',
+    'Chaque bouton cherche un poste dans l’onglet Personnes de l’entreprise. Le dernier cherche tous les postes à la fois dans tout LinkedIn.',
+    'Jede Schaltfläche sucht eine Rolle im Reiter „Personen“ des Unternehmens. Die letzte sucht alle Rollen auf einmal in ganz LinkedIn.',
+    'كل زر يبحث عن دور واحد في تبويب الأشخاص للشركة. والأخير يبحث عن كل الأدوار معًا في LinkedIn كله.',
   ],
-  'Press Add to {company}. They appear here under Employees / POCs and in Contacts. Anyone already in SampForce is not added twice.': [
-    'Pulsa Añadir a {company}. Aparecerán aquí en Empleados / contactos clave y en Contactos. Nadie que ya esté en SampForce se añade dos veces.',
-    'Appuyez sur Ajouter à {company}. Ils apparaissent ici dans Employés / interlocuteurs et dans Contacts. Personne déjà dans SampForce n’est ajouté deux fois.',
-    'Drücken Sie „Zu {company} hinzufügen“. Sie erscheinen hier unter Mitarbeiter / Ansprechpartner und in Kontakte. Wer schon in SampForce ist, wird nicht doppelt hinzugefügt.',
-    'اضغط إضافة إلى {company}. يظهرون هنا تحت الموظفين / جهات الاتصال وفي جهات الاتصال. لا يُضاف من هو موجود في SampForce مرتين.',
+  'Save the company’s LinkedIn page to search its People tab role by role. This searches all of LinkedIn for every role at once.': [
+    'Guarda la página de LinkedIn de la empresa para buscar puesto a puesto en su pestaña Personas. Esto busca todos los puestos a la vez en todo LinkedIn.',
+    'Enregistrez la page LinkedIn de l’entreprise pour chercher poste par poste dans son onglet Personnes. Ceci cherche tous les postes à la fois dans tout LinkedIn.',
+    'Speichern Sie die LinkedIn-Seite des Unternehmens, um den Reiter „Personen“ Rolle für Rolle zu durchsuchen. Dies sucht alle Rollen auf einmal in ganz LinkedIn.',
+    'احفظ صفحة الشركة على LinkedIn للبحث في تبويب الأشخاص دورًا بدور. هذا يبحث عن كل الأدوار معًا في LinkedIn كله.',
+  ],
+  'LinkedIn searches for your target roles': ['Búsquedas de LinkedIn para tus puestos objetivo', 'Recherches LinkedIn pour vos postes cibles', 'LinkedIn-Suchen für Ihre Zielrollen', 'عمليات بحث LinkedIn عن أدوارك المستهدفة'],
+  'All roles in one search': ['Todos los puestos en una búsqueda', 'Tous les postes en une recherche', 'Alle Rollen in einer Suche', 'كل الأدوار في بحث واحد'],
+  'Choose and save your target roles first. Without them, everyone on the page is listed for you to tick.': [
+    'Primero elige y guarda tus puestos objetivo. Sin ellos, se muestran todas las personas de la página para que las marques.',
+    'Choisissez et enregistrez d’abord vos postes cibles. Sans eux, toutes les personnes de la page sont listées pour que vous les cochiez.',
+    'Wählen und speichern Sie zuerst Ihre Zielrollen. Ohne sie werden alle Personen der Seite zum Ankreuzen aufgelistet.',
+    'اختر أدوارك المستهدفة واحفظها أولًا. بدونها يُعرض كل من في الصفحة لتحددهم بنفسك.',
+  ],
+  'On the LinkedIn page, click the SampForce icon in your browser’s toolbar. Only the people matching your target roles are listed and ticked; the rest are skipped.': [
+    'En la página de LinkedIn, haz clic en el icono de SampForce de la barra del navegador. Solo se muestran y marcan las personas que coinciden con tus puestos objetivo; el resto se omite.',
+    'Sur la page LinkedIn, cliquez sur l’icône SampForce dans la barre d’outils du navigateur. Seules les personnes correspondant à vos postes cibles sont listées et cochées ; les autres sont ignorées.',
+    'Klicken Sie auf der LinkedIn-Seite auf das SampForce-Symbol in der Symbolleiste. Nur Personen, die zu Ihren Zielrollen passen, werden aufgelistet und angekreuzt; die anderen werden übersprungen.',
+    'في صفحة LinkedIn، انقر على أيقونة SampForce في شريط أدوات المتصفح. يُعرض ويُحدد فقط الأشخاص المطابقون لأدوارك المستهدفة؛ ويُتخطى الباقون.',
+  ],
+  'Press Add to {company}. They appear here under Employees / POCs and in Contacts, with an email built from the company’s pattern and checked by the Email Verifier. Anyone already in SampForce is not added twice.': [
+    'Pulsa Añadir a {company}. Aparecerán aquí en Empleados / contactos clave y en Contactos, con un correo creado según el patrón de la empresa y comprobado por el Verificador de correos. Nadie que ya esté en SampForce se añade dos veces.',
+    'Appuyez sur Ajouter à {company}. Ils apparaissent ici dans Employés / interlocuteurs et dans Contacts, avec un e-mail construit selon le modèle de l’entreprise et vérifié par le Vérificateur d’e-mails. Personne déjà dans SampForce n’est ajouté deux fois.',
+    'Drücken Sie „Zu {company} hinzufügen“. Sie erscheinen hier unter Mitarbeiter / Ansprechpartner und in Kontakte, mit einer E-Mail nach dem Muster des Unternehmens, geprüft vom E-Mail-Prüfer. Wer schon in SampForce ist, wird nicht doppelt hinzugefügt.',
+    'اضغط إضافة إلى {company}. يظهرون هنا تحت الموظفين / جهات الاتصال وفي جهات الاتصال، مع بريد مبني على نمط الشركة ويفحصه مدقق البريد. لا يُضاف من هو موجود في SampForce مرتين.',
+  ],
+  'LinkedIn loads people a few at a time: scroll or go to the next page, then press Read the page again in the panel.': [
+    'LinkedIn carga a las personas poco a poco: desplázate o ve a la página siguiente y pulsa Leer la página de nuevo en el panel.',
+    'LinkedIn charge les personnes quelques-unes à la fois : faites défiler ou passez à la page suivante, puis appuyez sur Relire la page dans le panneau.',
+    'LinkedIn lädt Personen nach und nach: Scrollen Sie oder gehen Sie zur nächsten Seite und drücken Sie dann im Feld „Seite erneut lesen“.',
+    'يحمّل LinkedIn الأشخاص على دفعات: مرّر أو انتقل إلى الصفحة التالية، ثم اضغط إعادة قراءة الصفحة في اللوحة.',
+  ],
+  'LinkedIn does not allow tools to read it in the background, so SampForce only reads the pages you open yourself.': [
+    'LinkedIn no permite que las herramientas lo lean en segundo plano, así que SampForce solo lee las páginas que abres tú.',
+    'LinkedIn n’autorise pas les outils à le lire en arrière-plan : SampForce ne lit que les pages que vous ouvrez vous-même.',
+    'LinkedIn erlaubt keinen Werkzeugen, es im Hintergrund zu lesen; SampForce liest daher nur die Seiten, die Sie selbst öffnen.',
+    'لا يسمح LinkedIn للأدوات بقراءته في الخلفية، لذلك لا يقرأ SampForce إلا الصفحات التي تفتحها بنفسك.',
   ],
   'Not installed yet? Get the SampForce browser extension under': [
     '¿Aún no está instalada? Consigue la extensión de SampForce en',

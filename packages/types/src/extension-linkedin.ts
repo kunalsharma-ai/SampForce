@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { DuplicateMatch } from './company-crm';
 import { EMAIL_PATTERNS, type EmailPattern } from './finder';
 import type { EmailStatusInfo } from './email-verifier';
+import type { LinkedinTargetMatch, LinkedinTargets } from './linkedin-targets';
 
 /*
  * Adding people from LinkedIn with the browser extension (ADR 0120). The extension reads only the LinkedIn page the
@@ -92,6 +93,9 @@ const personSchema = z.object({
   linkedinUrl: profileUrl,
 });
 
+/** On the page, the whole headline too: target roles (ADR 0121) are looked for in it as well as in the designation. */
+const pagePersonSchema = personSchema.extend({ headline: z.string().trim().max(300).optional() });
+
 const pageCompanySchema = z
   .object({
     name: z.string().trim().max(200).optional(),
@@ -106,7 +110,7 @@ export const extensionLinkedinPrepareSchema = z.object({
   /** The SampForce company the people go to; without it, SampForce suggests one from the page. */
   companyId: z.string().uuid().optional(),
   company: pageCompanySchema,
-  people: z.array(personSchema).max(LINKEDIN_MAX_PEOPLE).default([]),
+  people: z.array(pagePersonSchema).max(LINKEDIN_MAX_PEOPLE).default([]),
   /** Chosen in the panel when the company's pattern is not known yet (or to override it). */
   pattern: z.enum(EMAIL_PATTERNS).optional(),
   domain: z
@@ -147,6 +151,8 @@ export interface ExtensionLinkedinPerson {
   emailState: LinkedinEmailState;
   /** The verifier's last word on the address, when it has one. */
   emailStatus: EmailStatusInfo | null;
+  /** Whether the person is one of the kinds of people the person wants (their target roles, ADR 0121). */
+  target: LinkedinTargetMatch;
 }
 
 export interface ExtensionLinkedinPrepareResult {
@@ -165,6 +171,9 @@ export interface ExtensionLinkedinPrepareResult {
   people: ExtensionLinkedinPerson[];
   canAdd: boolean;
   canCreateCompany: boolean;
+  /** The person's saved target roles, and LinkedIn's own searches for them at this company (ADR 0121). */
+  targets: LinkedinTargets;
+  searches: { peopleTab: Array<{ keyword: string; url: string }>; all: string | null };
 }
 
 export const extensionCompanySearchSchema = z.object({ q: z.string().trim().min(1).max(200) });

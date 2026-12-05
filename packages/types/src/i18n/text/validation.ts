@@ -9,6 +9,12 @@ export const validation = {
   Required: ['Obligatorio', 'Obligatoire', 'Pflichtfeld', 'مطلوب'],
   Invalid: ['No válido', 'Non valide', 'Ungültig', 'غير صالح'],
   'Give a phone number to be called on.': ['Indica un número de teléfono para llamarte.', 'Indiquez un numéro où vous rappeler.', 'Geben Sie eine Telefonnummer für den Rückruf an.', 'أدخل رقم هاتف للاتصال بك.'],
+  // People from LinkedIn pages, added from the browser extension (ADR 0120).
+  'Use the person’s LinkedIn profile link (linkedin.com/in/...)': ['Usa el enlace del perfil de LinkedIn de la persona (linkedin.com/in/...)', 'Utilisez le lien du profil LinkedIn de la personne (linkedin.com/in/...)', 'Verwenden Sie den Link zum LinkedIn-Profil der Person (linkedin.com/in/...)', 'استخدم رابط ملف الشخص على LinkedIn ‏(linkedin.com/in/...)'],
+  'Enter the person’s name': ['Introduce el nombre de la persona', 'Saisissez le nom de la personne', 'Geben Sie den Namen der Person ein', 'أدخل اسم الشخص'],
+  'Enter a domain such as acme.com': ['Introduce un dominio como acme.com', 'Saisissez un domaine comme acme.com', 'Geben Sie eine Domain wie acme.com ein', 'أدخل نطاقًا مثل acme.com'],
+  'Add up to {n} people at a time': ['Añade hasta {n} personas a la vez', 'Ajoutez jusqu’à {n} personnes à la fois', 'Fügen Sie bis zu {n} Personen auf einmal hinzu', 'أضف حتى {n} أشخاص في المرة الواحدة'],
+  'Tick at least one person': ['Marca al menos una persona', 'Cochez au moins une personne', 'Wählen Sie mindestens eine Person aus', 'حدّد شخصًا واحدًا على الأقل'],
   // Personal profiles (ADR 0087).
   'Enter a LinkedIn address, such as linkedin.com/in/your-name': ['Introduce una dirección de LinkedIn, como linkedin.com/in/tu-nombre', 'Saisissez une adresse LinkedIn, par exemple linkedin.com/in/votre-nom', 'Geben Sie eine LinkedIn-Adresse ein, z. B. linkedin.com/in/ihr-name', 'أدخل عنوان LinkedIn، مثل linkedin.com/in/your-name'],
   'Send the date as YYYY-MM-DD.': ['Envía la fecha como AAAA-MM-DD.', 'Envoyez la date au format AAAA-MM-JJ.', 'Senden Sie das Datum als JJJJ-MM-TT.', 'أرسل التاريخ بالصيغة YYYY-MM-DD.'],
@@ -363,4 +369,13 @@ export const validation = {
   'Enter a domain such as acme.com': ['Introduce un dominio como acme.com', 'Saisissez un domaine comme acme.com', 'Geben Sie eine Domain wie acme.com ein', 'أدخل نطاقًا مثل acme.com'],
   'Add up to {count} people at a time': ['Añade hasta {count} personas a la vez', 'Ajoutez jusqu’à {count} personnes à la fois', 'Fügen Sie bis zu {count} Personen auf einmal hinzu', 'أضف حتى {count} أشخاص في المرة الواحدة'],
   'Tick at least one person': ['Marca al menos una persona', 'Cochez au moins une personne', 'Wählen Sie mindestens eine Person aus', 'حدّد شخصًا واحدًا على الأقل'],
+  // People from LinkedIn (ADR 0120) and target roles (ADR 0121).
+  'Use the person’s LinkedIn profile link (linkedin.com/in/...)': ['Usa el enlace del perfil de LinkedIn de la persona (linkedin.com/in/...)', 'Utilisez le lien du profil LinkedIn de la personne (linkedin.com/in/...)', 'Verwenden Sie den LinkedIn-Profillink der Person (linkedin.com/in/...)', 'استخدم رابط الملف الشخصي للشخص على LinkedIn (linkedin.com/in/...)'],
+  'Enter the person’s name': ['Introduce el nombre de la persona', 'Saisissez le nom de la personne', 'Geben Sie den Namen der Person ein', 'أدخل اسم الشخص'],
+  'Enter a domain such as acme.com': ['Introduce un dominio como acme.com', 'Saisissez un domaine comme acme.com', 'Geben Sie eine Domain wie acme.com ein', 'أدخل نطاقًا مثل acme.com'],
+  'Add up to {n} people at a time': ['Añade hasta {n} personas a la vez', 'Ajoutez jusqu’à {n} personnes à la fois', 'Fügen Sie bis zu {n} Personen auf einmal hinzu', 'أضف حتى {n} أشخاص في المرة الواحدة'],
+  'Tick at least one person': ['Marca al menos una persona', 'Cochez au moins une personne', 'Kreuzen Sie mindestens eine Person an', 'حدد شخصًا واحدًا على الأقل'],
+  'Keep each keyword under {n} characters': ['Usa menos de {n} caracteres por palabra clave', 'Gardez chaque mot-clé sous {n} caractères', 'Jedes Stichwort unter {n} Zeichen halten', 'اجعل كل كلمة مفتاحية أقل من {n} حرفًا'],
+  'Use up to {n} keywords': ['Usa hasta {n} palabras clave', 'Utilisez jusqu’à {n} mots-clés', 'Verwenden Sie bis zu {n} Stichwörter', 'استخدم حتى {n} كلمة مفتاحية'],
+  'Keep up to 60 of your own options': ['Guarda hasta 60 opciones propias', 'Gardez jusqu’à 60 options personnelles', 'Behalten Sie bis zu 60 eigene Optionen', 'احتفظ بما يصل إلى 60 خيارًا خاصًا بك'],
 } as const satisfies TextTable;

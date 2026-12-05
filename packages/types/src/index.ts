@@ -25,6 +25,7 @@ export * from './sequences';
 export * from './email-template-library';
 export * from './extension';
 export * from './extension-linkedin';
+export * from './linkedin-targets';
 export * from './finder';
 export * from './email-verifier';
 export * from './company-discovery';

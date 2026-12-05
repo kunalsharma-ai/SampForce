@@ -6,6 +6,7 @@ import {
   type CompanySize,
   DISCOVERY_CITIES,
   DISCOVERY_DAILY_COMPANIES,
+  DISCOVERY_AUDIENCES,
   DISCOVERY_INDUSTRIES,
   DISCOVERY_OPTION_KINDS,
   DISCOVERY_PAGE,
@@ -117,7 +118,7 @@ export class CompanyDiscoveryService {
       const before = await this.own(tx, auth, id);
       const data = profileData(input);
       // Changing what is searched starts the searches again from the beginning; the backlog stays.
-      const searchChanged = (['industries', 'services', 'countries', 'regions', 'states', 'cities', 'includeKeywords', 'excludeKeywords', 'sources'] as const).some((k) => JSON.stringify(before[k]) !== JSON.stringify(data[k])) || before.requireWebsite !== data.requireWebsite;
+      const searchChanged = (['industries', 'services', 'countries', 'regions', 'states', 'cities', 'audiences', 'includeKeywords', 'excludeKeywords', 'sources'] as const).some((k) => JSON.stringify(before[k]) !== JSON.stringify(data[k])) || before.requireWebsite !== data.requireWebsite;
       const row = await tx.discoveryProfile.update({
         where: { id },
         data: { ...data, ...(searchChanged ? { cursor: {}, exhausted: false, nextRefillAt: new Date(Date.now() + FIRST_REFILL_DELAY_MS) } : {}) },
@@ -157,6 +158,7 @@ export class CompanyDiscoveryService {
       sizes: r.sizes as CompanySize[],
       foundedFrom: r.foundedFrom,
       foundedTo: r.foundedTo,
+      audiences: r.audiences,
       includeKeywords: r.includeKeywords,
       excludeKeywords: r.excludeKeywords,
       requireWebsite: r.requireWebsite,
@@ -235,6 +237,7 @@ export class CompanyDiscoveryService {
     const wanted: [DiscoveryOptionKind, string[]][] = [
       ['industry', input.industries],
       ['service', input.services],
+      ['audience', input.audiences],
       ['region', input.regions],
       ['state', input.states],
       ['city', input.cities],
@@ -692,6 +695,8 @@ function builtIns(kind: DiscoveryOptionKind): string[] {
       return DISCOVERY_INDUSTRIES.map((i) => i.label);
     case 'service':
       return [...DISCOVERY_SERVICES];
+    case 'audience':
+      return DISCOVERY_AUDIENCES.map((a) => a.label);
     case 'region':
       return [...DISCOVERY_REGIONS];
     case 'state':
@@ -716,6 +721,7 @@ function profileData(input: DiscoveryProfileInput) {
     sizes: [...new Set(input.sizes)],
     foundedFrom: input.foundedFrom ?? null,
     foundedTo: input.foundedTo ?? null,
+    audiences: uniq(input.audiences),
     includeKeywords: uniq(input.includeKeywords),
     excludeKeywords: uniq(input.excludeKeywords),
     requireWebsite: input.requireWebsite,

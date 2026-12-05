@@ -69,6 +69,8 @@ test('finds fresh companies by a saved profile and converts them into Companies'
   await expect(medivista).toContainText('Healthcare');
   await expect(medivista).toContainText('via Wikidata');
   await expectCleanLayout(page, 'main');
+  // Cards fade in once; check colours after they have arrived.
+  await page.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running'));
   const axe = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(axe.violations.map((v) => `${v.id} ${v.nodes[0]?.target} ${v.nodes[0]?.failureSummary}`)).toEqual([]);
   await shot(page, '03-cards-desktop');
@@ -148,6 +150,21 @@ test('keeps your own filter options and lets the admin raise daily limits to eac
   const editor = page.getByRole('dialog');
   await editor.getByRole('combobox', { name: 'Services & segments', exact: true }).fill('Hospital au');
   await expect(page.getByRole('option', { name: 'Hospital audits' })).toBeVisible();
+  // The full ready-made lists: every industry, and who companies serve.
+  const industries = editor.getByRole('combobox', { name: 'Industries', exact: true });
+  await industries.click();
+  const industryList = page.getByRole('listbox');
+  for (const name of ['Market Research', 'Digital Marketing', 'Information Technology', 'IT Services & Outsourcing', 'Finance', 'Healthcare']) await expect(industryList.getByRole('option', { name, exact: true })).toBeAttached();
+  expect(await industryList.getByRole('option').count()).toBeGreaterThanOrEqual(100);
+  await shot(page, '12-industries-list-desktop');
+  const audience = editor.getByRole('combobox', { name: 'Who they serve', exact: true });
+  // The industries list is still open over it, as for a person who tabs on.
+  await audience.focus();
+  for (const name of ['B2B (businesses)', 'B2C (consumers)', 'SMEs & small businesses', 'Doctors & physicians']) await expect(page.getByRole('listbox').getByRole('option', { name, exact: true })).toBeAttached();
+  await audience.fill('Doctors');
+  await page.getByRole('listbox').getByRole('option', { name: 'Doctors & physicians', exact: true }).click();
+  await expect(editor.getByRole('list', { name: 'Who they serve: selected' })).toContainText('Doctors & physicians');
+  await shot(page, '13-who-they-serve-desktop');
   await page.keyboard.press('Escape');
   await editor.getByRole('button', { name: 'Cancel' }).click();
 
