@@ -1,4 +1,4 @@
-import type { MobileAccessStatus, MobileBlockReason, MobilePlatform } from '@dealflow/types';
+import type { MOBILE_ONBOARDING_ICONS, MobileAccessStatus, MobileBannerTone, MobileBlockReason, MobilePlatform, MobileThemeMode } from '@dealflow/types';
 
 /** Labels and badge tones for mobile access (ADR 0072), shared by the console and the Super Workspace settings. */
 export const MOBILE_STATUS: Record<MobileAccessStatus, { label: string; tone: 'neutral' | 'primary' | 'success' | 'warning' | 'critical' }> = {
@@ -38,3 +38,19 @@ export const MOBILE_NOTIFICATION_LABEL: Record<string, string> = {
 };
 
 export const MOBILE_PHONE_ACTION_LABEL: Record<string, string> = { call: 'Call', email: 'Email', whatsapp: 'WhatsApp', directions: 'Directions', share: 'Share' };
+
+/** Configuration Center labels for the app's look and welcome (ADR 0122). */
+export const MOBILE_MODE_LABEL: Record<MobileThemeMode, string> = { system: 'Follow the phone', light: 'Light', dark: 'Dark' };
+export const MOBILE_MOTION_LABEL = { full: 'Full: moving backgrounds and 3D cards', reduced: 'Gentle: fades only', off: 'Off: no motion' } as const;
+export const MOBILE_BANNER_TONE_LABEL: Record<MobileBannerTone, string> = { info: 'Information', success: 'Good news', warning: 'Important', celebrate: 'Celebration' };
+export const MOBILE_SLIDE_ICON_LABEL: Record<(typeof MOBILE_ONBOARDING_ICONS)[number], string> = {
+  rocket: 'Rocket',
+  sparkles: 'Sparkles',
+  trophy: 'Trophy',
+  people: 'People',
+  flash: 'Lightning',
+  'shield-checkmark': 'Shield',
+  heart: 'Heart',
+  globe: 'Globe',
+};
+

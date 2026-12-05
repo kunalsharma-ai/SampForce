@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
-import { languageCodeSchema, type LanguageCode, type MobileNotificationType, type MobilePushStatus } from '@dealflow/types';
+import { languageCodeSchema, type LanguageCode, type MobileNotificationType, type MobilePushStatus, pushSoundFor } from '@dealflow/types';
 import type { AuthContext } from '../../common/auth-context';
 import { API_ENV, type ApiEnv } from '../../common/env';
 import { PrismaService } from '../../common/prisma.service';
@@ -17,9 +17,11 @@ interface ExpoMessage {
   to: string;
   title: string;
   body?: string;
-  sound: 'default';
+  /** The bundled sound file on iOS (the category's sound, ADR 0122); left out when the category is silent. */
+  sound?: string;
   priority: 'high';
-  channelId: 'default';
+  /** The category's Android channel, which carries its sound and vibration (ADR 0122). */
+  channelId: string;
   data: { route: string | null; type: MobileNotificationType; pushId: string };
 }
 
@@ -108,18 +110,18 @@ export class MobilePushService {
       if (type === 'chat_message' && !config.chat.enabled) return skip('Chat is switched off in the Mobile Configuration.');
       const devices = await tx.mobileDevice.findMany({ where: { tenantId, userId: p.userId, signedOutAt: null, pushToken: { not: null } }, select: { id: true, pushToken: true } });
       if (!devices.length) return skip('No phone with notifications allowed.');
-      return { p, devices };
+      return { p, devices, tone: pushSoundFor(config.sounds, type) };
     });
     if (!prepared) return false;
-    const { p, devices } = prepared;
+    const { p, devices, tone } = prepared;
     const language = await this.languageOf(p.userId);
     const messages: ExpoMessage[] = devices.map((d) => ({
       to: d.pushToken!,
       title: localizeNotification(p.title, language),
       ...(p.body ? { body: localizeNotification(p.body, language) } : {}),
-      sound: 'default',
+      ...(tone.sound ? { sound: tone.sound } : {}),
       priority: 'high',
-      channelId: 'default',
+      channelId: tone.channelId,
       data: { route: p.route, type: p.type as MobileNotificationType, pushId: p.id },
     }));
 

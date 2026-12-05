@@ -1,7 +1,8 @@
 import { defaultMobileConfig, FEATURE_KEYS, type MobileSession, PERMISSIONS, resolveMobileConfig } from '@dealflow/types';
 import { describe, expect, it } from 'vitest';
 import { CONFIG_KEY, configOwner, readCachedConfig, syncConfig } from '../src/lib/config-sync';
-import { SERVER_KEY, SessionController } from '../src/lib/session-controller';
+import { RememberingTokens } from '../src/lib/api';
+import { EMAIL_KEY, SERVER_KEY, SESSION_KEY, SessionController, SIGN_IN_KEY } from '../src/lib/session-controller';
 import { type Call, device, fakeFetch, MemoryKv, MemoryTokens, tokens } from './fakes';
 
 const config = resolveMobileConfig(defaultMobileConfig(), { level: 'EXECUTIVE', features: [...FEATURE_KEYS], permissions: [...PERMISSIONS] });
@@ -70,7 +71,8 @@ describe('configuration copy', () => {
 
 describe('session controller', () => {
   const make = (f: ReturnType<typeof fakeFetch>, kv = new MemoryKv(), store = new MemoryTokens()) =>
-    new SessionController({ tokens: store, kv, device: async () => device, defaultServer: 'https://crm.example.com', language: () => 'en', fetch: f.impl });
+    // The live link waits forever after its first answer here, so no loop keeps running after a test.
+    new SessionController({ tokens: store, kv, device: async () => device, defaultServer: 'https://crm.example.com', language: () => 'en', fetch: f.impl, sleep: () => new Promise(() => undefined) });
 
   it('starts signed out without tokens, then signs in and loads the session and configuration', async () => {
     const state = { session: session(), version: 3 };
@@ -149,5 +151,101 @@ describe('session controller', () => {
     expect(store.value).toBeNull();
     expect(await kv.getItem(CONFIG_KEY)).toBeNull();
     expect(c.state.status).toBe('signedOut');
+  });
+});
+
+describe('live configuration, Remember me and offline (ADR 0122)', () => {
+  const never = () => new Promise<never>(() => undefined);
+
+  it('applies a configuration the Super Workspace publishes while the app is open, within one live answer', async () => {
+    const state = { session: session(), version: 3 };
+    const base = server(state);
+    const changed = { ...config, welcome: { ...config.welcome, message: 'Big day today' } };
+    let answered = 0;
+    let release: () => void = () => undefined;
+    const published = new Promise<void>((r) => (release = r));
+    const f = fakeFetch({
+      'POST /mobile/auth/login': () => ({ status: 200, body: tokens(1) }),
+      'GET /mobile/session': async (call) => ({ status: 200, body: (await (await base.impl(`https://x/api/v1${call.path}`)).json()) as object }),
+      'GET /mobile/config': async (call) => ({ status: 200, body: (await (await base.impl(`https://x/api/v1${call.path}`)).json()) as object }),
+      'GET /mobile/config/live': async () => {
+        answered++;
+        if (answered > 1) return never();
+        await published;
+        return { status: 200, body: { version: 4, unchanged: false, config: changed } };
+      },
+    });
+    const kv = new MemoryKv();
+    const c = new SessionController({ tokens: new MemoryTokens(), kv, device: async () => device, defaultServer: 'https://crm.example.com', language: () => 'en', fetch: f.impl, now: () => 1000 });
+    await c.signIn('crm.example.com', 'exec@example.com', 'password-123');
+    expect(c.sync.status).toBe('live');
+    const live = f.calls.find((x) => x.path.startsWith('/mobile/config/live'));
+    expect(live?.path).toMatch(/wait=25&fingerprint=[a-f0-9]{16}$/);
+    release();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(c.state).toMatchObject({ status: 'signedIn', configVersion: 4, config: { welcome: { message: 'Big day today' } } });
+    expect(c.sync.lastChangeAt).toBe(1000);
+    expect(JSON.parse((await kv.getItem(CONFIG_KEY))!)).toMatchObject({ version: 4 });
+    c.pauseLive();
+    expect(c.sync.status).toBe('paused');
+  });
+
+  it('keeps nothing on the phone without "Remember me", and asks the server for a short session', async () => {
+    const f = server({ session: session(), version: 1 });
+    const kv = new MemoryKv();
+    const secure = new MemoryTokens();
+    const tokensStore = new RememberingTokens(secure);
+    await kv.setItem(EMAIL_KEY, 'old@example.com');
+    const c = new SessionController({ tokens: tokensStore, kv, device: async () => device, defaultServer: 'https://crm.example.com', language: () => 'en', fetch: f.impl, remember: (r) => tokensStore.setRemember(r), sleep: never });
+    await c.signIn('crm.example.com', 'exec@example.com', 'password-123', false);
+    expect(c.state.status).toBe('signedIn');
+    expect(f.calls[0]).toMatchObject({ path: '/mobile/auth/login', body: { remember: false } });
+    expect(secure.value).toBeNull();
+    expect(await kv.getItem(EMAIL_KEY)).toBeNull();
+
+    const again = new SessionController({ tokens: tokensStore, kv, device: async () => device, defaultServer: 'https://crm.example.com', language: () => 'en', fetch: f.impl, remember: (r) => tokensStore.setRemember(r), sleep: never });
+    await again.signIn('crm.example.com', 'exec@example.com', 'password-123', true);
+    expect(secure.value).toMatchObject({ accessToken: 'access-1' });
+    expect(await again.rememberedEmail()).toBe('exec@example.com');
+  });
+
+  it('opens with the saved copy when the server cannot be reached, if the organisation allows it', async () => {
+    const state = { session: session(), version: 2 };
+    const f = server(state);
+    const kv = new MemoryKv();
+    const store = new MemoryTokens();
+    const c = new SessionController({ tokens: store, kv, device: async () => device, defaultServer: 'https://crm.example.com', language: () => 'en', fetch: f.impl, sleep: never });
+    await c.signIn('crm.example.com', 'exec@example.com', 'password-123');
+    expect(await kv.getItem(SESSION_KEY)).not.toBeNull();
+
+    const down = (async () => {
+      throw new TypeError('Network request failed');
+    }) as unknown as typeof fetch;
+    const offline = new SessionController({ tokens: store, kv, device: async () => device, defaultServer: 'https://crm.example.com', language: () => 'en', fetch: down, sleep: never });
+    await offline.start();
+    expect(offline.state).toMatchObject({ status: 'signedIn', offline: true, configVersion: 2, session: { user: { id: 'u1' } } });
+    expect(offline.sync.status).toBe('offline');
+
+    // With the offline copy switched off by the Super Workspace, it says the server cannot be reached instead.
+    const cached = JSON.parse((await kv.getItem(CONFIG_KEY))!) as { config: typeof config };
+    cached.config.security = { ...cached.config.security, offlineCache: false };
+    await kv.setItem(CONFIG_KEY, JSON.stringify(cached));
+    const strict = new SessionController({ tokens: store, kv, device: async () => device, defaultServer: 'https://crm.example.com', language: () => 'en', fetch: down, sleep: never });
+    await strict.start();
+    expect(strict.state.status).toBe('unreachable');
+  });
+
+  it('remembers the organisation’s sign-in look after signing out, without anything private', async () => {
+    const f = server({ session: session(), version: 1 });
+    const kv = new MemoryKv();
+    const c = new SessionController({ tokens: new MemoryTokens(), kv, device: async () => device, defaultServer: 'https://crm.example.com', language: () => 'en', fetch: f.impl, sleep: never });
+    await c.signIn('crm.example.com', 'exec@example.com', 'password-123');
+    await c.signOut();
+    const look = JSON.parse((await kv.getItem(SIGN_IN_KEY))!) as Record<string, unknown>;
+    expect(look).toMatchObject({ appName: config.branding.appName, rememberMe: true, biometrics: true });
+    expect(JSON.stringify(look)).not.toContain('exec@example.com');
+    const next = new SessionController({ tokens: new MemoryTokens(), kv, device: async () => device, defaultServer: 'https://crm.example.com', language: () => 'en', fetch: f.impl });
+    await next.start();
+    expect(next.rememberedLook?.appName).toBe(config.branding.appName);
   });
 });

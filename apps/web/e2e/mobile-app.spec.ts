@@ -112,7 +112,7 @@ test('the app adds and edits leads, contacts, follow-ups and tasks', async ({ pa
   // A new lead from the Leads tab.
   await phone.getByRole('tab', { name: /Companies/ }).click();
   await expect(phone.getByText('Nothing here yet.')).toBeVisible();
-  await phone.getByRole('button', { name: 'Add Company' }).click();
+  await phone.getByRole('button', { name: 'Add Company', exact: true }).click();
   await phone.getByLabel('Company name *').fill('Harbour Labs');
   await phone.getByLabel('City').fill('Leeds');
   await phone.getByLabel('Phone number').fill('+44 113 496 0000');
@@ -134,7 +134,7 @@ test('the app adds and edits leads, contacts, follow-ups and tasks', async ({ pa
   await expect(phone.getByText('York')).toBeVisible();
 
   // A contact added from the lead's page belongs to the lead.
-  await phone.getByRole('button', { name: 'Add Contact' }).click();
+  await phone.getByRole('button', { name: 'Add Contact', exact: true }).click();
   await expect(phone.getByRole('button', { name: 'Change Company' })).toBeVisible();
   await phone.getByLabel('First name *').fill('Priya');
   await phone.getByLabel('Last name').fill('Shah');
@@ -166,7 +166,7 @@ test('the app adds and edits leads, contacts, follow-ups and tasks', async ({ pa
 
   // Tasks: added from More, listed as open, then finished.
   await phone.goto(`${APP}/tasks`);
-  await phone.getByRole('button', { name: 'Add Task' }).click();
+  await phone.getByRole('button', { name: 'Add Task', exact: true }).click();
   await phone.getByLabel('Task *').fill('Send the brochure');
   await phone.getByRole('radiogroup', { name: 'Priority' }).getByRole('radio', { name: 'High' }).click();
   await phone.getByRole('button', { name: 'Save', exact: true }).click();

@@ -113,6 +113,13 @@ export const mobile = {
   // Validation
   'Give a reason of at least 5 characters': ['Indica un motivo de al menos 5 caracteres', 'Indiquez une raison d’au moins 5 caractères', 'Geben Sie einen Grund mit mindestens 5 Zeichen an', 'اذكر سببًا من 5 أحرف على الأقل'],
   'Use letters, digits, - and _ only': ['Usa solo letras, números, - y _', 'Utilisez uniquement des lettres, des chiffres, - et _', 'Verwenden Sie nur Buchstaben, Ziffern, - und _', 'استخدم الحروف والأرقام و- و_ فقط'],
+  'Allow at least one mode.': ['Permite al menos un modo.', 'Autorisez au moins un mode.', 'Erlauben Sie mindestens einen Modus.', 'اسمح بوضع واحد على الأقل.'],
+  'Allow at least one colour theme.': ['Permite al menos un tema de color.', 'Autorisez au moins un thème de couleur.', 'Erlauben Sie mindestens ein Farbthema.', 'اسمح بسمة ألوان واحدة على الأقل.'],
+  'Use up to 5 slides.': ['Usa hasta 5 diapositivas.', 'Utilisez jusqu’à 5 diapositives.', 'Verwenden Sie bis zu 5 Folien.', 'استخدم 5 شرائح كحد أقصى.'],
+  'Give the slide a title.': ['Ponle un título a la diapositiva.', 'Donnez un titre à la diapositive.', 'Geben Sie der Folie einen Titel.', 'أعطِ الشريحة عنوانًا.'],
+  'Use 1 to 90 days.': ['Usa de 1 a 90 días.', 'Utilisez 1 à 90 jours.', 'Verwenden Sie 1 bis 90 Tage.', 'استخدم من 1 إلى 90 يومًا.'],
+  'Use 1 to 24 hours.': ['Usa de 1 a 24 horas.', 'Utilisez 1 à 24 heures.', 'Verwenden Sie 1 bis 24 Stunden.', 'استخدم من 1 إلى 24 ساعة.'],
+  'Choose up to 6 quick actions.': ['Elige hasta 6 acciones rápidas.', 'Choisissez jusqu’à 6 actions rapides.', 'Wählen Sie bis zu 6 Schnellaktionen.', 'اختر 6 إجراءات سريعة كحد أقصى.'],
   'Use 2 to 30 characters for the app name.': ['Usa de 2 a 30 caracteres para el nombre de la aplicación.', 'Utilisez 2 à 30 caractères pour le nom de l’application.', 'Verwenden Sie 2 bis 30 Zeichen für den App-Namen.', 'استخدم من 2 إلى 30 حرفًا لاسم التطبيق.'],
   'The logo is too large. Use an image under 250 KB.': ['El logotipo es demasiado grande. Usa una imagen de menos de 250 KB.', 'Le logo est trop volumineux. Utilisez une image de moins de 250 Ko.', 'Das Logo ist zu groß. Verwenden Sie ein Bild unter 250 KB.', 'الشعار كبير جدًا. استخدم صورة أصغر من 250 كيلوبايت.'],
   'Use a PNG, JPEG or WebP image.': ['Usa una imagen PNG, JPEG o WebP.', 'Utilisez une image PNG, JPEG ou WebP.', 'Verwenden Sie ein PNG-, JPEG- oder WebP-Bild.', 'استخدم صورة PNG أو JPEG أو WebP.'],
@@ -137,4 +144,8 @@ export const mobile = {
   'This is not a push token from the SampForce app.': ['Este no es un token de notificaciones de la aplicación de SampForce.', 'Ce n’est pas un jeton de notification de l’application SampForce.', 'Dies ist kein Push-Token der SampForce-App.', 'هذا ليس رمز إشعارات من تطبيق SampForce.'],
   'Give the announcement a title.': ['Ponle un título al anuncio.', 'Donnez un titre à l’annonce.', 'Geben Sie der Ankündigung einen Titel.', 'أعطِ الإعلان عنوانًا.'],
   'Write the announcement.': ['Escribe el anuncio.', 'Rédigez l’annonce.', 'Schreiben Sie die Ankündigung.', 'اكتب الإعلان.'],
+  'Choose at least one figure.': ['Elige al menos una cifra.', 'Choisissez au moins un chiffre.', 'Wählen Sie mindestens eine Kennzahl.', 'اختر رقمًا واحدًا على الأقل.'],
+  'Choose how often it refreshes.': ['Elige cada cuánto se actualiza.', 'Choisissez la fréquence d’actualisation.', 'Wählen Sie, wie oft aktualisiert wird.', 'اختر عدد مرات التحديث.'],
+  'Choose a start and an end date.': ['Elige una fecha de inicio y de fin.', 'Choisissez une date de début et de fin.', 'Wählen Sie ein Start- und ein Enddatum.', 'اختر تاريخ البداية والنهاية.'],
+  'Choose up to one year.': ['Elige hasta un año.', 'Choisissez jusqu’à un an.', 'Wählen Sie höchstens ein Jahr.', 'اختر مدة حتى سنة واحدة.'],
 } satisfies TextTable;

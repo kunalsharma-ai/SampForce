@@ -97,6 +97,8 @@ describe('mobile push notifications', () => {
     await api(exec).post('/announcements', { title: 'Nope', body: 'Nope' }).expect(403);
     expect(await send()).toBe(1);
     expect(expo.received).toEqual([expect.objectContaining({ to: phoneToken, title: 'Office closed on Friday', body: expect.stringContaining('office is closed'), data: expect.objectContaining({ type: 'announcement', route: '/notifications' }) })]);
+    // The announcement category's own sound and Android channel (ADR 0122).
+    expect(expo.received[0]).toMatchObject({ sound: 'bell.wav', channelId: 'sf-announcement-bell-v' });
     expect(expo.auth()).toBeUndefined();
     // Once only.
     expect(await send()).toBe(0);
@@ -115,14 +117,23 @@ describe('mobile push notifications', () => {
     const conv = (await api(owner).post('/chat/conversations', { kind: 'DIRECT', userId: exec.userId }).expect(201)).body as { id: string };
     await api(owner).post(`/chat/conversations/${conv.id}/messages`, { clientId: randomUUID(), body: 'Can you call the buyer today?' }).expect(201);
     expect(await send()).toBe(1);
-    expect(expo.received[0]).toMatchObject({ body: 'Can you call the buyer today?', data: { type: 'chat_message', route: `/chat/${conv.id}` } });
+    expect(expo.received[0]).toMatchObject({ body: 'Can you call the buyer today?', data: { type: 'chat_message', route: `/chat/${conv.id}` }, sound: 'pop.wav', channelId: 'sf-message-pop-v' });
+
+    // The Super Workspace silences chat sounds: the push still arrives, quietly, on the silent channel.
+    await publish((c) => {
+      c.sounds.categories.message = { enabled: false, sound: 'pop', vibrate: true };
+    });
+    await api(owner).post(`/chat/conversations/${conv.id}/messages`, { clientId: randomUUID(), body: 'A quiet one' }).expect(201);
+    expect(await send()).toBe(1);
+    expect(expo.received[1]).toMatchObject({ body: 'A quiet one', channelId: 'sf-message-none-q' });
+    expect(expo.received[1]).not.toHaveProperty('sound');
 
     await publish((c) => {
       c.notifications.types.chat_message = false;
     });
     await api(owner).post(`/chat/conversations/${conv.id}/messages`, { clientId: randomUUID(), body: 'Second message' }).expect(201);
     expect(await send()).toBe(0);
-    expect(expo.received).toHaveLength(1);
+    expect(expo.received).toHaveLength(2);
     const skipped = await asTenant(owner.tenantId, (tx) => tx.mobilePush.findFirst({ where: { tenantId: owner.tenantId, body: 'Second message' } }));
     expect(skipped).toMatchObject({ status: 'SKIPPED', lastError: 'This notification is switched off in the Mobile Configuration.' });
     await publish(() => undefined);
@@ -133,7 +144,7 @@ describe('mobile push notifications', () => {
     const task = (await phone('post', '/mobile/records/tasks').send({ title: 'Send the revised quote', dueAt: due }).expect(201)).body as { id: string };
     await app.get(CrmRemindersService).sweep();
     expect(await send()).toBe(1);
-    expect(expo.received[0]).toMatchObject({ title: 'Task overdue: Send the revised quote', data: { type: 'task_overdue', route: `/tasks/${task.id}` } });
+    expect(expo.received[0]).toMatchObject({ title: 'Task overdue: Send the revised quote', data: { type: 'task_overdue', route: `/tasks/${task.id}` }, sound: 'alert.wav', channelId: 'sf-warning-alert-v' });
   });
 
   it('forgets a phone that Apple or Google no longer accept, and a phone that turned notifications off', async () => {

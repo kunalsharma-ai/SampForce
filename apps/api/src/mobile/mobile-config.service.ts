@@ -11,6 +11,8 @@ import {
   type MobileConfigResponse,
   type MobileConfigVersionRow,
   type MobileRecordModule,
+  type MobileSecurity,
+  mobileConfigFingerprint,
   normalizeMobileConfig,
   resolveMobileConfig,
 } from '@dealflow/types';
@@ -19,6 +21,10 @@ import { entitlementsFor } from '../billing/entitlements';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
 import { PrismaService } from '../common/prisma.service';
 import { resolveWorkspaceAccess } from '../workspaces/access';
+import { mobileBlocked, mobileBlockReason } from './mobile-gate';
+
+/** How often a held-open live request looks for a change (ADR 0122). */
+const LIVE_POLL_MS = Number(process.env.MOBILE_LIVE_POLL_MS ?? 2000);
 
 /** Reads a stored configuration, filling in anything added since it was saved. */
 function readConfig(json: Prisma.JsonValue | null | undefined): MobileAppConfig {
@@ -104,8 +110,42 @@ export class MobileConfigService {
     return this.prisma.run(auth, async (tx) => {
       const version = await publishedConfigVersion(tx, auth.tenantId);
       if (known !== null && known === version) return { version, unchanged: true, config: null };
-      return { version, unchanged: false, config: await this.resolvedFor(tx, auth, version) };
+      const config = await this.resolvedFor(tx, auth, version);
+      return { version, unchanged: false, config, fingerprint: mobileConfigFingerprint(config) };
     });
+  }
+
+  /**
+   * Live sync (ADR 0122): held open until the configuration resolved for this person differs from `fingerprint`, or
+   * `waitSeconds` pass, or the phone gives up. It compares the resolved configuration, not only the version number,
+   * so a change to the person's workspace permissions or plan reaches the phone too. A plain request, so it passes
+   * any proxy; every API instance reads the database, so it works with several instances behind a load balancer.
+   * A block (Console, plan, Super Workspace switch-off) ends the wait with the usual refusal.
+   */
+  async live(auth: AuthContext, fingerprint: string | undefined, waitSeconds: number, closed: Promise<void>): Promise<MobileConfigResponse> {
+    const deadline = Date.now() + waitSeconds * 1000;
+    let gone = false;
+    void closed.then(() => (gone = true));
+    for (;;) {
+      const reason = await this.prisma.run(auth, (tx) => mobileBlockReason(tx, auth.tenantId));
+      if (reason) throw mobileBlocked(reason);
+      const res = await this.prisma.run(auth, async (tx) => {
+        const version = await publishedConfigVersion(tx, auth.tenantId);
+        const config = await this.resolvedFor(tx, auth, version);
+        return { version, config, fingerprint: mobileConfigFingerprint(config) };
+      });
+      if (res.fingerprint !== fingerprint) return { version: res.version, unchanged: false, config: res.config, fingerprint: res.fingerprint };
+      if (gone || Date.now() + LIVE_POLL_MS > deadline) return { version: res.version, unchanged: true, config: null, fingerprint: res.fingerprint };
+      await Promise.race([new Promise((r) => setTimeout(r, LIVE_POLL_MS)), closed]);
+      if (gone) return { version: res.version, unchanged: true, config: null, fingerprint: res.fingerprint };
+    }
+  }
+
+  /** The published sign-in rules (Remember me, session lengths) of an organisation. */
+  async securityFor(tx: TenantTx, tenantId: string): Promise<MobileSecurity> {
+    const v = await publishedConfigVersion(tx, tenantId);
+    const row = v ? await tx.mobileConfigVersion.findUnique({ where: { tenantId_version: { tenantId, version: v } }, select: { config: true } }) : null;
+    return (row ? readConfig(row.config) : defaultMobileConfig()).security;
   }
 
   /** What one person may use, by the published version. Shared with the field rules for phone requests. */

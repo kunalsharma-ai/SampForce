@@ -25,8 +25,8 @@ describe('store configuration', () => {
     expect(app.ios.bundleIdentifier).toBe('com.sampledge.sampforce');
     expect(app.android.package).toBe('com.sampledge.sampforce');
     expect(app.version).toMatch(/^\d+\.\d+\.\d+$/);
-    // Phones only: an iPad app would need its own screenshots and review.
-    expect(app.ios.supportsTablet).toBe(false);
+    // Phones and tablets (ADR 0122): layouts keep one comfortable column on iPad, which needs its own store screenshots.
+    expect(app.ios.supportsTablet).toBe(true);
     expect(app.ios.infoPlist.ITSAppUsesNonExemptEncryption).toBe(false);
   });
 

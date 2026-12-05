@@ -31,7 +31,7 @@ describe('api client', () => {
     now += 1000;
     await api.get('/mobile/session');
     expect(f.calls[1]).toMatchObject({ path: '/mobile/session', auth: 'Bearer access-1', language: 'fr' });
-    expect(f.calls[0]!.body).toEqual({ email: 'a@b.co', password: 'secret-password', device });
+    expect(f.calls[0]!.body).toEqual({ remember: true, email: 'a@b.co', password: 'secret-password', device });
     expect(f.calls[0]!.auth).toBeNull();
   });
 

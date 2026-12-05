@@ -23,7 +23,7 @@ import {
 } from '../lib/records';
 import { useApi, useController, useSignedIn, useTheme } from '../lib/session';
 import { type ApprovalNeeded, approvalNeededOf, AskManagerCard } from './approvals';
-import { Body, Button, Card, ErrorNote, Field, Loading, Row, Screen, SectionLabel } from './ui';
+import { Body, Button, Card, ErrorNote, Field, Loading, Monogram, Row, Screen, SectionLabel } from './ui';
 
 /*
  * Lists, record pages and forms for leads, contacts, follow-ups and tasks (ADR 0072, M4). One set of screens serves
@@ -95,9 +95,9 @@ export function Chips({ label, options, value, onChange }: { label: string; opti
               role="radio"
               aria-checked={on}
               onPress={() => onChange(on ? '' : o.value)}
-              style={[styles.chip, { borderColor: on ? th.primary : th.border, backgroundColor: on ? th.primary : th.card }]}
+              style={[styles.chip, { borderColor: on ? th.primary : 'transparent', backgroundColor: on ? th.primary : th.card, shadowColor: th.shadow, shadowOpacity: on ? 0 : th.dark ? 0 : 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } }]}
             >
-              <Text style={{ fontSize: 14, color: on ? th.onPrimary : th.text }}>{o.label}</Text>
+              <Text style={{ fontSize: 14, fontWeight: on ? '800' : '600', color: on ? th.onPrimary : th.text }}>{o.label}</Text>
             </Pressable>
           );
         })}
@@ -109,7 +109,7 @@ export function Chips({ label, options, value, onChange }: { label: string; opti
 function PresetChip({ label, onPress }: { label: string; onPress: () => void }) {
   const th = useTheme();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.chip, { borderColor: th.border, backgroundColor: th.card }]}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.chip, { borderColor: 'transparent', backgroundColor: th.raised }]}>
       <Text style={{ fontSize: 14, color: th.text }}>{label}</Text>
     </Pressable>
   );
@@ -299,7 +299,7 @@ export function RecordList({ module }: { module: MobileLiveRecordModule }) {
   const def = MOBILE_MODULE_BY_KEY[module];
   return (
     <Screen refreshing={loading && page === 1 && items.length > 0} onRefresh={() => void load(1)}>
-      <Field label={t('Search {module}', { module: tMaybe(def.label).toLowerCase() })} value={q} onChangeText={setQ} autoCapitalize="none" returnKeyType="search" />
+      <Field label={t('Search {module}', { module: tMaybe(def.label).toLowerCase() })} placeholder={t('Search {module}', { module: tMaybe(def.label).toLowerCase() })} hideLabel icon="search" value={q} onChangeText={setQ} autoCapitalize="none" returnKeyType="search" />
       {module === 'follow_ups' ? <Chips label={t('Show')} value={bucket} onChange={(v) => v && setBucket(v as typeof bucket)} options={BUCKETS.map((b) => ({ value: b, label: tMaybe(BUCKET_LABEL[b]) }))} /> : null}
       {module === 'tasks' ? (
         <Chips label={t('Show')} value={status} onChange={(v) => v && setStatus(v as typeof status)} options={[{ value: 'OPEN', label: t('Open') }, { value: 'DONE', label: t('Done') }]} />
@@ -309,7 +309,7 @@ export function RecordList({ module }: { module: MobileLiveRecordModule }) {
       {items.length ? (
         <Card>
           {items.map((r, i) => (
-            <Row key={r.id} label={recordTitle(module, r)} detail={subtitle(module, r)} onPress={() => router.push(`/${module}/${r.id}`)} last={i === items.length - 1} />
+            <Row key={r.id} leading={<Monogram name={recordTitle(module, r)} />} label={recordTitle(module, r)} detail={subtitle(module, r)} onPress={() => router.push(`/${module}/${r.id}`)} last={i === items.length - 1} />
           ))}
         </Card>
       ) : loading ? (
@@ -610,9 +610,9 @@ function ErrorText({ message }: { message: string }) {
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 14, fontWeight: '600' },
+  label: { fontSize: 14, fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, borderWidth: 1, minHeight: 36, justifyContent: 'center' },
+  chip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, minHeight: 38, justifyContent: 'center' },
   picked: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12 },
   quick: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, borderWidth: 1, minHeight: 40 },
   detailRow: { paddingVertical: 8, gap: 2 },

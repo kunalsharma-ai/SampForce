@@ -31,9 +31,11 @@ import { useT } from '@/lib/i18n';
 import { fmtLocale } from '@/lib/i18n/locale';
 import { MOBILE_LEVEL_LABEL, MOBILE_NOTIFICATION_LABEL, MOBILE_PHONE_ACTION_LABEL } from '@/lib/mobile';
 import { useCan } from '@/lib/session';
+import { AppearanceStep, SignInStep, SoundsStep, WelcomeStep } from './experience-steps';
+import { InsightsStep } from './insights-step';
 import { PhonePreview } from './phone-preview';
 
-const STEPS = ['Modules', 'Fields', 'Workspace permissions', 'Dashboard and navigation', 'Preview', 'Publish'] as const;
+const STEPS = ['Modules', 'Fields', 'Workspace permissions', 'Dashboard and navigation', 'Role dashboards', 'Appearance', 'Notification sounds', 'Welcome and banner', 'Sign-in and quick actions', 'Preview', 'Publish'] as const;
 type Step = (typeof STEPS)[number];
 const KEY = ['mobile-config'];
 const clone = (c: MobileAppConfig) => JSON.parse(JSON.stringify(c)) as MobileAppConfig;
@@ -85,7 +87,7 @@ export function MobileConfigCenterScreen() {
       </div>
 
       <nav aria-label={t('Configuration steps')}>
-        <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {STEPS.map((s, i) => (
             <li key={s}>
               <button
@@ -106,6 +108,11 @@ export function MobileConfigCenterScreen() {
       {step === 'Fields' && <FieldsStep draft={draft} edit={edit} customFields={center.customFields} />}
       {step === 'Workspace permissions' && <PermissionsStep draft={draft} edit={edit} />}
       {step === 'Dashboard and navigation' && <DashboardStep draft={draft} edit={edit} />}
+      {step === 'Role dashboards' && <InsightsStep draft={draft} edit={edit} />}
+      {step === 'Appearance' && <AppearanceStep draft={draft} edit={edit} />}
+      {step === 'Notification sounds' && <SoundsStep draft={draft} edit={edit} />}
+      {step === 'Welcome and banner' && <WelcomeStep draft={draft} edit={edit} />}
+      {step === 'Sign-in and quick actions' && <SignInStep draft={draft} edit={edit} />}
       {step === 'Preview' && <PreviewStep draft={draft} features={center.features} />}
       {step === 'Publish' && <PublishStep center={center} dirty={dirty} onCenter={onCenter} />}
 
@@ -534,7 +541,7 @@ function PublishStep({ center, dirty, onCenter }: { center: MobileConfigCenter; 
       <Card>
         <CardHeader>
           <CardTitle>{t('Publish')}</CardTitle>
-          <CardDescription>{t('Publishing sends the saved draft to every phone. Phones pick it up the next time they open the app or come back online.')}</CardDescription>
+          <CardDescription>{t('Publishing sends the saved draft to every phone. Open apps change within a few seconds; phones that are offline change when they are back online.')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {dirty && <p className="text-sm text-warning">{t('You have unsaved changes. Save the draft first; only the saved draft is published.')}</p>}

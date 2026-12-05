@@ -1,3 +1,4 @@
+import { MobileModuleAccess } from '../mobile/mobile-module.guard';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import {
   type CreateTeamApprovalInput,
@@ -12,7 +13,7 @@ import {
   teamApprovalSettingsSchema,
   z,
 } from '@dealflow/types';
-import { Auth, type AuthContext, Meta, MobileAccess, type RequestMeta } from '../common/auth-context';
+import { Auth, type AuthContext, Meta, type RequestMeta } from '../common/auth-context';
 import { ConfirmPassword } from '../common/password-confirmation';
 import { ZodPipe } from '../common/zod.pipe';
 import { type DeletedItemsQuery, deletedItemsQuerySchema, RecycleBinService } from './recycle-bin.service';
@@ -25,7 +26,7 @@ const uuid = new ParseUUIDPipe();
  * workspace (Super: everything; Manager: its team's requests; Executive: their own).
  */
 @Controller('team-approvals')
-@MobileAccess()
+@MobileModuleAccess('approvals')
 export class TeamApprovalsController {
   constructor(private readonly approvals: TeamApprovalsService) {}
 
