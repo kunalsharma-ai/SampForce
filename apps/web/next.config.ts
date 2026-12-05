@@ -18,6 +18,10 @@ const config: NextConfig = {
   reactStrictMode: true,
   // Linting runs once for the whole monorepo (pnpm lint), not again inside next build.
   eslint: { ignoreDuringBuilds: true },
+  // The Docker image build sets NEXT_SKIP_TYPECHECK=1: Next's own type check of the whole app needs more than the ~2 GB of
+  // JavaScript heap a small server gives Node and stopped the image build with "heap out of memory". Types are still
+  // checked in CI (pnpm typecheck runs tsc --noEmit for the web app) and by a plain pnpm build.
+  typescript: { ignoreBuildErrors: process.env.NEXT_SKIP_TYPECHECK === '1' },
   poweredByHeader: false,
   output: 'standalone',
   transpilePackages: ['@dealflow/ui', '@dealflow/types', '@dealflow/help'],
