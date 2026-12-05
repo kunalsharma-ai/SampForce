@@ -17,7 +17,6 @@ import {
   type DiscoverySource,
 } from '@dealflow/types';
 import { z } from 'zod';
-import { NoPasswordConfirmation } from '../common/password-confirmation/password-confirmation.decorator';
 import { Auth, type AuthContext, Meta, type RequestMeta, RequireFeature, RequirePermissions } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
 import { CompanyDiscoveryService } from './company-discovery.service';
@@ -51,7 +50,6 @@ export class CompanyDiscoveryController {
   }
 
   @Delete('profiles/:id')
-  @NoPasswordConfirmation('Removes your own private search profile; the companies it found are kept')
   @NoPasswordConfirmation('Removes your own saved search; the companies it found stay')
   @HttpCode(204)
   @RequirePermissions('companies:write')
@@ -119,7 +117,6 @@ export class CompanyDiscoveryController {
   }
 
   @Delete('options/:id')
-  @NoPasswordConfirmation('Removes or restores one of your own filter options')
   @NoPasswordConfirmation('Removes a value you typed from your own pick list; you can type it again')
   @RequirePermissions('companies:write')
   deleteOption(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
