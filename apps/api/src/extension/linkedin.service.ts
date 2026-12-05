@@ -14,6 +14,9 @@ import {
   type EmailLookupResult,
   linkedinCompanyUrl,
   linkedinKey,
+  linkedinRoleSearches,
+  type LinkedinTargets,
+  matchTargets,
   linkedinProfileUrl,
   matchKeys,
   siteDomain,
@@ -30,6 +33,7 @@ import { contactMatches, DUPLICATE_COMPANY, DUPLICATE_EMPLOYEE } from '../crm/du
 import { companyScope, visibility } from '../crm/visibility';
 import { EmailPatternsService } from '../email-verifier/email-patterns.service';
 import { EmailVerifierService } from '../email-verifier/email-verifier.service';
+import { LinkedinTargetsService } from './linkedin-targets.service';
 
 const LIVE = { deletedAt: null };
 type Existing = NonNullable<ExtensionLinkedinPerson['existing']>;
@@ -52,6 +56,7 @@ export class LinkedinService {
     private readonly contacts: ContactsService,
     private readonly patterns: EmailPatternsService,
     private readonly verifier: EmailVerifierService,
+    private readonly targets: LinkedinTargetsService,
   ) {}
 
   private choice(c: { id: string; name: string; leadNumber: string | null; domain: string | null; website: string | null }, reasons: ExtensionCompanyChoice['reasons'] = []): ExtensionCompanyChoice {
@@ -138,7 +143,18 @@ export class LinkedinService {
       };
     }
 
-    const people = await this.prisma.run(auth, (tx) => this.people(tx, auth, input.people, email.domain, email.pattern));
+    // The person's target roles (ADR 0121) and the company's LinkedIn page, for LinkedIn's own role searches.
+    const { targets, companyPage } = await this.prisma.run(auth, async (tx) => {
+      const targets = await this.targets.read(tx, auth);
+      let companyPage = linkedinCompanyUrl(input.company.linkedinUrl);
+      if (!companyPage && company) {
+        const row = await tx.company.findFirst({ where: { id: company.id, tenantId: auth.tenantId }, select: { matchKeys: true } });
+        const key = row?.matchKeys.find((k) => k.startsWith('l:company/'))?.slice(2);
+        companyPage = key ? linkedinCompanyUrl(`https://www.linkedin.com/${key}`) : null;
+      }
+      return { targets, companyPage };
+    });
+    const people = await this.prisma.run(auth, (tx) => this.people(tx, auth, input.people, email.domain, email.pattern, targets));
     // The verifier's last word on each built address (nothing is checked until the person asks or saves).
     const built = people.flatMap((p) => (p.email ? [p.email] : []));
     const statuses: EmailLookupResult = built.length && auth.permissions.includes('contacts:read') ? await this.verifier.lookup(auth, built) : {};
@@ -151,11 +167,13 @@ export class LinkedinService {
       people,
       canAdd: auth.permissions.includes('contacts:write'),
       canCreateCompany: auth.permissions.includes('companies:write'),
+      targets,
+      searches: linkedinRoleSearches({ name: company?.name ?? input.company.name ?? null, linkedinUrl: companyPage }, targets),
     };
   }
 
   /** Each person with their saved employee (by LinkedIn profile) and the address the pattern gives them. */
-  private async people(tx: TenantTx, auth: AuthContext, input: ExtensionLinkedinPrepareInput['people'], domain: string | null, pattern: EmailPattern | null): Promise<ExtensionLinkedinPerson[]> {
+  private async people(tx: TenantTx, auth: AuthContext, input: ExtensionLinkedinPrepareInput['people'], domain: string | null, pattern: EmailPattern | null, targets: LinkedinTargets): Promise<ExtensionLinkedinPerson[]> {
     const unique = [...new Map(input.map((p) => [p.linkedinUrl, p])).values()];
     const liKeys = new Map(unique.map((p) => [p.linkedinUrl, `l:${linkedinKey(p.linkedinUrl)}`]));
     const proposals = new Map<string, string | null>();
@@ -192,6 +210,7 @@ export class LinkedinService {
         email: emailState === 'ok' ? proposed : null,
         emailState,
         emailStatus: null,
+        target: matchTargets([p.jobTitle, p.headline], targets),
       };
     });
   }

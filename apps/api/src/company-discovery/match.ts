@@ -1,4 +1,4 @@
-import { COMPANY_SIZES, type CompanySize, companyNameKey, DISCOVERY_INDUSTRIES, type DiscoverySource, regionCountries } from '@dealflow/types';
+import { COMPANY_SIZES, type CompanySize, companyNameKey, DISCOVERY_AUDIENCES, DISCOVERY_INDUSTRIES, type DiscoverySource, regionCountries } from '@dealflow/types';
 
 /*
  * The rules that decide whether a found company is shown (ADR 0119). No AI: a company is kept only when its own text
@@ -35,6 +35,8 @@ export interface ProfileFilters {
   sizes: string[];
   foundedFrom: number | null;
   foundedTo: number | null;
+  /** Who the companies serve; empty for anyone. */
+  audiences?: string[];
   includeKeywords: string[];
   excludeKeywords: string[];
   requireWebsite: boolean;
@@ -52,6 +54,12 @@ const norm = (s: string) =>
 export function industryWords(label: string): string[] {
   const def = DISCOVERY_INDUSTRIES.find((i) => norm(i.label) === norm(label));
   return def ? [...def.words] : [label];
+}
+
+/** The words that count as a match for an audience: its ready-made words and its own name, else its name. */
+export function audienceWords(label: string): string[] {
+  const def = DISCOVERY_AUDIENCES.find((a) => norm(a.label) === norm(label));
+  return def ? [...phraseWords(def.label), ...def.words] : phraseWords(label);
 }
 
 /** "Customer Experience (CX)" matches "customer experience" or "cx". */
@@ -72,7 +80,7 @@ export interface MatchResult {
   ok: boolean;
   matched: string[];
   /** Why it was dropped, for tests and counts. */
-  reason?: 'excluded' | 'no_industry' | 'no_service' | 'no_keyword' | 'place' | 'size' | 'founded' | 'website' | 'junk';
+  reason?: 'excluded' | 'no_industry' | 'no_service' | 'no_keyword' | 'no_audience' | 'place' | 'size' | 'founded' | 'website' | 'junk';
 }
 
 /** Countries the profile allows (its countries plus those of its regions), or null for anywhere. */
@@ -96,9 +104,11 @@ export function judge(f: Found, p: ProfileFilters, countries: Set<string> | null
   const industries = p.industries.filter((i) => industryWords(i).some((w) => has(text, w)));
   const services = p.services.filter((s) => phraseWords(s).some((w) => has(text, w)));
   const keywords = p.includeKeywords.filter((k) => has(text, k));
-  const matched = [...new Set([...industries, ...services, ...keywords])];
+  const audiences = (p.audiences ?? []).filter((a) => audienceWords(a).some((w) => has(text, w)));
+  const matched = [...new Set([...industries, ...services, ...audiences, ...keywords])];
   if (p.industries.length && !industries.length) return { ok: false, matched, reason: 'no_industry' };
   if (p.services.length && !services.length) return { ok: false, matched, reason: 'no_service' };
+  if (p.audiences?.length && !audiences.length) return { ok: false, matched, reason: 'no_audience' };
   if (p.includeKeywords.length && !keywords.length) return { ok: false, matched, reason: 'no_keyword' };
   if (p.requireWebsite && !f.website) return { ok: false, matched, reason: 'website' };
   if (countries && f.country && !countries.has(f.country)) return { ok: false, matched, reason: 'place' };

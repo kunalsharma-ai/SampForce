@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { Auth, type AuthContext, Meta, type RequestMeta, RequireFeature, RequirePermissions } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
 import { CompanyDiscoveryService } from './company-discovery.service';
+import { NoPasswordConfirmation } from '../common/password-confirmation';
 
 const uuid = new ParseUUIDPipe();
 const sourceSchema = z.object({ source: z.enum(DISCOVERY_SOURCES) });
@@ -49,6 +50,7 @@ export class CompanyDiscoveryController {
   }
 
   @Delete('profiles/:id')
+  @NoPasswordConfirmation('Removes your own saved search; the companies it found stay')
   @HttpCode(204)
   @RequirePermissions('companies:write')
   deleteProfile(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
@@ -115,6 +117,7 @@ export class CompanyDiscoveryController {
   }
 
   @Delete('options/:id')
+  @NoPasswordConfirmation('Removes a value you typed from your own pick list; you can type it again')
   @RequirePermissions('companies:write')
   deleteOption(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
     return this.discovery.deleteOption(auth, id);

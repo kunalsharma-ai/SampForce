@@ -207,6 +207,7 @@ export function MultiCombobox({
   maxLength = 40,
   itemLabel = 'item',
   disabled,
+  maxShown = MAX_SHOWN,
   ...aria
 }: AriaProps & {
   options?: ComboOption[];
@@ -219,6 +220,8 @@ export function MultiCombobox({
   /** Used in "Remove {itemLabel} X" and the limit message. */
   itemLabel?: string;
   disabled?: boolean;
+  /** How many options the open list shows before typing narrows it (long ready-made lists show all). */
+  maxShown?: number;
 }) {
   const listId = React.useId();
   const statusId = React.useId();
@@ -235,8 +238,8 @@ export function MultiCombobox({
     const t = text.trim();
     const exact = options.some((o) => o.label.toLowerCase() === t.toLowerCase()) || value.some((v) => v.toLowerCase() === t.toLowerCase());
     const create: ComboOption[] = creatable && t && !exact ? [{ value: t.slice(0, maxLength), label: `Add “${t.slice(0, maxLength)}”` }] : [];
-    return [...create, ...filtered].slice(0, MAX_SHOWN);
-  }, [options, value, text, creatable, maxLength]);
+    return [...create, ...filtered].slice(0, maxShown);
+  }, [options, value, text, creatable, maxLength, maxShown]);
   const nav = useListNav(shown.length, open && !full);
   const blur = useDeferredBlur();
 
