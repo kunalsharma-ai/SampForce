@@ -63,6 +63,8 @@ test('sorts by several columns, hides and moves columns, and highlights search m
 });
 
 test('saved views keep the layout, can be shared, and reopen next time', async ({ page, browser }) => {
+  // Two people, a sign-up, an invitation and several reloads: more than the default 30 seconds on a busy CI runner.
+  test.setTimeout(90_000);
   await signUp(page, 'Views Org');
   await seedLeads(page);
   await page.goto('/app/leads');

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, type Response, test } from '@playwright/test';
 import { E2E_DATABASE_URL, signUp } from './helpers';
 import { expectCleanLayout, LAYOUT_SIZES, setMode } from './layout-check';
 
@@ -31,6 +31,19 @@ async function axe(page: Page) {
 /** Celebrations stay out of every other suite; this one opts in before the first page loads. */
 async function optIn(page: Page) {
   await page.addInitScript(() => window.localStorage.setItem('sampforce.celebrations.test', 'on'));
+}
+
+const isClaim = (r: Response) => r.url().includes('/achievements/claim');
+
+/**
+ * Reloads and waits for the page's first claim to be answered. The API hands each achievement out once, to the claim
+ * that asks first; the page claims half a second after it loads or saves. Waiting here means no claim is still on its
+ * way when the test saves the next company, so that company's celebration goes to the claim the next reload makes.
+ */
+async function reload(page: Page) {
+  const claimed = page.waitForResponse(isClaim);
+  await page.reload();
+  await claimed;
 }
 
 const popups = (page: Page) => page.locator('[data-celebration-host] [data-celebration]');
@@ -127,7 +140,7 @@ test('converting a company, an RFQ SampBidx accepted and a cleared task list are
   await expect(first).toBeHidden();
 
   // A reload never replays a celebration.
-  await page.reload();
+  await reload(page);
   await expectNoCelebration(page);
 
   // ── An RFQ is celebrated only once SampBidx has accepted it ──
@@ -158,12 +171,12 @@ test('converting a company, an RFQ SampBidx accepted and a cleared task list are
   const routine = await call(page, 'post', '/tasks', { title: 'File the call notes', priority: 'LOW', assigneeId: user.id, dueAt: laterToday() });
   // Finished through the tasks API (the same task.completed change the Tasks page makes); the reload claims it.
   await call(page, 'patch', `/tasks/${routine.id}`, { status: 'DONE' });
-  await page.reload();
+  await reload(page);
   // An ordinary task is not a special achievement.
   await expectNoCelebration(page);
 
   await call(page, 'patch', `/tasks/${important.id}`, { status: 'DONE' });
-  await page.reload();
+  await reload(page);
   const toast = await celebration(page, 'TASK_IMPORTANT');
   await expect(toast).toContainText('Send the board pack');
   await shot(page, '04-important-task');
@@ -201,12 +214,15 @@ test('the daily company target counts only valid new companies, with 25, 50 and 
   await page.goto('/app/achievements');
   await expect(page.locator('[data-lead-progress="DAY"]')).toContainText('0 valid companies. No target set.');
   await page.getByLabel('Companies per day').fill('4');
+  // Saving makes the page claim half a second later; let that claim finish before the first company is saved.
+  const claimed = page.waitForResponse(isClaim);
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+  await claimed;
 
   const add = (name: string, extra: object) => call(page, 'post', '/companies', { name, ...extra });
   await add('Alpha Insights', { website: 'https://alpha.example', domain: 'alpha.example' });
-  await page.reload();
+  await reload(page);
   const quarter = await celebration(page, 'LEAD_MILESTONE');
   await expect(quarter).toContainText('25% of today’s company target');
   await expect(quarter).toContainText('1/4');
@@ -216,14 +232,14 @@ test('the daily company target counts only valid new companies, with 25, 50 and 
   // A name alone does not count, and a company already in SampForce cannot be saved again (ADR 0118).
   await add('Bare Name Only', {});
   expect((await page.request.post('/api/v1/companies', { data: { name: 'Alpha Insights Copy', domain: 'alpha.example' }, headers: ORIGIN })).status()).toBe(409);
-  await page.reload();
+  await reload(page);
   await expectNoCelebration(page);
   await expect(page.locator('[data-lead-progress="DAY"]')).toContainText('1 of 4 valid companies');
   await expect(page.locator('[data-lead-progress="DAY"]')).toContainText('1 not counted');
 
   await add('Beta Panels', { primaryEmail: 'hello@beta.example' });
   await add('Gamma Field', { primaryPhone: '+44 20 7946 0000' });
-  await page.reload();
+  await reload(page);
   const half = await celebration(page, 'LEAD_MILESTONE');
   await expect(half).toContainText('50%');
   await close(page, half);
@@ -233,7 +249,7 @@ test('the daily company target counts only valid new companies, with 25, 50 and 
   await close(page, threeQuarters);
 
   await add('Delta Research', { linkedinUrl: 'https://www.linkedin.com/company/delta-research' });
-  await page.reload();
+  await reload(page);
   const target = await celebration(page, 'LEAD_TARGET');
   await expect(target).toContainText('Daily Company Target Achieved!');
   await expect(target).toContainText('4 qualified companies');
@@ -250,7 +266,7 @@ test('the daily company target counts only valid new companies, with 25, 50 and 
   const { user } = await me(page);
   const task = await call(page, 'post', '/tasks', { title: 'Quiet task', priority: 'HIGH', assigneeId: user.id });
   await call(page, 'patch', `/tasks/${task.id}`, { status: 'DONE' });
-  await page.reload();
+  await reload(page);
   await expectNoCelebration(page);
   await expect(page.locator('[data-achievement-timeline] [data-kind="TASK_IMPORTANT"]')).toHaveCount(1);
 
@@ -265,7 +281,7 @@ test('the daily company target counts only valid new companies, with 25, 50 and 
     await setMode(page, mode);
     for (const size of LAYOUT_SIZES) {
       await page.setViewportSize({ width: size.width, height: size.height });
-      await page.reload();
+      await reload(page);
       await expect(page.locator('[data-my-achievements] [data-badge]').first()).toBeVisible();
       await expectCleanLayout(page, 'main');
       // Each ring keeps its size, and its percent sits inside the ring's hole.
