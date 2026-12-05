@@ -145,10 +145,16 @@ test('a new notification arrives live in the bell, on the home dashboard and in 
 
   // Sound settings are the person's own and stay after a reload; a muted category arrives silently. The same category
   // names are also on the On-screen pop-ups card above, so these are found in the sound card.
+  // Each change waits for its save, so the two saves reach the server in order and the reload reads the second.
   const sound = executive.locator('#preferences');
+  const saved = () => executive.waitForResponse((r) => r.url().endsWith('/api/v1/notifications/preferences') && r.request().method() === 'PUT' && r.ok());
+  let save = saved();
   await sound.getByRole('checkbox', { name: 'Follow-up assigned' }).click();
+  await save;
   await expect(sound.getByRole('checkbox', { name: 'Follow-up assigned' })).not.toBeChecked();
+  save = saved();
   await executive.getByRole('checkbox', { name: 'Play a sound when a notification arrives' }).click();
+  await save;
   await expect(executive.getByRole('checkbox', { name: 'Play a sound when a notification arrives' })).not.toBeChecked();
   await executive.reload();
   await expect(executive.getByRole('checkbox', { name: 'Play a sound when a notification arrives' })).not.toBeChecked();

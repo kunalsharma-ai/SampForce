@@ -41,6 +41,9 @@ addresses on the page, check who is already in SampForce, and save the right peo
   the ones you want and add them as employees of a company in SampForce, with name, designation and profile link as
   shown, and an email built from the company's email pattern and checked. Nothing is read from LinkedIn unless you open
   the panel on that page, and nobody is saved unless you tick them.
+- Target roles: choose the kinds of people you want (for example Director, Founder, Healthcare, Business Development)
+  and the ones you never want (Accounts, Finance, IT...). Only matching people on the page are listed and ticked, with
+  the words they matched; add them all in one click, or let the panel add them as soon as you open the page.
 - Optional automatic capture saves new people at a company's own domain as you browse, never personal mailboxes
   such as Gmail, at most 100 a day. It is off until you turn it on.
 
