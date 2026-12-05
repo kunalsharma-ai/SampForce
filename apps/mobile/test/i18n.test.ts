@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { MOBILE_CARD_EMPTY, MOBILE_DASHBOARD_CARD_DEFS, MOBILE_FIELDS, MOBILE_STAT_LABELS, TARGET_METRIC_LABEL, TARGET_PERIOD_LABEL, WORKSPACE_DASHBOARD_PERIOD_LABEL, MOBILE_MODULE_DEFS, MOBILE_RECORD_MODULES_LIVE } from '@dealflow/types';
+import { INSIGHT_KPI_DEFS, INSIGHT_PERIOD_LABELS, INSIGHT_SECTION_DEFS, MOBILE_CARD_EMPTY, MOBILE_DASHBOARD_CARD_DEFS, MOBILE_FIELDS, MOBILE_STAT_LABELS, TARGET_METRIC_LABEL, TARGET_PERIOD_LABEL, WORKSPACE_DASHBOARD_PERIOD_LABEL, MOBILE_MODULE_DEFS, MOBILE_RECORD_MODULES_LIVE } from '@dealflow/types';
 import { describe, expect, it } from 'vitest';
 import { HANDLER_LABEL, STATUS_LABEL } from '../src/lib/help-types';
 import { pickLanguage, setLanguage, t } from '../src/lib/i18n';
@@ -45,6 +45,13 @@ describe('app phrases', () => {
       ...[...source.matchAll(/label: '([A-Z][^']+)'/g)].map((m) => m[1]!),
       ...[...source.matchAll(/(?:today|upcoming|overdue|completed): '([A-Z][^']+)'/g)].map((m) => m[1]!),
       ...[...source.matchAll(/(?:companies|contacts|follow_ups|tasks): '([A-Z][^']+)'/g)].map((m) => m[1]!),
+      // Role dashboards (ADR 0123): periods, figures, sections, scope titles, pace, alerts and badge titles from the server.
+      ...Object.values(INSIGHT_PERIOD_LABELS),
+      ...Object.values(INSIGHT_KPI_DEFS).map((d) => d.label),
+      ...Object.values(INSIGHT_SECTION_DEFS).map((d) => d.label),
+      ...['Organisation dashboard', 'Team dashboard', 'My dashboard', 'Achieved', 'On track', 'Needs attention', 'Behind'],
+      ...['Overdue follow-ups', 'Overdue tasks', 'Target behind', 'No activity in this period'],
+      ...['Deal won', 'Prospect converted', 'RFQ submitted', 'Important task done', 'All tasks done', 'Lead milestone', 'Lead target reached', 'Sales target reached', 'Deals won milestone', 'Major deal', 'Consistency streak', 'Achievement'],
       // Messages the app's own logic produces (api.ts, session-controller.ts).
       ...[...source.matchAll(/(?:error|message|super\(|NetworkError\(|Error\()[^'\n]*'([A-Z][^'\n]{8,}\.)'/g)].map((m) => m[1]!),
     ];

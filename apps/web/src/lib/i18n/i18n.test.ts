@@ -15,6 +15,10 @@ import {
   MOBILE_DASHBOARD_CARD_DEFS,
   MOBILE_FIELDS,
   MOBILE_MODULE_DEFS,
+  MOBILE_PALETTE_DEFS,
+  MOBILE_QUICK_ACTION_DEFS,
+  MOBILE_SOUND_CATEGORY_LABELS,
+  MOBILE_SOUND_LABELS,
   ACTIVITY_TYPES,
   DEFAULT_DEPARTMENTS,
   DEFAULT_DESIGNATIONS,
@@ -68,7 +72,7 @@ import {
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ENTITY_LABEL, titleCase } from '@/lib/crm';
 import { MODULES, moduleKey } from '@/lib/navigation';
-import { MOBILE_LEVEL_LABEL, MOBILE_NOTIFICATION_LABEL, MOBILE_PHONE_ACTION_LABEL } from '@/lib/mobile';
+import { MOBILE_BANNER_TONE_LABEL, MOBILE_LEVEL_LABEL, MOBILE_MODE_LABEL, MOBILE_MOTION_LABEL, MOBILE_NOTIFICATION_LABEL, MOBILE_PHONE_ACTION_LABEL, MOBILE_SLIDE_ICON_LABEL } from '@/lib/mobile';
 import { ENROLLMENT_LABEL } from '@/lib/sequences';
 import { visitorLanguage } from '@/stores/regional';
 import { ACTION_LABELS, CONDITION_FIELDS, EMAIL_TEMPLATES, OP_LABELS, TEMPLATES } from '@/app/app/automation/workflow-model';
@@ -172,6 +176,8 @@ describe('page phrases', () => {
     ['company email labels', [...Object.values(COMPANY_EMAIL_PURPOSE_LABELS), ...Object.values(COMPANY_EMAIL_RECIPIENT_LABELS), ...Object.values(COMPANY_EMAIL_CTA_LABELS), ...Object.values(PERSONALISATION_LABELS), 'Short', 'Medium', 'Long']],
     ['company auto-fill run errors', [...source('../../../../api/src/crm/company-enrichment.service.ts').matchAll(/(?:error: |error = |error \?\? |'FAILED', \[\], [^,]+, )'([^']+)'/g)].map((m) => m[1]!)],
     ['mobile configuration labels', [...MOBILE_MODULE_DEFS.flatMap((m) => [m.label, m.description]), ...Object.values(MOBILE_FIELDS).flatMap((fs) => fs.map((f) => f.label)), ...Object.values(MOBILE_DASHBOARD_CARD_DEFS).flatMap((c) => [c.label, c.description]), ...Object.values(MOBILE_LEVEL_LABEL), ...Object.values(MOBILE_NOTIFICATION_LABEL), ...Object.values(MOBILE_PHONE_ACTION_LABEL)]],
+    // The app's look, sounds, welcome and quick actions (ADR 0122).
+    ['mobile experience labels', [...Object.values(MOBILE_PALETTE_DEFS).map((p) => p.label), ...Object.values(MOBILE_SOUND_LABELS), ...Object.values(MOBILE_SOUND_CATEGORY_LABELS), ...Object.values(MOBILE_QUICK_ACTION_DEFS).map((q) => q.label), ...Object.values(MOBILE_MODE_LABEL), ...Object.values(MOBILE_MOTION_LABEL), ...Object.values(MOBILE_BANNER_TONE_LABEL), ...Object.values(MOBILE_SLIDE_ICON_LABEL)]],
     // Company-centric CRM (ADR 0060): the starter statuses, designations and departments a workspace gets, shown with
     // t.maybe() until someone renames them, and the CRM configuration checks.
     ['company CRM defaults', [...DEFAULT_STATUSES.COMPANY, ...DEFAULT_STATUSES.EMPLOYEE].map((s) => s.name).concat(DEFAULT_DESIGNATIONS.map((d) => d.name), DEFAULT_DEPARTMENTS)],

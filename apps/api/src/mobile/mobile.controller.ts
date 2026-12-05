@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import {
   type MobileAccessRequestInput,
@@ -22,7 +22,9 @@ import {
   type OperatorMobileLimitsInput,
   operatorMobileLimitsSchema,
   mobilePushTokenSchema,
+  mobileConfigLiveQuerySchema,
 } from '@dealflow/types';
+import type { z } from 'zod';
 import { AllowRestricted, Auth, type AuthContext, Meta, MobileAccess, Public, type RequestMeta, RequireFeature, RequirePermissions } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
 import { Operator, type OperatorContext, OperatorGuard, OperatorPermission } from '../operator/operator-auth';
@@ -47,7 +49,7 @@ export class MobileAuthController {
   @HttpCode(200)
   @Post('login')
   login(@Body(new ZodPipe(mobileLoginSchema)) body: MobileLoginInput, @Meta() meta: RequestMeta) {
-    return this.mobile.login({ email: body.email, password: body.password }, body.device, meta);
+    return this.mobile.login({ email: body.email, password: body.password }, body.device, meta, body.remember);
   }
 
   @Public()
@@ -55,7 +57,7 @@ export class MobileAuthController {
   @HttpCode(200)
   @Post('mfa/verify')
   verifyMfa(@Body(new ZodPipe(mobileMfaVerifySchema)) body: MobileMfaVerifyInput, @Meta() meta: RequestMeta) {
-    return this.mobile.verifyMfa(body.challenge, body.code, body.device, meta);
+    return this.mobile.verifyMfa(body.challenge, body.code, body.device, meta, body.remember);
   }
 
   @Public()
@@ -124,6 +126,19 @@ export class MobileSessionController {
   appConfig(@Auth() auth: AuthContext, @Query('known') known?: string) {
     if (known !== undefined && !/^\d{1,9}$/.test(known)) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Use a field from the list.', details: [{ path: 'known', message: 'Use a field from the list.' }] });
     return this.configs.forPhone(auth, known === undefined ? null : Number(known));
+  }
+
+  /**
+   * Live sync (ADR 0122): answers as soon as this person's configuration changes, or after `wait` seconds with
+   * `unchanged`. The phone asks again straight away, so a Super Workspace change shows within a few seconds. Not
+   * counted against the per-address limit, like the notification bell's wait.
+   */
+  @MobileAccess()
+  @SkipThrottle()
+  @Get('config/live')
+  live(@Auth() auth: AuthContext, @Query(new ZodPipe(mobileConfigLiveQuerySchema)) q: z.infer<typeof mobileConfigLiveQuerySchema>, @Req() req: Request) {
+    const closed = new Promise<void>((resolve) => req.on('close', () => resolve()));
+    return this.configs.live(auth, q.fingerprint, q.wait, closed);
   }
 }
 

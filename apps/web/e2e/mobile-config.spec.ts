@@ -78,3 +78,97 @@ test('the Super Workspace configures the app, previews each level and publishes 
   expect(center.draft.modules.reports.enabled).toBe(false);
   expect(center.draft.fields.companies.website.EXECUTIVE).toEqual({ view: false, edit: false, create: false, delete: false });
 });
+
+/**
+ * The app's look, sounds, welcome and sign-in rules (ADR 0122): the Super Workspace limits the colour themes, gives
+ * approvals a different sound, writes a banner, shortens sessions and picks quick actions; the preview follows.
+ */
+test('the Super Workspace sets the app’s themes, sounds, banner, sign-in rules and quick actions', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signUp(page, `Look ${Date.now().toString(36)}`);
+  await page.goto('/app/settings/mobile/configure');
+  await expect(page.getByRole('heading', { level: 1, name: 'Mobile configuration' })).toBeVisible();
+
+  await page.getByRole('button', { name: /Appearance$/ }).click();
+  for (const p of ['Our brand', 'Ocean', 'Forest', 'Sunset', 'Midnight']) await page.getByRole('checkbox', { name: p, exact: true }).uncheck();
+  await page.getByLabel('Starting colour theme').selectOption('aurora');
+  await page.getByLabel('Starting mode').selectOption('dark');
+  await shot(page, '20-config-appearance');
+  await expectNoA11yViolations(page);
+
+  await page.getByRole('button', { name: /Notification sounds$/ }).click();
+  await page.getByLabel('Approvals: sound').selectOption('bell');
+  await page.getByRole('checkbox', { name: 'Chat messages: vibrate' }).uncheck();
+  await shot(page, '21-config-sounds');
+  await expectNoA11yViolations(page);
+
+  await page.getByRole('button', { name: /Welcome and banner$/ }).click();
+  await page.getByRole('checkbox', { name: 'Show the banner' }).check();
+  await page.getByLabel('Banner text').fill('Quarter close: log every RFQ today');
+  await page.getByLabel('Style').selectOption('warning');
+  await page.getByLabel('Line under the greeting').fill('Let’s win the day');
+  await shot(page, '22-config-welcome');
+  await expectNoA11yViolations(page);
+
+  await page.getByRole('button', { name: /Sign-in and quick actions$/ }).click();
+  await page.getByLabel('Remembered phones stay signed in (days)').fill('14');
+  await page.getByLabel('Other phones stay signed in (hours)').fill('8');
+  await page.getByRole('checkbox', { name: 'Ask for approval' }).check();
+  await shot(page, '23-config-sign-in');
+  await expectNoA11yViolations(page);
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Saved, not published', { exact: true })).toBeVisible();
+
+  // The preview uses the starting colour theme and shows the banner and the quick actions.
+  await page.getByRole('button', { name: /Preview$/ }).click();
+  const exec = page.getByRole('figure').filter({ hasText: 'Executive Workspace' });
+  await expect(exec.getByText('Quarter close: log every RFQ today')).toBeVisible();
+  await expect(exec.getByLabel('Quick actions').getByText('Ask for approval')).toBeVisible();
+
+  const center = await (await page.request.get('/api/v1/mobile-config')).json();
+  expect(center.draft.appearance).toMatchObject({ palettes: ['ember', 'aurora'], defaultPalette: 'aurora', defaultMode: 'dark' });
+  expect(center.draft.sounds.categories.approval.sound).toBe('bell');
+  expect(center.draft.sounds.categories.message.vibrate).toBe(false);
+  expect(center.draft.welcome.banner).toMatchObject({ enabled: true, text: 'Quarter close: log every RFQ today', tone: 'warning' });
+  expect(center.draft.security).toMatchObject({ rememberDays: 14, sessionHours: 8 });
+  expect(center.draft.quickActions.EXECUTIVE).toContain('ask_approval');
+});
+
+/**
+ * Role dashboards (ADR 0123): the Super Workspace chooses each level's sections, figures, order, opening period and
+ * refresh. What the phone then gets back from /mobile/insights is checked in the API tests.
+ */
+test('the Super Workspace sets up the Manager’s role dashboard', async ({ page }) => {
+  test.setTimeout(90_000);
+  await signUp(page, `Insights ${Date.now().toString(36)}`);
+  await page.goto('/app/settings/mobile/configure');
+  await expect(page.getByRole('heading', { level: 1, name: 'Mobile configuration' })).toBeVisible();
+
+  await page.getByRole('button', { name: /Role dashboards$/ }).click();
+  await page.getByLabel('Workspace level').selectOption('MANAGER');
+  await page.getByLabel('Opens on').selectOption('30d');
+  await page.getByLabel('Refresh').selectOption('300');
+  const sections = page.getByRole('list', { name: 'Sections' });
+  await sections.getByRole('checkbox', { name: /^No activity/ }).uncheck();
+  await sections.getByRole('checkbox', { name: /^What to do next/ }).check();
+  // A Super-only section is never offered to managers.
+  await expect(sections.getByText('Manager comparison', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Move Targets up' }).click();
+  const figures = page.getByRole('list', { name: 'Chosen figures' });
+  await figures.getByRole('listitem').filter({ hasText: 'Meetings' }).getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('button', { name: '+ Deals lost' }).click();
+  await shot(page, '24-config-role-dashboards');
+  await expectNoA11yViolations(page);
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Saved, not published', { exact: true })).toBeVisible();
+
+  const center = await (await page.request.get('/api/v1/mobile-config')).json();
+  const manager = center.draft.insights.MANAGER;
+  expect(manager).toMatchObject({ defaultPeriod: '30d', refreshSeconds: 300 });
+  expect(manager.sections).not.toContain('inactive');
+  expect(manager.sections).toContain('queue');
+  expect(manager.sections.indexOf('targets')).toBeLessThan(manager.sections.indexOf('kpis'));
+  expect(manager.kpis).not.toContain('meetings');
+  expect(manager.kpis.at(-1)).toBe('deals_lost');
+  expect(center.draft.dashboard.MANAGER.map((c: { card: string }) => c.card)).toContain('role_dashboard');
+});

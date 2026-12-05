@@ -1,7 +1,7 @@
 'use client';
 
-import { MOBILE_DASHBOARD_CARD_DEFS, MOBILE_MODULE_BY_KEY, type MobileAppConfig, type MobileModuleKey, type MobileWorkspaceLevel, PERMISSIONS, readableTextOn, resolveMobileConfig } from '@dealflow/types';
-import { BarChart3, Bell, Building2, CheckSquare, ClipboardList, Contact, FileBarChart, Handshake, LayoutDashboard, type LucideIcon, Menu, MessagesSquare, Target, UserRound } from 'lucide-react';
+import { MOBILE_DASHBOARD_CARD_DEFS, MOBILE_MODULE_BY_KEY, MOBILE_PALETTE_DEFS, MOBILE_QUICK_ACTION_DEFS, type MobileAppConfig, type MobileModuleKey, type MobileWorkspaceLevel, PERMISSIONS, readableTextOn, resolveMobileConfig } from '@dealflow/types';
+import { BadgeCheck, BarChart3, Bell, Building2, CheckSquare, ClipboardList, Clock, Contact, FileBarChart, Handshake, LayoutDashboard, LifeBuoy, type LucideIcon, Menu, MessagesSquare, Target, UserRound } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 import { MOBILE_LEVEL_LABEL } from '@/lib/mobile';
 
@@ -17,6 +17,9 @@ export const MODULE_ICON: Record<MobileModuleKey, LucideIcon> = {
   chat: MessagesSquare,
   notifications: Bell,
   profile: UserRound,
+  attendance: Clock,
+  approvals: BadgeCheck,
+  help: LifeBuoy,
 };
 
 const initials = (name: string) =>
@@ -34,7 +37,9 @@ const initials = (name: string) =>
 export function PhonePreview({ config, level, features }: { config: MobileAppConfig; level: MobileWorkspaceLevel; features: string[] }) {
   const t = useT();
   const r = resolveMobileConfig(config, { level, features, permissions: [...PERMISSIONS] });
-  const dark = r.branding.theme === 'dark';
+  // The look everybody starts with (ADR 0122): the starting mode and colour theme; 'brand' is the organisation's colours.
+  const dark = r.appearance.defaultMode === 'dark';
+  const palette = r.appearance.defaultPalette === 'brand' ? { primary: r.branding.primaryColor, accent: r.branding.accentColor } : MOBILE_PALETTE_DEFS[r.appearance.defaultPalette];
   const fg = dark ? '#F8FAFC' : '#0F172A';
   const bg = dark ? '#0B1120' : '#F8FAFC';
   const card = dark ? '#111A2E' : '#FFFFFF';
@@ -44,7 +49,7 @@ export function PhonePreview({ config, level, features }: { config: MobileAppCon
   return (
     <figure className="w-[264px] shrink-0">
       <div className="overflow-hidden rounded-[2rem] border-[6px] border-neutral-800 shadow-lg" style={{ background: bg, color: fg }}>
-        <div className="flex items-center gap-2 px-4 py-3" style={{ background: r.branding.primaryColor, color: readableTextOn(r.branding.primaryColor) }}>
+        <div className="flex items-center gap-2 px-4 py-3" style={{ background: `linear-gradient(120deg, ${palette.primary}, ${palette.accent})`, color: readableTextOn(palette.primary) }}>
           {r.branding.logoDataUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- a data URL the Super Workspace uploaded
             <img src={r.branding.logoDataUrl} alt="" className="size-7 rounded bg-white object-contain p-0.5" />
@@ -57,18 +62,32 @@ export function PhonePreview({ config, level, features }: { config: MobileAppCon
           <p className="text-xs" style={{ color: muted }}>
             {t.maybe(MOBILE_LEVEL_LABEL[level])}
           </p>
+          {r.welcome.banner.enabled && r.welcome.banner.text.trim() && (
+            <p className="rounded-lg px-2.5 py-1.5 text-xs font-medium" style={{ background: `${palette.accent}22`, color: fg, border: `1px solid ${palette.accent}66` }}>
+              {r.welcome.banner.text}
+            </p>
+          )}
+          {r.quickActions.length > 0 && (
+            <div className="flex flex-wrap gap-1" aria-label={t('Quick actions')}>
+              {r.quickActions.map((a) => (
+                <span key={a} className="rounded-full px-2 py-0.5 text-[10px] font-medium" style={{ background: `${palette.primary}22`, color: fg }}>
+                  {t.maybe(MOBILE_QUICK_ACTION_DEFS[a].label)}
+                </span>
+              ))}
+            </div>
+          )}
           {r.dashboard.length === 0 && (
             <p className="text-xs" style={{ color: muted }}>
               {t('No cards: the home screen shows only a greeting.')}
             </p>
           )}
           {r.dashboard.map((c) => (
-            <div key={c.card} className="rounded-lg p-2.5 text-xs shadow-sm" style={{ background: card, borderInlineStart: `3px solid ${r.branding.accentColor}` }}>
+            <div key={c.card} className="rounded-lg p-2.5 text-xs shadow-sm" style={{ background: card, borderInlineStart: `3px solid ${palette.accent}` }}>
               <p className="font-medium">{t.maybe(MOBILE_DASHBOARD_CARD_DEFS[c.card].label)}</p>
               <p style={{ color: muted }}>{t.maybe(MOBILE_DASHBOARD_CARD_DEFS[c.card].description)}</p>
               {c.showChart && (
                 <p className="mt-1 flex items-center gap-1" style={{ color: muted }}>
-                  <BarChart3 className="size-3.5" aria-hidden style={{ color: r.branding.accentColor }} />
+                  <BarChart3 className="size-3.5" aria-hidden style={{ color: palette.accent }} />
                   {t('Chart')}
                 </p>
               )}
@@ -80,7 +99,7 @@ export function PhonePreview({ config, level, features }: { config: MobileAppCon
             const Icon = MODULE_ICON[k];
             return (
               <span key={k} className={`flex flex-col items-center gap-0.5 ${i === 0 ? 'font-semibold' : ''}`} style={{ color: i === 0 ? fg : muted }}>
-                <Icon className="size-4" aria-hidden style={i === 0 ? { color: r.branding.primaryColor } : undefined} />
+                <Icon className="size-4" aria-hidden style={i === 0 ? { color: palette.primary } : undefined} />
                 <span className="max-w-14 truncate">{t.maybe(MOBILE_MODULE_BY_KEY[k].label)}</span>
               </span>
             );

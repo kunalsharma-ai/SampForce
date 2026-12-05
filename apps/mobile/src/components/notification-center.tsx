@@ -27,7 +27,7 @@ export function useOpenNotification() {
 }
 
 /** The bell in every screen's header, with the unread count (ADR 0075). */
-export function HeaderBell({ color }: { color: string }) {
+export function HeaderBell({ color, surface }: { color: string; surface?: string }) {
   const router = useRouter();
   const { summary } = useNotificationCenter();
   const unread = summary?.unread ?? 0;
@@ -45,11 +45,11 @@ export function HeaderBell({ color }: { color: string }) {
       accessibilityRole="button"
       accessibilityLabel={unread ? t('Notifications, {n} unread', { n: unread }) : t('Notifications')}
       onPress={() => router.push('/notifications' as never)}
-      style={styles.bell}
+      style={[styles.bell, surface ? { backgroundColor: surface, borderRadius: 999, width: 42, height: 42, alignItems: 'center', justifyContent: 'center', marginRight: 12 } : null]}
       testID="header-bell"
     >
       <Animated.View style={{ transform: [{ scale: pulse }] }}>
-        <Ionicons aria-hidden name={unread ? 'notifications' : 'notifications-outline'} size={24} color={color} />
+        <Ionicons aria-hidden name={unread ? 'notifications' : 'notifications-outline'} size={22} color={color} />
       </Animated.View>
       {unread ? (
         <View style={styles.badge} aria-hidden>

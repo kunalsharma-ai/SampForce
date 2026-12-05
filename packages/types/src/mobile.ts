@@ -146,11 +146,15 @@ export const mobileDeviceInfoSchema = z
   .strict();
 export type MobileDeviceInfo = z.infer<typeof mobileDeviceInfoSchema>;
 
-export const mobileLoginSchema = loginSchema.extend({ device: mobileDeviceInfoSchema }).strict();
+/**
+ * `remember`: the person ticked "Remember me". The server then keeps the phone signed in for the Super Workspace's
+ * remember period; otherwise for its short session length (ADR 0122). Older apps leave it out and are remembered.
+ */
+export const mobileLoginSchema = loginSchema.extend({ device: mobileDeviceInfoSchema, remember: z.boolean().optional() }).strict();
 export type MobileLoginInput = z.infer<typeof mobileLoginSchema>;
 
 export const mobileMfaVerifySchema = z
-  .object({ challenge: z.string().min(1).max(2000), code: z.string().trim().min(6).max(20), device: mobileDeviceInfoSchema })
+  .object({ challenge: z.string().min(1).max(2000), code: z.string().trim().min(6).max(20), device: mobileDeviceInfoSchema, remember: z.boolean().optional() })
   .strict();
 export type MobileMfaVerifyInput = z.infer<typeof mobileMfaVerifySchema>;
 
