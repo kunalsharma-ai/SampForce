@@ -3,9 +3,9 @@
 import { Button, Skeleton } from '@dealflow/ui';
 import { CheckCircle2, Plus } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Tabs } from '@/components/revenue/tabs';
-import { useCommOverview, useCommRefresh } from '@/lib/communication-settings';
+import { useCommOverview } from '@/lib/communication-settings';
 import { useT } from '@/lib/i18n';
 import { AccountsTab } from './accounts-tab';
 import { ActivityTab } from './activity-tab';
@@ -16,7 +16,7 @@ import { OverviewTab } from './overview-tab';
 import { PermissionsTab } from './permissions-tab';
 import { AccountWizard } from './wizard';
 
-const TABS = ['overview', 'accounts', 'smtp', 'imap', 'allocation', 'permissions', 'health', 'activity'] as const;
+const TABS = ['overview', 'accounts', 'smtp', 'allocation', 'permissions', 'health', 'activity'] as const;
 export type CommTab = (typeof TABS)[number];
 
 /**
@@ -28,27 +28,15 @@ export function CommunicationSettings() {
   const params = useSearchParams();
   const router = useRouter();
   const path = usePathname();
-  const refresh = useCommRefresh();
   const overview = useCommOverview();
   const caps = overview.data?.capabilities;
   const [wizard, setWizard] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Back from Microsoft sign-in: the new account is ready.
-  const connected = params.get('connected');
-  useEffect(() => {
-    if (!connected) return;
-    setNotice(t('Signed in with Microsoft. The account is connected and checking for mail.'));
-    void refresh();
-    router.replace(`${path}?tab=accounts`, { scroll: false });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connected]);
-
   const labels: Record<CommTab, string> = {
     overview: t('Overview'),
     accounts: t('Email accounts'),
     smtp: t('SMTP'),
-    imap: t('IMAP'),
     allocation: t('Workspace allocation'),
     permissions: t('Permissions & access'),
     health: t('Health'),
@@ -60,7 +48,7 @@ export function CommunicationSettings() {
     if (k === 'health') return caps.canSeeHealth;
     if (k === 'activity') return caps.canSeeActivity;
     if (k === 'allocation' || k === 'permissions') return caps.isSuper || caps.canAssign || caps.rights.includes('change_permissions');
-    if (k === 'smtp' || k === 'imap') return manages;
+    if (k === 'smtp') return manages;
     return true;
   });
   const asked = params.get('tab') as CommTab | null;
@@ -106,8 +94,7 @@ export function CommunicationSettings() {
       <div role="tabpanel" aria-label={labels[tab]}>
         {tab === 'overview' && <OverviewTab overview={overview.data!} onAdd={caps.canAddAccounts ? () => setWizard(true) : null} onOpen={go} />}
         {tab === 'accounts' && <AccountsTab caps={caps} onAdd={caps.canAddAccounts ? () => setWizard(true) : null} />}
-        {tab === 'smtp' && <ConnectionsTab kind="SMTP" caps={caps} />}
-        {tab === 'imap' && <ConnectionsTab kind="IMAP" caps={caps} />}
+        {tab === 'smtp' && <ConnectionsTab caps={caps} />}
         {tab === 'allocation' && <AllocationTab caps={caps} />}
         {tab === 'permissions' && <PermissionsTab caps={caps} />}
         {tab === 'health' && <HealthTab />}

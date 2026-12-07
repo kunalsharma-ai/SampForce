@@ -1,6 +1,6 @@
 # 0111: Your own mailbox in SampForce (IMAP + SMTP)
 
-Date: 2026-12-02. Status: accepted.
+Date: 2026-12-02. Status: superseded by ADR 0124 (IMAP and Mail removed, 2026-12-07).
 
 ## Context
 

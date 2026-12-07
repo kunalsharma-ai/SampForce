@@ -1,6 +1,6 @@
 # 0116: Communication Settings: central SMTP and IMAP management
 
-Date: 2026-12-03. Status: accepted.
+Date: 2026-12-03. Status: accepted; IMAP parts superseded by ADR 0124 (IMAP and the Mail inbox removed, 2026-12-07).
 
 ## Context
 

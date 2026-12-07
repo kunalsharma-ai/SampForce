@@ -428,7 +428,7 @@ function TemplateCard({
         {error && <p className="text-xs text-critical">{error.message}</p>}
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm">
-            <Link href={`/app/mail?template=${tpl.id}`} aria-label={t('Write an email with {name}', { name: tpl.name })}>
+            <Link href={`/app/communication?template=${tpl.id}&templateName=${encodeURIComponent(tpl.name)}`} aria-label={t('Write an email with {name}', { name: tpl.name })}>
               <Send /> {t('Write email')}
             </Link>
           </Button>
@@ -475,7 +475,7 @@ function PreviewDialog({ tpl, activity, onClose }: { tpl: EmailTemplateRow; acti
               {t('Close')}
             </Button>
             <Button asChild>
-              <Link href={`/app/mail?template=${tpl.id}`}>
+              <Link href={`/app/communication?template=${tpl.id}&templateName=${encodeURIComponent(tpl.name)}`}>
                 <Send /> {t('Write email')}
               </Link>
             </Button>

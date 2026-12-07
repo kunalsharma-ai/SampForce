@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { MAIL_SECURITY, type MailSecurity } from './mail';
 
 /**
- * Communication Settings (ADR 0116): one place for every SMTP and IMAP connection of the organisation, the email
- * accounts built from them, which workspaces and people may use each account, and what each person may do with it.
- * Passwords and tokens never leave the server: rows only say whether one is saved.
+ * Communication Settings (ADR 0116): one place for every SMTP connection of the organisation, the email accounts built
+ * from them, which workspaces and people may use each account, and what each person may do with it. Passwords never
+ * leave the server: rows only say whether one is saved. Reading mailboxes over IMAP was removed (ADR 0124).
  */
 
 // ───────────── Providers ─────────────
@@ -15,12 +15,7 @@ export type CommProvider = (typeof COMM_PROVIDERS)[number];
 export interface CommProviderInfo {
   key: CommProvider;
   name: string;
-  /** How people sign in: an (app) password, or Microsoft sign-in (OAuth, XOAUTH2) for both servers. */
-  signIn: 'password' | 'microsoft';
   smtp: { host: string; port: number; security: MailSecurity };
-  imap: { host: string; port: number; security: MailSecurity };
-  /** The server files sent mail in Sent by itself. */
-  serverSavesSent: boolean;
   /** What to do on the provider's side first, in one or two sentences. */
   help: string;
   /** Capabilities that depend on the provider, shown so nobody expects more than it gives. */
@@ -31,139 +26,92 @@ export const COMM_PROVIDER_INFO: Record<CommProvider, CommProviderInfo> = {
   gmail: {
     key: 'gmail',
     name: 'Gmail / Google Workspace',
-    signIn: 'password',
     smtp: { host: 'smtp.gmail.com', port: 465, security: 'tls' },
-    imap: { host: 'imap.gmail.com', port: 993, security: 'tls' },
-    serverSavesSent: true,
-    help: 'Use an app password (myaccount.google.com/apppasswords, needs 2-Step Verification) and turn IMAP on in Gmail settings. Google sign-in for IMAP is not offered yet.',
-    notes: ['Gmail files sent mail in Sent itself.', 'Google limits sending to about 500 emails a day (2,000 for Google Workspace).'],
+    help: 'Use an app password (myaccount.google.com/apppasswords, needs 2-Step Verification).',
+    notes: ['Google limits sending to about 500 emails a day (2,000 for Google Workspace).'],
   },
   microsoft365: {
     key: 'microsoft365',
     name: 'Microsoft 365 / Outlook (work)',
-    signIn: 'microsoft',
     smtp: { host: 'smtp.office365.com', port: 587, security: 'starttls' },
-    imap: { host: 'outlook.office365.com', port: 993, security: 'tls' },
-    serverSavesSent: true,
-    help: 'Sign in with Microsoft. Your Microsoft 365 admin must allow IMAP and Authenticated SMTP for the mailbox (admin center > Users > Mail > Manage email apps).',
-    notes: ['Microsoft no longer accepts passwords for IMAP or SMTP.', 'Microsoft limits sending to 10,000 recipients a day per mailbox.'],
+    help: 'Your Microsoft 365 admin must allow Authenticated SMTP for the mailbox (admin center > Users > Mail > Manage email apps). If Microsoft refuses passwords, send through Microsoft 365 under Integrations instead.',
+    notes: ['Microsoft is switching off passwords for SMTP.', 'Microsoft limits sending to 10,000 recipients a day per mailbox.'],
   },
   outlook: {
     key: 'outlook',
     name: 'Outlook.com / Hotmail (personal)',
-    signIn: 'microsoft',
     smtp: { host: 'smtp-mail.outlook.com', port: 587, security: 'starttls' },
-    imap: { host: 'outlook.office365.com', port: 993, security: 'tls' },
-    serverSavesSent: true,
-    help: 'Sign in with Microsoft.',
-    notes: ['Microsoft no longer accepts passwords for IMAP or SMTP.'],
+    help: 'Use your Outlook.com address and password. If Microsoft refuses passwords, send through Microsoft 365 under Integrations instead.',
+    notes: ['Microsoft is switching off passwords for SMTP.'],
   },
   zoho: {
     key: 'zoho',
     name: 'Zoho Mail',
-    signIn: 'password',
     smtp: { host: 'smtp.zoho.com', port: 465, security: 'tls' },
-    imap: { host: 'imap.zoho.com', port: 993, security: 'tls' },
-    serverSavesSent: false,
-    help: 'Turn IMAP access on in Zoho Mail settings. With two-factor sign-in, use an application-specific password. Accounts in India use smtp.zoho.in and imap.zoho.in.',
-    notes: ['SampForce files a copy of sent mail in Sent.'],
+    help: 'With two-factor sign-in, use an application-specific password. Accounts in India use smtp.zoho.in.',
+    notes: [],
   },
   yahoo: {
     key: 'yahoo',
     name: 'Yahoo Mail',
-    signIn: 'password',
     smtp: { host: 'smtp.mail.yahoo.com', port: 465, security: 'tls' },
-    imap: { host: 'imap.mail.yahoo.com', port: 993, security: 'tls' },
-    serverSavesSent: false,
     help: 'Use an app password: Yahoo account security > Generate app password.',
-    notes: ['SampForce files a copy of sent mail in Sent.'],
+    notes: [],
   },
   icloud: {
     key: 'icloud',
     name: 'iCloud Mail',
-    signIn: 'password',
     smtp: { host: 'smtp.mail.me.com', port: 587, security: 'starttls' },
-    imap: { host: 'imap.mail.me.com', port: 993, security: 'tls' },
-    serverSavesSent: false,
     help: 'Use an app-specific password from account.apple.com (Sign-In and Security).',
-    notes: ['SampForce files a copy of sent mail in Sent.'],
+    notes: [],
   },
   custom: {
     key: 'custom',
     name: 'Other / custom mail server',
-    signIn: 'password',
     smtp: { host: '', port: 587, security: 'starttls' },
-    imap: { host: '', port: 993, security: 'tls' },
-    serverSavesSent: false,
-    help: 'Your email provider or IT team can tell you the SMTP and IMAP server names (often mail.yourcompany.com).',
+    help: 'Your email provider or IT team can tell you the SMTP server name (often mail.yourcompany.com).',
     notes: ['Read receipts are never promised: most servers do not report them.'],
   },
 };
 
 // ───────────── Permissions ─────────────
 
-export const EMAIL_PERMISSIONS = [
-  'view_inbox',
-  'read',
-  'send',
-  'reply',
-  'reply_all',
-  'forward',
-  'compose',
-  'edit_drafts',
-  'delete',
-  'download_attachments',
-  'manage_folders',
-  'view_sent',
-  'view_tracking',
-  'manage_smtp',
-  'manage_imap',
-] as const;
+export const EMAIL_PERMISSIONS = ['send', 'reply', 'reply_all', 'forward', 'compose', 'edit_drafts', 'view_tracking', 'manage_smtp'] as const;
 export type EmailPermission = (typeof EMAIL_PERMISSIONS)[number];
 
 export const EMAIL_PERMISSION_INFO: Record<EmailPermission, { label: string; description: string }> = {
-  view_inbox: { label: 'View inbox', description: 'See the list of received emails' },
-  read: { label: 'Read emails', description: 'Open emails and conversations' },
   send: { label: 'Send emails', description: 'Send new emails from this address' },
   reply: { label: 'Reply', description: 'Reply to the sender' },
   reply_all: { label: 'Reply all', description: 'Reply to everyone on the email' },
   forward: { label: 'Forward', description: 'Forward emails' },
   compose: { label: 'Compose', description: 'Write new emails and save drafts' },
   edit_drafts: { label: 'Edit drafts', description: 'Change and delete saved drafts' },
-  delete: { label: 'Delete emails', description: 'Move emails to Deleted items' },
-  download_attachments: { label: 'Download attachments', description: 'Open and save attachments' },
-  manage_folders: { label: 'Manage folders', description: 'Move emails between folders, mark read or flagged for everyone' },
-  view_sent: { label: 'View sent items', description: 'See the Sent folder' },
   view_tracking: { label: 'View tracking', description: 'See delivery and engagement status (Email Insights)' },
   manage_smtp: { label: 'Manage SMTP', description: 'Change and test this account’s sending settings' },
-  manage_imap: { label: 'Manage IMAP', description: 'Change, test and sync this account’s receiving settings' },
 };
 
+/**
+ * Presets fill the list. Reading permissions (view_inbox, read, delete, download_attachments, manage_folders,
+ * view_sent, manage_imap) went with IMAP (ADR 0124); stored rows that still hold them are read without them.
+ */
 export const EMAIL_PERMISSION_PRESETS = {
-  read_only: ['view_inbox', 'read'],
-  read_reply: ['view_inbox', 'read', 'reply', 'view_sent'],
-  read_compose_send: ['view_inbox', 'read', 'compose', 'send', 'view_sent'],
-  read_reply_forward: ['view_inbox', 'read', 'reply', 'forward', 'view_sent'],
-  send_reply: ['view_inbox', 'read', 'send', 'compose', 'reply', 'reply_all', 'view_sent'],
-  monitor: ['view_inbox', 'view_sent', 'view_tracking'],
-  full: EMAIL_PERMISSIONS.filter((p) => p !== 'manage_smtp' && p !== 'manage_imap'),
+  send_only: ['send', 'compose'],
+  send_reply: ['send', 'compose', 'reply', 'reply_all'],
+  monitor: ['view_tracking'],
+  full: EMAIL_PERMISSIONS.filter((p) => p !== 'manage_smtp'),
   owner: [...EMAIL_PERMISSIONS],
 } as const satisfies Record<string, readonly EmailPermission[]>;
 export type EmailPermissionPreset = keyof typeof EMAIL_PERMISSION_PRESETS;
 
 export const EMAIL_PRESET_LABELS: Record<EmailPermissionPreset, string> = {
-  read_only: 'Read only',
-  read_reply: 'Read + reply',
-  read_compose_send: 'Read + compose + send',
-  read_reply_forward: 'Read + reply + forward',
+  send_only: 'Send only',
   send_reply: 'Send + reply',
-  monitor: 'Inbox, sent items and tracking',
+  monitor: 'Tracking only',
   full: 'Full email access',
   owner: 'Full access + settings',
 };
 
-/** Permissions that need a mailbox to read (IMAP) and those that need a server to send (SMTP). */
-export const EMAIL_READ_PERMISSIONS: readonly EmailPermission[] = ['view_inbox', 'read', 'delete', 'download_attachments', 'manage_folders', 'view_sent', 'manage_imap'];
+/** Permissions that need a server to send (SMTP). */
 export const EMAIL_SEND_PERMISSIONS: readonly EmailPermission[] = ['send', 'reply', 'reply_all', 'forward', 'compose', 'edit_drafts', 'manage_smtp'];
 
 /** Sorted, de-duplicated and limited to known keys. */
@@ -181,13 +129,12 @@ export function presetOf(list: readonly string[]): EmailPermissionPreset | null 
 
 // ───────────── Manager delegation ─────────────
 
-export const EMAIL_DELEGATION_RIGHTS = ['connect_own', 'manage_smtp', 'manage_imap', 'assign_executives', 'change_permissions', 'view_activity'] as const;
+export const EMAIL_DELEGATION_RIGHTS = ['connect_own', 'manage_smtp', 'assign_executives', 'change_permissions', 'view_activity'] as const;
 export type EmailDelegationRight = (typeof EMAIL_DELEGATION_RIGHTS)[number];
 
 export const EMAIL_DELEGATION_INFO: Record<EmailDelegationRight, { label: string; description: string }> = {
   connect_own: { label: 'Connect email accounts', description: 'Add email accounts for their own workspace' },
   manage_smtp: { label: 'Manage SMTP', description: 'Change and test SMTP of accounts their workspace manages' },
-  manage_imap: { label: 'Manage IMAP', description: 'Change, test and sync IMAP of accounts their workspace manages' },
   assign_executives: { label: 'Assign to executives', description: 'Give their own executives access to approved accounts' },
   change_permissions: { label: 'Change executive permissions', description: 'Change what their executives may do with an account' },
   view_activity: { label: 'View email activity', description: 'See activity and health of their accounts' },
@@ -209,8 +156,6 @@ const host = z
 const address = z.string().trim().toLowerCase().email('Enter an email address').max(254);
 const secret = z.string().max(1024).nullable().optional();
 
-export const EMAIL_SYNC_MINUTES = [5, 15, 30, 60, 180, 720, 1440] as const;
-
 export const smtpConnectionSchema = z.object({
   name: z.string().trim().min(1, 'Give the connection a name').max(120),
   address,
@@ -228,31 +173,14 @@ export const smtpConnectionSchema = z.object({
 });
 export type SmtpConnectionInput = z.infer<typeof smtpConnectionSchema>;
 
-export const imapConnectionSchema = z.object({
-  name: z.string().trim().min(1, 'Give the connection a name').max(120),
-  address,
-  provider: z.enum(COMM_PROVIDERS),
-  host,
-  port: z.coerce.number().int().min(1).max(65535),
-  security: z.enum(MAIL_SECURITY),
-  username: z.string().trim().max(254).optional(),
-  password: secret,
-  syncMinutes: z.coerce.number().int().refine((v) => (EMAIL_SYNC_MINUTES as readonly number[]).includes(v), 'Choose how often to check').default(5),
-  syncSent: z.boolean().default(true),
-  workspaceNodeId: z.string().max(80).nullable().optional(),
-});
-export type ImapConnectionInput = z.infer<typeof imapConnectionSchema>;
-
 /** Change only some settings; credentials kept unless typed again. */
 export const smtpConnectionPatchSchema = smtpConnectionSchema.partial();
-export const imapConnectionPatchSchema = imapConnectionSchema.partial();
 
 export const emailAccountSchema = z.object({
   name: z.string().trim().min(1, 'Give the account a name').max(120),
   address,
   displayName: z.string().trim().max(120).optional(),
   smtpId: z.string().uuid().nullable().optional(),
-  imapId: z.string().uuid().nullable().optional(),
   sharing: z.enum(['SHARED', 'PRIVATE']).default('SHARED'),
   workspaceNodeId: z.string().max(80).nullable().optional(),
 });
@@ -276,10 +204,7 @@ export const emailWizardSchema = z.object({
   displayName: z.string().trim().max(120).optional(),
   username: z.string().trim().max(254).optional(),
   password: z.string().max(1024).optional(),
-  smtp: z.object({ host, port: z.coerce.number().int().min(1).max(65535), security: z.enum(MAIL_SECURITY) }).nullable(),
-  imap: z
-    .object({ host, port: z.coerce.number().int().min(1).max(65535), security: z.enum(MAIL_SECURITY), syncMinutes: z.coerce.number().int().default(5) })
-    .nullable(),
+  smtp: z.object({ host, port: z.coerce.number().int().min(1).max(65535), security: z.enum(MAIL_SECURITY) }),
   sharing: z.enum(['SHARED', 'PRIVATE']).default('SHARED'),
   workspaceNodeId: z.string().max(80).nullable().optional(),
   allocations: z.array(z.string().max(80)).max(500).default([]),
@@ -288,9 +213,8 @@ export const emailWizardSchema = z.object({
 });
 export type EmailWizardInput = z.input<typeof emailWizardSchema>;
 
-/** Test settings before saving (wizard step 5). */
+/** Test settings before saving (wizard step 4). */
 export const emailTestSchema = z.object({
-  kind: z.enum(['SMTP', 'IMAP']),
   provider: z.enum(COMM_PROVIDERS),
   host,
   port: z.coerce.number().int().min(1).max(65535),
@@ -330,7 +254,7 @@ export interface CommWorkspaceRef {
 
 export interface EmailConnectionRow {
   id: string;
-  kind: 'SMTP' | 'IMAP';
+  kind: 'SMTP';
   name: string;
   address: string;
   displayName: string | null;
@@ -338,9 +262,9 @@ export interface EmailConnectionRow {
   host: string | null;
   port: number | null;
   security: MailSecurity | null;
-  authMethod: 'password' | 'none' | 'microsoft' | 'mailbox';
+  authMethod: 'password' | 'none';
   username: string | null;
-  /** A password or token is saved (never the value). */
+  /** A password is saved (never the value). */
   hasSecret: boolean;
   status: CommConnectionStatus;
   isDefault: boolean;
@@ -352,13 +276,6 @@ export interface EmailConnectionRow {
   people: { userId: string; name: string; level: CommWorkspaceRef['level'] }[];
   health: CommHealth;
   lastSentAt: string | null;
-  lastSyncAt: string | null;
-  lastReceivedAt: string | null;
-  nextSyncAt: string | null;
-  syncMinutes: number | null;
-  syncSent: boolean | null;
-  /** IMAP: the person whose own mailbox this is (connected under Mail), or null for a central one. */
-  personalOf: string | null;
   /** May the caller change it. */
   canManage: boolean;
   createdAt: string;
@@ -391,12 +308,9 @@ export interface EmailAccountRow {
   sharing: 'SHARED' | 'PRIVATE';
   isDefault: boolean;
   smtp: { id: string; name: string; status: CommConnectionStatus; health: CommHealth['state'] } | null;
-  imap: { id: string; name: string; status: CommConnectionStatus; health: CommHealth['state'] } | null;
   workspace: CommWorkspaceRef;
   allocations: CommWorkspaceRef[];
   access: EmailAccessRow[];
-  /** Personal mailbox connected under Mail by this person. */
-  personalOf: string | null;
   canManage: boolean;
   canAssign: boolean;
   createdAt: string;
@@ -410,7 +324,7 @@ export interface CommEventRow {
   ok: boolean;
   summary: string;
   account: { id: string; name: string; address: string } | null;
-  connection: { id: string; kind: 'SMTP' | 'IMAP'; name: string } | null;
+  connection: { id: string; kind: 'SMTP'; name: string } | null;
   actor: string | null;
 }
 
@@ -423,7 +337,6 @@ export interface CommCapabilities {
   canSeeHealth: boolean;
   canSeeActivity: boolean;
   canAssign: boolean;
-  microsoftAvailable: boolean;
 }
 
 export interface CommOverview {
@@ -431,7 +344,6 @@ export interface CommOverview {
   totals: {
     accounts: number;
     smtp: number;
-    imap: number;
     active: number;
     inactive: number;
     failed: number;
@@ -442,9 +354,9 @@ export interface CommOverview {
     people: number;
   };
   byWorkspace: { workspace: CommWorkspaceRef; accounts: number; people: number; failed: number }[];
-  /** Sends and syncs per day, last 14 days. */
-  daily: { day: string; sent: number; failed: number; synced: number }[];
-  attention: { kind: 'SMTP' | 'IMAP' | 'ACCOUNT'; id: string; name: string; address: string; problem: string; fix: string | null }[];
+  /** Sends per day, last 14 days. */
+  daily: { day: string; sent: number; failed: number }[];
+  attention: { kind: 'SMTP' | 'ACCOUNT'; id: string; name: string; address: string; problem: string; fix: string | null }[];
 }
 
 export interface CommWorkspaceOption {
@@ -464,18 +376,15 @@ export interface CommTestResult {
   fix: string | null;
 }
 
-/** For Mail: the accounts this person may use and what they may do with each. */
+/** The accounts this person may use and what they may do with each. */
 export interface MyEmailAccount {
   id: string;
   name: string;
   address: string;
   displayName: string | null;
-  canRead: boolean;
   canSend: boolean;
   permissions: EmailPermission[];
   isDefault: boolean;
-  /** The person's own mailbox (connected under Mail). */
-  personal: boolean;
   status: EmailAccountStatus;
   health: CommHealth['state'];
 }

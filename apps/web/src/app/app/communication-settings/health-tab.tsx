@@ -3,10 +3,10 @@
 import { Button, cn, Skeleton } from '@dealflow/ui';
 import type { CommErrorKind, CommTestResult, EmailConnectionRow } from '@dealflow/types';
 import { useMutation } from '@tanstack/react-query';
-import { Inbox, KeyRound, Loader2, LogIn, RefreshCw, Send, Wrench, Zap } from 'lucide-react';
+import { KeyRound, Loader2, RefreshCw, Send, Wrench, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { HEALTH_LOOK, useCommAccounts, useCommConnections, useCommRefresh } from '@/lib/communication-settings';
+import { HEALTH_LOOK, useCommConnections, useCommRefresh } from '@/lib/communication-settings';
 import { relativeTime } from '@/lib/format';
 import { type Translator, useT } from '@/lib/i18n';
 import { TestResultLine } from './connections-tab';
@@ -84,7 +84,6 @@ export function HealthTab() {
 function HealthCard({ c }: { c: EmailConnectionRow }) {
   const t = useT();
   const refresh = useCommRefresh();
-  const accounts = useCommAccounts();
   const [result, setResult] = useState<CommTestResult | null>(null);
   const test = useMutation({
     mutationFn: () => api<CommTestResult>(`/communication-settings/connections/${c.id}/test`, { method: 'POST' }),
@@ -94,19 +93,8 @@ function HealthCard({ c }: { c: EmailConnectionRow }) {
     },
     onError: (e: Error) => setResult({ ok: false, message: e.message, errorKind: null, fix: null }),
   });
-  const account = accounts.data?.find((a) => a.smtp?.id === c.id || a.imap?.id === c.id);
-  const reconnect = useMutation({
-    mutationFn: () =>
-      api<{ url: string }>('/communication-settings/microsoft/start', {
-        method: 'POST',
-        json: { provider: c.provider === 'outlook' ? 'outlook' : 'microsoft365', address: c.address, name: account?.name ?? c.name, sharing: account?.sharing ?? 'SHARED' },
-      }),
-    onSuccess: (r) => window.location.assign(r.url),
-    onError: (e: Error) => setResult({ ok: false, message: e.message, errorKind: null, fix: null }),
-  });
   const h = c.health;
-  const Icon = c.kind === 'SMTP' ? Send : Inbox;
-  const signInAgain = h.errorKind === 'oauth_expired' && c.authMethod === 'microsoft' && !c.personalOf && c.canManage;
+  const Icon = Send;
   return (
     <div className={cn('h-full rounded-xl border bg-card p-4 shadow-sm', h.state === 'error' ? 'border-critical/40' : h.state === 'warning' ? 'border-warning/40' : 'border-border')}>
       <div className="flex items-start justify-between gap-3">
@@ -153,19 +141,14 @@ function HealthCard({ c }: { c: EmailConnectionRow }) {
           <dd>{h.lastTestAt ? relativeTime(h.lastTestAt) : t('Never')}</dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">{c.kind === 'SMTP' ? t('Last sent') : t('Last sync')}</dt>
-          <dd>{c.kind === 'SMTP' ? (c.lastSentAt ? relativeTime(c.lastSentAt) : t('Never')) : c.lastSyncAt ? relativeTime(c.lastSyncAt) : t('Never')}</dd>
+          <dt className="text-muted-foreground">{t('Last sent')}</dt>
+          <dd>{c.lastSentAt ? relativeTime(c.lastSentAt) : t('Never')}</dd>
         </div>
       </dl>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" variant="outline" disabled={test.isPending || c.status === 'INACTIVE' || c.status === 'SUSPENDED'} onClick={() => test.mutate()}>
           {test.isPending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Zap className="size-3.5" aria-hidden />} {t('Test')}
         </Button>
-        {signInAgain && (
-          <Button size="sm" disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>
-            <LogIn className="size-3.5" aria-hidden /> {t('Sign in with Microsoft again')}
-          </Button>
-        )}
       </div>
       {result && (
         <div className="mt-3">

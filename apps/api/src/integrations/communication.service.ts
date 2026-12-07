@@ -12,7 +12,6 @@ import { ActivitiesService } from '../crm/activities.service';
 import { assertRefs, notFound } from '../crm/crm-helpers';
 import { IntegrationsService, matchPeople } from './integrations.service';
 import { ProviderError, ReauthRequiredError } from './providers';
-import { MailService } from './mail/mail.service';
 import { EmailTracker, type TrackRequest } from '../email-insights/email-tracker.service';
 import { buildTrackedBody } from '../email-insights/tracked-body';
 
@@ -34,7 +33,6 @@ export class CommunicationService {
     private readonly audit: AuditService,
     @Inject(API_ENV) private readonly env: ApiEnv,
     private readonly cadence: FollowUpCadenceService,
-    private readonly mail: MailService,
     private readonly tracker: EmailTracker,
   ) {}
 
@@ -74,9 +72,10 @@ export class CommunicationService {
     });
   }
 
-  /** The sender's connected mailbox (most recently updated if several), or null. */
+  /** The sender's connected Google or Microsoft 365 mailbox (most recently updated if several), or null. */
   mailboxFor(tx: TenantTx, tenantId: string, userId: string): Promise<IntegrationConnection | null> {
-    return tx.integrationConnection.findFirst({ where: { tenantId, userId, status: 'CONNECTED' }, orderBy: { updatedAt: 'desc' } });
+    // IMAP mailboxes were removed (ADR 0124); their old rows only keep logged emails linked.
+    return tx.integrationConnection.findFirst({ where: { tenantId, userId, status: 'CONNECTED', provider: { in: ['GOOGLE', 'MICROSOFT'] } }, orderBy: { updatedAt: 'desc' } });
   }
 
   /** Emails SampForce sent from a mailbox in the last 24 hours, direct and sequence sends together. */
@@ -92,7 +91,7 @@ export class CommunicationService {
     const conn = await this.prisma.run(auth, async (tx) => {
       await assertRefs(tx, auth.tenantId, { contactId: input.contactId, leadId: input.leadId });
       const c = await this.mailboxFor(tx, auth.tenantId, auth.userId);
-      if (!c) throw new ConflictException({ code: 'NOT_CONNECTED', message: 'Connect your mailbox before sending email: Mail > Connect your mailbox (Outlook, Gmail or any IMAP mailbox), or Google / Microsoft 365 under Integrations.' });
+      if (!c) throw new ConflictException({ code: 'NOT_CONNECTED', message: 'Connect your Google or Microsoft mailbox before sending email.' });
       if ((await this.sentInLastDay(tx, c.id)) >= this.env.EMAIL_DAILY_SEND_LIMIT) {
         throw new HttpException(
           { code: 'SEND_LIMIT_REACHED', message: `You have reached the limit of ${this.env.EMAIL_DAILY_SEND_LIMIT} emails per day from SampForce.` },
@@ -150,13 +149,9 @@ export class CommunicationService {
     let result: { providerMessageId: string | null; threadId: string | null; response?: string | null };
     try {
       const providerThread = links.threadKey && !links.threadKey.startsWith('msg:') ? links.threadKey : undefined;
-      if (conn.provider === 'IMAP') {
-        // A person's own mailbox over SMTP (ADR 0111).
-        result = await this.mail.sendForCrm(conn, { from: conn.accountEmail, ...mail, ...(providerThread ? { threadId: providerThread } : {}) });
-      } else {
-        const token = await this.prisma.run(auth, (tx) => this.integrations.accessToken(tx, conn));
-        result = await this.integrations.adapters[conn.provider].sendMail(token, { from: conn.accountEmail, ...mail, ...(providerThread ? { threadId: providerThread } : {}) });
-      }
+      if (conn.provider === 'IMAP') throw new ReauthRequiredError('The account is disconnected');
+      const token = await this.prisma.run(auth, (tx) => this.integrations.accessToken(tx, conn));
+      result = await this.integrations.adapters[conn.provider].sendMail(token, { from: conn.accountEmail, ...mail, ...(providerThread ? { threadId: providerThread } : {}) });
     } catch (err) {
       // A sequence retries a failed step itself and records the final failure on the run.
       if (tracked?.source === 'SEQUENCE') await this.tracker.discard(tracked);
@@ -215,7 +210,7 @@ export class CommunicationService {
       return email;
     });
     await this.tracker.sent(tracked, {
-      evidence: conn.provider === 'IMAP' ? 'smtp_accepted' : 'api_accepted',
+      evidence: 'api_accepted',
       providerMessageId: result.providerMessageId,
       threadKey: links.threadKey ?? result.threadId,
       emailMessageId: row.id,

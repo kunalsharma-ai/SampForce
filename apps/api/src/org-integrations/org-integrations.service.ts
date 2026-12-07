@@ -241,7 +241,7 @@ export class OrgIntegrationsService {
    * mailboxes, API keys and outgoing webhooks. Only reads; each connection keeps its own setup screen.
    */
   async overview(auth: AuthContext): Promise<ConnectionsOverview> {
-    // SMTP and IMAP live in Communication Settings (ADR 0116): move older rows there before listing.
+    // SMTP lives in Communication Settings (ADR 0116): move the older own server there before listing.
     await this.comm.reconcile(auth.tenantId, { force: true });
     return this.prisma.run(auth, async (tx) => {
       await this.superOnly(tx, auth);
@@ -251,11 +251,11 @@ export class OrgIntegrationsService {
         tx.orgIntegration.findMany({ where: { tenantId } }),
         tx.appConnection.findMany({ where: { tenantId } }),
         tx.dialer.findMany({ where: { tenantId, company: true, deletedAt: null } }),
-        tx.integrationConnection.findMany({ where: { tenantId } }),
+        tx.integrationConnection.findMany({ where: { tenantId, provider: { in: ['GOOGLE', 'MICROSOFT'] } } }),
         tx.apiKey.findMany({ where: { tenantId, revokedAt: null } }),
         tx.webhook.findMany({ where: { tenantId, deletedAt: null } }),
       ]);
-      const emailConnections = await tx.emailConnection.findMany({ where: { tenantId }, select: { kind: true, status: true, lastOkAt: true, lastError: true, lastErrorAt: true, address: true, createdAt: true } });
+      const emailConnections = await tx.emailConnection.findMany({ where: { tenantId, kind: 'SMTP' }, select: { kind: true, status: true, lastOkAt: true, lastError: true, lastErrorAt: true, address: true, createdAt: true } });
       const ids = new Set<string>();
       for (const r of orgRows) if (r.createdById) ids.add(r.createdById);
       for (const r of apps) ids.add(r.connectedById);
@@ -271,7 +271,7 @@ export class OrgIntegrationsService {
         }),
         ...apps.filter((r) => r.provider !== 'SMTP').map((r) => appRow(r, people)),
         ...dialers.map((r) => dialerRow(r, people)),
-        ...mailboxes.filter((r) => r.provider !== 'IMAP').map((r) => mailboxRow(r, people, auth.userId)),
+        ...mailboxes.map((r) => mailboxRow(r, people, auth.userId)),
         communicationRow(emailConnections),
         ...keys.map((r) => apiKeyRow(r, people)),
         ...hooks.map((r) => webhookRow(r, people)),

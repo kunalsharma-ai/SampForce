@@ -21,7 +21,6 @@ import { WorkflowExecutor } from '../automation/executor.service';
 import { ContractsService } from '../commercial/contracts.service';
 import { API_ENV, type ApiEnv } from '../common/env';
 import { IntegrationsService } from '../integrations/integrations.service';
-import { MailSyncService } from '../integrations/mail/mail-sync.service';
 import { SuccessService } from '../revenue/success.service';
 import { GamificationService } from '../gamification/gamification.service';
 import { WebsiteEnquirySync } from '../website-enquiries/website-enquiry-sync.service';
@@ -122,7 +121,6 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     private readonly teamApprovals: TeamApprovalsService,
     private readonly recycleBin: RecycleBinService,
     private readonly integrations: IntegrationsService,
-    private readonly mailSync: MailSyncService,
     private readonly aiRunner: AiRunner,
     private readonly contracts: ContractsService,
     private readonly success: SuccessService,
@@ -205,7 +203,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const approvalsExpired = await this.approvals.expireDue();
     const teamApprovals = await this.teamApprovals.sweep();
     const deletedItemsPurged = await this.recycleBin.sweep();
-    const syncs = (await this.integrations.syncDue()) + (await this.mailSync.syncDue());
+    const syncs = await this.integrations.syncDue();
     const aiRuns = await this.aiRunner.runDue();
     const contracts = await this.contracts.runDue();
     const health = (await this.success.sweep()) + (await this.dealHealth.sweep());

@@ -92,19 +92,6 @@ export const integrationsText = {
     'Fügen Sie das Webhook-Signaturgeheimnis der Verbindung Website-Anfragen in SampForce hinzu.',
     'أضف سر توقيع الـ webhook إلى اتصال استفسارات الموقع في SampForce.',
   ],
-  // Mail: your own mailbox over IMAP and SMTP (ADR 0111).
-  'Connect your mailbox before sending email: Mail > Connect your mailbox (Outlook, Gmail or any IMAP mailbox), or Google / Microsoft 365 under Integrations.': [
-    'Conecta tu buzón antes de enviar correos: Correo > Conecta tu buzón (Outlook, Gmail o cualquier buzón IMAP), o Google / Microsoft 365 en Integraciones.',
-    'Connectez votre boîte mail avant d’envoyer des e-mails : Messagerie > Connectez votre boîte mail (Outlook, Gmail ou toute boîte IMAP), ou Google / Microsoft 365 dans Intégrations.',
-    'Verbinden Sie Ihr Postfach, bevor Sie E-Mails senden: Mail > Postfach verbinden (Outlook, Gmail oder jedes IMAP-Postfach) oder Google / Microsoft 365 unter Integrationen.',
-    'اربط صندوق بريدك قبل إرسال الرسائل: البريد > اربط صندوق بريدك (Outlook أو Gmail أو أي صندوق IMAP)، أو Google / Microsoft 365 من التكاملات.',
-  ],
-  'Connect your mailbox first (Mail > Connect your mailbox).': [
-    'Primero conecta tu buzón (Correo > Conecta tu buzón).',
-    'Connectez d’abord votre boîte mail (Messagerie > Connectez votre boîte mail).',
-    'Verbinden Sie zuerst Ihr Postfach (Mail > Postfach verbinden).',
-    'اربط صندوق بريدك أولًا (البريد > اربط صندوق بريدك).',
-  ],
   'Microsoft sign-in is not set up for your organisation yet. Ask your Super Workspace admin to connect Microsoft 365 under API & Integrations.': [
     'El inicio de sesión de Microsoft aún no está configurado para tu organización. Pide al administrador de tu Super Workspace que conecte Microsoft 365 en API e integraciones.',
     'La connexion Microsoft n’est pas encore configurée pour votre organisation. Demandez à l’administrateur de votre Super Workspace de connecter Microsoft 365 dans API et intégrations.',
@@ -117,28 +104,6 @@ export const integrationsText = {
     'E-Mails an einen Server im Internet müssen verschlüsselt sein: Wählen Sie SSL/TLS oder STARTTLS. Ohne Verschlüsselung nur für einen vom Betreiber freigegebenen privaten Server.',
     'يجب تشفير البريد المرسل إلى خادم على الإنترنت: اختر SSL/TLS أو STARTTLS. لا يُسمح بعدم التشفير إلا لخادم خاص وافق عليه المشغّل.',
   ],
-  'Mail stopped for {email}': ['El correo se detuvo para {email}', 'La messagerie s’est arrêtée pour {email}', 'Mail für {email} angehalten', 'توقف البريد لـ {email}'],
-  'That email is no longer in your mailbox.': ['Ese correo ya no está en tu buzón.', 'Cet e-mail n’est plus dans votre boîte.', 'Diese E-Mail ist nicht mehr in Ihrem Postfach.', 'لم تعد هذه الرسالة في صندوق بريدك.'],
-  'That attachment is not in the email any more.': ['Ese adjunto ya no está en el correo.', 'Cette pièce jointe n’est plus dans l’e-mail.', 'Dieser Anhang ist nicht mehr in der E-Mail.', 'لم يعد هذا المرفق في الرسالة.'],
-  'Attachments come to {size} MB; the limit is {limit} MB per email.': [
-    'Los adjuntos suman {size} MB; el límite es {limit} MB por correo.',
-    'Les pièces jointes font {size} Mo ; la limite est de {limit} Mo par e-mail.',
-    'Die Anhänge haben {size} MB; das Limit liegt bei {limit} MB pro E-Mail.',
-    'حجم المرفقات {size} ميغابايت؛ والحد {limit} ميغابايت لكل رسالة.',
-  ],
-  'Your Microsoft sign-in expired. Sign in with Microsoft again on the Mail settings page.': [
-    'Tu inicio de sesión de Microsoft caducó. Vuelve a iniciar sesión con Microsoft en Ajustes de correo.',
-    'Votre connexion Microsoft a expiré. Reconnectez-vous avec Microsoft dans les réglages de la messagerie.',
-    'Ihre Microsoft-Anmeldung ist abgelaufen. Melden Sie sich in den Mail-Einstellungen erneut mit Microsoft an.',
-    'انتهت صلاحية تسجيل دخولك إلى Microsoft. سجّل الدخول مجددًا في إعدادات البريد.',
-  ],
-  'That folder is no longer in your mailbox.': ['Esa carpeta ya no está en tu buzón.', 'Ce dossier n’est plus dans votre boîte.', 'Dieser Ordner ist nicht mehr in Ihrem Postfach.', 'لم يعد هذا المجلد في صندوق بريدك.'],
-  'Enter a server name such as imap.example.com': ['Introduce un nombre de servidor como imap.example.com', 'Saisissez un nom de serveur comme imap.example.com', 'Geben Sie einen Servernamen wie imap.example.com ein', 'أدخل اسم خادم مثل imap.example.com'],
   'Enter the server name': ['Introduce el nombre del servidor', 'Saisissez le nom du serveur', 'Geben Sie den Servernamen ein', 'أدخل اسم الخادم'],
-  'At most 100 people': ['Como máximo 100 personas', '100 personnes au maximum', 'Höchstens 100 Personen', '100 شخص كحد أقصى'],
-  'Check the email addresses': ['Revisa las direcciones de correo', 'Vérifiez les adresses e-mail', 'Prüfen Sie die E-Mail-Adressen', 'تحقّق من عناوين البريد'],
-  'Write a subject or a message': ['Escribe un asunto o un mensaje', 'Saisissez un objet ou un message', 'Schreiben Sie einen Betreff oder eine Nachricht', 'اكتب موضوعًا أو رسالة'],
-  'Enter your email address': ['Introduce tu dirección de correo', 'Saisissez votre adresse e-mail', 'Geben Sie Ihre E-Mail-Adresse ein', 'أدخل عنوان بريدك الإلكتروني'],
-  'Add at least one recipient': ['Añade al menos un destinatario', 'Ajoutez au moins un destinataire', 'Fügen Sie mindestens einen Empfänger hinzu', 'أضف مستلمًا واحدًا على الأقل'],
   'Too many plans.': ['Demasiados planes.', 'Trop d’offres.', 'Zu viele Tarife.', 'خطط كثيرة جدًا.'],
 } satisfies TextTable;

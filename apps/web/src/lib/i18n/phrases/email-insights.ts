@@ -157,4 +157,6 @@ export const emailInsights = {
   'Your email provider reported it delivered.': ['Tu proveedor de correo informó de que se entregó.', 'Votre fournisseur de messagerie a signalé sa distribution.', 'Ihr E-Mail-Anbieter hat die Zustellung gemeldet.', 'أفاد مزوّد بريدك بأنها سُلّمت.'],
   'Delivered: the recipient opened, clicked or replied.': ['Entregado: el destinatario lo abrió, hizo clic o respondió.', 'Distribué : le destinataire l’a ouvert, a cliqué ou a répondu.', 'Zugestellt: Der Empfänger hat geöffnet, geklickt oder geantwortet.', 'سُلّمت: فتحها المستلم أو نقر أو ردّ.'],
   'The receiving mail server sent a delivery report.': ['El servidor de correo receptor envió un informe de entrega.', 'Le serveur de messagerie destinataire a envoyé un rapport de distribution.', 'Der empfangende Mailserver hat einen Zustellbericht gesendet.', 'أرسل خادم البريد المستقبِل تقرير تسليم.'],
+  // Emails sent from the Mail inbox before it was removed (ADR 0124) keep this source.
+  Mail: ['Correo', 'Messagerie', 'Mail', 'البريد'],
 } as const satisfies PhraseTable;

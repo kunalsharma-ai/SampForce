@@ -5,10 +5,6 @@ import { CrmModule } from '../crm/crm.module';
 import { CommunicationService } from '../integrations/communication.service';
 import { CommunicationController, InboxController, IntegrationsController } from '../integrations/integrations.controller';
 import { InboxService } from '../integrations/inbox.service';
-import { MailAccountService } from '../integrations/mail/mail-account.service';
-import { MailController } from '../integrations/mail/mail.controller';
-import { MailService } from '../integrations/mail/mail.service';
-import { MailSyncService } from '../integrations/mail/mail-sync.service';
 import { IntegrationsService } from '../integrations/integrations.service';
 import { NotificationsController } from '../notifications/notifications.controller';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -27,7 +23,7 @@ import { EmailTracker } from '../email-insights/email-tracker.service';
 /** Phase 3: outbox relay, workflow engine, approvals, notifications, webhooks and mailbox integrations. */
 @Module({
   imports: [CrmModule, AppsModule, MobileModule],
-  controllers: [WorkflowsController, ApprovalsController, NotificationsController, WebhooksController, IntegrationsController, CommunicationController, InboxController, MailController],
+  controllers: [WorkflowsController, ApprovalsController, NotificationsController, WebhooksController, IntegrationsController, CommunicationController, InboxController],
   providers: [
     AutomationRecords,
     WorkflowActions,
@@ -41,11 +37,8 @@ import { EmailTracker } from '../email-insights/email-tracker.service';
     IntegrationsService,
     CommunicationService,
     InboxService,
-    MailAccountService,
-    MailSyncService,
-    MailService,
     EmailTracker,
   ],
-  exports: [EventRelay, WorkflowExecutor, WebhookDeliverer, ApprovalsService, IntegrationsService, CommunicationService, NotificationsService, MailSyncService, MailAccountService, MailService, EmailTracker],
+  exports: [EventRelay, WorkflowExecutor, WebhookDeliverer, ApprovalsService, IntegrationsService, CommunicationService, NotificationsService, EmailTracker],
 })
 export class AutomationModule {}

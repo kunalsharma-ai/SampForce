@@ -21,8 +21,8 @@ export function useCommOverview() {
   return useQuery({ queryKey: [...COMM_KEY, 'overview'], queryFn: () => api<CommOverview>('/communication-settings/overview') });
 }
 
-export function useCommConnections(kind?: 'SMTP' | 'IMAP') {
-  return useQuery({ queryKey: [...COMM_KEY, 'connections', kind ?? 'all'], queryFn: () => api<EmailConnectionRow[]>(`/communication-settings/connections${kind ? `?kind=${kind}` : ''}`) });
+export function useCommConnections() {
+  return useQuery({ queryKey: [...COMM_KEY, 'connections'], queryFn: () => api<EmailConnectionRow[]>('/communication-settings/connections') });
 }
 
 export function useCommAccounts() {
@@ -37,7 +37,7 @@ export function useCommDelegations(enabled: boolean) {
   return useQuery({ enabled, queryKey: [...COMM_KEY, 'delegations'], queryFn: () => api<{ workspace: CommWorkspaceRef; rights: EmailDelegationRight[] }[]>('/communication-settings/delegations') });
 }
 
-/** The email accounts the signed-in person may use in Mail, with what they may do in each. */
+/** The email accounts the signed-in person may use, with what they may do in each. */
 export function useMyEmailAccounts(enabled = true) {
   return useQuery({ enabled, queryKey: [...COMM_KEY, 'mine'], queryFn: () => api<MyEmailAccount[]>('/communication-settings/mine') });
 }
@@ -59,10 +59,10 @@ export function useCommEvents(filter: { accountId?: string; connectionId?: strin
   });
 }
 
-/** Refreshes every Communication Settings query, and Mail's own lists of accounts. */
+/** Refreshes every Communication Settings query. */
 export function useCommRefresh() {
   const qc = useQueryClient();
-  return () => Promise.all([qc.invalidateQueries({ queryKey: COMM_KEY }), qc.invalidateQueries({ queryKey: ['mail'] })]);
+  return () => qc.invalidateQueries({ queryKey: COMM_KEY });
 }
 
 /** Colour and label of a health state, for dots and chips. */

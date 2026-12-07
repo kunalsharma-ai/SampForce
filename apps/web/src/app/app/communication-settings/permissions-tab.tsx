@@ -19,7 +19,7 @@ export function PermissionsTab({ caps }: { caps: CommCapabilities }) {
   const t = useT();
   const accounts = useCommAccounts();
   const [q, setQ] = useState('');
-  const list = (accounts.data ?? []).filter((a) => !a.personalOf);
+  const list = accounts.data ?? [];
   const shown = list.filter((a) => !q.trim() || [a.name, a.address, ...a.access.map((x) => x.name)].some((s) => s.toLowerCase().includes(q.trim().toLowerCase())));
   const [chosen, setChosen] = useState<string | null>(null);
   const current = list.find((a) => a.id === chosen) ?? shown[0] ?? null;

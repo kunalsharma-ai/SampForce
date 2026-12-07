@@ -3,7 +3,7 @@
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Skeleton } from '@dealflow/ui';
 import type { CommCapabilities, EmailAccountRow } from '@dealflow/types';
 import { useMutation } from '@tanstack/react-query';
-import { Inbox, Lock, Plus, Search, Send, Settings2, Trash2, Users } from 'lucide-react';
+import { Lock, Plus, Search, Send, Settings2, Trash2, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Select } from '@/components/crm/select';
 import { Field } from '@/components/revenue/tabs';
@@ -14,20 +14,20 @@ import { AccessEditor } from './access-editor';
 import { AllocationEditor } from './allocation-tab';
 import { Empty, HealthChip, ProviderMark, providerName, StatusChip, WorkspaceChip } from './parts';
 
-/** Connected email accounts: each is an address with its SMTP and IMAP connections, workspaces and people. */
+/** Connected email accounts: each is an address with its SMTP connection, workspaces and people. */
 export function AccountsTab({ caps, onAdd }: { caps: CommCapabilities; onAdd: (() => void) | null }) {
   const t = useT();
   const accounts = useCommAccounts();
   const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<'all' | 'shared' | 'personal' | 'failing' | 'off'>('all');
+  const [filter, setFilter] = useState<'all' | 'shared' | 'private' | 'failing' | 'off'>('all');
   const [open, setOpen] = useState<string | null>(null);
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
     return (accounts.data ?? []).filter((a) => {
       if (term && ![a.name, a.address, a.workspace.name, ...a.access.map((x) => x.name)].some((s) => s.toLowerCase().includes(term))) return false;
-      if (filter === 'shared') return !a.personalOf;
-      if (filter === 'personal') return !!a.personalOf;
-      if (filter === 'failing') return a.smtp?.health === 'error' || a.imap?.health === 'error';
+      if (filter === 'shared') return a.sharing === 'SHARED';
+      if (filter === 'private') return a.sharing === 'PRIVATE';
+      if (filter === 'failing') return a.smtp?.health === 'error';
       if (filter === 'off') return a.status !== 'ACTIVE';
       return true;
     });
@@ -47,7 +47,7 @@ export function AccountsTab({ caps, onAdd }: { caps: CommCapabilities; onAdd: ((
         <Select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label={t('Show')} className="w-auto">
           <option value="all">{t('All accounts')}</option>
           <option value="shared">{t('Shared accounts')}</option>
-          <option value="personal">{t('People’s own mailboxes')}</option>
+          <option value="private">{t('Private accounts')}</option>
           <option value="failing">{t('Failing')}</option>
           <option value="off">{t('Inactive or suspended')}</option>
         </Select>
@@ -96,21 +96,13 @@ function AccountCard({ account: a, onOpen }: { account: EmailAccountRow; onOpen:
         </div>
         <StatusChip status={a.status} />
       </div>
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        <div className="flex items-center gap-1.5 rounded-lg bg-muted/50 px-2 py-1.5">
-          <Send className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="text-muted-foreground">{t('SMTP')}</span>
-          {a.smtp ? <HealthChip state={a.smtp.health} className="ms-auto" /> : <span className="ms-auto text-muted-foreground">{t('None')}</span>}
-        </div>
-        <div className="flex items-center gap-1.5 rounded-lg bg-muted/50 px-2 py-1.5">
-          <Inbox className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="text-muted-foreground">{t('IMAP')}</span>
-          {a.imap ? <HealthChip state={a.imap.health} className="ms-auto" /> : <span className="ms-auto text-muted-foreground">{t('None')}</span>}
-        </div>
+      <div className="flex items-center gap-1.5 rounded-lg bg-muted/50 px-2 py-1.5 text-xs">
+        <Send className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="text-muted-foreground">{t('SMTP')}</span>
+        {a.smtp ? <HealthChip state={a.smtp.health} className="ms-auto" /> : <span className="ms-auto text-muted-foreground">{t('None')}</span>}
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         <WorkspaceChip ws={a.workspace} />
-        {a.personalOf && <span>{t('{name}’s own mailbox', { name: a.personalOf })}</span>}
         <span className="ms-auto inline-flex items-center gap-1">
           <Users className="size-3.5" aria-hidden /> {t('{count} people', { count: people.length })}
         </span>
@@ -149,15 +141,7 @@ function AccountDialog({ account: a, caps, onClose }: { account: EmailAccountRow
           ))}
         </div>
         <div className="mt-3">
-          {section === 'people' &&
-            (a.personalOf ? (
-              <div className="space-y-3">
-                <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">{t('This is {name}’s own mailbox, connected under Mail. It stays private to them; the Super Workspace can suspend it but not share it.', { name: a.personalOf })}</p>
-                <AccessEditor account={a} caps={caps} />
-              </div>
-            ) : (
-              <AccessEditor account={a} caps={caps} />
-            ))}
+          {section === 'people' && <AccessEditor account={a} caps={caps} />}
           {section === 'workspaces' && <AllocationEditor account={a} caps={caps} />}
           {section === 'settings' && <AccountSettings account={a} caps={caps} onDeleted={onClose} onSaved={() => void refresh()} />}
         </div>
@@ -173,18 +157,16 @@ function AccountSettings({ account: a, caps, onDeleted, onSaved }: { account: Em
   const [name, setName] = useState(a.name);
   const [displayName, setDisplayName] = useState(a.displayName ?? '');
   const [smtpId, setSmtpId] = useState(a.smtp?.id ?? '');
-  const [imapId, setImapId] = useState(a.imap?.id ?? '');
   const [sharing, setSharing] = useState(a.sharing);
   const [status, setStatus] = useState(a.status);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const smtps = (conns.data ?? []).filter((c) => c.kind === 'SMTP' && (c.canManage || c.id === a.smtp?.id));
-  const imaps = (conns.data ?? []).filter((c) => c.kind === 'IMAP' && (c.canManage || c.id === a.imap?.id) && (!c.personalOf || c.id === a.imap?.id));
   const save = useMutation({
     mutationFn: () =>
       api(`/communication-settings/accounts/${a.id}`, {
         method: 'PATCH',
-        json: { name, displayName: displayName || undefined, smtpId: smtpId || null, imapId: imapId || null, ...(a.personalOf ? {} : { sharing }), status },
+        json: { name, displayName: displayName || undefined, smtpId: smtpId || null, sharing, status },
       }),
     onSuccess: () => {
       setError(null);
@@ -230,25 +212,13 @@ function AccountSettings({ account: a, caps, onDeleted, onSaved }: { account: Em
             ))}
           </Select>
         </Field>
-        <Field id="acct-imap" label={t('Receiving (IMAP)')}>
-          <Select id="acct-imap" value={imapId} onChange={(e) => setImapId(e.target.value)}>
-            <option value="">{t('No inbox')}</option>
-            {imaps.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {c.address}
-              </option>
-            ))}
+        <Field id="acct-sharing" label={t('Sharing')} hint={sharing === 'PRIVATE' ? t('Only one person may use it.') : t('Many people may use it, each with their own permissions.')}>
+          <Select id="acct-sharing" value={sharing} onChange={(e) => setSharing(e.target.value as typeof sharing)}>
+            <option value="SHARED">{t('Shared')}</option>
+            <option value="PRIVATE">{t('Private')}</option>
           </Select>
         </Field>
-        {!a.personalOf && (
-          <Field id="acct-sharing" label={t('Sharing')} hint={sharing === 'PRIVATE' ? t('Only one person may use it.') : t('Many people may use it, each with their own permissions.')}>
-            <Select id="acct-sharing" value={sharing} onChange={(e) => setSharing(e.target.value as typeof sharing)}>
-              <option value="SHARED">{t('Shared')}</option>
-              <option value="PRIVATE">{t('Private')}</option>
-            </Select>
-          </Field>
-        )}
-        <Field id="acct-status" label={t('Status')} hint={status === 'ACTIVE' ? undefined : t('Nobody can read or send with it until it is active again.')}>
+        <Field id="acct-status" label={t('Status')} hint={status === 'ACTIVE' ? undefined : t('Nobody can send with it until it is active again.')}>
           <Select id="acct-status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
             <option value="ACTIVE">{t('Active')}</option>
             <option value="INACTIVE">{t('Inactive')}</option>
@@ -266,13 +236,11 @@ function AccountSettings({ account: a, caps, onDeleted, onSaved }: { account: Em
         <Button type="submit" disabled={save.isPending}>
           <Settings2 className="size-4" aria-hidden /> {t('Save changes')}
         </Button>
-        {!a.personalOf && (
-          <Button type="button" variant="outline" className="text-critical" disabled={remove.isPending} onClick={() => remove.mutate()}>
-            <Trash2 className="size-4" aria-hidden /> {t('Delete account')}
-          </Button>
-        )}
+        <Button type="button" variant="outline" className="text-critical" disabled={remove.isPending} onClick={() => remove.mutate()}>
+          <Trash2 className="size-4" aria-hidden /> {t('Delete account')}
+        </Button>
       </div>
-      <p className="text-xs text-muted-foreground">{t('Deleting the account removes everyone’s access to it. Its SMTP and IMAP connections stay until you delete them too.')}</p>
+      <p className="text-xs text-muted-foreground">{t('Deleting the account removes everyone’s access to it. Its SMTP connection stays until you delete it too.')}</p>
     </form>
   );
 }
