@@ -20,6 +20,7 @@ export const TRACKED_EMAIL_SOURCE_LABELS: Record<TrackedEmailSource, string> = {
   DIRECT: 'One-off email',
   SEQUENCE: 'Sequence',
   AUTOMATION: 'Automation',
+  /** Sent from the Mail inbox, which was removed (ADR 0124); older rows keep it. */
   MAIL: 'Mail',
 };
 

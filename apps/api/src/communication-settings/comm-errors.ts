@@ -3,8 +3,8 @@ import { UnsafeTargetError } from '../common/net-guard';
 import { networkCode } from '../common/network-error';
 
 /**
- * Sorts an SMTP or IMAP failure into a kind the Health tab can count and explain (ADR 0116). The message itself
- * comes from the existing explainers (mail-connection.ts), which never echo a password.
+ * Sorts an SMTP failure into a kind the Health tab can count and explain (ADR 0116). The message itself comes from
+ * the explainer in smtp-connection.ts, which never echoes a password.
  */
 export function errorKindOf(err: unknown, message: string): CommErrorKind {
   if (err instanceof UnsafeTargetError || /must be encrypted|not allowed|private server/i.test(message)) return 'config';
@@ -20,23 +20,21 @@ export function errorKindOf(err: unknown, message: string): CommErrorKind {
 }
 
 /** What to do about each kind of failure, for the Health tab and test results. */
-export function fixFor(kind: CommErrorKind | null, ctx: { kind: 'SMTP' | 'IMAP'; provider: string }): string | null {
+export function fixFor(kind: CommErrorKind | null, ctx: { provider: string }): string | null {
   switch (kind) {
     case null:
       return null;
     case 'auth':
       if (ctx.provider === 'gmail') return 'Create an app password at myaccount.google.com/apppasswords (2-Step Verification must be on) and enter it instead of the normal password.';
       if (ctx.provider === 'microsoft365' || ctx.provider === 'outlook')
-        return `Ask your Microsoft 365 admin to allow ${ctx.kind === 'SMTP' ? 'Authenticated SMTP' : 'IMAP'} for this mailbox (admin center > Users > Mail > Manage email apps), then press Reconnect.`;
-      return 'Check the user name and password. Many providers need an app password for SMTP and IMAP.';
+        return 'Ask your Microsoft 365 admin to allow Authenticated SMTP for this mailbox (admin center > Users > Mail > Manage email apps), or send through Microsoft 365 under Integrations instead.';
+      return 'Check the user name and password. Many providers need an app password for SMTP.';
     case 'oauth_expired':
-      return 'The Microsoft sign-in expired or was withdrawn. Press Reconnect and sign in with Microsoft again.';
+      return 'The sign-in expired or was withdrawn. Enter the SMTP password again.';
     case 'network':
-      return ctx.kind === 'SMTP'
-        ? 'Check the server name and port. Many cloud servers block outgoing email ports (25, 465, 587): ask your hosting provider to open them, or try port 2525.'
-        : 'Check the server name and port (IMAP is usually 993 with SSL/TLS).';
+      return 'Check the server name and port. Many cloud servers block outgoing email ports (25, 465, 587): ask your hosting provider to open them, or try port 2525.';
     case 'tls':
-      return ctx.kind === 'SMTP' ? 'Match the encryption to the port: 465 uses SSL/TLS, 587 and 2525 use STARTTLS.' : 'Match the encryption to the port: 993 uses SSL/TLS, 143 uses STARTTLS.';
+      return 'Match the encryption to the port: 465 uses SSL/TLS, 587 and 2525 use STARTTLS.';
     case 'rate_limit':
       return 'The provider is limiting how much this account sends or signs in. Wait a while, spread sending over the day, or use another sending account.';
     case 'quota':

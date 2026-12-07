@@ -110,6 +110,15 @@ export async function approveMobile(page: Page) {
   await fixture({ action: 'mobileApproved', tenantId: me.tenant.id });
 }
 
+/**
+ * Records one-off emails as Email Insights does once Gmail accepted them, with what each recipient did next (ADR 0115).
+ * The real tracking path (pixel, link, reply and bounce read from the synced mailbox) is tested in the API suite.
+ */
+export async function seedTrackedEmails(page: Page, subject: string, emails: { to: string; opened?: boolean; clicked?: string; replied?: boolean; bounce?: { code: string; reason: string } }[]) {
+  const me = await (await page.request.get('/api/v1/auth/me')).json();
+  await fixture({ action: 'trackedEmails', tenantId: me.tenant.id, userId: me.user.id, subject, emails });
+}
+
 /** Inserts a calendar meeting as if it had been synced from Google Calendar. */
 export async function seedMeeting(page: Page, m: { title: string; hoursFromNow: number; contactId: string; attendee: string; joinUrl?: string }) {
   const me = await (await page.request.get('/api/v1/auth/me')).json();

@@ -66,7 +66,7 @@ const GROUPS: { key: GroupKey; label: string; icon: typeof Mail }[] = [
   { key: 'other', label: 'Other apps', icon: AppWindow },
 ];
 
-const EMAIL_KEYS = new Set(['smtp', 'microsoft_365', 'google_workspace', 'imap_mailbox', 'google_mailbox', 'microsoft_mailbox']);
+const EMAIL_KEYS = new Set(['smtp', 'microsoft_365', 'google_workspace', 'google_mailbox', 'microsoft_mailbox']);
 
 export function groupOf(c: { key: string; category: string; source?: string }): GroupKey {
   if (c.source === 'api_key' || c.source === 'webhook') return 'developer';

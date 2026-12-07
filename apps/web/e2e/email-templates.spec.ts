@@ -2,29 +2,13 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { signUp } from './helpers';
 
-/** Email template library (ADR 0113): activities, the two ready-made templates, your own, and using them in Mail. */
+/** Email template library (ADR 0113): activities, the two ready-made templates, your own, and writing an email with one. */
 
-const IMAP_CONTROL = 'http://127.0.0.1:4421';
 const ORIGIN = { origin: 'http://localhost:3000' };
 
 async function axe(page: Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
-}
-
-async function connectMailbox(page: Page) {
-  await page.goto('/app/mail/connect');
-  await page.getByTestId('mail-preset-other').click();
-  await page.getByLabel('Your email address', { exact: true }).fill('rep@mail.test');
-  await page.getByLabel('Password', { exact: true }).fill('app-password');
-  await page.locator('#imap-host').fill('127.0.0.1');
-  await page.locator('#imap-port').fill('4420');
-  await page.locator('#imap-security').selectOption('none');
-  await page.locator('#smtp-host').fill('127.0.0.1');
-  await page.locator('#smtp-port').fill('4400');
-  await page.locator('#smtp-security').selectOption('none');
-  await page.getByRole('button', { name: 'Connect and test' }).click();
-  await expect(page.getByTestId('mail-state')).toHaveText('Connected');
 }
 
 test('shows activities and ready-made templates, adds an activity and a template of your own', async ({ page }) => {
@@ -89,48 +73,39 @@ test('shows activities and ready-made templates, adds an activity and a template
   await expect(bids).toContainText('I’m looping in our Bids Team');
 });
 
-test('writes an email from a template in Mail, filling the name from the CRM and from a reply', async ({ page }) => {
+test('writes an email from a template in Email & Communication, filling the name from the CRM', async ({ page }) => {
   test.setTimeout(90_000);
   await signUp(page, 'Template Mail Co');
   const tag = Math.random().toString(36).slice(2, 8);
   await page.request.post('/api/v1/contacts', { data: { firstName: 'Priya', lastName: 'Shah', email: `priya-${tag}@client.test` }, headers: ORIGIN });
-  await connectMailbox(page);
 
-  // "Write email" on the templates page opens Mail with the template; the name fills in once the recipient is known.
+  // "Write email" on the templates page opens the compose box in Email & Communication with the template; the name
+  // fills in once the recipient is known.
   await page.goto('/app/email-templates');
   await page.getByRole('link', { name: 'Write an email with Loop in Project Management Team' }).click();
-  await expect(page).toHaveURL(/\/app\/mail/);
-  const compose = page.getByTestId('mail-compose');
+  await expect(page).toHaveURL(/\/app\/communication/);
+  const compose = page.getByRole('dialog', { name: 'New email' });
   await expect(compose.getByLabel('Message')).toHaveValue(/^Hi there,\n\nThanks for the new project\./);
   await expect(compose.getByLabel('Subject')).toHaveValue('Redirects for your new project');
+  // The template is used once, not again each time the page reads its address.
+  await expect(page).not.toHaveURL(/template=/);
   await compose.getByLabel('To').fill(`priya-${tag}@client.test`);
   await compose.getByLabel('Subject').click();
   await expect(compose.getByLabel('Message')).toHaveValue(/^Hi Priya,\n\nThanks for the new project\./);
   await expect(compose.getByLabel('Message')).toHaveValue(/status=terminate&uid=xxxx/);
   await expect(compose.getByTestId('template-filled')).toContainText('filled in for Priya Shah');
-  await compose.getByRole('button', { name: 'Send' }).click();
-  await expect(compose).toBeHidden({ timeout: 20_000 });
+  await axe(page);
 
-  // In a reply, the template goes above the quoted email and takes the sender's display name; the subject stays.
-  const subject = `New specs ${tag}`;
-  const res = await page.request.post(`${IMAP_CONTROL}/deliver`, { data: { from: `Sam Lee <sam-${tag}@other.test>`, to: 'rep@mail.test', subject, text: 'Please find the new specifications attached.' } });
-  expect(res.ok()).toBe(true);
-  await page.goto('/app/mail');
-  const list = page.getByTestId('mail-list');
-  await expect(list.getByText(subject)).toBeVisible({ timeout: 30_000 });
-  await list.getByText(subject).click();
-  await page.getByTestId('mail-reader').getByRole('button', { name: 'Reply', exact: true }).click();
+  // Another template from the compose box's own picker replaces the first one's text.
   await compose.getByTestId('compose-templates').click();
   const panel = compose.getByTestId('template-panel');
   await panel.getByRole('radio', { name: /Bids/ }).click();
   await panel.getByTestId('template-option').filter({ hasText: 'Loop in Bids Team' }).click();
-  await expect(compose.getByLabel('Message')).toHaveValue(/^Hi Sam,\n\nThank you for sharing the new specifications\./);
-  await expect(compose.getByLabel('Message')).toHaveValue(/> Please find the new specifications attached\./);
-  await expect(compose.getByLabel('Subject')).toHaveValue(`Re: ${subject}`);
-  await axe(page);
+  await expect(compose.getByLabel('Message')).toHaveValue(/^Hi Priya,\n\n/);
+  await expect(compose.getByLabel('Message')).toHaveValue(/Bids Team/);
 
   // The library counts the uses.
-  await compose.getByRole('button', { name: 'Discard' }).click();
+  await page.keyboard.press('Escape');
   await page.goto('/app/email-templates');
   await expect(page.getByRole('article', { name: 'Loop in Project Management Team' })).toContainText('Used 1 time');
   await expect(page.getByRole('article', { name: 'Loop in Bids Team' })).toContainText('Used 1 time');

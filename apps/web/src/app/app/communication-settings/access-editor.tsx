@@ -8,7 +8,6 @@ import {
   EMAIL_PERMISSION_PRESETS,
   EMAIL_PERMISSIONS,
   EMAIL_PRESET_LABELS,
-  EMAIL_READ_PERMISSIONS,
   EMAIL_SEND_PERMISSIONS,
   type EmailAccountRow,
   type EmailPermission,
@@ -26,23 +25,22 @@ import { relativeTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { PermissionChips, PresetLabel, WorkspaceChip } from './parts';
 
-const GROUPS: { title: 'Reading' | 'Sending' | 'Settings'; perms: EmailPermission[] }[] = [
-  { title: 'Reading', perms: ['view_inbox', 'read', 'view_sent', 'download_attachments', 'manage_folders', 'delete', 'view_tracking'] },
+const GROUPS: { title: 'Sending' | 'Tracking' | 'Settings'; perms: EmailPermission[] }[] = [
   { title: 'Sending', perms: ['send', 'compose', 'reply', 'reply_all', 'forward', 'edit_drafts'] },
-  { title: 'Settings', perms: ['manage_smtp', 'manage_imap'] },
+  { title: 'Tracking', perms: ['view_tracking'] },
+  { title: 'Settings', perms: ['manage_smtp'] },
 ];
 
 const PRESETS = Object.keys(EMAIL_PERMISSION_PRESETS) as EmailPermissionPreset[];
 
 /**
- * Ticks for each permission, with presets on top ("Read only", "Read + reply"...). Permissions the account cannot
- * give (no IMAP: nothing to read; no SMTP: nothing to send) are shown switched off with the reason.
+ * Ticks for each permission, with presets on top ("Send only", "Send + reply"...). Sending permissions on an account
+ * without SMTP are shown switched off with the reason.
  */
-export function PermissionPicker({ value, onChange, account, ceiling }: { value: EmailPermission[]; onChange: (v: EmailPermission[]) => void; account: Pick<EmailAccountRow, 'smtp' | 'imap'> | null; ceiling?: Set<EmailPermission> | null }) {
+export function PermissionPicker({ value, onChange, account, ceiling }: { value: EmailPermission[]; onChange: (v: EmailPermission[]) => void; account: Pick<EmailAccountRow, 'smtp'> | null; ceiling?: Set<EmailPermission> | null }) {
   const t = useT();
   const set = new Set(value);
   const blocked = (p: EmailPermission): string | null => {
-    if (account && !account.imap && EMAIL_READ_PERMISSIONS.includes(p)) return t('This account has no IMAP connection.');
     if (account && !account.smtp && EMAIL_SEND_PERMISSIONS.includes(p)) return t('This account has no SMTP connection.');
     if (ceiling && !ceiling.has(p)) return t('You cannot give this permission.');
     return null;
@@ -102,7 +100,6 @@ export function PermissionPicker({ value, onChange, account, ceiling }: { value:
           </fieldset>
         ))}
       </div>
-      {value.length > 0 && !value.includes('read') && value.includes('view_inbox') && <p className="text-xs text-warning">{t('Without “Read emails” the person sees the list but cannot open an email.')}</p>}
     </div>
   );
 }
@@ -207,7 +204,7 @@ export function AccessEditor({ account, caps }: { account: EmailAccountRow; caps
             value={adding}
             onChange={(e) => {
               setAdding(e.target.value);
-              setDraft([...EMAIL_PERMISSION_PRESETS.read_only].filter((p) => (account.imap ? true : !EMAIL_READ_PERMISSIONS.includes(p))));
+              setDraft([...EMAIL_PERMISSION_PRESETS.send_reply]);
             }}
           >
             <option value="">{workspaces.isLoading ? t('Loading…') : t('Choose a person')}</option>
@@ -236,7 +233,6 @@ export function ceilingOf(caps: CommCapabilities): Set<EmailPermission> | null {
   if (caps.isSuper) return null;
   const c = new Set<EmailPermission>(EMAIL_PERMISSIONS);
   if (!caps.rights.includes('manage_smtp')) c.delete('manage_smtp');
-  if (!caps.rights.includes('manage_imap')) c.delete('manage_imap');
   return c;
 }
 

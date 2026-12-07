@@ -26,54 +26,6 @@ export const engageHelp = {
       'استخدمه للرد على العملاء دون مغادرة SampForce، ليُحفظ كل رد في سجلهم.',
     ],
   },
-  'page.mail': {
-    title: 'Mail',
-    what: [
-      'Your own mailbox inside SampForce: Inbox, Sent, Drafts and every folder from Outlook, Microsoft 365, Gmail or any IMAP mailbox.',
-      'Tu propio buzón dentro de SampForce: Bandeja de entrada, Enviados, Borradores y todas las carpetas de Outlook, Microsoft 365, Gmail o cualquier buzón IMAP.',
-      'Votre propre boîte mail dans SampForce : boîte de réception, éléments envoyés, brouillons et tous les dossiers d’Outlook, Microsoft 365, Gmail ou de toute boîte IMAP.',
-      'Ihr eigenes Postfach in SampForce: Posteingang, Gesendet, Entwürfe und alle Ordner aus Outlook, Microsoft 365, Gmail oder jedem IMAP-Postfach.',
-      'صندوق بريدك داخل SampForce: الوارد والمرسل والمسودات وكل المجلدات من Outlook أو Microsoft 365 أو Gmail أو أي صندوق IMAP.',
-    ],
-    how: [
-      'Choose an email to read it, then reply, reply all, forward, flag, move or delete it. New email writes from your own address, with attachments.',
-      'Elige un correo para leerlo y luego responde, responde a todos, reenvía, márcalo, muévelo o elimínalo. Nuevo correo escribe desde tu propia dirección, con adjuntos.',
-      'Choisissez un e-mail pour le lire, puis répondez, répondez à tous, transférez, ajoutez un indicateur, déplacez ou supprimez-le. Nouvel e-mail écrit depuis votre propre adresse, avec pièces jointes.',
-      'Wählen Sie eine E-Mail zum Lesen und antworten, allen antworten, weiterleiten, markieren, verschieben oder löschen Sie sie. Neue E-Mail schreibt von Ihrer eigenen Adresse, mit Anhängen.',
-      'اختر رسالة لقراءتها، ثم رد أو رد على الكل أو أعد التوجيه أو ضع علامة أو انقلها أو احذفها. رسالة جديدة تكتب من عنوانك مع المرفقات.',
-    ],
-    where: [
-      'Use it instead of Outlook. Emails with your contacts are saved on their record and can start automations.',
-      'Úsalo en lugar de Outlook. Los correos con tus contactos se guardan en su ficha y pueden iniciar automatizaciones.',
-      'Utilisez-la à la place d’Outlook. Les e-mails avec vos contacts sont enregistrés sur leur fiche et peuvent lancer des automatisations.',
-      'Nutzen Sie es statt Outlook. E-Mails mit Ihren Kontakten werden in deren Datensatz gespeichert und können Automatisierungen starten.',
-      'استخدمه بدلًا من Outlook. تُحفظ الرسائل مع جهات اتصالك في سجلها ويمكنها بدء الأتمتة.',
-    ],
-  },
-  'page.mailConnect': {
-    title: 'Mail settings',
-    what: [
-      'Connects your mailbox and shows whether receiving (IMAP) and sending (SMTP) work.',
-      'Conecta tu buzón y muestra si funcionan la recepción (IMAP) y el envío (SMTP).',
-      'Connecte votre boîte mail et indique si la réception (IMAP) et l’envoi (SMTP) fonctionnent.',
-      'Verbindet Ihr Postfach und zeigt, ob Empfangen (IMAP) und Senden (SMTP) funktionieren.',
-      'يربط صندوق بريدك ويعرض ما إذا كان الاستلام (IMAP) والإرسال (SMTP) يعملان.',
-    ],
-    how: [
-      'Pick your provider. Microsoft 365 and Outlook.com sign in with Microsoft; Gmail and others use an app password. SampForce tests both servers before saving.',
-      'Elige tu proveedor. Microsoft 365 y Outlook.com inician sesión con Microsoft; Gmail y otros usan una contraseña de aplicación. SampForce prueba ambos servidores antes de guardar.',
-      'Choisissez votre fournisseur. Microsoft 365 et Outlook.com se connectent avec Microsoft ; Gmail et les autres utilisent un mot de passe d’application. SampForce teste les deux serveurs avant d’enregistrer.',
-      'Wählen Sie Ihren Anbieter. Microsoft 365 und Outlook.com melden sich mit Microsoft an; Gmail und andere nutzen ein App-Passwort. SampForce testet vor dem Speichern beide Server.',
-      'اختر مزوّدك. يسجّل Microsoft 365 وOutlook.com الدخول عبر Microsoft؛ ويستخدم Gmail وغيره كلمة مرور تطبيق. يختبر SampForce الخادمين قبل الحفظ.',
-    ],
-    where: [
-      'Come back here when Mail says your mailbox needs attention, after a password change, or to disconnect.',
-      'Vuelve aquí cuando Correo diga que tu buzón necesita atención, tras cambiar la contraseña o para desconectarlo.',
-      'Revenez ici quand la messagerie signale un problème, après un changement de mot de passe ou pour la déconnecter.',
-      'Kommen Sie hierher, wenn Mail meldet, dass Ihr Postfach Aufmerksamkeit braucht, nach einer Passwortänderung oder zum Trennen.',
-      'ارجع إلى هنا عندما يشير البريد إلى أن صندوقك يحتاج إلى انتباه، أو بعد تغيير كلمة المرور، أو لفصله.',
-    ],
-  },
   'page.emailTemplates': {
     title: 'Email Templates',
     what: [
@@ -91,11 +43,11 @@ export const engageHelp = {
       'اختر نشاطًا لرؤية قوالبه. قالب جديد ينشئ قالبك؛ وأزرار الحقول تضيف اسم المستلم. نشاط جديد يضيف مجموعة بلون وأيقونة.',
     ],
     where: [
-      'Write email opens Mail with the template. In Mail and on any contact, Templates fills one in for the person you are writing to.',
-      'Escribir correo abre Correo con la plantilla. En Correo y en cualquier contacto, Plantillas rellena una para la persona a la que escribes.',
-      'Écrire un e-mail ouvre la messagerie avec le modèle. Dans la messagerie et sur tout contact, Modèles en remplit un pour votre destinataire.',
-      'E-Mail schreiben öffnet Mail mit der Vorlage. In Mail und bei jedem Kontakt füllt Vorlagen eine für Ihren Empfänger aus.',
-      'كتابة رسالة يفتح البريد بالقالب. في البريد وفي أي جهة اتصال، يملأ زر القوالب قالبًا للشخص الذي تكتب إليه.',
+      'Write email opens Email & Communication with the template. There and on any contact, Templates fills one in for the person you are writing to.',
+      'Escribir correo abre Correo y comunicación con la plantilla. Allí y en cualquier contacto, Plantillas rellena una para la persona a la que escribes.',
+      'Écrire un e-mail ouvre E-mail et communication avec le modèle. Là et sur tout contact, Modèles en remplit un pour votre destinataire.',
+      'E-Mail schreiben öffnet E-Mail & Kommunikation mit der Vorlage. Dort und bei jedem Kontakt füllt Vorlagen eine für Ihren Empfänger aus.',
+      'كتابة رسالة يفتح البريد والتواصل بالقالب. هناك وفي أي جهة اتصال، يملأ زر القوالب قالبًا للشخص الذي تكتب إليه.',
     ],
   },
   'page.sequences': {

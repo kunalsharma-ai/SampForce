@@ -41,7 +41,7 @@ test('a connected email server shows in Your connections, set up and managed wit
   await expect(mail.getByText('In use')).toBeVisible();
   await shot(page, '03-smtp-in-panel');
 
-  // Close the panel. SMTP and IMAP are managed in Communication Settings (ADR 0116): the server just saved moved there,
+  // Close the panel. SMTP is managed in Communication Settings (ADR 0116): the server just saved moved there,
   // and one row here says how many there are, whether they work, and opens that page.
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/\/app\/integrations$/);

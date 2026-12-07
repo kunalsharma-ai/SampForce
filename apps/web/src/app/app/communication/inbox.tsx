@@ -82,6 +82,16 @@ export function Inbox() {
   const [filters, setFilters] = useState<InboxFilters>({ status: 'ACTIVE' });
   const [search, setSearch] = useState('');
   const [compose, setCompose] = useState(false);
+  // "Write email" on Email Templates links here with ?template=<id>&templateName=<name>.
+  const [template, setTemplate] = useState<{ id: string; name: string } | null>(null);
+  const askedTemplate = params.get('template');
+  useEffect(() => {
+    if (!askedTemplate) return;
+    setTemplate({ id: askedTemplate, name: params.get('templateName') ?? '' });
+    setCompose(true);
+    replaceQuery({ template: null, templateName: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedTemplate]);
   const [logs, setLogs] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setFilters((f) => ({ ...f, q: search.trim() || undefined })), 250);
@@ -259,7 +269,14 @@ export function Inbox() {
           )}
         </div>
       </div>
-      <ComposeDialog open={compose} onOpenChange={setCompose} />
+      <ComposeDialog
+        open={compose}
+        onOpenChange={(o) => {
+          setCompose(o);
+          if (!o) setTemplate(null);
+        }}
+        template={template}
+      />
       <SyncLogDialog open={logs} onOpenChange={setLogs} />
     </div>
   );

@@ -277,55 +277,34 @@ export function dialerRow(d: Dialer, people: Map<string, string>): ConnectionSum
   });
 }
 
-/** IntegrationConnection.settings of an IMAP mailbox (inbox thread, 2026-12-02); absent on Google/Microsoft rows. */
-interface MailboxSettings {
-  auth?: 'password' | 'microsoft';
-  preset?: string;
-  imap?: { host?: string; port?: number; security?: string };
-  smtp?: { host?: string; port?: number; security?: string };
-  username?: string;
-  displayName?: string;
-}
+const MAILBOX_NAMES: Record<string, string> = { GOOGLE: 'Gmail and Google Calendar', MICROSOFT: 'Outlook and Microsoft calendar' };
 
-const MAILBOX_NAMES: Record<string, string> = { GOOGLE: 'Gmail and Google Calendar', MICROSOFT: 'Outlook and Microsoft calendar', IMAP: 'Email inbox (IMAP)' };
-
-/** One person's linked mailbox. Only the account and its health show here; the mail stays private to its owner. */
+/**
+ * One person's linked Google or Microsoft mailbox. Only the account and its health show here; the mail stays private
+ * to its owner. Old IMAP mailboxes (removed, ADR 0124) are never listed.
+ */
 export function mailboxRow(m: IntegrationConnection, people: Map<string, string>, me: string): ConnectionSummary | null {
   const provider = String(m.provider);
-  const s = ((m as IntegrationConnection & { settings?: unknown }).settings ?? {}) as MailboxSettings;
   const state: OrgIntegrationState = m.status === 'DISCONNECTED' ? 'disconnected' : m.status === 'ERROR' ? 'error' : m.lastSyncAt ? 'connected' : 'untested';
-  if (state === 'disconnected') return null;
-  const imap = provider === 'IMAP';
-  const server = (x?: { host?: string; port?: number; security?: string }) => (x?.host ? `${x.host}:${x.port ?? ''}${x.security ? ` (${SECURITY[x.security] ?? x.security})` : ''}` : null);
+  if (state === 'disconnected' || provider === 'IMAP') return null;
   return base({
     id: `mailbox:${m.id}`,
     source: 'mailbox',
-    key: imap ? 'imap_mailbox' : provider === 'GOOGLE' ? 'google_mailbox' : 'microsoft_mailbox',
+    key: provider === 'GOOGLE' ? 'google_mailbox' : 'microsoft_mailbox',
     name: MAILBOX_NAMES[provider] ?? 'Mailbox',
     category: 'calendar',
     label: m.accountEmail,
     state,
     account: m.accountEmail,
     owner: people.get(m.userId) ?? null,
-    details: [
-      ...item('Email address', m.accountEmail),
-      ...(imap
-        ? [
-            ...item('Signed in with', s.auth === 'microsoft' ? 'Microsoft' : 'Password'),
-            ...item('Incoming mail (IMAP)', server(s.imap)),
-            ...item('Outgoing mail (SMTP)', server(s.smtp)),
-            ...item('User name', s.username),
-            ...(s.auth === 'microsoft' ? [] : [{ label: 'Password', value: SAVED, secret: true }]),
-          ]
-        : [{ label: 'Sign-in', value: SAVED, secret: true }]),
-    ],
+    details: [...item('Email address', m.accountEmail), { label: 'Sign-in', value: SAVED, secret: true }],
     lastCheckedAt: iso(m.lastSyncAt),
     lastError: m.lastError,
     connectedAt: iso(m.createdAt),
     connectedBy: people.get(m.userId) ?? null,
     note: m.userId === me ? null : 'A personal mailbox: only its owner can read its mail.',
-    panel: imap ? null : { kind: 'mailbox' },
-    href: imap ? '/app/mail/connect' : null,
+    panel: { kind: 'mailbox' },
+    href: null,
   });
 }
 
@@ -387,7 +366,7 @@ export function overviewOf(rows: (ConnectionSummary | null)[]): ConnectionsOverv
 }
 
 /**
- * SMTP and IMAP are managed in Communication Settings (ADR 0116), not here: one row says how many there are and
+ * SMTP is managed in Communication Settings (ADR 0116), not here: one row says how many connections there are and
  * whether any needs attention, and opens that section.
  */
 export function communicationRow(
@@ -395,21 +374,19 @@ export function communicationRow(
 ): ConnectionSummary | null {
   if (!conns.length) return null;
   const failing = conns.filter((c) => c.status === 'ERROR' || (c.status === 'ACTIVE' && !!c.lastError && (!c.lastOkAt || (c.lastErrorAt ?? c.createdAt) >= c.lastOkAt)));
-  const smtp = conns.filter((c) => c.kind === 'SMTP').length;
-  const imap = conns.filter((c) => c.kind === 'IMAP').length;
+  const smtp = conns.length;
   const addresses = new Set(conns.map((c) => c.address)).size;
   const lastOk = conns.map((c) => c.lastOkAt).filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
   return base({
     id: 'communication:email',
     source: 'own_server',
     key: 'communication_settings',
-    name: 'Email accounts (SMTP and IMAP)',
+    name: 'Email accounts (SMTP)',
     category: 'communication',
     label: `${addresses} email address${addresses === 1 ? '' : 'es'}`,
     state: failing.length ? 'error' : lastOk ? 'connected' : 'untested',
     details: [
       { label: 'SMTP connections', value: String(smtp) },
-      { label: 'IMAP connections', value: String(imap) },
       ...(failing.length ? [{ label: 'Need attention', value: String(failing.length) }] : []),
     ],
     lastCheckedAt: iso(lastOk),

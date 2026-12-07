@@ -4,7 +4,7 @@ import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Field, I
 import { type EmailRow, sendEmailSchema } from '@dealflow/types';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LayoutTemplate, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EmailAssist } from '@/components/ai/email-assist';
 import { Textarea } from '@/components/crm/select';
 import { useCanUseTemplates } from '@/components/email-templates/activity-style';
@@ -23,6 +23,7 @@ export function ComposeDialog({
   body: initialBody = '',
   replyTo,
   conversationId,
+  template,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -35,6 +36,8 @@ export function ComposeDialog({
   replyTo?: string;
   /** Keep the reply in this inbox conversation (your own mailbox only). */
   conversationId?: string;
+  /** A library template to fill in when the box opens ("Write email" on Email Templates). */
+  template?: { id: string; name: string } | null;
 }) {
   const t = useT();
   const qc = useQueryClient();
@@ -68,6 +71,13 @@ export function ComposeDialog({
     setSubject,
     fillSubject: !replyTo,
   });
+  const placed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open || !template || placed.current === template.id) return;
+    placed.current = template.id;
+    templates.pick(template);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, template?.id]);
   const submit = () => {
     const r = sendEmailSchema.safeParse({ to, subject, body });
     if (!r.success) {

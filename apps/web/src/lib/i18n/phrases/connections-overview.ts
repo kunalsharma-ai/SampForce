@@ -69,10 +69,7 @@ export const connectionsOverview = {
   // What was entered (labels the server sends)
   Server: ['Servidor', 'Serveur', 'Server', 'الخادم'],
   'Sends from': ['Envía desde', 'Envoie depuis', 'Sendet von', 'يُرسل من'],
-  'Signed in with': ['Sesión iniciada con', 'Connecté avec', 'Angemeldet mit', 'تم تسجيل الدخول باستخدام'],
   'Sign-in': ['Inicio de sesión', 'Connexion', 'Anmeldung', 'تسجيل الدخول'],
-  'Incoming mail (IMAP)': ['Correo entrante (IMAP)', 'Courrier entrant (IMAP)', 'Eingehende E-Mails (IMAP)', 'البريد الوارد (IMAP)'],
-  'Outgoing mail (SMTP)': ['Correo saliente (SMTP)', 'Courrier sortant (SMTP)', 'Ausgehende E-Mails (SMTP)', 'البريد الصادر (SMTP)'],
   'Shared SampForce AI as backup': ['IA compartida de SampForce como respaldo', 'IA partagée de SampForce en secours', 'Gemeinsame SampForce-KI als Reserve', 'ذكاء SampForce المشترك كاحتياطي'],
   'Phone number ID': ['ID del número de teléfono', 'ID du numéro de téléphone', 'Telefonnummer-ID', 'معرّف رقم الهاتف'],
   'Business account ID': ['ID de la cuenta empresarial', 'ID du compte professionnel', 'Business-Konto-ID', 'معرّف الحساب التجاري'],

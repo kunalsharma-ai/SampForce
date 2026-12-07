@@ -11,6 +11,9 @@
  *   { "action": "featureOverride", "tenantId": "...", "feature": "sampbidx_chat", "enabled": true }
  *   { "action": "featureOverrides", "tenantId": "...", "features": { "leads_section": true, "accounts_section": true } }
  *   { "action": "workspaceRules", "tenantId": "...", "override": { "managerHiddenSections": ["quotes"] } | null }
+ *   { "action": "trackedEmails", "tenantId": "...", "userId": "...", "subject": "...", "emails": [{ "to": "...", "opened"?: true, "clicked"?: "https://...", "replied"?: true, "bounce"?: { "code": "5.1.1", "reason": "..." } }] }
+ *     one-off emails as Email Insights (ADR 0115) records them once Gmail accepted them, with what happened next. The
+ *     real tracking path (pixel, link, reply and bounce from the synced mailbox) is tested in the API suite.
  *   { "action": "legacyInvite", "tenantId": "...", "invitedById": "...", "email": "...", "roleKey": "member" }
  *     prints {"token":"..."}: an invitation into the Super Workspace as companies had before ADR 0112 made it one
  *     person's. The app no longer creates these, but existing ones still join; suites that need a second person at
@@ -18,6 +21,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createPrismaClient, type TenantTx, withDbContext } from '@dealflow/database';
+import { emailInsightStatus, type TrackedDeliveryState } from '@dealflow/types';
 import { storeEmail } from '../src/integrations/threading';
 
 type Fixture =
@@ -29,7 +33,8 @@ type Fixture =
   | { action: 'featureOverrides'; tenantId: string; features: Record<string, boolean> }
   | { action: 'backdateWorkSession'; tenantId: string; userId: string; hours: number; breakMinutes: number }
   | { action: 'workspaceRules'; tenantId: string; override: Record<string, unknown> | null }
-  | { action: 'legacyInvite'; tenantId: string; invitedById: string; email: string; roleKey: string };
+  | { action: 'legacyInvite'; tenantId: string; invitedById: string; email: string; roleKey: string }
+  | { action: 'trackedEmails'; tenantId: string; userId: string; subject: string; emails: { to: string; opened?: boolean; clicked?: string; replied?: boolean; bounce?: { code: string; reason: string } }[] };
 
 const MAILBOX = 'me@seller.test';
 
@@ -127,6 +132,42 @@ async function main(): Promise<void> {
         });
       });
       process.stdout.write(JSON.stringify({ token }));
+    } else if (f.action === 'trackedEmails') {
+      await withDbContext(prisma, { tenantId: f.tenantId, userId: f.userId }, async (tx) => {
+        const connectionId = await mailbox(tx, f.tenantId, f.userId);
+        const sentAt = new Date(Date.now() - 3_600_000);
+        const later = (minutes: number) => new Date(sentAt.getTime() + minutes * 60_000);
+        for (const e of f.emails) {
+          const to = e.to.toLowerCase();
+          const domain = to.split('@')[1]!;
+          const contact = await tx.contact.findFirst({ where: { tenantId: f.tenantId, email: to }, select: { id: true, firstName: true, lastName: true, jobTitle: true, companyId: true, company: { select: { name: true } } } });
+          const engaged = !!(e.opened || e.clicked || e.replied);
+          const delivery: TrackedDeliveryState = e.bounce ? 'HARD_BOUNCED' : engaged ? 'DELIVERED' : 'SENT';
+          const state = { delivery, trackOpens: true, openCount: e.opened ? 1 : 0, clickCount: e.clicked ? 1 : 0, repliedAt: e.replied ? later(30) : null, unsubscribedAt: null, complainedAt: null };
+          const events: { type: string; at: Date; certainty: string; source: string; reason?: string; detail?: string; url?: string }[] = [
+            { type: 'sent', at: sentAt, certainty: 'verified', source: 'system' },
+            { type: 'accepted', at: sentAt, certainty: 'verified', source: 'api' },
+          ];
+          if (e.opened) events.push({ type: 'opened', at: later(5), certainty: 'likely', source: 'pixel', reason: 'browser' });
+          if (e.clicked) events.push({ type: 'clicked', at: later(6), certainty: 'likely', source: 'link', reason: 'browser', url: e.clicked });
+          if (e.replied) events.push({ type: 'replied', at: later(30), certainty: 'verified', source: 'mailbox', detail: `Re: ${f.subject}` });
+          if (e.bounce) events.push({ type: 'hard_bounce', at: later(1), certainty: 'verified', source: 'mailbox', reason: e.bounce.code, detail: `${e.bounce.code} ${e.bounce.reason}` });
+          await tx.trackedEmail.create({
+            data: {
+              tenantId: f.tenantId, senderId: f.userId, connectionId, senderAddress: MAILBOX, source: 'DIRECT', groupId: randomUUID(), toAddress: to, toDomain: domain,
+              toName: contact ? `${contact.firstName} ${contact.lastName ?? ''}`.trim() : null, designation: contact?.jobTitle ?? null, contactId: contact?.id ?? null,
+              companyId: contact?.companyId ?? null, companyKey: contact?.companyId ?? `domain:${domain}`, companyName: contact?.company?.name ?? domain, subject: f.subject,
+              providerMessageId: randomUUID(), threadKey: randomUUID(), trackOpens: true, trackClicks: true, status: emailInsightStatus(state), delivery,
+              deliveryEvidence: e.bounce ? null : engaged ? 'recipient_activity' : 'api_accepted', queuedAt: sentAt, sentAt, deliveredAt: engaged ? later(5) : null,
+              bouncedAt: e.bounce ? later(1) : null, bounceCode: e.bounce?.code ?? null, bounceReason: e.bounce?.reason ?? null,
+              openCount: state.openCount, firstOpenedAt: e.opened ? later(5) : null, lastOpenedAt: e.opened ? later(5) : null,
+              clickCount: state.clickCount, firstClickedAt: e.clicked ? later(6) : null, lastClickedAt: e.clicked ? later(6) : null,
+              repliedAt: state.repliedAt, replyCount: e.replied ? 1 : 0,
+              events: { create: events.map((ev) => ({ tenantId: f.tenantId, type: ev.type, at: ev.at, certainty: ev.certainty, source: ev.source, reason: ev.reason ?? null, detail: ev.detail ?? null, url: ev.url ?? null })) },
+            },
+          });
+        }
+      });
     } else {
       throw new Error(`Unknown fixture ${(f as { action?: string }).action}`);
     }

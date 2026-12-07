@@ -66,16 +66,6 @@ export class IntegrationsService {
     this.inboundHooks.push(hook);
   }
 
-  /** Runs the inbound listeners for messages another sync pulled (the IMAP mailbox, ADR 0111). */
-  async runInboundHooks(tx: TenantTx, conn: IntegrationConnection, messages: ProviderEmail[]): Promise<(() => Promise<void>)[]> {
-    const after: (() => Promise<void>)[] = [];
-    for (const hook of this.inboundHooks) {
-      const fn = await hook(tx, conn, messages);
-      if (fn) after.push(fn);
-    }
-    return after;
-  }
-
   private companyCallback: CompanyCallback | null = null;
 
   /**
@@ -218,7 +208,8 @@ export class IntegrationsService {
   /** Returns a valid access token for a connection, refreshing and re-sealing it when needed. */
   async accessToken(tx: TenantTx, conn: IntegrationConnection): Promise<string> {
     if (!conn.credentialsEncrypted) throw new ReauthRequiredError('The account is disconnected');
-    if (conn.provider === 'IMAP') throw new Error('An IMAP mailbox has no access token; it sends through MailService.');
+    // IMAP mailboxes were removed (ADR 0124); their old rows stay only so logged emails keep their mailbox.
+    if (conn.provider === 'IMAP') throw new ReauthRequiredError('The account is disconnected');
     let tokens = JSON.parse(this.box.open(conn.credentialsEncrypted)) as TokenSet;
     if (tokens.expiresAt - 60_000 < Date.now()) {
       if (!tokens.refreshToken) throw new ReauthRequiredError('No refresh token stored');
@@ -241,7 +232,7 @@ export class IntegrationsService {
         ctx,
         async (tx) => {
           const conn = await tx.integrationConnection.findFirst({ where: { id: connectionId, tenantId } });
-          // IMAP mailboxes (ADR 0111) are read by MailSyncService.
+          // IMAP mailboxes were removed (ADR 0124); old rows are never read.
           if (!conn || conn.status === 'DISCONNECTED' || conn.provider === 'IMAP') return { emails: 0, meetings: 0 };
           // Mailboxes stay connected but are not read while the plan leaves sync out (ADR 0057).
           if (!(await hasFeature(tx, tenantId, 'email_sync'))) return { emails: 0, meetings: 0 };
@@ -287,6 +278,17 @@ export class IntegrationsService {
               emails++;
               // The follow-up cadence (ADR 0083): a first email starts it, a reply stops it.
               await this.cadence.emailStored(tx, { tenantId, userId: conn.userId }, r);
+              if (!m.outbound) {
+                // Automation Studio: "An email arrives from them".
+                await this.audit.publish(tx, {
+                  tenantId,
+                  type: 'email.received',
+                  entityType: r.contactId ? 'contact' : 'lead',
+                  entityId: (r.contactId ?? r.leadId)!,
+                  actorUserId: null,
+                  payload: { emailId: r.id, from: m.from, subject: m.subject.slice(0, 200), mailbox: conn.provider.toLowerCase(), confirmed: true },
+                });
+              }
             }
           }
 
@@ -351,7 +353,6 @@ export class IntegrationsService {
     const now = new Date();
     const due = (
       await claimDue(this.prisma.integrationConnection, {
-        // IMAP mailboxes (ADR 0111) have their own sync in MailSyncService.
         where: { status: 'CONNECTED', provider: { in: ['GOOGLE', 'MICROSOFT'] }, nextSyncAt: { lte: now } },
         lease: { nextSyncAt: new Date(now.getTime() + 10 * 60_000) },
         select: { tenantId: true },

@@ -51,8 +51,6 @@ const NOT_KEPT = new Set([
   'AppConnection', 'Webhook', 'WebhookDelivery', 'MobileAccess', 'MobileDevice', 'MobilePush', 'ChatSignal', 'ChatPresence', 'AiUsage', 'ProviderUsage',
   'TeamApproval', 'TeamApprovalSettings', 'RecycleBatch', 'RecycleEntry', 'IntegrationSyncLog', 'WorkflowStep', 'AiRun',
   'TenantIntegrationAccess', 'OrgIntegration', 'OrgIntegrationEvent', 'OrgIntegrationUsage',
-  // A person's IMAP mailbox (ADR 0111): synced copies; the mail server keeps the real mail and its own Deleted Items.
-  'MailFolder', 'MailMessage',
   // Communication Settings (ADR 0116): connection registry, access and its log; sealed sign-ins are not kept.
   'EmailConnection', 'EmailAccount', 'EmailAllocation', 'EmailAccess', 'EmailDelegation', 'EmailCommEvent',
 ]);

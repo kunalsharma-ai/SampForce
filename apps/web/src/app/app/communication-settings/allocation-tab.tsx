@@ -19,7 +19,7 @@ export function AllocationTab({ caps }: { caps: CommCapabilities }) {
   const accounts = useCommAccounts();
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const shared = (accounts.data ?? []).filter((a) => !a.personalOf);
+  const shared = useMemo(() => accounts.data ?? [], [accounts.data]);
   const rows = shared.filter((a) => !q.trim() || [a.name, a.address, ...a.allocations.map((w) => w.name)].some((s) => s.toLowerCase().includes(q.trim().toLowerCase())));
   const byWorkspace = useMemo(() => {
     const m = new Map<string, { ws: EmailAccountRow['workspace']; accounts: string[] }>();
@@ -93,7 +93,6 @@ export function AllocationEditor({ account, caps }: { account: EmailAccountRow; 
     },
     onError: (e: Error) => setMsg({ ok: false, text: e.message }),
   });
-  if (account.personalOf) return <p className="text-sm text-muted-foreground">{t('A person’s own mailbox is not allocated to workspaces.')}</p>;
   if (!account.canAssign) {
     return (
       <div className="flex flex-wrap gap-1.5">

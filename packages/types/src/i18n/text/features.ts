@@ -122,11 +122,11 @@ export const features = {
     'Vertragsregister, Verlängerungen und Erinnerungen.',
     'سجل العقود والتجديدات والتذكيرات.',
   ],
-  'Gmail and Microsoft 365 email and calendar sync, your own mailbox over IMAP (Mail), and sending from your own mailbox.': [
-    'Sincronización del correo y el calendario de Gmail y Microsoft 365, tu propio buzón por IMAP (Correo) y envío desde tu propio buzón.',
-    'Synchronisation des e-mails et de l’agenda Gmail et Microsoft 365, votre propre boîte via IMAP (Messagerie) et envoi depuis votre propre boîte.',
-    'Synchronisierung von E-Mail und Kalender aus Gmail und Microsoft 365, Ihr eigenes Postfach über IMAP (Mail) sowie Versand aus Ihrem eigenen Postfach.',
-    'مزامنة البريد والتقويم من Gmail وMicrosoft 365، وصندوق بريدك عبر IMAP (البريد)، والإرسال من صندوق بريدك.',
+  'Gmail and Microsoft 365 email and calendar sync, and sending from your own mailbox.': [
+    'Sincronización del correo y el calendario de Gmail y Microsoft 365, y envío desde tu propio buzón.',
+    'Synchronisation des e-mails et de l’agenda Gmail et Microsoft 365, et envoi depuis votre propre boîte.',
+    'Synchronisierung von E-Mail und Kalender aus Gmail und Microsoft 365 sowie Versand aus Ihrem eigenen Postfach.',
+    'مزامنة البريد والتقويم من Gmail وMicrosoft 365، والإرسال من صندوق بريدك.',
   ],
   'Shared conversation threads with status, owners and internal notes.': [
     'Conversaciones compartidas con estado, responsables y notas internas.',

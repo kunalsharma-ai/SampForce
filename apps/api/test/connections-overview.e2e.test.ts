@@ -66,8 +66,8 @@ describe('Your connections (ADR 0110)', () => {
     const o = await overview();
     expect(o.connections.find((c) => c.id === 'app:SMTP')).toBeUndefined();
     const email = row(o, 'communication:email');
-    expect(email).toMatchObject({ key: 'communication_settings', name: 'Email accounts (SMTP and IMAP)', state: 'connected', label: '1 email address', href: '/app/communication-settings' });
-    expect(email.details).toEqual(expect.arrayContaining([{ label: 'SMTP connections', value: '1' }, { label: 'IMAP connections', value: '0' }]));
+    expect(email).toMatchObject({ key: 'communication_settings', name: 'Email accounts (SMTP)', state: 'connected', label: '1 email address', href: '/app/communication-settings' });
+    expect(email.details).toEqual(expect.arrayContaining([{ label: 'SMTP connections', value: '1' }]));
     expect(JSON.stringify(o)).not.toContain(SMTP_PASSWORD);
     expect(o.totals).toEqual({ all: 1, working: 1, attention: 0, untested: 0 });
     // Moved, not copied: the old row is gone and the registry holds the sealed password as it was.

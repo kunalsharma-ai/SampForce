@@ -29,22 +29,12 @@ describe('Your connections rows (ADR 0110)', () => {
     expect(appRow(app('SAMPBIDX', { baseUrl: '' }), people)).toBeNull();
   });
 
-  it('an IMAP mailbox shows its servers and links to the mail settings; someone else’s mail stays private', () => {
-    const r = mailboxRow(
-      mailbox('IMAP', { settings: { auth: 'password', preset: 'outlook', imap: { host: 'outlook.office365.com', port: 993, security: 'tls' }, smtp: { host: 'smtp.office365.com', port: 587, security: 'starttls' }, username: 'asha@fr.test' } }),
-      people,
-      'u1',
-    )!;
-    expect(r).toMatchObject({ key: 'imap_mailbox', name: 'Email inbox (IMAP)', owner: 'Asha', state: 'connected', panel: null, href: '/app/mail/connect' });
-    expect(r.details).toEqual(
-      expect.arrayContaining([
-        { label: 'Incoming mail (IMAP)', value: 'outlook.office365.com:993 (SSL/TLS)' },
-        { label: 'Outgoing mail (SMTP)', value: 'smtp.office365.com:587 (STARTTLS)' },
-        { label: 'Password', value: 'Saved', secret: true },
-      ]),
-    );
+  it('a Google mailbox shows its account and stays private; old IMAP mailboxes are never listed (ADR 0124)', () => {
+    const r = mailboxRow(mailbox('GOOGLE'), people, 'u1')!;
+    expect(r).toMatchObject({ key: 'google_mailbox', owner: 'Asha', state: 'connected', panel: { kind: 'mailbox' }, href: null });
+    expect(r.details).toEqual([{ label: 'Email address', value: expect.any(String) }, { label: 'Sign-in', value: 'Saved', secret: true }]);
     expect(r.note).toContain('only its owner');
-    expect(mailboxRow(mailbox('IMAP', { settings: { auth: 'microsoft' } }), people, 'u2')!.details).toEqual(expect.arrayContaining([{ label: 'Signed in with', value: 'Microsoft' }]));
+    expect(mailboxRow(mailbox('IMAP', { settings: { auth: 'password' } }), people, 'u1')).toBeNull();
   });
 
   it('counts and orders: problems first, then not tested, then working, then off', () => {

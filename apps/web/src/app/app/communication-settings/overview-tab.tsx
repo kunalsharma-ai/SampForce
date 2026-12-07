@@ -2,7 +2,7 @@
 
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@dealflow/ui';
 import type { CommOverview } from '@dealflow/types';
-import { AlertTriangle, ArrowRight, Building2, CheckCircle2, Inbox, KeyRound, Mailbox, Plus, Send, ServerCrash, ShieldCheck, Users, UserRound, Wrench } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Building2, CheckCircle2, KeyRound, Mailbox, Plus, Send, ServerCrash, ShieldCheck, Users, UserRound, Wrench } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { axisTick, ChartCard, tooltipStyle } from '@/components/command-center/chart-card';
 import { useMyEmailAccounts } from '@/lib/communication-settings';
@@ -26,7 +26,7 @@ export function OverviewTab({ overview, onAdd, onOpen }: { overview: CommOvervie
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatTile icon={Mailbox} label={t('Email accounts')} value={num(o.accounts)} hint={t('{count} active', { count: num(o.active) })} />
             <StatTile icon={Send} label={t('SMTP connections')} value={num(o.smtp)} hint={t('Sending')} />
-            <StatTile icon={Inbox} label={t('IMAP connections')} value={num(o.imap)} hint={t('Receiving')} />
+            <StatTile icon={o.attention ? AlertTriangle : ShieldCheck} tone={o.attention ? 'warn' : 'default'} label={t('Needs attention')} value={num(o.attention)} hint={o.attention ? t('Open Health to fix') : t('Everything works')} />
             <StatTile icon={o.failed ? ServerCrash : CheckCircle2} tone={o.failed ? 'bad' : 'good'} label={t('Failing connections')} value={num(o.failed)} hint={o.failed ? t('Open Health to fix') : t('Everything works')} />
             <StatTile icon={Users} label={t('Manager accounts')} value={num(o.managerAccounts)} hint={t('Managed by Manager Workspaces')} />
             <StatTile icon={UserRound} label={t('Executive accounts')} value={num(o.executiveAccounts)} hint={t('Used by executives')} />
@@ -38,7 +38,7 @@ export function OverviewTab({ overview, onAdd, onOpen }: { overview: CommOvervie
             <Card className="overflow-hidden border-primary/30 bg-gradient-to-br from-primary/10 via-transparent to-accent/10">
               <CardContent className="flex flex-col items-start gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-lg font-semibold">{t('Connect your first shared mailbox')}</p>
+                  <p className="text-lg font-semibold">{t('Connect your first shared sending account')}</p>
                   <p className="text-sm text-muted-foreground">{t('Add it once here; then give your teams access without sharing the password.')}</p>
                 </div>
                 <Button onClick={onAdd}>
@@ -105,20 +105,19 @@ function DailyChart({ overview }: { overview: CommOverview }) {
   const rows = overview.daily.map((d) => ({ ...d, label: new Date(`${d.day}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) }));
   const sent = rows.reduce((s, r) => s + r.sent, 0);
   const failed = rows.reduce((s, r) => s + r.failed, 0);
-  const synced = rows.reduce((s, r) => s + r.synced, 0);
   return (
     <ChartCard
       title={t('Email activity, last 14 days')}
-      description={t('Emails sent, sends that failed, and mailbox syncs, per day.')}
-      summary={t('Bar chart over 14 days: {sent} sent, {failed} failed, {synced} syncs.', { sent: num(sent), failed: num(failed), synced: num(synced) })}
+      description={t('Emails sent and sends that failed, per day.')}
+      summary={t('Bar chart over 14 days: {sent} sent, {failed} failed.', { sent: num(sent), failed: num(failed) })}
       filename="email-activity.csv"
-      empty={sent + failed + synced === 0 ? t('Nothing sent or synced in the last 14 days yet.') : null}
+      empty={sent + failed === 0 ? t('Nothing sent in the last 14 days yet.') : null}
       table={{
         caption: t('Email activity per day'),
-        header: [t('Day'), t('Sent'), t('Failed'), t('Syncs')],
-        rows: rows.map((r) => [r.day, r.sent, r.failed, r.synced]),
-        display: rows.map((r) => [r.label, num(r.sent), num(r.failed), num(r.synced)]),
-        numeric: [1, 2, 3],
+        header: [t('Day'), t('Sent'), t('Failed')],
+        rows: rows.map((r) => [r.day, r.sent, r.failed]),
+        display: rows.map((r) => [r.label, num(r.sent), num(r.failed)]),
+        numeric: [1, 2],
       }}
     >
       <ResponsiveContainer width="100%" height="100%">
@@ -130,7 +129,6 @@ function DailyChart({ overview }: { overview: CommOverview }) {
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Bar dataKey="sent" name={t('Sent')} stackId="a" fill="hsl(var(--chart-1))" radius={[0, 0, 0, 0]} isAnimationActive={animate} />
           <Bar dataKey="failed" name={t('Failed')} stackId="a" fill="hsl(var(--chart-5))" radius={[4, 4, 0, 0]} isAnimationActive={animate} />
-          <Bar dataKey="synced" name={t('Syncs')} fill="hsl(var(--chart-3))" radius={[4, 4, 0, 0]} isAnimationActive={animate} />
         </BarChart>
       </ResponsiveContainer>
     </ChartCard>
@@ -185,7 +183,7 @@ function MyAccounts() {
         {mine.isLoading ? (
           <p className="text-sm text-muted-foreground">{t('Loading…')}</p>
         ) : rows.length === 0 ? (
-          <Empty title={t('No email accounts yet')}>{t('Connect your own mailbox under Mail, or ask your administrator to share an email account with you.')}</Empty>
+          <Empty title={t('No email accounts yet')}>{t('Ask your administrator to share an email account with you.')}</Empty>
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
             {rows.map((a) => (
@@ -194,15 +192,13 @@ function MyAccounts() {
                   <div className="min-w-0">
                     <p className="truncate font-medium">
                       {a.name}
-                      {a.personal && <span className="ms-2 text-xs font-normal text-muted-foreground">{t('Your own mailbox')}</span>}
-                      {a.isDefault && !a.personal && <span className="ms-2 text-xs font-normal text-primary">{t('Default')}</span>}
+                      {a.isDefault && <span className="ms-2 text-xs font-normal text-primary">{t('Default')}</span>}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">{a.address}</p>
                   </div>
                   <HealthChip state={a.health} />
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                  <span className={a.canRead ? 'text-success' : 'text-muted-foreground'}>{a.canRead ? t('Can read') : t('Cannot read')}</span>
                   <span className={a.canSend ? 'text-success' : 'text-muted-foreground'}>{a.canSend ? t('Can send') : t('Cannot send')}</span>
                 </div>
                 <div className="mt-2">

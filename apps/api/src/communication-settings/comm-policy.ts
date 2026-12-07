@@ -84,7 +84,7 @@ export function canSee(v: Viewer, a: AccountWith): boolean {
   return false;
 }
 
-/** Permissions the caller holds on the account for using it (Mail). Super holds everything on shared accounts. */
+/** Permissions the caller holds on the account for using it. */
 export function usePermissions(v: Viewer, a: AccountWith): EmailPermission[] {
   if (a.status !== 'ACTIVE') return [];
   const mine = myAccess(v, a);
@@ -92,26 +92,19 @@ export function usePermissions(v: Viewer, a: AccountWith): EmailPermission[] {
   return [];
 }
 
-/** May the caller change this account (name, connections, status) and its SMTP or IMAP settings. */
-export function canManage(v: Viewer, a: AccountWith, what: 'account' | 'SMTP' | 'IMAP' = 'account'): boolean {
+/** May the caller change this account (name, connection, status) and its SMTP settings. */
+export function canManage(v: Viewer, a: AccountWith, what: 'account' | 'SMTP' = 'account'): boolean {
   if (v.isSuper) return true;
-  if (v.level === 'MANAGER' && managedHere(v, a) && !a.personalUserId) {
+  if (v.level === 'MANAGER' && managedHere(v, a)) {
     if (what === 'SMTP') return v.rights.has('manage_smtp');
-    if (what === 'IMAP') return v.rights.has('manage_imap');
-    return v.rights.has('connect_own') || v.rights.has('manage_smtp') || v.rights.has('manage_imap');
+    return v.rights.has('connect_own') || v.rights.has('manage_smtp');
   }
-  // An account's own owner may change their personal mailbox; anyone given manage_smtp / manage_imap on it may
-  // change that part.
-  const mine = myAccess(v, a);
-  if (what === 'SMTP' && mine?.permissions.includes('manage_smtp')) return true;
-  if (what === 'IMAP' && mine?.permissions.includes('manage_imap')) return true;
-  if (a.personalUserId === v.userId) return true;
-  return false;
+  // Anyone given manage_smtp on an account may change its sending settings.
+  return what === 'SMTP' && !!myAccess(v, a)?.permissions.includes('manage_smtp');
 }
 
 /** May the caller give people access to the account or allocate it to workspaces. */
 export function canAssign(v: Viewer, a: AccountWith): boolean {
-  if (a.personalUserId) return false; // a person's own mailbox stays theirs (ADR 0111)
   if (v.isSuper) return true;
   return v.level === 'MANAGER' && v.rights.has('assign_executives') && (managedHere(v, a) || allocatedHere(v, a));
 }
@@ -132,7 +125,6 @@ export function assertAccessChange(v: Viewer, a: AccountWith, target: { userId: 
     }
     const ceiling = new Set<EmailPermission>(managedHere(v, a) ? EMAIL_PERMISSIONS : normalisePermissions(myAccess(v, a)?.permissions ?? []));
     if (!v.rights.has('manage_smtp')) ceiling.delete('manage_smtp');
-    if (!v.rights.has('manage_imap')) ceiling.delete('manage_imap');
     const over = target.permissions.filter((p) => !ceiling.has(p));
     if (over.length) throw forbidden(`You cannot give permissions you do not hold: ${over.join(', ')}.`);
   }
@@ -142,12 +134,11 @@ export function assertAccessChange(v: Viewer, a: AccountWith, target: { userId: 
   }
 }
 
-/** May the caller see a connection (an SMTP or IMAP record) and may they change it. */
+/** May the caller see an SMTP connection and may they change it. */
 export function connectionRights(v: Viewer, c: EmailConnection, accounts: AccountWith[]): { see: boolean; manage: boolean } {
-  const using = accounts.filter((a) => a.smtpId === c.id || a.imapId === c.id);
+  const using = accounts.filter((a) => a.smtpId === c.id);
   if (v.isSuper) return { see: true, manage: true };
-  const kind = c.kind as 'SMTP' | 'IMAP';
-  const manage = using.some((a) => canManage(v, a, kind)) || (v.level === 'MANAGER' && !!c.workspaceNodeId && v.branch.has(c.workspaceNodeId) && v.rights.has(kind === 'SMTP' ? 'manage_smtp' : 'manage_imap'));
+  const manage = using.some((a) => canManage(v, a, 'SMTP')) || (v.level === 'MANAGER' && !!c.workspaceNodeId && v.branch.has(c.workspaceNodeId) && v.rights.has('manage_smtp'));
   const see = manage || using.some((a) => canSee(v, a)) || (v.level === 'MANAGER' && !!c.workspaceNodeId && v.branch.has(c.workspaceNodeId) && v.rights.size > 0);
   return { see, manage };
 }
