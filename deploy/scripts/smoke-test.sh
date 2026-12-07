@@ -16,7 +16,9 @@ check() { # check <label> <expected> <actual>
 }
 code() { curl "${curl_opts[@]}" -o /dev/null -w '%{http_code}' "$@" || echo 000; }
 
-check "http redirects to https"      308 "$(code "http://$domain/")"
+# Caddy answers 308, nginx usually 301: either is a redirect to HTTPS.
+redirect="$(code "http://$domain/")"; [ "$redirect" = 301 ] && redirect=308
+check "http redirects to https"      308 "$redirect"
 check "web /healthz"                 200 "$(code "https://$domain/healthz")"
 check "login page"                   200 "$(code "https://$domain/login")"
 check "pricing page"                 200 "$(code "https://$domain/pricing")"
@@ -26,5 +28,11 @@ for svc in mongo api worker web; do
   id="$(compose ps -q "$svc")"
   state="$( [ -n "$id" ] && docker inspect -f '{{.State.Health.Status}}' "$id" || echo missing)"
   check "container $svc healthy" healthy "$state"
+done
+# Any other container (SearXNG, Caddy) must be up, not restarting.
+for id in $(compose ps -aq); do
+  name="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id")"
+  case "$name" in mongo|api|worker|web|migrate|backup) continue ;; esac
+  check "container $name running" running "$(docker inspect -f '{{if .State.Restarting}}restarting{{else}}{{.State.Status}}{{end}}' "$id")"
 done
 [ "$fail" = 0 ] && echo "All checks passed." || { echo "Some checks failed: docker compose -f docker-compose.prod.yml logs --tail=100"; exit 1; }

@@ -41,12 +41,15 @@ Linux capabilities.
 | `scripts/operators.sh` | Lists operator logins; disables, re-enables or changes the role of one |
 | `scripts/backup.sh`, `scripts/restore.sh` | Database backup, restore and switch-over |
 | `scripts/update.sh` | Backup, pull new code, rebuild, set up the database, restart |
+| `scripts/rebuild.sh` | Pull, then rebuild and restart safely on any server: one image at a time, swap added if memory is short, works with your own compose file too |
 | `scripts/smoke-test.sh` | Checks the running install from the outside |
 
 ## 1. The server
 
 **Size.** 4 vCPU, 8 GB RAM, 40 GB SSD is comfortable for a few hundred users. 2 vCPU and 4 GB RAM runs it, but
-add 4 GB of swap (step 2) because building the web app needs about 3 GB of memory.
+building each image needs 2 to 3 GB of memory on top of what is already running. `scripts/install.sh`,
+`scripts/update.sh` and `scripts/rebuild.sh` build one image at a time and add swap on their own when memory + swap
+is under 6 GB (step 2 shows how to add it by hand).
 
 **You need before you start:**
 
@@ -148,10 +151,15 @@ from the server's settings file. You can then delete it from the file.
 ## 6. Build and start
 
 ```bash
-docker compose -f docker-compose.prod.yml up -d --build
+scripts/rebuild.sh --no-pull
 ```
 
-The first build takes 10 to 20 minutes. On the first start:
+This builds the images one at a time (adding swap first if the server is short of memory), starts everything, waits
+until every container is healthy and runs the smoke test. The first build takes 10 to 30 minutes.
+
+Avoid `docker compose -f docker-compose.prod.yml up -d --build` on a server with less than 8 GB of RAM: it builds
+the API and the web app at the same time, and together they run out of memory (`JavaScript heap out of memory`,
+`Killed` or `SIGABRT` in the build log). On the first start:
 
 1. MongoDB 7.0 starts as a one-member replica set (transactions need one) and creates three users on the `sampforce`
    database: `sampforce_app` (what the API and worker use: it can read and write documents but not drop or change indexes), `sampforce_admin` (creates
@@ -249,7 +257,11 @@ point-in-time recovery, use a managed MongoDB with continuous backups (such as A
 ```bash
 scripts/update.sh              # git checkout: backup, git pull, rebuild, migrate, restart, smoke test
 scripts/update.sh --no-pull    # after unpacking a new release zip over /opt/sampforce
+scripts/rebuild.sh             # the same without the backup; also for a server started from its own compose file
 ```
+
+Both find the compose file SampForce is running from, even one of your own with another project name, and rebuild
+and restart those containers. To pick the file by hand: `SAMPFORCE_COMPOSE_FILE=/path/to/compose.yml scripts/rebuild.sh`.
 
 Database set-up runs before the new API starts. If it fails, `up` stops and the running containers keep serving; read
 `docker compose -f docker-compose.prod.yml logs migrate`.
@@ -318,7 +330,9 @@ runs every 30 seconds.
 | `api` keeps restarting, logs `Invalid API environment configuration` | A value in `sampforce.env` is malformed or empty. Comment the line out instead of leaving `KEY=` |
 | `migrate` exited with an error | `docker compose -f docker-compose.prod.yml logs migrate`. The previous version keeps serving |
 | A container keeps restarting and `docker inspect <name> --format '{{.State.OOMKilled}}'` says `true` | It reached its memory limit. Raise that container's limit in `.env` (Memory, section 11) and run `docker compose -f docker-compose.prod.yml up -d` |
-| Build stops with `Killed` or `JavaScript heap out of memory` | Not enough RAM: add swap (step 2) and run the build again |
+| Build stops with `Killed`, `JavaScript heap out of memory` or `SIGABRT`, often after `Checking validity of types` | Two causes, both handled by `scripts/rebuild.sh`. (1) The code on the server is older than the build fix (the web build log shows `pnpm --filter @dealflow/web... build` instead of `build:image`): `git pull`. (2) Images built at the same time with `up -d --build` on a small server: build one at a time with `scripts/rebuild.sh`, which also adds swap |
+| "Too many redirects", or sign-in goes straight back to the login page | A proxy in front of SampForce sends plain HTTP on to Caddy (which redirects to HTTPS, forever), or does not pass `X-Forwarded-Proto: https`, so the secure sign-in cookies are dropped. With your own nginx, follow "Behind your own nginx" below; with Cloudflare, set SSL/TLS to **Full (strict)**, never Flexible. Then clear the site's cookies in the browser once |
+| `413 Request Entity Too Large` when sending an email with attachments or importing a file | Your own nginx allows 1 MB by default: `client_max_body_size 30m;` (already in `nginx/sampforce.conf`) |
 | `Authentication failed` in the api, worker or migrate logs | `.env` was regenerated after the first start. Restore the original `.env`, or change the user's password (above) |
 | `mongo` stays unhealthy, logs mention the key file | `mongo/keyfile` is missing or was changed. Restore it with `.env`; `scripts/generate-secrets.sh` writes it only once |
 | Password-reset emails do not arrive | Add SMTP in the operator console under Providers and press Test connection |
@@ -330,10 +344,37 @@ runs every 30 seconds.
 | Team chat says "Live (compatibility mode)" | Chat works, but a gateway in front of SampForce (your own nginx, for example) does not pass WebSockets on, so the browser checks for news with held requests instead. To get the faster WebSocket, add these lines to the nginx `location` that serves SampForce (both `/api/` and `/` if you split them): `proxy_http_version 1.1;`, `proxy_set_header Upgrade $http_upgrade;`, `proxy_set_header Connection $connection_upgrade;`, `proxy_read_timeout 3600s;`, and once in the `http` block `map $http_upgrade $connection_upgrade { default upgrade; '' close; }`. Then `nginx -s reload`. The bundled Caddy needs nothing |
 | Team chat stays on "Connecting…" | The gateway refuses or rewrites requests to `/api/v1/chat/`. Check that the site's address (with `https://`) is in `WEB_ORIGINS`: chat refuses pages from any other address |
 
+## Behind your own nginx
+
+Use this only when nginx (or another proxy) on the server already owns ports 80 and 443. Otherwise the bundled Caddy
+does everything, including the certificate.
+
+1. Add `COMPOSE_EXTRA_FILE=docker-compose.behind-nginx.yml` to `deploy/.env`. Every script then turns Caddy off
+   and publishes the API on `127.0.0.1:4000` and the web app on `127.0.0.1:3000`, reachable from this server only.
+2. Copy `nginx/sampforce.conf` to `/etc/nginx/sites-available/`, replace `crm.example.com`, get a certificate
+   (`sudo certbot --nginx -d crm.example.com`), enable the site and `sudo nginx -t && sudo systemctl reload nginx`.
+3. `scripts/rebuild.sh --no-pull` (or `docker compose -f docker-compose.prod.yml -f docker-compose.behind-nginx.yml up -d`).
+
+The file explains each setting. The ones that matter most: `X-Forwarded-Proto https` (without it sign-in loops),
+the WebSocket `Upgrade` headers (live chat), `client_max_body_size 30m` (attachments) and never pointing nginx at
+Caddy's port 80 (a redirect loop).
+
 ## 13. What has and has not been tested
 
-Tested in a sandbox with this exact compose file, on MongoDB 7.0 (last full run 10 November 2026, installed from
-`sampforce-selfhost.zip` by following steps 5 to 9 as a non-root user):
+Last full run 6 December 2026, in a sandbox, from this folder:
+
+- `scripts/install.sh` on empty volumes: images built one at a time, every container healthy (SearXNG included),
+  smoke test passed, super admin created; then in a browser through Caddy over HTTPS: sign-up, sign-in and sign-out,
+  ten main pages, creating a company, team chat live over its WebSocket, and the operator console;
+- `scripts/update.sh --no-pull`: backup written, images rebuilt, API, worker and web restarted on the new images,
+  data kept, smoke test passed;
+- behind nginx (`docker-compose.behind-nginx.yml` + `nginx/sampforce.conf`): the same browser checks, live chat,
+  and a 5 MB request passing the size limit;
+- `scripts/rebuild.sh` on a server started from its own compose file (project `sampforce`, an nginx container
+  `samp-force` in front): it found that file, rebuilt and restarted those containers, and reloaded nginx;
+- swap being added when memory + swap is short, and the stop with clear steps when the code is older than the fix.
+
+Earlier runs (10 November 2026, installed from `sampforce-selfhost.zip` as a non-root user) also covered:
 
 - a fresh start from empty volumes, with every container healthy under the hardened settings;
 - HTTPS through Caddy (with a local certificate, because a sandbox cannot get a Let's Encrypt one) and the HTTP to
@@ -347,5 +388,5 @@ Tested in a sandbox with this exact compose file, on MongoDB 7.0 (last full run 
 - a full `down` / `up` keeping all data.
 
 Not tested: a real Let's Encrypt certificate, a real Ubuntu VM, the `apt-get` step inside the images (the
-sandbox cannot reach Debian mirrors, so the images were built there without it) and `scripts/update.sh` end to end. Treat your first install as the acceptance test and run
+sandbox cannot reach Debian mirrors, so the images were built there without it) and building on a real 4 GB server (the build's memory was measured at about 2.5 GB per image). Treat your first install as the acceptance test and run
 `scripts/smoke-test.sh` and a restore drill on it.

@@ -1,0 +1,15 @@
+# Only for a server where nginx (or another reverse proxy) already owns ports 80 and 443 and serves HTTPS itself.
+# It turns the bundled Caddy off and publishes the API and the web app on this server's loopback address only, for
+# nginx to reach (see nginx/sampforce.conf and SERVER_SETUP.md "Behind your own nginx"). Add it after the main file:
+#
+#   docker compose -f docker-compose.prod.yml -f docker-compose.behind-nginx.yml up -d
+#
+# or put COMPOSE_EXTRA_FILE=docker-compose.behind-nginx.yml in .env, and the scripts add it for you.
+services:
+  api:
+    ports: ['127.0.0.1:4000:4000']
+  web:
+    ports: ['127.0.0.1:3000:3000']
+  caddy:
+    # A profile nobody starts: Caddy stays off.
+    profiles: [caddy-off]

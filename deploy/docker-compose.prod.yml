@@ -1,7 +1,10 @@
 # SampForce on one Linux server with Docker Compose. See deploy/SERVER_SETUP.md.
 #
 #   cd deploy
-#   docker compose -f docker-compose.prod.yml up -d --build
+#   scripts/install.sh crm.company.com admin@company.com "Admin Name"   (first time)
+#   scripts/rebuild.sh                                                   (later: pull, rebuild, restart)
+# Both build one image at a time and add swap on a small server. `up -d --build` builds every image at once, which
+# needs 6 GB or more of memory + swap.
 #
 # Two settings files sit next to this one (both created by scripts/generate-secrets.sh):
 #   .env          the database passwords and DOMAIN, generated or filled in by the script
@@ -98,7 +101,7 @@ services:
   migrate:
     <<: *hardened
     image: ${SAMPFORCE_MIGRATE_IMAGE:-sampforce-migrate:local}
-    build: { context: .., dockerfile: apps/api/Dockerfile, target: migrate }
+    build: { context: .., dockerfile: apps/api/Dockerfile, target: migrate, args: { BUILD_NODE_HEAP_MB: '${BUILD_NODE_HEAP_MB:-3072}' } }
     restart: 'no'
     user: '1000:1000'
     environment:
@@ -110,7 +113,7 @@ services:
   api:
     <<: *hardened
     image: ${SAMPFORCE_API_IMAGE:-sampforce-api:local}
-    build: { context: .., dockerfile: apps/api/Dockerfile }
+    build: { context: .., dockerfile: apps/api/Dockerfile, args: { BUILD_NODE_HEAP_MB: '${BUILD_NODE_HEAP_MB:-3072}' } }
     user: '1000:1000'
     env_file: [sampforce.env]
     environment: *app-env
@@ -150,7 +153,7 @@ services:
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
-      args: { API_INTERNAL_URL: http://api:4000 }
+      args: { API_INTERNAL_URL: http://api:4000, BUILD_NODE_HEAP_MB: '${BUILD_NODE_HEAP_MB:-3072}' }
     user: '1000:1000'
     tmpfs: ['/tmp:size=64m', '/app/apps/web/.next/cache:size=256m']
     mem_limit: ${WEB_MEMORY_LIMIT:-768m}
@@ -177,6 +180,9 @@ services:
     security_opt: ['no-new-privileges:true']
     environment:
       SEARXNG_BASE_URL: http://searxng:8080/
+      # The image listens on [::] by default, which stops it with "Address family not supported by protocol" (restarting
+      # forever) on servers where IPv6 is switched off. Only the API and the worker reach it, over Docker's IPv4 network.
+      GRANIAN_HOST: 0.0.0.0
       # Falls back to a value from the database password on servers set up before this line existed.
       SEARXNG_SECRET: ${SEARXNG_SECRET:-${SAMPFORCE_APP_PASSWORD}}
     volumes:

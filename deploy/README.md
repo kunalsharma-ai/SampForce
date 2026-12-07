@@ -65,8 +65,9 @@ cd deploy
 # 5. Secrets and settings (writes .env, sampforce.env and mongo/keyfile). Save .env in a password manager.
 scripts/generate-secrets.sh crm.company.com admin@company.com
 
-# 6. Build and start (10 to 20 minutes the first time)
-docker compose -f docker-compose.prod.yml up -d --build
+# 6. Build and start (10 to 30 minutes the first time). Builds one image at a time and adds swap on a small
+#    server; do not use "up -d --build", which builds everything at once and runs out of memory under 8 GB.
+scripts/rebuild.sh --no-pull
 
 # 7. Check it from the outside
 scripts/smoke-test.sh
@@ -101,6 +102,8 @@ private and encrypted.** Rotate it with `scripts/rotate-encryption-key.sh`.
 | Rotate the encryption key | `scripts/rotate-encryption-key.sh` (nobody is signed out) |
 | Rotate the session signing secrets | `scripts/rotate-signing-secrets.sh` (everyone refreshes once; operators sign in again) |
 | Update to a new version | `scripts/update.sh` (git checkout) or unpack the new zip and run `scripts/update.sh --no-pull` |
+| Build failed or ran out of memory, or SampForce runs from your own compose file | `scripts/rebuild.sh` (pulls, checks the code is new enough, adds swap if needed, builds one image at a time, restarts, checks) |
+| nginx already on the server | `COMPOSE_EXTRA_FILE=docker-compose.behind-nginx.yml` in `.env` and `nginx/sampforce.conf` (SERVER_SETUP.md "Behind your own nginx") |
 | Logs | `docker compose -f docker-compose.prod.yml logs -f --tail=100 api worker` |
 | Never | `docker compose down -v` (deletes the database volume) |
 

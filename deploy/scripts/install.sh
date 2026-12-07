@@ -27,8 +27,14 @@ else
   "$DEPLOY_DIR/scripts/generate-secrets.sh" "$domain" "$email"
 fi
 
-echo "Building and starting SampForce (10 to 20 minutes the first time)..."
-compose up -d --build
+require_current_code
+ensure_swap
+echo "Building SampForce, one image at a time (10 to 30 minutes the first time)..."
+build_images
+echo "Starting SampForce..."
+compose up -d
+recreate_stale
+reload_nginx_gateways
 
 echo "Waiting for the API and the worker to be healthy..."
 for i in $(seq 1 90); do
