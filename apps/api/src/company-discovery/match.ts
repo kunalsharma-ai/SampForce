@@ -96,6 +96,8 @@ export function sizeBand(count: number): CompanySize {
   return COMPANY_SIZES[COMPANY_SIZES.length - 1]!;
 }
 
+const REGISTERS = new Set<DiscoverySource>(['wikidata', 'gleif', 'osm']);
+
 /** Applies every rule. `countries` is allowedCountries() of the profile. */
 export function judge(f: Found, p: ProfileFilters, countries: Set<string> | null): MatchResult {
   const text = norm(`${f.name} ${f.text}`);
@@ -107,8 +109,12 @@ export function judge(f: Found, p: ProfileFilters, countries: Set<string> | null
   const audiences = (p.audiences ?? []).filter((a) => audienceWords(a).some((w) => has(text, w)));
   const matched = [...new Set([...industries, ...services, ...audiences, ...keywords])];
   if (p.industries.length && !industries.length) return { ok: false, matched, reason: 'no_industry' };
-  if (p.services.length && !services.length) return { ok: false, matched, reason: 'no_service' };
-  if (p.audiences?.length && !audiences.length) return { ok: false, matched, reason: 'no_audience' };
+  // A register's one-line entry ("British market research company") names the industry but almost never the services
+  // or who the company serves: like a size it does not give, that missing fact never removes a company whose industry
+  // matched. Web pages describe services, so there they must match.
+  const brief = REGISTERS.has(f.source) && industries.length > 0;
+  if (p.services.length && !services.length && !brief) return { ok: false, matched, reason: 'no_service' };
+  if (p.audiences?.length && !audiences.length && !brief) return { ok: false, matched, reason: 'no_audience' };
   if (p.includeKeywords.length && !keywords.length) return { ok: false, matched, reason: 'no_keyword' };
   if (p.requireWebsite && !f.website) return { ok: false, matched, reason: 'website' };
   if (countries && f.country && !countries.has(f.country)) return { ok: false, matched, reason: 'place' };

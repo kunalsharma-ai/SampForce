@@ -35,6 +35,7 @@ import {
   type DiscoverySettingsView,
   type DiscoverySource,
   type DiscoverySourceTest,
+  type DiscoverySourceTestInput,
   type DiscoveryUsage,
 } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
@@ -46,7 +47,7 @@ import { CompaniesService } from '../crm/companies.service';
 import { inSuperWorkspace } from '../crm/super-workspace';
 import { allowedCountries, type Found, judge, scoreOf, sizeBand } from './match';
 import { discoveryNet, type DiscoveryNet, SourceError } from './net';
-import { buildPlan, type PlanItem, runItem, type SourceConfig, sourceReady, stepCost } from './sources';
+import { buildPlan, PLAN_VERSION_KEY, type PlanItem, runItem, type SourceConfig, sourceReady, stepCost } from './sources';
 
 /*
  * Company Discovery (ADR 0119): saved profiles, the backlog of found companies, searching the free sources, converting
@@ -168,7 +169,8 @@ export class CompanyDiscoveryService {
       converted: converted!,
       dismissed: dismissed!,
       lastSearchAt: r.lastSearchAt?.toISOString() ?? null,
-      exhausted: r.exhausted,
+      // Profiles searched with an older plan have new searches waiting.
+      exhausted: r.exhausted && !!((r.cursor ?? {}) as Cursor)[PLAN_VERSION_KEY],
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
     };
@@ -273,10 +275,33 @@ export class CompanyDiscoveryService {
     }
     const own = row?.searxngUrl ?? null;
     return {
-      cfg: { searxngUrl: own ?? this.env.SEARXNG_URL ?? null, searxngTrusted: !own && !!this.env.SEARXNG_URL, googleKey, googleCx: row?.googleCx ?? null },
+      cfg: { searxngUrl: own ?? this.env.SEARXNG_URL ?? null, searxngTrusted: own ? this.ownSearxng(own) : !!this.env.SEARXNG_URL, googleKey, googleCx: row?.googleCx ?? null },
       limits,
       companiesPerDay: Math.min(DISCOVERY_DAILY_COMPANIES.max, Math.max(DISCOVERY_DAILY_COMPANIES.min, row?.companiesPerDay ?? DISCOVERY_DAILY_COMPANIES.default)),
     };
+  }
+
+  /**
+   * Whether a typed SearXNG address is the server's own SearXNG, which lives on the private network next to SampForce:
+   * the host of SEARXNG_URL, or the "searxng" service of the deploy package. Any other private address stays refused,
+   * so no organisation can make the server call into its network.
+   */
+  ownSearxng(url: string): boolean {
+    let host: string;
+    try {
+      host = new URL(url).hostname.toLowerCase();
+    } catch {
+      return false;
+    }
+    const hosts = new Set(['searxng']);
+    if (this.env.SEARXNG_URL) {
+      try {
+        hosts.add(new URL(this.env.SEARXNG_URL).hostname.toLowerCase());
+      } catch {
+        /* not a URL: only the default name */
+      }
+    }
+    return hosts.has(host);
   }
 
   private async usageIn(tx: TenantTx, ctx: Ctx, eff: ReturnType<CompanyDiscoveryService['effective']>, enabled: DiscoverySource[] = [...DISCOVERY_SOURCES]): Promise<DiscoveryUsage> {
@@ -349,11 +374,19 @@ export class CompanyDiscoveryService {
   }
 
   /** One small search through a source, to show whether it is set up right. Counts against its daily limit. */
-  async testSource(auth: AuthContext, source: DiscoverySource): Promise<DiscoverySourceTest> {
+  async testSource(auth: AuthContext, input: DiscoverySourceTestInput): Promise<DiscoverySourceTest> {
+    const { source } = input;
     const eff = await this.prisma.run(this.ctx(auth), async (tx) => {
       if (!(await this.mayManage(tx, auth))) throw new ForbiddenException({ code: 'SUPER_WORKSPACE_ONLY', message: 'Discovery settings are changed by your organisation’s Super Workspace admin.' });
       return this.effective(await this.settingsRow(tx, auth.tenantId));
     });
+    // What is typed in the box is tested, saved or not; an empty box tests what is saved (or the server's own SearXNG).
+    const typedUrl = input.searxngUrl?.trim().replace(/\/+$/, '');
+    if (source === 'searxng' && typedUrl) eff.cfg = { ...eff.cfg, searxngUrl: typedUrl, searxngTrusted: this.ownSearxng(typedUrl) };
+    if (source === 'google') {
+      if (input.googleApiKey?.trim()) eff.cfg = { ...eff.cfg, googleKey: input.googleApiKey.trim() };
+      if (input.googleCx?.trim()) eff.cfg = { ...eff.cfg, googleCx: input.googleCx.trim() };
+    }
     if (!sourceReady(source, eff.cfg)) return { source, ok: false, message: source === 'google' ? 'Add the Google key and search engine ID first.' : 'Add the SearXNG address first.', results: 0 };
     const item: PlanItem = { key: 'test', source, term: 'market research', context: null, place: source === 'osm' ? { kind: 'city', label: 'London', country: 'GB' } : source === 'gleif' ? { kind: 'country', label: 'United Kingdom', country: 'GB' } : { kind: 'any', label: '', country: null } };
     try {
@@ -539,11 +572,14 @@ export class CompanyDiscoveryService {
     if (remaining <= 0) return finish('daily_companies', null, profile.exhausted);
     want = Math.min(want, remaining);
     const plan = buildPlan(profile, enabled);
-    const cursor: Cursor = { ...((profile.cursor ?? {}) as Cursor) };
+    const saved = (profile.cursor ?? {}) as Cursor;
+    // Searches of an older plan are started again: the new plan asks other questions.
+    const cursor: Cursor = saved[PLAN_VERSION_KEY] ? { ...saved } : { [PLAN_VERSION_KEY]: { next: 0, done: true } };
     const countries = allowedCountries(profile);
     const failed = new Set<DiscoverySource>();
     let limited = false;
     let timedOut = false;
+    let deferred = false;
     // Each pass asks every unfinished search for one more page, so one search mixes terms, places and sources.
     for (let pass = 0; pass < 20 && added < want && !timedOut; pass++) {
       let stepped = false;
@@ -555,6 +591,11 @@ export class CompanyDiscoveryService {
         }
         const at = cursor[item.key] ?? { next: 0, done: false };
         if (at.done || failed.has(item.source)) continue;
+        // The map can take up to 30 seconds to answer; it waits for the next search rather than overrun this one.
+        if (item.source === 'osm' && budgetMs - (Date.now() - started) < 20_000) {
+          deferred = true;
+          continue;
+        }
         const cost = stepCost(item.source);
         if (left[item.source] < cost) {
           limited = true;
@@ -592,7 +633,7 @@ export class CompanyDiscoveryService {
       if (!stepped) break;
     }
     const allDone = plan.every((i) => cursor[i.key]?.done);
-    const stop: DiscoverySearchResult['stop'] = added >= want ? (want < DISCOVERY_PAGE && remaining <= want ? 'daily_companies' : 'enough') : timedOut ? 'time' : allDone ? 'exhausted' : limited ? 'daily_sources' : errors.length ? 'errors' : 'exhausted';
+    const stop: DiscoverySearchResult['stop'] = added >= want ? (want < DISCOVERY_PAGE && remaining <= want ? 'daily_companies' : 'enough') : timedOut || deferred ? 'time' : allDone ? 'exhausted' : limited ? 'daily_sources' : errors.length ? 'errors' : 'exhausted';
     return finish(stop, cursor, allDone);
   }
 

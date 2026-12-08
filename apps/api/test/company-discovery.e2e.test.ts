@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { API_ENV, type ApiEnv } from '../src/common/env';
 import { CompanyDiscoveryService } from '../src/company-discovery/company-discovery.service';
 import { isCompanySite, judge, looksLikeListPage, nameFromTitle, registrableDomain } from '../src/company-discovery/match';
-import { discoveryNet } from '../src/company-discovery/net';
+import { discoveryNet, SourceError } from '../src/company-discovery/net';
+import { buildPlan, runItem } from '../src/company-discovery/sources';
 import { type DiscoveryFixture, SEARXNG_TEST_URL, startDiscoveryFixture } from './fixtures/discovery-fixture';
 import { api, asTenant, inviteMember, registerUser, startApp, type TestUser } from './helpers';
 
@@ -165,6 +166,17 @@ describe('company discovery', () => {
     expect(JSON.stringify(withKey)).not.toContain('AIzaTestKey-discovery-0001');
     expect(((await http.post(`${base}/settings/test`, { source: 'google' }).expect(200)).body as { ok: boolean }).ok).toBe(true);
     expect(((await http.post(`${base}/settings/test`, { source: 'searxng' }).expect(200)).body as { ok: boolean }).ok).toBe(true);
+    // Test checks what is typed in the box, saved or not: a wrong address fails, the right one passes, nothing is saved.
+    const typedBad = (await http.post(`${base}/settings/test`, { source: 'searxng', searxngUrl: 'https://nowhere.discovery.test' }).expect(200)).body as { ok: boolean; message: string };
+    expect(typedBad.ok).toBe(false);
+    expect(typedBad.message).not.toBe('Add the SearXNG address first.');
+    expect(((await http.post(`${base}/settings/test`, { source: 'searxng', searxngUrl: SEARXNG_TEST_URL }).expect(200)).body as { ok: boolean }).ok).toBe(true);
+    expect(((await http.get(`${base}/settings`).expect(200)).body as DiscoverySettingsView).searxngUrl).toBeNull();
+    // The SearXNG next to SampForce is on the private network; other private addresses stay refused.
+    expect(service.ownSearxng('http://searxng:8080')).toBe(true);
+    expect(service.ownSearxng(`${SEARXNG_TEST_URL}/`)).toBe(true);
+    expect(service.ownSearxng('http://10.0.0.5:8080')).toBe(false);
+    expect(service.ownSearxng('not a url')).toBe(false);
     // A daily limit of 0 stops a source.
     await http.put(`${base}/settings`, { limits: { searxng: 0 } }).expect(200);
     const stopped = (await http.post(`${base}/settings/test`, { source: 'searxng' }).expect(200)).body as { ok: boolean };
@@ -209,6 +221,15 @@ describe('company discovery', () => {
     expect((a.body as DiscoverySearchResult).feed.cards.map((c) => c.id).sort()).toEqual((b.body as DiscoverySearchResult).feed.cards.map((c) => c.id).sort());
   });
 
+  it('searches again a profile marked "all searches run" under the older plan', async () => {
+    const p6 = (await http.post(`${base}/profiles`, { ...profileBody, name: 'Old plan' }).expect(201)).body as DiscoveryProfileRow;
+    await asTenant(owner.tenantId, (tx) => tx.discoveryProfile.update({ where: { id: p6.id }, data: { exhausted: true, cursor: { 'wikidata|healthcare||country:india': { next: 0, done: true } } } }));
+    const feed = (await http.get(`${base}/profiles/${p6.id}/feed`).expect(200)).body as DiscoveryFeed;
+    expect(feed.profile.exhausted).toBe(false);
+    const res = (await http.post(`${base}/profiles/${p6.id}/search`, {}).expect(200)).body as DiscoverySearchResult;
+    expect(res.queries.wikidata).toBeGreaterThan(0);
+  });
+
   it('deletes a profile', async () => {
     const p4 = (await http.post(`${base}/profiles`, { ...profileBody, name: 'To delete' }).expect(201)).body as DiscoveryProfileRow;
     await http.del(`${base}/profiles/${p4.id}`).expect(204);
@@ -227,6 +248,48 @@ describe('company discovery rules', () => {
     expect(judge(found({ description: 'Healthcare logistics and market research' }), filters, new Set(['IN'])).ok).toBe(false);
     expect(judge(found({ description: 'Healthcare market research', country: 'GB' }), filters, new Set(['IN'])).ok).toBe(false);
     expect(judge(found({ description: 'Healthcare market research', website: null, domain: null }), filters, null).ok).toBe(false);
+  });
+
+  it('keeps a register company whose one-line entry names the industry but not the services; web pages must name a service', () => {
+    const p = { ...filters, industries: ['Market Research'], services: ['Quantitative Research', 'Online Surveys'], countries: ['GB', 'US'], excludeKeywords: [] };
+    const allowed = new Set(['GB', 'US']);
+    const entry = { description: 'British market research company', country: 'GB' };
+    expect(judge(found({ ...entry, source: 'wikidata' }), p, allowed).ok).toBe(true);
+    expect(judge(found({ ...entry, source: 'searxng' }), p, allowed)).toMatchObject({ ok: false, reason: 'no_service' });
+    expect(judge(found({ ...entry, source: 'searxng', description: 'Market research agency running online surveys' }), p, allowed).ok).toBe(true);
+    // The industry still has to match, and audiences are relaxed the same way.
+    expect(judge(found({ source: 'wikidata', description: 'British steel company', country: 'GB' }), p, allowed).ok).toBe(false);
+    expect(judge(found({ ...entry, source: 'wikidata' }), { ...p, audiences: ['Patients'] }, allowed).ok).toBe(true);
+  });
+
+  it('asks registers about the industry, the map about main cities of a country, and web search about services', () => {
+    const profile = { industries: ['Market Research'], services: ['Quantitative Research', 'Online Surveys'], includeKeywords: [], countries: ['GB', 'US'], regions: [], states: [], cities: [], requireWebsite: true };
+    const plan = buildPlan(profile, ['wikidata', 'gleif', 'osm', 'searxng']);
+    const terms = (src: string) => [...new Set(plan.filter((i) => i.source === src).map((i) => i.term.toLowerCase()))];
+    expect(terms('wikidata').slice(0, 2)).toEqual(['market research', 'marketing research']);
+    expect(terms('wikidata')).toEqual(expect.arrayContaining(['quantitative research', 'online surveys']));
+    expect(terms('searxng')).toEqual(['quantitative research', 'online surveys']);
+    expect(plan.find((i) => i.source === 'searxng')?.context).toBe('Market Research');
+    // The very first searches are the industry, in each country, before any service.
+    expect(plan.slice(0, 3).map((i) => `${i.source}:${i.term}:${i.place.label}`)).toEqual(['wikidata:Market Research:United Kingdom', 'searxng:Quantitative Research:United Kingdom', 'osm:Market Research:London']);
+    const osmPlaces = [...new Set(plan.filter((i) => i.source === 'osm').map((i) => i.place.label))];
+    expect(osmPlaces).toEqual(expect.arrayContaining(['London', 'Manchester', 'New York', 'Chicago']));
+    expect(osmPlaces).not.toContain('United Kingdom');
+    // GLEIF holds no websites: only used when companies without one are allowed.
+    expect(plan.some((i) => i.source === 'gleif')).toBe(false);
+    expect(buildPlan({ ...profile, requireWebsite: false }, ['gleif']).map((i) => i.place.country)).toEqual(expect.arrayContaining(['GB', 'US']));
+  });
+
+  it('reports a Wikidata refusal as an error, not as "nothing found"', async () => {
+    const item = buildPlan({ industries: ['Market Research'], services: [], includeKeywords: [], countries: ['GB'], regions: [], states: [], cities: [], requireWebsite: true }, ['wikidata'])[0]!;
+    const cfg = { searxngUrl: null, searxngTrusted: false, googleKey: null, googleCx: null };
+    const refusing = { json: async () => ({ error: { code: 'cirrussearch-too-busy-error', info: 'Search is currently too busy.' } }) };
+    await expect(runItem(refusing, cfg, item, 0, [])).rejects.toBeInstanceOf(SourceError);
+    await expect(runItem(refusing, cfg, item, 0, [])).rejects.toThrow('Search is currently too busy.');
+    const busy = { json: async () => ({ error: { code: 'maxlag', info: 'Waiting for a database server' } }) };
+    await expect(runItem(busy, cfg, item, 0, [])).rejects.toThrow('slow down');
+    const empty = { json: async () => ({ batchcomplete: '', query: { search: [] } }) };
+    await expect(runItem(empty, cfg, item, 0, [])).resolves.toEqual({ found: [], next: null });
   });
 
   it('offers a full ready-made list of industries, A to Z, each with its own words', () => {

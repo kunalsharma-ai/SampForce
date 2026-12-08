@@ -1,4 +1,4 @@
-import { type DiscoverySource, regionCountries } from '@dealflow/types';
+import { DISCOVERY_CITIES, type DiscoverySource, regionCountries } from '@dealflow/types';
 import { countryOfDomain, type Found, industryWords, isCompanySite, looksLikeListPage, nameFromTitle, registrableDomain } from './match';
 import { type DiscoveryNet, SourceError } from './net';
 
@@ -62,31 +62,70 @@ export function placesOf(p: { countries: string[]; regions: string[]; states: st
   return [{ kind: 'any', label: '', country: null }];
 }
 
+/** Sources whose entries are short (a one-line description, a legal name, map tags): they rarely name services. */
+export const REGISTER_SOURCES: readonly DiscoverySource[] = ['wikidata', 'gleif', 'osm'];
+/** Cities of a country OpenStreetMap is asked about when a profile names only the country. */
+const OSM_CITIES_PER_COUNTRY = 5;
+/** Changing how plans are built starts every profile's searches again, so old "all done" marks do not hide new searches. */
+export const PLAN_VERSION_KEY = '#plan-v2';
+
 /**
  * Every search a profile allows, in the order they run: each term in each place, asked of each source in turn, so one
- * search mixes sources. Services are searched with the first industry; with no services, the industries; else the
- * keywords.
+ * search mixes sources.
+ *
+ * Web search is asked about services (with the first industry), then the other industries; with no services, the
+ * industries; else the keywords. Registers (Wikidata, GLEIF, OpenStreetMap) describe a company in a line, which names
+ * its industry but almost never its services, so they are asked about the industries and their common phrasings first,
+ * then the services.
  */
 export function buildPlan(p: { industries: string[]; services: string[]; includeKeywords: string[]; countries: string[]; regions: string[]; states: string[]; cities: string[]; requireWebsite: boolean }, sources: DiscoverySource[]): PlanItem[] {
-  const terms: { term: string; context: string | null }[] = p.services.length
-    ? p.services.map((s) => ({ term: s.replace(/\s*\([^)]*\)\s*/g, ' ').trim(), context: p.industries[0] ?? null }))
+  const cleanService = (s: string) => s.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+  const webTerms: { term: string; context: string | null }[] = p.services.length
+    ? p.services.map((s) => ({ term: cleanService(s), context: p.industries[0] ?? null }))
     : p.industries.length
       ? p.industries.map((i) => ({ term: i, context: null }))
       : p.includeKeywords.map((k) => ({ term: k, context: null }));
   // With services and several industries, each further industry is searched too, so none is left out.
-  if (p.services.length) for (const i of p.industries.slice(1)) terms.push({ term: i, context: null });
+  if (p.services.length) for (const i of p.industries.slice(1)) webTerms.push({ term: i, context: null });
+  const registerTerms: { term: string; context: string | null }[] = [];
+  const seen = new Set<string>();
+  const addRegister = (term: string) => {
+    const k = term.toLowerCase().trim();
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    registerTerms.push({ term, context: null });
+  };
+  for (const i of p.industries) {
+    addRegister(i);
+    // "Market Research" is also written "marketing research" or "research agency"; single words are too loose to search.
+    for (const w of industryWords(i).filter((x) => x.includes(' ')).slice(0, 3)) addRegister(w);
+  }
+  for (const s of p.services) addRegister(cleanService(s));
+  if (!p.industries.length && !p.services.length) for (const k of p.includeKeywords) addRegister(k);
+
   const places = placesOf(p);
   const order: DiscoverySource[] = ['wikidata', 'searxng', 'google', 'osm', 'gleif'];
   const items: PlanItem[] = [];
-  for (const t of terms) {
+  const push = (source: DiscoverySource, t: { term: string; context: string | null }, place: Place) =>
+    items.push({ key: `${source}|${t.term}|${t.context ?? ''}|${place.kind}:${place.label}`.toLowerCase(), source, term: t.term, context: t.context, place });
+  const longest = Math.max(webTerms.length, registerTerms.length);
+  for (let n = 0; n < longest; n++) {
     for (const place of places) {
       for (const source of order) {
         if (!sources.includes(source)) continue;
-        // OpenStreetMap is searched only inside a city or state: a whole country is too large to ask about.
-        if (source === 'osm' && place.kind !== 'city' && place.kind !== 'state') continue;
+        const t = (REGISTER_SOURCES.includes(source) ? registerTerms : webTerms)[n];
+        if (!t) continue;
+        if (source === 'osm') {
+          // A whole country is too large to ask the map about, so its main cities are asked instead.
+          if (place.kind === 'city' || place.kind === 'state') push(source, t, place);
+          else if (place.kind === 'country' && place.country) {
+            for (const city of (DISCOVERY_CITIES[place.country] ?? []).slice(0, OSM_CITIES_PER_COUNTRY)) push(source, t, { kind: 'city', label: city, country: place.country });
+          }
+          continue;
+        }
         // GLEIF has no websites, and needs a country.
         if (source === 'gleif' && (p.requireWebsite || place.kind !== 'country')) continue;
-        items.push({ key: `${source}|${t.term}|${t.context ?? ''}|${place.kind}:${place.label}`.toLowerCase(), source, term: t.term, context: t.context, place });
+        push(source, t, place);
       }
     }
   }
@@ -135,6 +174,16 @@ async function countryItem(net: DiscoveryNet, code: string): Promise<string | nu
   return id;
 }
 
+/** Wikidata answers a refused or broken request with status 200 and an "error" object: that is a failure, not "nothing found". */
+export function wikidataError(r: unknown): void {
+  const err = (r as Json | null)?.error as Json | undefined;
+  if (!err) return;
+  const code = typeof err.code === 'string' ? err.code : '';
+  if (code === 'maxlag' || code === 'ratelimited') throw new SourceError('Wikidata is busy and asked to slow down. Try again later.');
+  const info = typeof err.info === 'string' ? err.info.slice(0, 200) : 'unknown error';
+  throw new SourceError(`Wikidata refused the search: ${info}`);
+}
+
 async function placeItems(net: DiscoveryNet, name: string): Promise<string[]> {
   const k = name.toLowerCase();
   if (cityItems.has(k)) return cityItems.get(k)!;
@@ -153,6 +202,7 @@ async function entities(net: DiscoveryNet, ids: string[], props: string): Promis
   const out = new Map<string, Entity>();
   for (let i = 0; i < ids.length; i += 50) {
     const r = (await net.json(wd({ action: 'wbgetentities', ids: ids.slice(i, i + 50).join('|'), props, languages: 'en' }))) as Json | null;
+    wikidataError(r);
     for (const e of Object.values((r?.entities as Record<string, Entity> | undefined) ?? {})) if (e?.id) out.set(e.id, e);
   }
   return out;
@@ -174,6 +224,7 @@ async function wikidata(net: DiscoveryNet, item: PlanItem, offset: number): Prom
   }
   const words = item.term.includes(' ') ? `"${item.term}"` : item.term;
   const r = (await net.json(wd({ action: 'query', list: 'search', srsearch: `${words} ${filters.join(' ')}`, srlimit: '50', sroffset: String(offset), srnamespace: '0' }))) as Json | null;
+  wikidataError(r);
   const hits = (((r?.query as Json | undefined)?.search as Json[] | undefined) ?? []).map((h) => h.title).filter((t): t is string => typeof t === 'string' && /^Q\d+$/.test(t));
   const more = typeof (r?.continue as Json | undefined)?.sroffset === 'number' ? ((r!.continue as Json).sroffset as number) : null;
   if (!hits.length) return { found: [], next: null };

@@ -114,8 +114,18 @@ function SettingsForm({
     if (googleKey.trim()) body.googleApiKey = googleKey.trim();
     m.save.mutate(body);
   };
+  // Tests what is typed in the form, saved or not.
   const test = (source: DiscoverySource) =>
-    m.test.mutate(source, { onSuccess: (r) => setTests((x) => ({ ...x, [source]: r })) });
+    m.test.mutate(
+      {
+        source,
+        ...(source === 'searxng' ? { searxngUrl: searxng.trim() || null } : {}),
+        ...(source === 'google'
+          ? { googleApiKey: googleKey.trim() || null, googleCx: googleCx.trim() || null }
+          : {}),
+      },
+      { onSuccess: (r) => setTests((x) => ({ ...x, [source]: r })) },
+    );
 
   return (
     <form

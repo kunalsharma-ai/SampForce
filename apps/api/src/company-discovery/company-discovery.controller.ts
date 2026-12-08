@@ -13,17 +13,15 @@ import {
   discoveryProfileInputSchema,
   type DiscoverySettingsInput,
   discoverySettingsInputSchema,
-  DISCOVERY_SOURCES,
-  type DiscoverySource,
+  type DiscoverySourceTestInput,
+  discoverySourceTestInputSchema,
 } from '@dealflow/types';
-import { z } from 'zod';
 import { Auth, type AuthContext, Meta, type RequestMeta, RequireFeature, RequirePermissions } from '../common/auth-context';
 import { NoPasswordConfirmation } from '../common/password-confirmation';
 import { ZodPipe } from '../common/zod.pipe';
 import { CompanyDiscoveryService } from './company-discovery.service';
 
 const uuid = new ParseUUIDPipe();
-const sourceSchema = z.object({ source: z.enum(DISCOVERY_SOURCES) });
 
 /** Company Discovery (ADR 0119): fresh companies from free public sources, by each person's own profiles. */
 @Controller('company-discovery')
@@ -139,7 +137,7 @@ export class CompanyDiscoveryController {
   @HttpCode(200)
   @RequirePermissions('companies:read')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  test(@Auth() auth: AuthContext, @Body(new ZodPipe(sourceSchema)) body: { source: DiscoverySource }) {
-    return this.discovery.testSource(auth, body.source);
+  test(@Auth() auth: AuthContext, @Body(new ZodPipe(discoverySourceTestInputSchema)) body: DiscoverySourceTestInput) {
+    return this.discovery.testSource(auth, body);
   }
 }

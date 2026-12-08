@@ -11,8 +11,8 @@ import type {
   DiscoverySearchResult,
   DiscoverySettingsInput,
   DiscoverySettingsView,
-  DiscoverySource,
   DiscoverySourceTest,
+  DiscoverySourceTestInput,
 } from '@dealflow/types';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
@@ -119,7 +119,7 @@ export function useSettingsMutations() {
         void qc.invalidateQueries({ queryKey: [...KEY, 'feed'] });
       },
     }),
-    test: useMutation({ mutationFn: (source: DiscoverySource) => api<DiscoverySourceTest>('/company-discovery/settings/test', { method: 'POST', json: { source } }) }),
+    test: useMutation({ mutationFn: (body: DiscoverySourceTestInput) => api<DiscoverySourceTest>('/company-discovery/settings/test', { method: 'POST', json: body }) }),
   };
 }
 

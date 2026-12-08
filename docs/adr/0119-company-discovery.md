@@ -65,3 +65,28 @@ and ends on 1 January 2027, so it can only be an extra for organisations that al
 - SearXNG asks public search engines, which may slow or block it when used heavily; the daily limit keeps use modest.
 - Tests use a local stand-in for every source (`apps/api/test/fixtures/discovery-fixture.ts`,
   `DISCOVERY_FIXTURE_URL`, refused in production). The real services have not been called from the test environment.
+
+## Amendment (2026-12-08): profiles that found nothing
+
+A live server found 0 companies for "Market Research" + "Quantitative Research, Online Surveys" in the UK and US, with
+hundreds of Wikidata look-ups, and said every search had been run. Causes and fixes:
+
+- **Registers were asked about services and held to them.** Wikidata was searched for "Quantitative Research" and
+  "Online Surveys" only (the industry was just context for web search), and every hit then had to name a service in
+  its one-line description ("British market research company" never does). Now Wikidata, GLEIF and OpenStreetMap are
+  asked about the industries and their common phrasings first ("market research", "marketing research", "consumer
+  research", "research agency"), then the services; and for these register sources a missing service or audience no
+  longer removes a company whose industry matched (like a size the source does not give). Web search is unchanged:
+  pages describe services, so a service must match there.
+- **OpenStreetMap never ran for countries.** A country is too large for Overpass, so a profile with only countries
+  now asks the map about the country's five main cities (`DISCOVERY_CITIES`). A map step is left for the next search
+  when less than 20 seconds of the search's time remain. GLEIF still runs only when the profile allows companies
+  without a website (it holds none).
+- **Wikidata's refusals looked like "nothing found".** Wikidata answers errors (busy search, maxlag, bad query) with
+  status 200 and an `error` object; these are now shown as source errors.
+- **"All searches run" was final.** Plans carry a version mark (`#plan-v2` in the cursor); profiles searched under
+  the older plan are no longer shown as finished and start their searches again. The search report also says how many
+  companies the sources returned that did not match the filters.
+- **SearXNG Test used only the saved address.** Test now sends what is typed (SearXNG address, Google key and engine
+  ID) without saving it. A typed address whose host is the server's own SearXNG (the host of `SEARXNG_URL`, or the
+  deploy package's `searxng` service) may be on the private network; other private addresses stay refused.

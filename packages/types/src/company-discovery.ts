@@ -628,6 +628,15 @@ export interface DiscoverySettingsView {
   usage: DiscoveryUsage;
 }
 
+/** A test of one source, with what is typed in the settings form (not saved yet); empty values test what is saved. */
+export const discoverySourceTestInputSchema = z.object({
+  source: z.enum(DISCOVERY_SOURCES),
+  searxngUrl: z.string().trim().url('Enter the full address, starting with http:// or https://').max(300).nullable().optional().or(z.literal('')),
+  googleApiKey: z.string().trim().max(200).nullable().optional(),
+  googleCx: z.string().trim().max(120).nullable().optional(),
+});
+export type DiscoverySourceTestInput = z.infer<typeof discoverySourceTestInputSchema>;
+
 export interface DiscoverySourceTest {
   source: DiscoverySource;
   ok: boolean;

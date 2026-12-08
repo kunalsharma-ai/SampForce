@@ -75,6 +75,12 @@ export const companyDiscovery = {
     '{count} übersprungen, weil sie schon im CRM sind oder schon gefunden wurden.',
     'تم تخطي {count} لأنها موجودة في نظامك أو وُجدت من قبل.',
   ],
+  '{count} companies the sources returned did not match your filters (industry, services, place, size or keywords).': [
+    '{count} empresas que devolvieron las fuentes no coincidían con tus filtros (sector, servicios, lugar, tamaño o palabras clave).',
+    '{count} entreprises renvoyées par les sources ne correspondaient pas à vos filtres (secteur, services, lieu, taille ou mots-clés).',
+    '{count} Firmen aus den Quellen passten nicht zu Ihren Filtern (Branche, Leistungen, Ort, Größe oder Stichwörter).',
+    '{count} شركة أعادتها المصادر لم تطابق عوامل التصفية (القطاع أو الخدمات أو المكان أو الحجم أو الكلمات).',
+  ],
   'Found a full set of new companies.': ['Se encontró un grupo completo de empresas nuevas.', 'Une série complète de nouvelles entreprises a été trouvée.', 'Ein voller Satz neuer Firmen wurde gefunden.', 'تم العثور على مجموعة كاملة من الشركات الجديدة.'],
   'Every search these filters allow has been run. Widen the filters to find more.': [
     'Ya se hicieron todas las búsquedas que permiten estos filtros. Amplíalos para encontrar más.',
