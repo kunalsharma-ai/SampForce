@@ -360,6 +360,11 @@ function SearchReport({ result: r, onClose }: { result: DiscoverySearchResult; o
         <p className="text-muted-foreground">
           {t.maybe(DISCOVERY_STOP_LABELS[r.stop])} {r.skippedKnown > 0 && t('{count} skipped because they are already in your CRM or were found before.', { count: r.skippedKnown })}
         </p>
+        {r.skippedNoMatch > 0 && (
+          <p className="text-muted-foreground">
+            {t('{count} companies the sources returned did not match your filters (industry, services, place, size or keywords).', { count: r.skippedNoMatch })}
+          </p>
+        )}
         {r.errors.map((e) => (
           <p key={e.source} className="text-critical">
             {t.maybe(DISCOVERY_SOURCE_BY_KEY[e.source].label)}: {t.maybe(e.message)}
