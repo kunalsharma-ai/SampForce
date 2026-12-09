@@ -67,6 +67,7 @@ import { LearningModule } from './learning/learning.module';
 import { WorkerModule } from './worker/worker.module';
 import { redactUrl } from './observability/redact';
 import { AuditRequiredInterceptor } from './operator/audit-required.interceptor';
+import { ActivityLogInterceptor } from './audit/activity-log.interceptor';
 
 @Module({
   imports: [
@@ -160,6 +161,8 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     // Deletes are kept in Deleted items, and approved requests run once (ADR 0098).
     { provide: APP_INTERCEPTOR, useClass: ApprovalInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditRequiredInterceptor },
+    // Every change a signed-in person makes in the CRM lands in the time log, recorded or not by its service (ADR 0126).
+    { provide: APP_INTERCEPTOR, useClass: ActivityLogInterceptor },
     // Record fields the Console withholds from Manager and Executive Workspaces (R8, ADR 0092).
     { provide: APP_INTERCEPTOR, useClass: FieldAccessInterceptor },
   ],

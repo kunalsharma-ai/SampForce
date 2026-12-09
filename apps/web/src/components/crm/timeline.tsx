@@ -1,5 +1,6 @@
 'use client';
 
+import { ExactTime } from '@/components/exact-time';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Skeleton } from '@dealflow/ui';
 import { ACTIVITY_TYPES, type ActivityRow, type Page, type TaskRow, type TimelineEntity } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,7 +8,6 @@ import { CalendarClock, Mail, MessageSquare, Pencil, Phone, StickyNote, Users } 
 import { useId, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatDate, titleCase, toQuery } from '@/lib/crm';
-import { relativeTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
 import { EditActivityDialog } from './edit-activity-dialog';
@@ -119,7 +119,7 @@ export function ActivityTimeline({ related, timeline }: { related: RelatedRef; t
                     </p>
                     {a.body && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{a.body}</p>}
                     <p className="text-xs text-muted-foreground">
-                      {a.owner?.name ?? tr('Unknown')} · <time dateTime={a.occurredAt}>{relativeTime(a.occurredAt)}</time>
+                      {a.owner?.name ?? tr('Unknown')} · <ExactTime at={a.occurredAt} relative />
                       {a.editedAt && <> · {tr('(edited)')}</>}
                     </p>
                   </div>

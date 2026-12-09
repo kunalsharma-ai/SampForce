@@ -102,7 +102,7 @@ export function ActivityPanel() {
 function ActivityItem({ r, compact = false }: { r: OrgActivityRow; compact?: boolean }) {
   const t = useT();
   const { icon: Icon, tone } = iconOf(r.action);
-  const time = new Date(r.createdAt).toLocaleTimeString(t.formatLocale, { hour: '2-digit', minute: '2-digit' });
+  const time = new Date(r.createdAt).toLocaleTimeString(t.formatLocale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   return (
     <li className={cn('relative text-sm', compact && 'flex items-start gap-2.5')}>
       <span className={cn('inline-flex size-7 items-center justify-center rounded-full ring-4 ring-surface', TONES[tone], compact ? 'shrink-0' : 'absolute -start-[1.95rem] top-0')}>

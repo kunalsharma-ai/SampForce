@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { cursorPageQuerySchema } from './pagination';
+import { isTimeZone } from './sequences';
 
 /*
  * Audit log views (ADR 0071, part 7). Every entry says who did it, what they did, which record it touched and when.
@@ -61,17 +62,47 @@ export const AUDIT_OUTCOMES = ['DONE', 'REFUSED'] as const;
 export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-01');
+/** A day, or a day and a time to the minute or second, as a date or datetime-local input gives it. */
+const dayOrTime = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/, 'Use a date like 2026-12-01 or 2026-12-01T09:30:00');
+
+/** What kind of thing was done, read from the action's last word (ADR 0126). */
+export const AUDIT_VERBS = ['created', 'updated', 'deleted', 'other'] as const;
+export type AuditVerb = (typeof AUDIT_VERBS)[number];
+export const AUDIT_VERB_LABEL = { created: 'Added', updated: 'Changed', deleted: 'Deleted', other: 'Other actions' } as const satisfies Record<AuditVerb, string>;
+/** Action endings that count as each verb. */
+export const AUDIT_VERB_ENDINGS: Record<Exclude<AuditVerb, 'other'>, readonly string[]> = {
+  created: ['created', 'added', 'set', 'raised', 'invited', 'imported', 'assigned', 'uploaded'],
+  updated: ['updated', 'saved', 'changed', 'moved', 'renamed', 'edited', 'overridden'],
+  deleted: ['deleted', 'removed', 'archived', 'revoked', 'cancelled', 'purged'],
+};
+
+export function auditVerbOf(action: string): AuditVerb {
+  for (const v of ['deleted', 'created', 'updated'] as const) if (AUDIT_VERB_ENDINGS[v].some((e) => action.endsWith(`.${e}`) || action.endsWith(`_${e}`))) return v;
+  return 'other';
+}
 
 export const auditLogQuerySchema = cursorPageQuerySchema.extend({
   category: z.enum(AUDIT_CATEGORIES).optional(),
   /** Entries by the people of this workspace and those below it. */
   workspaceId: z.string().min(1).optional(),
   actorUserId: z.string().uuid().optional(),
-  /** First and last day, inclusive, in UTC. */
-  from: day.optional(),
-  to: day.optional(),
+  /**
+   * Start and end of the time frame, inclusive: a day (the whole day) or a day and time, in the `tz` time zone
+   * (UTC when none is given).
+   */
+  from: dayOrTime.optional(),
+  to: dayOrTime.optional(),
+  /** The viewer's time zone, such as Asia/Kolkata, for `from` and `to` and for the export's times. */
+  tz: z.string().max(64).refine(isTimeZone, 'Unknown time zone').optional(),
   /** Only changes that happened (DONE) or only attempts the system turned down (REFUSED). */
   outcome: z.enum(AUDIT_OUTCOMES).optional(),
+  /** Added, changed, deleted or anything else. */
+  verb: z.enum(AUDIT_VERBS).optional(),
+  /** One kind of record (company, deal, task…), and optionally one record of it. */
+  entityType: z.string().trim().min(1).max(60).optional(),
+  entityId: z.string().trim().min(1).max(120).optional(),
+  /** Part of the action's code, such as "deal." or "deleted". */
+  action: z.string().trim().min(1).max(80).optional(),
 });
 export type AuditLogQuery = z.infer<typeof auditLogQuerySchema>;
 
@@ -80,6 +111,11 @@ export type AuditScope = 'ORGANISATION' | 'TEAM';
 export interface AuditLogRow {
   id: string;
   action: string;
+  /** The action in words, for actions the log recorded on its own (ADR 0126) and any the screen has no label for. */
+  summary: string;
+  verb: AuditVerb;
+  /** Recorded on its own for a change whose module wrote no entry (ADR 0126). */
+  auto: boolean;
   outcome: AuditOutcome;
   category: AuditCategory | null;
   actorType: string;
@@ -107,6 +143,46 @@ export interface AuditLogFilters {
   scope: AuditScope;
   workspaces: { id: string; name: string; level: string }[];
   people: { id: string; name: string }[];
+  /** Kinds of record the log holds entries for, most used first. */
+  recordTypes: { type: string; label: string }[];
+}
+
+const RECORD_TYPE_WORDS: Record<string, string> = {
+  workspace: 'Workspace', task: 'Task', company: 'Company', contact: 'Contact', lead: 'Inbound contact', deal: 'Deal',
+  workspace_target: 'Sales target', subscription: 'Subscription', support_ticket: 'Support query', tenant: 'Organisation',
+  role: 'Role', invitation: 'Invitation', membership: 'Member', user: 'Person', quote: 'Quote', contract: 'Contract',
+  activity: 'Activity', task_plan: 'Recurring task', email_template: 'Email template', sequence: 'Sequence', call: 'Call',
+  course: 'Course', certificate: 'Certificate', employee: 'Employee', product: 'Product', territory: 'Territory',
+};
+
+const words = (s: string) => s.replace(/[._-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().toLowerCase();
+const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
+/** "Company", "Support query", "Email template"… for a record type code. */
+export function auditRecordTypeLabel(type: string): string {
+  return RECORD_TYPE_WORDS[type] ?? cap(words(type));
+}
+
+/**
+ * An action code in words: "Added a company" style for the plain verbs, "Deal: won" or "Company: employee added"
+ * for the rest. Used for entries the log wrote on its own and for any action the screen has no label for.
+ */
+export function describeAuditAction(action: string): string {
+  const dot = action.indexOf('.');
+  if (dot < 0) return cap(words(action));
+  const base = auditRecordTypeLabel(action.slice(0, dot));
+  const what = action.slice(dot + 1);
+  const lower = base.toLowerCase();
+  if (what === 'created') return `Added ${lower}`;
+  if (what === 'updated') return `Changed ${lower}`;
+  if (what === 'saved') return `Saved ${lower}`;
+  if (what === 'deleted') return `Deleted ${lower}`;
+  return `${base}: ${words(what)}`;
+}
+
+/** "First name" for firstName, "Owner" for owner_id. */
+export function auditFieldLabel(field: string): string {
+  return cap(words(field.replace(/(Id|_id)$/, '')));
 }
 
 export const platformAuditQuerySchema = z.object({

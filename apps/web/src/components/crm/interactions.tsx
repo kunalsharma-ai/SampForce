@@ -1,5 +1,6 @@
 'use client';
 
+import { ExactTime } from '@/components/exact-time';
 import { DeleteAllButton } from '@/components/delete-all-button';
 import { useCanDelete } from '@/lib/features';
 import { INTERACTION_KINDS, type InteractionKind, type InteractionRow, interactionInputSchema, interactionUpdateSchema } from '@dealflow/types';
@@ -11,7 +12,6 @@ import { InfoTip } from '@/components/info-tip';
 import { RfqCapture } from '@/components/sampbidx/rfq-capture';
 import { fromLocalInput, toLocalInput, useInteractions, useLogInteraction, useRemoveInteraction, useUpdateInteraction } from '@/lib/company-work';
 import { useCompanyFiles } from '@/lib/company-leads';
-import { relativeTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
 import { useCompanyAction } from './company-actions';
@@ -142,7 +142,7 @@ function InteractionItem({ i, canChange, canDelete, onEdit, onDelete }: { i: Int
             )}
           </p>
           <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-            <span title={formatDateTime(i.occurredAt)}>{formatDateTime(i.occurredAt)} · {relativeTime(i.occurredAt)}</span>
+            <ExactTime at={i.occurredAt} relative />
             {i.contact && (
               <Link className="inline-flex min-h-6 items-center text-primary hover:underline" href={`/app/contacts/${i.contact.id}`}>
                 {i.contact.name}

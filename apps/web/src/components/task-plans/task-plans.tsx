@@ -1,5 +1,6 @@
 'use client';
 
+import { exactTime } from '@/lib/format';
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Skeleton } from '@dealflow/ui';
 import {
   METRIC_RULE,
@@ -760,7 +761,7 @@ function PlanDetailDialog({ id, view, onClose }: { id: string; view: TaskPlansVi
                   <li key={i} className="rounded-lg bg-muted/40 p-2.5 text-sm">
                     <p>
                       <span className="font-medium">{r.by?.name ?? t('Someone')}</span> {KIND_LABEL[r.kind] ? t(KIND_LABEL[r.kind]!).toLowerCase() : r.kind}
-                      <span className="text-xs text-muted-foreground"> · {new Date(r.at).toLocaleString(t.formatLocale, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                      <span className="text-xs text-muted-foreground"> · {exactTime(r.at, t.formatLocale)}</span>
                     </p>
                     {r.changes.map((c) => (
                       <p key={c.field} className="break-words text-xs text-muted-foreground">

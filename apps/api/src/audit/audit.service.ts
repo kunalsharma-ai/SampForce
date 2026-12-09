@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type TenantTx } from '@dealflow/database';
+import { auditContext } from '../common/audit-context';
 import { currentAutomationScope } from '../automation/automation-context';
 import { domainEventsFor } from '../automation/domain-events';
 import type { DomainEventType } from '@dealflow/types';
@@ -53,6 +54,8 @@ export class AuditService {
         requestId: entry.meta?.requestId || null,
       },
     });
+    const ctx = auditContext();
+    if (ctx) ctx.tenantWrites++;
     const types = entry.outcome === 'REFUSED' ? [] : domainEventsFor(entry.action, entry.metadata);
     if (types.length > 0) {
       await tx.domainEvent.createMany({

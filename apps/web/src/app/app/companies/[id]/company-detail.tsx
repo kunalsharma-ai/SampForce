@@ -12,6 +12,7 @@ import {
   FileText,
   GitBranch,
   Globe,
+  History,
   Handshake,
   MessagesSquare,
   Mic,
@@ -63,6 +64,7 @@ import { SendCompanyButton } from '@/components/sampbidx/send-company';
 import { CompanyCommercial } from '@/components/revenue/record-commercial';
 import { RecordVoiceNotes } from '@/components/voice/voice-note';
 import { SectionTone } from '@/components/crm/section-tone';
+import { RecordHistory } from '@/components/audit/record-history';
 import { useCompanyEmployees } from '@/lib/company-work';
 import { useRecord } from '@/lib/crm';
 import { useHasFeature } from '@/lib/features';
@@ -215,6 +217,12 @@ export function CompanyDetail({ id }: { id: string }) {
             <SectionTone color="#db2777" second="#9333ea" icon={Mic} name="voice-notes">
               <RecordVoiceNotes record={{ type: 'company', id, name: c.name }} />
             </SectionTone>
+            {/* Who added, changed or deleted what on this company, to the second (ADR 0126). */}
+            {!c.restricted && (
+              <SectionTone color="#475569" second="#0891b2" icon={History} name="change-history">
+                <RecordHistory type="company" id={id} />
+              </SectionTone>
+            )}
         </div>
         {/* The rest stays one click away, closed (Kunal, redesign): the quick actions above still open these. */}
         <details id="company-more" data-company-more="" open={moreOpen} onToggle={(e) => rememberMore(e.currentTarget.open)} className="group mt-6 rounded-2xl border border-dashed border-border bg-surface/60 p-4">
