@@ -42,6 +42,7 @@ export const es: Messages = {
   'module.calls': 'Llamadas',
   'module.tasks': 'Tareas',
   'module.targets': 'Objetivos',
+  'module.workpulse': 'WorkPulse',
   'module.approvals': 'Aprobaciones',
   'module.performance': 'Rendimiento',
   'module.recognition': 'Reconocimiento',
