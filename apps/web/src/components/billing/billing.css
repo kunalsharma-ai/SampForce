@@ -72,3 +72,10 @@
 @media print {
   .bl-noprint { display: none !important; }
 }
+
+/* The printable invoice: only the document prints, on white. */
+@media print {
+  body * { visibility: hidden; }
+  .bl-invoice, .bl-invoice * { visibility: visible; }
+  .bl-invoice { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none !important; border: 0 !important; background: white !important; color: black !important; }
+}

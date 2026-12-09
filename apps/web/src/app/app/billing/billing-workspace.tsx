@@ -1,15 +1,15 @@
 'use client';
 
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, cn, Input, Skeleton } from '@dealflow/ui';
-import { type BillingOverview, type BillingProviderKey, type CatalogPlan, FEATURE_GROUPS, FEATURES, type Interval, type InvoiceRow, offlineInvoiceCents, PLAN_CATALOG, type SelfServePlan, type UsageMeter } from '@dealflow/types';
+import { type BillingOverview, type BillingProviderKey, type CatalogPlan, FEATURES, type Interval, type InvoiceRow, offlineInvoiceCents, PLAN_CATALOG, type SelfServePlan } from '@dealflow/types';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, ExternalLink, Lock } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Select } from '@/components/crm/select';
 import { ErrorText, Field } from '@/components/revenue/tabs';
 import { api } from '@/lib/api';
-import { formatDate, formatMinor, INVOICE_STATUS, SUBSCRIPTION_STATUS, useBilling, useInvoices } from '@/lib/billing';
+import { formatDate, formatMinor, SUBSCRIPTION_STATUS, useBilling } from '@/lib/billing';
 import { useCan } from '@/lib/session';
 import { fmtLocale } from '@/lib/i18n/locale';
 import { useT } from '@/lib/i18n';

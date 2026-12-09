@@ -21,7 +21,6 @@ export function FeatureEntitlements({ d, onRequest }: { d: BillingDashboard; onR
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return d.features.filter((f) => (filter === 'all' ? true : filter === 'included' ? has(f) : !has(f)) && (!needle || `${t.maybe(f.label)} ${t.maybe(f.description)} ${f.label}`.toLowerCase().includes(needle)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d.features, filter, q, t]);
   const groups = FEATURE_GROUPS.map((g) => ({ g, items: shown.filter((f) => f.group === g) })).filter((x) => x.items.length);
 
