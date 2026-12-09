@@ -165,4 +165,5 @@ export const marketSphere = {
   "Every contact in your CRM by industry, department and job title. Open a level, pick people, download them or start a campaign.": ["Cada contacto de tu CRM por industria, departamento y cargo. Abre un nivel, elige personas, descárgalas o inicia una campaña.", "Chaque contact de votre CRM par secteur, service et intitulé de poste. Ouvrez un niveau, choisissez des personnes, téléchargez-les ou lancez une campagne.", "Jeder Kontakt in Ihrem CRM nach Branche, Abteilung und Berufsbezeichnung. Ebene öffnen, Personen wählen, herunterladen oder Kampagne starten.", "كل جهة اتصال في CRM حسب القطاع والقسم والمسمى الوظيفي. افتح مستوى واختر أشخاصًا ونزّلهم أو ابدأ حملة."],
   "MarketSphere sections": ["Secciones de MarketSphere", "Sections de MarketSphere", "MarketSphere-Bereiche", "أقسام MarketSphere"],
   "Type to search designations": ["Escribe para buscar cargos", "Saisissez pour rechercher des fonctions", "Tippen, um Positionen zu suchen", "اكتب للبحث في المسميات"],
+  "MarketSphere": ["MarketSphere", "MarketSphere", "MarketSphere", "MarketSphere"],
 } satisfies PhraseTable;

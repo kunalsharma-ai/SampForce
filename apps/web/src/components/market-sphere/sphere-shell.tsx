@@ -3,6 +3,7 @@
 import { cn } from '@dealflow/ui';
 import { BarChart3, Bookmark, Building, Contact, Layers, LayoutDashboard, Megaphone, Settings2, Sparkles, Tag } from 'lucide-react';
 import Link from 'next/link';
+import { PageHelp } from '@/components/page-help';
 import { usePathname, useSearchParams } from 'next/navigation';
 import type * as React from 'react';
 import { type MessageKey, useT } from '@/lib/i18n';
@@ -36,7 +37,7 @@ export function SphereShell({ children }: { children: React.ReactNode }) {
           </span>
           <div className="min-w-0">
             <h1 className="text-2xl font-semibold tracking-tight">
-              MarketSphere <span className="text-muted-foreground">·</span> <span className="text-lg font-medium text-muted-foreground">{t('Industry & Contact Intelligence')}</span>
+              MarketSphere <span className="text-muted-foreground">·</span> <span className="text-lg font-medium text-muted-foreground">{t('Industry & Contact Intelligence')}</span> <PageHelp className="align-middle" />
             </h1>
             <p className="max-w-3xl text-sm text-muted-foreground">{t('Every contact in your CRM by industry, department and job title. Open a level, pick people, download them or start a campaign.')}</p>
           </div>
