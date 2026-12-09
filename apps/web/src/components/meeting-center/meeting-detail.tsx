@@ -2,8 +2,9 @@
 
 import { isOpenMeeting, MEETING_ORIGIN_LABELS, MEETING_PARTICIPANT_ROLE_LABELS, type MeetingDetail } from '@dealflow/types';
 import { Button, cn, Skeleton } from '@dealflow/ui';
-import { AlertTriangle, ArrowLeft, Building2, CalendarClock, CalendarX, CheckCircle2, CircleDot, ClipboardList, Clock, ExternalLink, History, Link2, ListChecks, Lock, Mail, Pencil, RefreshCw, Users, Video } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Building2, CalendarClock, CalendarX, CheckCircle2, CircleDot, ClipboardList, Clock, ExternalLink, History, Link2, ListChecks, Lock, Mail, Pencil, RefreshCw, Repeat, Users, Video } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import * as React from 'react';
 import { PageHelp } from '@/components/page-help';
 import { momPdfUrl, useMeeting, useMeetingSyncLog, useMom } from '@/lib/meeting-center';
@@ -23,6 +24,9 @@ export function MeetingDetailView({ id }: { id: string }) {
   const q = useMeeting(id);
   const tz = useMeetingZone();
   const [editing, setEditing] = React.useState(false);
+  const [followingUp, setFollowingUp] = React.useState(false);
+  const momQ = useMom(id);
+  const router = useRouter();
   const [closing, setClosing] = React.useState<'CONFIRMED' | 'COMPLETED' | 'CANCELLED' | null>(null);
   if (q.isPending) return <Skeleton className="h-96" />;
   if (!q.data)
@@ -192,9 +196,22 @@ export function MeetingDetailView({ id }: { id: string }) {
           <Panel icon={Mail} title={t('Minutes of meeting')} tone="from-fuchsia-500 to-rose-500">
             <MomBox m={m} />
           </Panel>
+          <Panel icon={Repeat} title={t('Follow-up meetings')} tone="from-emerald-500 to-teal-600">
+            <FollowUpBox m={m} onBook={() => setFollowingUp(true)} />
+          </Panel>
         </aside>
       </div>
       {editing && <MeetingFormDialog existing={m} onClose={() => setEditing(false)} />}
+      {followingUp && (
+        <MeetingFormDialog
+          followUpOf={m}
+          day={momQ.data?.content.nextMeeting.date ?? undefined}
+          time={momQ.data?.content.nextMeeting.time || undefined}
+          agenda={momQ.data?.content.nextMeeting.objective || undefined}
+          onClose={() => setFollowingUp(false)}
+          onSaved={(saved) => router.push(`/app/meetings/${saved.id}`)}
+        />
+      )}
       {closing && <CloseDialog m={m} status={closing} onClose={() => setClosing(null)} />}
     </div>
   );
@@ -281,6 +298,48 @@ function MomBox({ m }: { m: MeetingDetail }) {
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The meeting this one follows up, and the follow-ups booked from it (ADR 0146). */
+function FollowUpBox({ m, onBook }: { m: MeetingDetail; onBook: () => void }) {
+  const t = useT();
+  const tz = useMeetingZone();
+  const row = (x: NonNullable<MeetingDetail['followUpOf']>) => (
+    <Link href={`/app/meetings/${x.id}`} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 hover:bg-muted">
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{x.title}</span>
+        <span className="text-xs text-muted-foreground">
+          {[x.referenceNo, formatDayIn(x.startAt, tz, t.formatLocale, { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ')}
+        </span>
+      </span>
+      <StatusBadge status={x.status} />
+    </Link>
+  );
+  return (
+    <div className="space-y-3 text-sm">
+      {m.followUpOf && (
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('Follows up')}</p>
+          {row(m.followUpOf)}
+        </div>
+      )}
+      {m.followUps.length > 0 ? (
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('Booked from this meeting')}</p>
+          {m.followUps.map((x) => (
+            <React.Fragment key={x.id}>{row(x)}</React.Fragment>
+          ))}
+        </div>
+      ) : (
+        !m.followUpOf && <p className="text-muted-foreground">{t('No follow-up booked yet.')}</p>
+      )}
+      {m.canEdit && (
+        <Button size="sm" variant="outline" onClick={onBook}>
+          <Repeat className="size-4" aria-hidden /> {t('Book a follow-up')}
+        </Button>
+      )}
     </div>
   );
 }

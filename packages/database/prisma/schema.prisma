@@ -7785,12 +7785,15 @@ model ClientMeeting {
   platformName    String?   @map("platform_name")
   /// Contact ids of the participants that are CRM employees, for company and person timelines.
   contactIds      String[]  @map("contact_ids")
+  /// The meeting this one follows up (ADR 0146), booked from it.
+  parentMeetingId String?   @map("parent_meeting_id")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
   @@index([tenantId, startAt])
   @@index([tenantId, accountId, startAt])
   @@index([tenantId, companyId, startAt])
+  @@index([tenantId, parentMeetingId])
   @@index([syncState])
   @@map("client_meetings")
 }

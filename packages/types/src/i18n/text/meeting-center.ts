@@ -33,4 +33,5 @@ export const meetingCenterText = {
   "Only the organiser, the team of the meeting or a manager can send the MOM.": ["Solo el organizador, el equipo de la reunión o un responsable pueden enviar el acta.", "Seuls l’organisateur, l’équipe de la réunion ou un responsable peuvent envoyer le compte rendu.", "Nur der Organisator, das Team der Besprechung oder eine Führungskraft kann das Protokoll senden.", "لا يرسل المحضر إلا المنظم أو فريق الاجتماع أو مدير."],
   "At most 50 addresses in each field": ["Como máximo 50 direcciones en cada campo", "50 adresses au maximum par champ", "Höchstens 50 Adressen pro Feld", "50 عنوانًا كحد أقصى في كل حقل"],
   "Add at least one recipient": ["Añade al menos un destinatario", "Ajoutez au moins un destinataire", "Fügen Sie mindestens einen Empfänger hinzu", "أضف مستلمًا واحدًا على الأقل"],
+  "The meeting to follow up was not found": ["No se encontró la reunión a la que dar seguimiento", "La réunion à suivre est introuvable", "Die Besprechung für die Folgebesprechung wurde nicht gefunden", "لم يُعثر على الاجتماع المراد متابعته"],
 } as const satisfies TextTable;

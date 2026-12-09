@@ -53,7 +53,27 @@ const DURATIONS = [30, 45, 60, 90, 120];
  * Add Meeting / Edit meeting (ADR 0146): when, the company and its people, the team, what it is about, and how you will
  * meet (SampConnect or a link of your own). Clashes with the organiser's and the team's calendar are shown as you type.
  */
-export function MeetingFormDialog({ existing, day, time, company, onClose, onSaved }: { existing?: MeetingDetail; day?: string; time?: string; company?: CompanyPick; onClose: () => void; onSaved?: (m: MeetingDetail) => void }) {
+export function MeetingFormDialog({
+  existing,
+  followUpOf,
+  agenda: agendaSeed,
+  day,
+  time,
+  company,
+  onClose,
+  onSaved,
+}: {
+  existing?: MeetingDetail;
+  /** Book a follow-up of this meeting: company, people, host and time zone are copied. */
+  followUpOf?: MeetingDetail;
+  agenda?: string;
+  day?: string;
+  time?: string;
+  company?: CompanyPick;
+  onClose: () => void;
+  onSaved?: (m: MeetingDetail) => void;
+}) {
+  const base = existing ?? followUpOf;
   const t = useT();
   const overview = useMeetingOverview();
   const session = useSession();
@@ -62,28 +82,28 @@ export function MeetingFormDialog({ existing, day, time, company, onClose, onSav
   const m = useMeetingMutations();
   const canSavePeople = useCan('contacts:write');
 
-  const startZone = existing?.timeZone ?? orgZone;
+  const startZone = base?.timeZone ?? orgZone;
   const initialDay = existing ? zoned(existing.startAt, startZone).day : (day ?? zoned(new Date(), orgZone).day);
   const [zone, setZone] = React.useState(startZone);
   const [date, setDate] = React.useState(initialDay);
   const [start, setStart] = React.useState(existing ? minutesToHHMM(zoned(existing.startAt, startZone).minutes) : (time ?? nextHalfHour(orgZone, initialDay)));
   const [length, setLength] = React.useState(existing ? Math.round((new Date(existing.endAt).getTime() - new Date(existing.startAt).getTime()) / 60_000) : 60);
-  const [kind, setKind] = React.useState<MeetingKind>(existing?.meetingType ?? 'discovery');
+  const [kind, setKind] = React.useState<MeetingKind>(existing?.meetingType ?? (followUpOf ? 'follow_up' : 'discovery'));
   const [title, setTitle] = React.useState(existing?.title ?? '');
   const [titleTouched, setTitleTouched] = React.useState(!!existing);
-  const [co, setCo] = React.useState<CompanyPick | null>(existing?.company ?? company ?? null);
-  const [accountId, setAccountId] = React.useState<string | null>(existing?.client?.id ?? null);
+  const [co, setCo] = React.useState<CompanyPick | null>(base?.company ?? company ?? null);
+  const [accountId, setAccountId] = React.useState<string | null>(base?.client?.id ?? null);
   const [people, setPeople] = React.useState<Person[]>(
-    (existing?.participants ?? []).map((p) => ({ key: newKey(), name: p.name, email: p.email ?? '', designation: p.designation ?? '', phone: p.phone ?? '', role: p.role, contactId: p.contactId })),
+    (base?.participants ?? []).map((p) => ({ key: newKey(), name: p.name, email: p.email ?? '', designation: p.designation ?? '', phone: p.phone ?? '', role: p.role, contactId: p.contactId })),
   );
   const [savePeople, setSavePeople] = React.useState(true);
-  const [ownerId, setOwnerId] = React.useState<string>(existing?.owner?.id ?? '');
-  const [team, setTeam] = React.useState<string[]>((existing?.team ?? []).map((u) => u.id).filter((id) => id !== existing?.owner?.id));
-  const [agenda, setAgenda] = React.useState(existing?.agenda ?? '');
+  const [ownerId, setOwnerId] = React.useState<string>(base?.owner?.id ?? '');
+  const [team, setTeam] = React.useState<string[]>((base?.team ?? []).map((u) => u.id).filter((id) => id !== base?.owner?.id));
+  const [agenda, setAgenda] = React.useState(existing?.agenda ?? agendaSeed ?? '');
   const [description, setDescription] = React.useState(existing?.description ?? '');
   const [notes, setNotes] = React.useState(existing?.internalNotes ?? '');
-  const [host, setHost] = React.useState<MeetingHost>(existing?.platform ?? 'SAMPCONNECT');
-  const [platformName, setPlatformName] = React.useState(existing?.platformName ?? '');
+  const [host, setHost] = React.useState<MeetingHost>(base?.platform ?? 'SAMPCONNECT');
+  const [platformName, setPlatformName] = React.useState(base?.platformName ?? '');
   const [link, setLink] = React.useState(existing?.meetingLink ?? '');
   const [reason, setReason] = React.useState('');
   const [errors, setErrors] = React.useState<Record<string, string>>({});
@@ -140,7 +160,7 @@ export function MeetingFormDialog({ existing, day, time, company, onClose, onSav
         saved = await m.update.mutateAsync({ id: existing.id, ...details });
         if (moved) saved = await m.reschedule.mutateAsync({ id: existing.id, startAt, endAt, reason: reason.trim() || null });
       } else {
-        saved = await m.create.mutateAsync({ ...details, startAt, endAt });
+        saved = await m.create.mutateAsync({ ...details, startAt, endAt, followUpOf: followUpOf?.id ?? null });
       }
       onSaved?.(saved);
       onClose();
@@ -155,7 +175,7 @@ export function MeetingFormDialog({ existing, day, time, company, onClose, onSav
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="top-[4%] max-h-[92dvh] max-w-4xl p-0">
         <div className="sticky top-0 z-10 border-b border-border bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 px-6 py-4 text-white">
-          <DialogTitle className="text-lg font-semibold">{existing ? t('Edit meeting') : t('Add a meeting')}</DialogTitle>
+          <DialogTitle className="text-lg font-semibold">{existing ? t('Edit meeting') : followUpOf ? t('Book a follow-up meeting') : t('Add a meeting')}</DialogTitle>
           <DialogDescription className="text-sm text-white/80">
             {existing ? (existing.referenceNo ?? '') : t('Pick the company and the people, say what it is about, and choose how you will meet.')}
           </DialogDescription>

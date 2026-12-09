@@ -9,6 +9,7 @@ import {
   type MeetingCenterRow,
   type MeetingConflict,
   type MeetingDetail,
+  type MeetingLinkRow,
   type MeetingOverview,
   type MeetingParticipant,
   type MeetingSyncLogRow,
@@ -269,7 +270,13 @@ export class MeetingCenterService {
       const v = await visibility(tx, auth);
       const m = await this.visible(tx, auth, v, id);
       const [row] = await centerRows(tx, auth, v, [m]);
-      return { ...row!, history: await historyRows(tx, auth.tenantId, m.id) };
+      const link = (x: { id: string; referenceNo: string | null; subject: string; status: string; startAt: Date }): MeetingLinkRow => ({
+        id: x.id, referenceNo: x.referenceNo, title: x.subject, status: x.status as MeetingLinkRow['status'], startAt: x.startAt.toISOString(),
+      });
+      const select = { id: true, referenceNo: true, subject: true, status: true, startAt: true } as const;
+      const parent = m.parentMeetingId ? await tx.clientMeeting.findFirst({ where: { tenantId: auth.tenantId, id: m.parentMeetingId, AND: [meetingScope(v)] }, select }) : null;
+      const children = await tx.clientMeeting.findMany({ where: { tenantId: auth.tenantId, parentMeetingId: m.id, AND: [meetingScope(v)] }, select, orderBy: { startAt: 'asc' }, take: 20 });
+      return { ...row!, history: await historyRows(tx, auth.tenantId, m.id), followUpOf: parent ? link(parent) : null, followUps: children.map(link) };
     });
   }
 
@@ -333,6 +340,8 @@ export class MeetingCenterService {
     const id = await this.prisma.run(auth, async (tx) => {
       const v = await visibility(tx, auth);
       const refs = await this.checkRefs(tx, auth, v, input);
+      const parent = input.followUpOf ? await tx.clientMeeting.findFirst({ where: { tenantId: auth.tenantId, id: input.followUpOf, AND: [meetingScope(v)] } }) : null;
+      if (input.followUpOf && !parent) throw bad('followUpOf', 'The meeting to follow up was not found');
       const participants = await this.people(tx, auth, refs.companyId, input.participants, input.saveNewPeople);
       const ownerId = input.ownerId ?? auth.userId;
       const team = [...new Set(input.teamUserIds.filter((u) => u !== ownerId))];
@@ -358,6 +367,7 @@ export class MeetingCenterService {
           assignedUserIds: [ownerId, ...team],
           participants: participants.list as unknown as Prisma.InputJsonValue,
           contactIds: participants.contactIds,
+          parentMeetingId: parent?.id ?? null,
           platform: input.platform,
           platformName: input.platform === 'EXTERNAL' ? input.platformName : null,
           meetingLink: input.meetingLink,
@@ -371,8 +381,17 @@ export class MeetingCenterService {
         source: 'meetings',
         actorUserId: auth.userId,
         summary: `Scheduled for ${whenIn(row.startAt, row.clientTimeZone)} (${row.clientTimeZone})`,
-        detail: { startAt: row.startAt.toISOString(), endAt: row.endAt.toISOString(), platform: input.platform },
+        detail: { startAt: row.startAt.toISOString(), endAt: row.endAt.toISOString(), platform: input.platform, ...(parent ? { followUpOf: parent.id } : {}) },
       });
+      if (parent) {
+        await meetingEvent(tx, auth.tenantId, parent.id, {
+          kind: 'follow_up_booked',
+          source: 'meetings',
+          actorUserId: auth.userId,
+          summary: `Follow-up ${row.referenceNo ?? ''} booked for ${whenIn(row.startAt, row.clientTimeZone)} (${row.clientTimeZone})`.replace('  ', ' '),
+          detail: { meetingId: row.id },
+        });
+      }
       await this.calendar.markPending(tx, auth.tenantId, row.id);
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'meeting.created', entityType: 'client_meeting', entityId: row.id, metadata: { companyId: row.companyId, startAt: row.startAt.toISOString() }, meta });
       await this.tellTeam(tx, auth, row, [...row.assignedUserIds], `You are in a meeting: ${row.subject}, ${whenIn(row.startAt, row.clientTimeZone)}`, 'meeting.scheduled');

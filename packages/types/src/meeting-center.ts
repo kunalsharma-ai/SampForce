@@ -156,7 +156,11 @@ const timesInOrder = (v: { startAt?: string; endAt?: string }) => !v.startAt || 
 const notTooLong = (v: { startAt?: string; endAt?: string }) => !v.startAt || !v.endAt || new Date(v.endAt).getTime() - new Date(v.startAt).getTime() <= 24 * 3_600_000;
 
 export const meetingCreateSchema = z
-  .object(meetingFields)
+  .object({
+    ...meetingFields,
+    /** Book this meeting as a follow-up of an earlier one (ADR 0146). */
+    followUpOf: z.string().uuid().optional().nullable().transform((v) => v ?? null),
+  })
   .strict()
   .refine(timesInOrder, { message: 'The meeting must end after it starts', path: ['endAt'] })
   .refine(notTooLong, { message: 'A meeting can last at most 24 hours', path: ['endAt'] });
@@ -297,8 +301,21 @@ export interface MeetingHistoryRow {
   createdAt: string;
 }
 
+/** A meeting linked as follow-up (or the meeting followed up). */
+export interface MeetingLinkRow {
+  id: string;
+  referenceNo: string | null;
+  title: string;
+  status: ClientMeetingStatus;
+  startAt: string;
+}
+
 export interface MeetingDetail extends MeetingCenterRow {
   history: MeetingHistoryRow[];
+  /** The earlier meeting this one follows up, when the caller can see it. */
+  followUpOf: MeetingLinkRow | null;
+  /** Follow-up meetings booked from this one that the caller can see. */
+  followUps: MeetingLinkRow[];
 }
 
 /** A read-only event from a connected Google or Outlook mailbox calendar (the older Meetings list). */

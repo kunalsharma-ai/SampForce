@@ -105,7 +105,19 @@ other), and the 11 sections in `content` (`momContentSchema` in packages/types/s
 - The meeting history gets "MOM emailed to …" or "MOM email to … failed: …"; the audit log gets `meeting.mom_sent` /
   `meeting.mom_send_failed`.
 
-## Later parts
+### 6. Reminders and follow-up meetings
 
-5. Reminders (24 h, 1 h, 30 min, 10 min), follow-up meetings, Console/plan registration (`meetings` feature, API
-prefix `meeting-center`), sounds for "book a meeting" and "MOM sent".
+- Reminders 24 h, 1 h, 30 min and 10 min before a meeting that is going ahead (SCHEDULED, CONFIRMED, RESCHEDULED), in
+  the bell for the organiser and team, with the join link; the Client Workspace login also gets an email at 24 h and
+  1 h (as before). The existing Client Workspace sweep does it for every meeting. Only the reminder of the window the
+  meeting is in now is sent (a meeting booked 20 minutes ahead gets "in 30 minutes", not four at once); longer windows
+  are marked done. Rescheduling clears them.
+- A follow-up is a new meeting with `parentMeetingId`, booked from the meeting page ("Book a follow-up"): company,
+  people, organiser, team, host and time zone are copied; date, time and agenda come from the MOM's next-meeting
+  section when filled. Both meetings link to each other; the first one's history says the follow-up was booked.
+
+## When combining
+
+- Console (#234): plan feature `meetings`, API prefix `meeting-center` in SECTION_API.
+- Time log (#229): `POST /meeting-center/conflicts` and `POST /meeting-center/:id/mom/organise` are read-only.
+- Sounds (#240): own-action sounds "book a meeting" and "MOM sent".

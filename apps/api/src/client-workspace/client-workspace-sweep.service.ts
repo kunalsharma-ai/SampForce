@@ -3,14 +3,20 @@ import { PrismaService } from '../common/prisma.service';
 import { ClientNotifier } from './client-notifier.service';
 import { SampConnectCalendar } from './sampconnect-calendar.service';
 
+/** Smallest first: a meeting gets only the reminder of the window it is in now (one made 20 minutes ahead gets "in 30 minutes", not four at once). */
 const REMINDERS = [
-  { key: '24h', ms: 24 * 3_600_000, label: 'tomorrow' },
-  { key: '1h', ms: 3_600_000, label: 'in an hour' },
+  { key: '10m', ms: 10 * 60_000, label: 'in 10 minutes', client: false },
+  { key: '30m', ms: 30 * 60_000, label: 'in 30 minutes', client: false },
+  { key: '1h', ms: 3_600_000, label: 'in an hour', client: true },
+  { key: '24h', ms: 24 * 3_600_000, label: 'tomorrow', client: true },
 ] as const;
+/** Meetings that are going ahead. */
+const ACTIVE = ['SCHEDULED', 'CONFIRMED', 'RESCHEDULED'];
 
 /**
- * Worker tick for the Client Workspace (ADR 0134): meeting reminders 24 hours and 1 hour before a confirmed meeting
- * (to the client by email and to the people meeting them in the bell), and the SampConnect calendar sync.
+ * Worker tick for the Client Workspace (ADR 0134) and Meetings (ADR 0146): meeting reminders 24 hours, 1 hour, 30
+ * minutes and 10 minutes before a meeting that is going ahead (the organiser and team in the bell; the client login by
+ * email at 24 hours and 1 hour), and the SampConnect calendar sync.
  */
 @Injectable()
 export class ClientWorkspaceSweep {
@@ -44,27 +50,47 @@ export class ClientWorkspaceSweep {
 
   async reminders(now = new Date()): Promise<number> {
     let n = 0;
-    for (const r of REMINDERS) {
+    for (const [i, r] of REMINDERS.entries()) {
+      const after = i ? REMINDERS[i - 1]!.ms : 0;
       const due = await this.prisma.run({ workerScan: true }, (tx) =>
-        tx.clientMeeting.findMany({ where: { status: 'CONFIRMED', startAt: { gt: now, lte: new Date(now.getTime() + r.ms) }, NOT: { reminded: { has: r.key } } }, take: 100 }),
+        tx.clientMeeting.findMany({
+          where: { status: { in: ACTIVE }, startAt: { gt: new Date(now.getTime() + after), lte: new Date(now.getTime() + r.ms) }, NOT: { reminded: { has: r.key } } },
+          take: 100,
+        }),
       );
+      // This window and every longer one count as reminded, so a later pass never sends an earlier reminder late.
+      const keys = REMINDERS.slice(i).map((x) => x.key);
       for (const m of due) {
         const sent = await this.prisma.run({ tenantId: m.tenantId }, async (tx) => {
           // Claimed first, so two workers never both remind.
-          const claimed = await tx.clientMeeting.updateMany({ where: { id: m.id, tenantId: m.tenantId, NOT: { reminded: { has: r.key } } }, data: { reminded: { push: r.key } } });
+          const claimed = await tx.clientMeeting.updateMany({
+            where: { id: m.id, tenantId: m.tenantId, NOT: { reminded: { has: r.key } } },
+            data: { reminded: { set: [...new Set([...m.reminded, ...keys])] } },
+          });
           if (!claimed.count) return null;
-          const account = await tx.clientAccount.findFirst({ where: { tenantId: m.tenantId, id: m.accountId ?? '', deletedAt: null } });
-          if (!m.accountId || !account) return null;
-          if (m.assignedUserIds.length) {
-            await this.notifier.notify(tx, m.tenantId, { id: account.id, assignedUserIds: [] }, 'meeting', { title: `Meeting with ${account.companyName} ${r.label}: ${m.subject}`, link: `/app/client-workspace?tab=meetings&meeting=${m.id}`, eventId: `client-meeting-reminder:${m.id}:${r.key}` }, m.assignedUserIds);
+          const account = m.accountId ? await tx.clientAccount.findFirst({ where: { tenantId: m.tenantId, id: m.accountId, deletedAt: null } }) : null;
+          const company = !account && m.companyId ? await tx.company.findFirst({ where: { tenantId: m.tenantId, id: m.companyId }, select: { name: true } }) : null;
+          const who = account?.companyName ?? company?.name ?? null;
+          const team = [...new Set([m.ownerId, ...m.assignedUserIds].filter((x): x is string => !!x))];
+          if (team.length) {
+            const link = m.origin === 'CLIENT_WORKSPACE' && account ? `/app/client-workspace?tab=meetings&meeting=${m.id}` : `/app/meetings/${m.id}`;
+            await this.notifier.notify(
+              tx,
+              m.tenantId,
+              { id: account?.id ?? m.id, assignedUserIds: [] },
+              'meeting',
+              { title: `Meeting${who ? ` with ${who}` : ''} ${r.label}: ${m.subject}`, body: m.meetingLink ? `Join: ${m.meetingLink}` : null, link, eventId: `client-meeting-reminder:${m.id}:${r.key}`, priority: r.ms <= 30 * 60_000 ? 'HIGH' : 'NORMAL' },
+              [],
+              team,
+            );
           }
-          return account;
+          return { account };
         });
         if (!sent) continue;
         n++;
-        if (sent.email) {
+        if (r.client && sent.account?.email) {
           const when = m.startAt.toLocaleString('en-GB', { timeZone: m.clientTimeZone, dateStyle: 'medium', timeStyle: 'short' });
-          void this.notifier.email(m.tenantId, [sent.email], { title: `Reminder: ${m.subject}, ${when}`, body: m.meetingLink ? `Join: ${m.meetingLink}` : null, link: '/client-workspace' });
+          void this.notifier.email(m.tenantId, [sent.account.email], { title: `Reminder: ${m.subject}, ${when}`, body: m.meetingLink ? `Join: ${m.meetingLink}` : null, link: '/client-workspace' });
         }
       }
     }
