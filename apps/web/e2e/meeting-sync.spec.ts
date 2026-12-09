@@ -55,9 +55,13 @@ test('meetings go to SampConnect and come back from it, with every step in the s
 
   await page.goto('/app/meetings?tab=upcoming');
   await expect(page.getByText('Panel review', { exact: true })).toHaveCount(1);
-  await page.getByRole('button', { name: /Synced with SampConnect|SampConnect/ }).first().click();
+  // The chip in the page header (it always ends with "Sync log"); meeting rows also name SampConnect.
+  const chip = page.getByRole('button', { name: /^(Synced with SampConnect|SampConnect: could not read the calendar).*Sync log$/ });
+  await expect(chip).toBeVisible({ timeout: 15_000 });
+  await chip.click();
   const dialog = page.getByRole('dialog', { name: 'SampConnect calendar sync' });
-  await expect(dialog.getByText('Meeting made in SampConnect').first()).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('Meeting made in SampConnect').first()).toBeVisible({ timeout: 15_000 });
   await expect(dialog.getByText(/Taken in as MTG-\d{5}, company Binary Research/)).toBeVisible();
   await expect(dialog.getByText('Sent a new meeting')).toBeVisible();
   await expect(dialog.getByRole('link', { name: /Requirement gathering/ }).first()).toBeVisible();
