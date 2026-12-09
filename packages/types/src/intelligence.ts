@@ -170,7 +170,7 @@ export const TIMELINE_KIND_LABELS: Record<TimelineKind, string> = {
   contract: 'Contracts',
   form: 'Form submissions',
   escalation: 'Escalations',
-  change: 'Changes and edits',
+  change: 'Change history',
 };
 
 export const TIMELINE_ENTITIES = ['lead', 'contact', 'company', 'deal'] as const;

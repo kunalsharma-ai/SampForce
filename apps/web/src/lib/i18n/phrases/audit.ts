@@ -14,7 +14,6 @@ export const audit = {
   'Change history': ['Historial de cambios', 'Historique des modifications', 'Änderungsverlauf', 'سجل التغييرات'],
   'Nothing recorded yet.': ['Aún no hay nada registrado.', 'Rien n’a encore été enregistré.', 'Noch nichts aufgezeichnet.', 'لم يُسجَّل شيء بعد.'],
   'Changes, newest first': ['Cambios, los más recientes primero', 'Modifications, les plus récentes d’abord', 'Änderungen, neueste zuerst', 'التغييرات، الأحدث أولًا'],
-  'Changes and edits': ['Cambios y ediciones', 'Modifications', 'Änderungen und Bearbeitungen', 'التغييرات والتعديلات'],
   Who: ['Quién', 'Qui', 'Wer', 'مَن'],
   What: ['Qué', 'Quoi', 'Was', 'ماذا'],
   'Kind of change': ['Tipo de cambio', 'Type de changement', 'Art der Änderung', 'نوع التغيير'],
