@@ -33,9 +33,11 @@ test('billing page, trial and onboarding checklist', async ({ page }) => {
 
   await page.goto('/app/billing');
   await expect(page.getByRole('heading', { level: 1, name: 'Billing' })).toBeVisible();
+  // The self-serve plans and checkout sit under "Manage your subscription yourself" (ADR 0143).
+  await page.getByText('Manage your subscription yourself').click();
   await expect(page.getByText('Plans are paid by bank transfer.')).toBeVisible();
   await expect(page.getByText('Proposed launch pricing')).toBeVisible();
-  await expect(page.getByRole('progressbar', { name: 'Seats in use' })).toBeVisible();
+  await expect(page.locator('#usage').getByRole('progressbar', { name: 'People (seats), in total' })).toBeVisible();
   await expectNoA11yViolations(page);
 
   const pro = page.getByRole('listitem').filter({ hasText: 'Professional' });
@@ -86,6 +88,7 @@ test('operator console: sign-in, workspace list, support access and an audited o
   await expect(ops.getByText('tenant.plan_overridden').first()).toBeVisible();
 
   await page.goto('/app/billing');
+  await page.getByText('Manage your subscription yourself').click();
   await expect(page.getByText(/managed by the SampForce team/).first()).toBeVisible();
 });
 
@@ -111,6 +114,7 @@ test('pay by invoice: the workspace requests an invoice and the plan starts when
   const workspace = `Invoice Buyer ${Date.now()}`;
   await signUp(page, workspace, { plan: 'free' });
   await page.goto('/app/billing');
+  await page.getByText('Manage your subscription yourself').click();
   await page.getByRole('radio', { name: 'Monthly' }).click();
   await page.getByLabel('Seats', { exact: true }).fill('2');
   await page.getByRole('button', { name: 'Request invoice for Growth, $30.00' }).click();
@@ -131,6 +135,7 @@ test('pay by invoice: the workspace requests an invoice and the plan starts when
   await expectNoA11yViolations(ops);
 
   await page.reload();
+  await page.getByText('Manage your subscription yourself').click();
   await expect(page.getByText('Paid by invoice', { exact: true })).toBeVisible();
   await expect(page.getByText(/2 seats · monthly · paid until/)).toBeVisible();
   await expect(page.locator('#open-invoice-heading')).toHaveCount(0);

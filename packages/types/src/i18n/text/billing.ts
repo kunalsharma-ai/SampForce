@@ -1,6 +1,6 @@
 import type { TextTable } from '../catalogue';
 
-/** Billing requests, quotations and verified payments (ADR 0141): API messages. */
+/** Billing requests, quotations and verified payments (ADR 0143): API messages. */
 export const billingText = {
   'Billing request not found.': ['Solicitud de facturación no encontrada.', 'Demande de facturation introuvable.', 'Abrechnungsanfrage nicht gefunden.', 'لم يتم العثور على طلب الفوترة.'],
   'This request is not at a step where that can be done. Refresh to see where it stands.': [
@@ -72,7 +72,7 @@ export const billingText = {
   'Tell us what you need (at least 10 characters).': ['Cuéntanos qué necesitas (al menos 10 caracteres).', 'Dites-nous ce dont vous avez besoin (10 caractères minimum).', 'Sagen Sie uns, was Sie brauchen (mindestens 10 Zeichen).', 'أخبرنا بما تحتاجه (10 أحرف على الأقل).'],
 } as const satisfies TextTable;
 
-/** Billing request notifications (ADR 0141), stored in English and translated when opened. */
+/** Billing request notifications (ADR 0143), stored in English and translated when opened. */
 export const billingNotifications = {
   'Billing request {number} is under review': ['La solicitud de facturación {number} está en revisión', 'La demande de facturation {number} est en cours d’examen', 'Abrechnungsanfrage {number} wird geprüft', 'طلب الفوترة {number} قيد المراجعة'],
   'The Sampledge billing team is looking at your request.': ['El equipo de facturación de Sampledge está revisando tu solicitud.', 'L’équipe facturation de Sampledge examine votre demande.', 'Das Abrechnungsteam von Sampledge prüft Ihre Anfrage.', 'يراجع فريق الفوترة في Sampledge طلبك.'],

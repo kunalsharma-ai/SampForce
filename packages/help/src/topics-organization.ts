@@ -269,18 +269,18 @@ export const organizationHelp = {
   'page.billing': {
     title: 'Billing',
     what: [
-      'Your plan, seats, usage against your plan’s allowances, checkout and invoices.',
-      'Tu plan, puestos, uso frente a los límites del plan, pago y facturas.',
-      'Votre offre, vos sièges, l’usage par rapport aux quotas, le paiement et les factures.',
-      'Ihr Tarif, Plätze, Nutzung im Vergleich zu den Kontingenten, Bezahlung und Rechnungen.',
-      'خطتك ومقاعدك واستخدامك مقابل حدود الخطة والدفع والفواتير.',
+      'Your subscription in full: plan, dates, every feature and limit Sampledge gave you, usage, workspace slots, requests to Sampledge, payments, invoices and the policies written for your account.',
+      'Tu suscripción completa: plan, fechas, cada función y límite que te dio Sampledge, uso, plazas de espacios, solicitudes a Sampledge, pagos, facturas y las políticas escritas para tu cuenta.',
+      'Votre abonnement en entier : offre, dates, chaque fonction et limite données par Sampledge, utilisation, espaces, demandes à Sampledge, paiements, factures et politiques rédigées pour votre compte.',
+      'Ihr Abo vollständig: Tarif, Daten, jede Funktion und jedes Limit von Sampledge, Nutzung, Arbeitsbereiche, Anfragen an Sampledge, Zahlungen, Rechnungen und die für Ihr Konto geschriebenen Richtlinien.',
+      'اشتراكك كاملًا: الخطة والتواريخ وكل ميزة وحد منحتك إياه Sampledge، والاستخدام، وخانات مساحات العمل، والطلبات إلى Sampledge، والمدفوعات والفواتير والسياسات المكتوبة لحسابك.',
     ],
     how: [
-      'Compare plans, change seats, and pay by card or invoice. Download past invoices from the list.',
-      'Compara planes, cambia puestos y paga con tarjeta o factura. Descarga facturas anteriores de la lista.',
-      'Comparez les offres, modifiez les sièges et payez par carte ou sur facture. Téléchargez les anciennes factures depuis la liste.',
-      'Vergleichen Sie Tarife, ändern Sie Plätze und zahlen Sie per Karte oder Rechnung. Frühere Rechnungen laden Sie aus der Liste.',
-      'قارن الخطط، وغيّر المقاعد، وادفع بالبطاقة أو بالفاتورة. نزّل الفواتير السابقة من القائمة.',
+      'Ask for an upgrade, a higher limit, more workspaces or a feature. Sampledge replies with a quotation; accept it, pay, and submit the transaction reference. The change is applied once the billing team verifies the payment.',
+      'Pide una mejora, un límite mayor, más espacios o una función. Sampledge responde con un presupuesto; acéptalo, paga y envía la referencia. El cambio se aplica cuando el equipo de facturación verifica el pago.',
+      'Demandez une évolution, une limite plus haute, des espaces ou une fonction. Sampledge répond par un devis ; acceptez-le, payez et indiquez la référence. Le changement s’applique après vérification du paiement.',
+      'Fragen Sie ein Upgrade, ein höheres Limit, Arbeitsbereiche oder eine Funktion an. Sampledge antwortet mit einem Angebot; nehmen Sie es an, zahlen Sie und geben Sie die Referenz an. Die Änderung gilt, sobald die Zahlung geprüft ist.',
+      'اطلب ترقية أو حدًا أعلى أو مساحات أو ميزة. ترد Sampledge بعرض سعر؛ اقبله وادفع وأرسل مرجع العملية. يُطبّق التغيير بعد أن يتحقق فريق الفوترة من الدفعة.',
     ],
     where: [
       'Use it when adding people, when you reach a plan limit, or when finance asks for an invoice.',

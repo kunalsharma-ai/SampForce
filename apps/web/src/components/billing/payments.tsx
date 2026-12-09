@@ -49,7 +49,7 @@ export function PaymentsAndInvoices({ d }: { d: BillingDashboard }) {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface" data-billing-invoices>
+      <div className="relative overflow-x-auto rounded-xl border border-border bg-surface" data-billing-invoices>
         <table className="w-full min-w-[760px] text-sm">
           <caption className="px-3 pt-3 text-start font-medium">{t('Invoices and receipts')}</caption>
           <thead className="text-xs text-muted-foreground">
@@ -77,7 +77,7 @@ export function PaymentsAndInvoices({ d }: { d: BillingDashboard }) {
         </table>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface" data-billing-payments>
+      <div className="relative overflow-x-auto rounded-xl border border-border bg-surface" data-billing-payments>
         <table className="w-full min-w-[720px] text-sm">
           <caption className="px-3 pt-3 text-start font-medium">{t('Payment history')}</caption>
           <thead className="text-xs text-muted-foreground">

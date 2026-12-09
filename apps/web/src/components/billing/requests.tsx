@@ -36,7 +36,7 @@ export function RequestsPanel({ onOpen, onNew, canManage }: { onOpen: (id: strin
     );
   }
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-surface" data-billing-requests>
+    <div className="relative overflow-x-auto rounded-xl border border-border bg-surface" data-billing-requests>
       <table className="w-full min-w-[720px] text-sm">
         <caption className="sr-only">{t('Requests to Sampledge')}</caption>
         <thead className="bg-muted/40 text-xs text-muted-foreground">

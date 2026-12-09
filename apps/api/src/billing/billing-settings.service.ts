@@ -19,7 +19,7 @@ export const BILLING_POLICIES_KEY = 'billing_policies';
 export const PAYMENT_METHODS_KEY = 'billing_payment_methods';
 
 /**
- * What the Console Admin tells clients about billing (ADR 0141): the policy sections it wrote and the ways it accepts
+ * What the Console Admin tells clients about billing (ADR 0143): the policy sections it wrote and the ways it accepts
  * payment. Nothing here has a default text: a section nobody wrote is not shown, so no policy is ever made up.
  */
 @Injectable()

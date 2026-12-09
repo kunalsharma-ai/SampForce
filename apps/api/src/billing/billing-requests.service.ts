@@ -54,7 +54,7 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const today = () => new Date().toISOString().slice(0, 10);
 
 /**
- * Billing requests (ADR 0141): what a Super Workspace asks the Sampledge billing team for, the quotation it gets
+ * Billing requests (ADR 0143): what a Super Workspace asks the Sampledge billing team for, the quotation it gets
  * back, the invoice and payments against it, and the change applied at the end. Every step is written to the
  * request's timeline; the client's audit log and (for Console actions) the platform audit log record it too.
  */

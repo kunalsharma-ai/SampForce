@@ -32,7 +32,7 @@ export function PlanComparison({ d, onRequest }: { d: BillingDashboard; onReques
         <Action icon={<Sparkles className="size-5" aria-hidden />} title={t('Add features')} body={t('Turn on modules that are not in your plan for your company only.')} cta={t('Request features')} disabled={!d.canManage} onClick={() => onRequest({ kind: 'ADD_FEATURE' })} />
       </div>
       {plans.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface" data-plan-comparison>
+        <div className="relative overflow-x-auto rounded-xl border border-border bg-surface" data-plan-comparison>
           <table className="w-full min-w-[640px] text-sm">
             <caption className="sr-only">{t('Plan comparison')}</caption>
             <thead>

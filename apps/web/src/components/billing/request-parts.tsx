@@ -52,7 +52,7 @@ export function QuotationView({ q }: { q: QuotationRow }) {
         <p className="font-semibold">{t('Quotation, version {version}', { version: q.version })}</p>
         <p className="text-xs text-muted-foreground">{t('Shared {time} by {name} · valid until {date}', { time: formatDayTime(q.sharedAt), name: q.sharedBy, date: formatDay(q.validUntil) })}</p>
       </div>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[420px] text-sm">
           <thead className="text-xs text-muted-foreground">
             <tr>

@@ -78,7 +78,7 @@ export function InvoiceDocumentView({ doc }: { doc: BillingInvoiceDocument }) {
           </dl>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[480px] text-sm">
             <thead className="border-b border-border text-xs text-muted-foreground">
               <tr>

@@ -65,7 +65,7 @@ function StatusPill({ status }: { status: BillingRequestStatus }) {
 }
 
 /**
- * The Sampledge billing desk (ADR 0141): clients' requests for upgrades, limits, workspaces and features, the
+ * The Sampledge billing desk (ADR 0143): clients' requests for upgrades, limits, workspaces and features, the
  * quotation sent back, payments reported by clients to verify, approving and applying the change, and the billing
  * policies and payment methods clients see on their Billing page.
  */
@@ -172,7 +172,7 @@ function RequestQueue({ onOpen }: { onOpen: (id: string) => void }) {
       ) : !q.data.length ? (
         <p className="py-6 text-center text-sm text-muted-foreground">No requests here.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[860px] text-sm" data-billing-queue>
             <thead className="text-xs text-muted-foreground">
               <tr>
@@ -836,8 +836,8 @@ function DeskSettings({ manage }: { manage: boolean }) {
   if (q.error) return <ErrorText error={q.error} />;
   return (
     <div className="grid gap-4 xl:grid-cols-2">
-      <PoliciesForm key={`p-${q.dataUpdatedAt}`} policies={q.data.policies} manage={manage} />
-      <MethodsForm key={`m-${q.dataUpdatedAt}`} methods={q.data.paymentMethods} manage={manage} />
+      <PoliciesForm policies={q.data.policies} manage={manage} />
+      <MethodsForm methods={q.data.paymentMethods} manage={manage} />
     </div>
   );
 }

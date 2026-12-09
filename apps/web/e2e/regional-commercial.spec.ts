@@ -106,8 +106,10 @@ test('Arabic shows billing and approvals right to left, starts a trial and passe
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'الفوترة', level: 1 })).toBeVisible();
+  await expect(main.locator('#usage').getByRole('progressbar', { name: 'الأشخاص (المقاعد)، إجمالاً' })).toBeVisible();
+  // The self-serve plans sit under "Manage your subscription yourself" (ADR 0143).
+  await main.locator('#upgrade summary').click();
   await expect(main.getByText(/تُدفع الخطط بالتحويل المصرفي/)).toBeVisible();
-  await expect(main.getByRole('progressbar', { name: 'المقاعد المستخدمة' })).toBeVisible();
   await axe(page);
   const pro = main.getByRole('listitem').filter({ hasText: 'Professional' });
   await pro.getByRole('button', { name: /جرّبه مجانًا لمدة/ }).click();

@@ -708,7 +708,7 @@ enum BillingProvider {
   RAZORPAY
   /// Paid by bank transfer or another offline method against a SampForce invoice; an operator records the payment.
   OFFLINE
-  /// Issued by the Sampledge billing team for an accepted quotation (billing requests, ADR 0141).
+  /// Issued by the Sampledge billing team for an accepted quotation (billing requests, ADR 0143).
   QUOTATION
 }
 
@@ -3459,7 +3459,7 @@ model Invoice {
   requestedById     String?          @map("requested_by_id")
   /// The bank or transfer reference an operator entered when recording the payment.
   paymentReference  String?          @map("payment_reference")
-  /// Quotation invoices (ADR 0141): the lines, discount, tax label, due date and the request they came from.
+  /// Quotation invoices (ADR 0143): the lines, discount, tax label, due date and the request they came from.
   lines             Json?
   discountCents     Int              @default(0) @map("discount_cents")
   taxLabel          String?          @map("tax_label")
@@ -3478,7 +3478,7 @@ model Invoice {
   @@map("invoices")
 }
 
-/// A Super Workspace's request to the Sampledge billing team (ADR 0141): a plan upgrade, a higher limit, extra
+/// A Super Workspace's request to the Sampledge billing team (ADR 0143): a plan upgrade, a higher limit, extra
 /// features or workspaces. Sampledge answers with a quotation; paying and verifying it applies the change.
 model BillingRequest {
   id                 String    @id @default(uuid()) @map("_id")
@@ -3542,7 +3542,7 @@ model BillingRequestEvent {
   @@map("billing_request_events")
 }
 
-/// A payment against an invoice (ADR 0141). Recorded by the client ("under verification") or by the billing team;
+/// A payment against an invoice (ADR 0143). Recorded by the client ("under verification") or by the billing team;
 /// only a verified payment, or a gateway confirmation once a gateway is connected, counts as successful.
 model BillingPayment {
   id               String    @id @default(uuid()) @map("_id")

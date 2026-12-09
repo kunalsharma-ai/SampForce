@@ -1,5 +1,5 @@
 /*
- * Billing (ADR 0141). Emerald to indigo: money that is settled and a plan that is clear. Text keeps 4.5:1 on its
+ * Billing (ADR 0143). Emerald to indigo: money that is settled and a plan that is clear. Text keeps 4.5:1 on its
  * background in light and dark. Nothing loops while the page is idle; bars fill once and nothing moves under reduced
  * motion.
  */

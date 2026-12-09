@@ -47,11 +47,11 @@ export function SubscriptionOverview({ d, onRequest }: { d: BillingDashboard; on
   return (
     <Card className="bl-hero overflow-hidden border-0 p-5 sm:p-6" data-billing-overview>
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-        <div className="flex min-w-0 gap-4">
+        <div className="flex min-w-0 flex-1 gap-4">
           <span className="bl-medallion grid size-14 shrink-0 place-items-center rounded-2xl text-white">
             <CreditCard className="size-7" aria-hidden />
           </span>
-          <div className="min-w-0 space-y-2">
+          <div className="min-w-0 flex-1 space-y-2">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('Your subscription')}</p>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-2xl font-semibold tracking-tight" data-plan-name>{s.planName}</h2>
@@ -59,7 +59,7 @@ export function SubscriptionOverview({ d, onRequest }: { d: BillingDashboard; on
               {s.restricted && <Badge tone="critical">{t('Paid features paused')}</Badge>}
             </div>
             {s.description && <p className="max-w-xl text-sm text-muted-foreground">{t.maybe(s.description)}</p>}
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-2 pt-1 text-sm sm:grid-cols-3">
+            <dl className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-x-6 gap-y-2 pt-1 text-sm">
               <Fact label={t('Plan value')} value={s.priceCents === null ? t('Priced for you') : formatMoney(s.priceCents, s.currency)} />
               <Fact label={t('Billing cycle')} value={cycleLabel(t, s)} />
               <Fact label={t('Customer ID')} value={d.organisation.customerNumber ?? '—'} />
@@ -101,7 +101,7 @@ export function SubscriptionOverview({ d, onRequest }: { d: BillingDashboard; on
 function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dt className="truncate text-xs text-muted-foreground">{label}</dt>
       <dd className="truncate font-medium">{value}</dd>
     </div>
   );
