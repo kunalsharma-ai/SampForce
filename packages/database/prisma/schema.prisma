@@ -534,6 +534,7 @@ model Tenant {
   customFieldFiles         CustomFieldFile[]
   crmOptions               CrmOption[]
   masterValues             MasterValue[]
+  marketSegments           MarketSegment[]
   masterDataState          MasterDataState?
   crmSettings              CrmSettings?
   invitations              Invitation[]
@@ -5298,6 +5299,35 @@ model MasterValue {
   @@index([tenantId, kind, position])
   @@index([tenantId, kind, countryCode])
   @@map("master_values")
+}
+
+/// A saved MarketSphere contact segment (ADR 0134): a filter over the CRM's contacts. LIVE segments are read through
+/// the filter every time; SNAPSHOT segments keep the people that matched when saved (or last refreshed).
+model MarketSegment {
+  id          String    @id @default(uuid()) @map("_id")
+  tenantId    String    @map("tenant_id")
+  name        String
+  description String?
+  /// LIVE or SNAPSHOT.
+  kind        String    @default("LIVE")
+  /// MsFilter (packages/types/src/market-sphere.ts).
+  filters     Json      @default("{}")
+  /// SNAPSHOT only: the people kept.
+  contactIds  String[]  @map("contact_ids")
+  /// Counts when last saved or refreshed (LIVE segments are counted again when listed).
+  contacts    Int       @default(0)
+  eligible    Int       @default(0)
+  refreshedAt DateTime  @default(now()) @map("refreshed_at")
+  createdById String?   @map("created_by_id")
+  updatedById String?   @map("updated_by_id")
+  archivedAt  DateTime? @map("archived_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenantId, archivedAt])
+  @@map("market_segments")
 }
 
 /// Which version of the ready-made Master Data lists a workspace has been given (ADR 0125).
