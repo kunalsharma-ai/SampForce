@@ -15,11 +15,12 @@ describe('MarketSphere', () => {
   let viewer: ReturnType<typeof api>;
   const ids: Record<string, string> = {};
 
-  const binary = (res: { on: (e: string, cb: (c?: Buffer) => void) => void; setEncoding?: (e: string) => void }, cb: (err: Error | null, body: Buffer) => void) => {
+  // Collects a binary response body (xlsx, pdf) instead of parsing it as text.
+  const binary = ((res: NodeJS.ReadableStream, cb: (err: Error | null, body: Buffer) => void) => {
     const chunks: Buffer[] = [];
-    res.on('data', (c?: Buffer) => chunks.push(c!));
+    res.on('data', (c: Buffer) => chunks.push(c));
     res.on('end', () => cb(null, Buffer.concat(chunks)));
-  };
+  }) as unknown as Parameters<ReturnType<ReturnType<typeof api>['get']>['parse']>[0];
 
   beforeAll(async () => {
     app = await startApp();
@@ -101,7 +102,7 @@ describe('MarketSphere', () => {
   it('exports only the filtered people to Excel, CSV and PDF, with chosen columns, and records it', async () => {
     const xlsx = await http.get('/market-sphere/export?format=xlsx&titles=Chief Financial Officer&columns=name|company|email|phone').buffer(true).parse(binary).expect(200);
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(xlsx.body as Buffer);
+    await wb.xlsx.load(xlsx.body as unknown as ArrayBuffer);
     const ws = wb.getWorksheet('Contacts')!;
     expect(ws.getRow(1).values).toEqual([undefined, 'Employee name', 'Company', 'Email', 'Phone']);
     expect(ws.rowCount).toBe(2);
