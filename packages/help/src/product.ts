@@ -92,7 +92,7 @@ export const PRODUCT_BRIEFS: readonly ProductBrief[] = [
       ['Department rankings and revenue analytics', 'Ranking por departamento y análisis de ingresos', 'Classement des services et analyse du chiffre d’affaires', 'Abteilungsranking und Umsatzanalysen', 'ترتيب الأقسام وتحليلات الإيرادات'],
       ['Follow-ups due today and overdue, in one view', 'Seguimientos para hoy y atrasados, en una vista', 'Relances du jour et en retard, dans une vue', 'Heute fällige und überfällige Nachfassaktionen in einer Ansicht', 'المتابعات المستحقة اليوم والمتأخرة في عرض واحد'],
     ]),
-  b('work', 'feature', 'work', { icon: 'list-checks', tone: 4 }, ['follow_up_management', 'task_management', 'sales_target_management', 'activity_tracking', 'instructions'], ['page.followUps', 'page.calls', 'page.tasks', 'page.targets', 'page.meetings'],
+  b('work', 'feature', 'work', { icon: 'list-checks', tone: 4 }, ['follow_up_management', 'task_management', 'sales_target_management', 'activity_tracking', 'instructions', 'team_approvals', 'recognition', 'achievements', 'team_status', 'workpulse'], ['page.followUps', 'page.calls', 'page.tasks', 'page.targets', 'page.meetings'],
     ['Follow-ups, tasks, targets and meetings', 'Seguimientos, tareas, objetivos y reuniones', 'Relances, tâches, objectifs et réunions', 'Nachfassaktionen, Aufgaben, Ziele und Meetings', 'المتابعات والمهام والأهداف والاجتماعات'],
     ['Never miss the next step', 'No te pierdas nunca el siguiente paso', 'Ne manquez jamais l’étape suivante', 'Nie wieder den nächsten Schritt verpassen', 'لا تفوّت الخطوة التالية أبدًا'],
     [
@@ -122,7 +122,7 @@ export const PRODUCT_BRIEFS: readonly ProductBrief[] = [
       ['Automatic and manual marking, retries and deadline reminders', 'Calificación automática y manual, reintentos y recordatorios de plazo', 'Correction automatique et manuelle, nouvelles tentatives et rappels d’échéance', 'Automatische und manuelle Bewertung, Wiederholungen und Fristerinnerungen', 'تصحيح تلقائي ويدوي وإعادة محاولات وتذكيرات بالمواعيد'],
       ['Certificates with a QR code anyone can verify, and Excel reports', 'Certificados con código QR verificable por cualquiera e informes en Excel', 'Certificats avec QR code vérifiable par tous et rapports Excel', 'Zertifikate mit für jeden prüfbarem QR-Code und Excel-Berichte', 'شهادات برمز QR يمكن لأي شخص التحقّق منه وتقارير Excel'],
     ]),
-  b('communication', 'feature', 'communication', { icon: 'messages-square', tone: 5 }, ['email_sync', 'team_inbox', 'team_chat'], ['page.communication', 'page.chat'],
+  b('communication', 'feature', 'communication', { icon: 'messages-square', tone: 5 }, ['email_sync', 'team_inbox', 'team_chat', 'meetings'], ['page.communication', 'page.chat'],
     ['Mailbox, team inbox and chat', 'Buzón, bandeja de equipo y chat', 'Messagerie, boîte d’équipe et chat', 'Postfach, Team-Posteingang und Chat', 'البريد وصندوق الفريق والدردشة'],
     ['Every conversation next to the record', 'Cada conversación junto al registro', 'Chaque conversation à côté de la fiche', 'Jedes Gespräch direkt am Datensatz', 'كل محادثة بجانب السجل'],
     [
@@ -137,7 +137,7 @@ export const PRODUCT_BRIEFS: readonly ProductBrief[] = [
       ['Chat that also works on an office network without internet', 'Chat que funciona también en una red de oficina sin internet', 'Un chat qui marche aussi sur un réseau de bureau sans internet', 'Chat, der auch im Büronetz ohne Internet funktioniert', 'دردشة تعمل أيضًا على شبكة المكتب دون إنترنت'],
       ['Seen, typing and online status', 'Visto, escribiendo y en línea', 'Lu, en train d’écrire et en ligne', 'Gelesen, schreibt gerade und online', 'تمت المشاهدة ويكتب الآن ومتصل'],
     ]),
-  b('outreach', 'feature', 'outreach', { icon: 'send', tone: 6 }, ['sequences', 'email_templates', 'email_finder', 'prospect_lists', 'browser_extension', 'marketing', 'campaigns', 'website_enquiries', 'company_discovery'], ['page.sequences', 'page.finder', 'page.prospects', 'page.marketing', 'page.campaigns', 'page.websiteEnquiries', 'page.companyDiscovery'],
+  b('outreach', 'feature', 'outreach', { icon: 'send', tone: 6 }, ['sequences', 'email_templates', 'email_finder', 'prospect_lists', 'browser_extension', 'marketing', 'campaigns', 'website_enquiries', 'company_discovery', 'email_verifier', 'email_insights'], ['page.sequences', 'page.finder', 'page.prospects', 'page.marketing', 'page.campaigns', 'page.websiteEnquiries', 'page.companyDiscovery'],
     ['Prospecting and outreach', 'Prospección y alcance', 'Prospection et campagnes', 'Akquise und Outreach', 'البحث عن العملاء والتواصل'],
     ['Find the right people and reach them', 'Encuentra a las personas adecuadas y llega a ellas', 'Trouvez les bonnes personnes et contactez-les', 'Die richtigen Personen finden und erreichen', 'اعثر على الأشخاص المناسبين وتواصل معهم'],
     [
@@ -182,7 +182,7 @@ export const PRODUCT_BRIEFS: readonly ProductBrief[] = [
       ['Works within your plan’s AI credits and monthly runs', 'Funciona dentro de los créditos de IA y ejecuciones de tu plan', 'Dans la limite des crédits IA et exécutions de votre offre', 'Im Rahmen der KI-Credits und Ausführungen Ihres Tarifs', 'ضمن أرصدة الذكاء الاصطناعي والتشغيلات الشهرية لخطتك'],
       ['Every AI answer in your own language', 'Cada respuesta de IA en tu idioma', 'Chaque réponse IA dans votre langue', 'Jede KI-Antwort in Ihrer Sprache', 'كل إجابة ذكاء اصطناعي بلغتك'],
     ]),
-  b('insights', 'feature', 'insights', { icon: 'chart-column', tone: 3 }, ['reports', 'forecasting', 'revenue_intelligence', 'revenue_attribution', 'gamification'], ['page.reports', 'page.forecasting', 'page.revenue', 'page.gamification'],
+  b('insights', 'feature', 'insights', { icon: 'chart-column', tone: 3 }, ['reports', 'forecasting', 'revenue_intelligence', 'revenue_attribution', 'gamification', 'market_sphere'], ['page.reports', 'page.forecasting', 'page.revenue', 'page.gamification'],
     ['Reports, forecasts and revenue', 'Informes, previsiones e ingresos', 'Rapports, prévisions et chiffre d’affaires', 'Berichte, Prognosen und Umsatz', 'التقارير والتوقعات والإيرادات'],
     ['Decisions backed by your own data', 'Decisiones basadas en tus propios datos', 'Des décisions fondées sur vos données', 'Entscheidungen auf Basis Ihrer Daten', 'قرارات مبنية على بياناتك'],
     [
@@ -227,7 +227,7 @@ export const PRODUCT_BRIEFS: readonly ProductBrief[] = [
       ['Contracts signed with DocuSign', 'Contratos firmados con DocuSign', 'Contrats signés avec DocuSign', 'Verträge mit DocuSign unterschrieben', 'عقود موقّعة عبر DocuSign'],
       ['Webhooks signed so your systems can trust them', 'Webhooks firmados para que tus sistemas confíen en ellos', 'Webhooks signés pour que vos systèmes leur fassent confiance', 'Signierte Webhooks, denen Ihre Systeme vertrauen können', 'webhooks موقّعة لتثق بها أنظمتك'],
     ]),
-  b('workspaces', 'feature', 'workspaces', { icon: 'network', tone: 6 }, ['workspace_management', 'user_management', 'permission_management', 'custom_roles', 'sso_scim'], ['page.workspaces', 'page.team', 'page.administration'],
+  b('workspaces', 'feature', 'workspaces', { icon: 'network', tone: 6 }, ['workspace_management', 'user_management', 'permission_management', 'custom_roles', 'sso_scim', 'my_organization', 'communication_settings', 'client_workspace'], ['page.workspaces', 'page.team', 'page.administration'],
     ['Workspaces, teams and permissions', 'Espacios, equipos y permisos', 'Espaces, équipes et autorisations', 'Arbeitsbereiche, Teams und Rechte', 'مساحات العمل والفرق والصلاحيات'],
     ['Built for how your organisation is run', 'Pensado para cómo funciona tu organización', 'Conçu pour l’organisation de votre entreprise', 'Gebaut für die Struktur Ihrer Organisation', 'مصمم لطريقة إدارة مؤسستك'],
     [
@@ -242,7 +242,7 @@ export const PRODUCT_BRIEFS: readonly ProductBrief[] = [
       ['Single sign-on with OpenID Connect and SCIM', 'Inicio de sesión único con OpenID Connect y SCIM', 'Authentification unique OpenID Connect et SCIM', 'Single Sign-on mit OpenID Connect und SCIM', 'تسجيل دخول موحد عبر OpenID Connect وSCIM'],
       ['A permission center to see who can do what', 'Un centro de permisos para ver quién puede hacer qué', 'Un centre des autorisations pour voir qui peut faire quoi', 'Ein Rechtecenter: wer darf was', 'مركز صلاحيات لمعرفة من يحق له فعل ماذا'],
     ]),
-  b('data', 'feature', 'data', { icon: 'database', tone: 1 }, ['data_import', 'data_export', 'excel_export', 'custom_fields_advanced', 'crm_configuration', 'audit_log'], ['page.import', 'page.customFields', 'page.crmConfiguration'],
+  b('data', 'feature', 'data', { icon: 'database', tone: 1 }, ['data_import', 'data_export', 'excel_export', 'custom_fields_advanced', 'crm_configuration', 'audit_log', 'master_data'], ['page.import', 'page.customFields', 'page.crmConfiguration'],
     ['Your data, your way', 'Tus datos, a tu manera', 'Vos données, à votre façon', 'Ihre Daten, wie Sie sie brauchen', 'بياناتك بطريقتك'],
     ['Bring it in, shape it, take it with you', 'Tráelos, dales forma y llévatelos', 'Importez-les, organisez-les, emportez-les', 'Importieren, gestalten, mitnehmen', 'أدخلها وشكّلها وخذها معك'],
     [
