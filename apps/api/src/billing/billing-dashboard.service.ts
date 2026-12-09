@@ -10,7 +10,7 @@ import {
   FEATURES,
   type FeatureKey,
   PLAN_CATALOG,
-  type UsageHistoryQuery,
+  type BillingUsageHistoryQuery,
   type BillingUsageHistory,
   subscriptionStateOf,
   type WorkspaceAllocation,
@@ -48,15 +48,24 @@ export class BillingDashboardService {
     const [policies, base] = await Promise.all([this.settings.policies(), this.prisma.run(auth, (tx) => this.read(tx, auth, now))]);
     const paymentMethods = (await this.settings.paymentMethods()).filter((m) => m.enabled);
 
-    const meters: BillingMeterRow[] = [...base.legacy.filter((m) => !engine?.meters.some((e) => e.key === m.key)), ...(engine?.meters ?? [])];
+    // An engine meter with the same key as a plan limit (automation runs) shows both: the plan's month and the Console's periods.
+    const meters: BillingMeterRow[] = [
+      ...base.legacy.map((m) => {
+        const e = engine.meters.find((x) => x.key === m.key);
+        if (!e) return m;
+        const periods = [...m.periods.filter((p) => !e.periods.some((q) => q.period === p.period)), ...e.periods];
+        return { ...e, periods, blocked: e.blocked || m.blocked, nearLimit: e.nearLimit || m.nearLimit, unlocksAt: e.unlocksAt ?? m.unlocksAt };
+      }),
+      ...engine.meters.filter((e) => !base.legacy.some((m) => m.key === e.key)),
+    ];
     const features: BillingFeatureRow[] = base.features.map((f) => ({ ...f, meters: meters.filter((m) => m.feature === f.key).map((m) => m.key) }));
-    const planOptions: BillingPlanOption[] = await Promise.all(base.plans.map(async (p) => ({ ...p, usageLimits: await this.usage.planLimits(p.code) })));
+    const planOptions: BillingPlanOption[] = base.plans;
     return {
       ...base.dashboard,
       features,
       meters,
-      metersFromEngine: !!engine,
-      timeZone: engine?.timeZone ?? base.timeZone,
+      metersFromEngine: true,
+      timeZone: engine.timeZone,
       utilisation: utilisationOf(meters),
       plans: planOptions,
       policies,
@@ -70,7 +79,7 @@ export class BillingDashboardService {
    * Daily use per meter between two UTC days: AI credits and automation runs from their own records, and every meter
    * of the Console limits engine through the bridge. Days with nothing are zero, so the chart has no gaps.
    */
-  async usageHistory(auth: AuthContext, q: UsageHistoryQuery): Promise<BillingUsageHistory> {
+  async usageHistory(auth: AuthContext, q: BillingUsageHistoryQuery): Promise<BillingUsageHistory> {
     const start = new Date(`${q.from}T00:00:00Z`);
     const end = new Date(Date.parse(`${q.to}T00:00:00Z`) + DAY);
     const days: string[] = [];
@@ -182,6 +191,7 @@ export class BillingDashboardService {
         code, name: nameOf(code), description: t.description, priceCents: t.priceCents, currency: t.currency, billingFrequency: t.billingFrequency, supportLevel: t.supportLevel,
         current: code === sub.planCode, suggested: current.upgradeTo.includes(code), features: d.features, adds: d.features.filter((f) => !has.has(f)),
         limits: { maxUsers: d.maxUsers, maxPipelines: d.maxPipelines, monthlyAiCredits: d.monthlyAiCredits, automationRunsPerMonth: d.automationRunsPerMonth, maxManagerWorkspaces: d.maxManagerWorkspaces, maxExecutiveWorkspaces: d.maxExecutiveWorkspaces },
+        usageLimits: d.usage ?? {},
       };
     });
     const priceOrder = (p: { priceCents: number | null; billingFrequency: string }) => (p.priceCents === null ? Number.MAX_SAFE_INTEGER : p.billingFrequency === 'YEAR' ? p.priceCents / 12 : p.priceCents);

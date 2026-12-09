@@ -466,6 +466,8 @@ export class BillingRequestsService {
     if (pre.status !== 'APPROVED') throw wrongStatus(pre.status, 'applied');
     const changes = quotationOf(pre)?.changes ?? {};
     await this.assertChanges(changes);
+    // Limits first: setting them again is harmless, so a failure below leaves the request APPROVED to apply again.
+    if (changes.limits?.length) await this.usage.applyClientLimits(op, tenantId, changes.limits, `Billing request ${pre.number}`, ip);
     let lines: string[] = [];
     await this.operatorChange(op, id, ip, 'billing_request.applied', async (tx, row) => {
       if (row.status !== 'APPROVED') throw wrongStatus(row.status, 'applied');
@@ -475,7 +477,6 @@ export class BillingRequestsService {
       await this.notifyClient(tx, row, `Your plan was updated (${row.number})`, (lines.join('; ') || row.title).slice(0, 200), true);
       return { before: { status: row.status }, after: { status: 'COMPLETED', applied: lines } };
     });
-    if (changes.limits?.length) await this.usage.applyClientLimits(op, tenantId, changes.limits, `Billing request ${pre.number}`, ip);
     return this.operatorDetail(id);
   }
 

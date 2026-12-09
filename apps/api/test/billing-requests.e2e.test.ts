@@ -235,4 +235,38 @@ describe('billing requests and the billing dashboard', () => {
     const history = (await api(owner).get('/billing/payments').expect(200)).body.map((x: { status: string }) => x.status);
     expect(history).toEqual(expect.arrayContaining(['FAILED', 'UNDER_VERIFICATION']));
   });
+
+  it('raises a Console limit through the limits engine and shows it, with usage history, on the dashboard', async () => {
+    // The Console gives this client 5 Company Discovery searches a day; the dashboard shows it as set for them.
+    await op(admin).put(`/usage-limits/clients/${owner.tenantId}`, { override: { discovery_searches: { day: 5 } }, reason: 'Trial allowance' }).expect(200);
+    let d = (await api(owner).get('/billing/dashboard').expect(200)).body;
+    const meter = d.meters.find((m: { key: string }) => m.key === 'discovery_searches');
+    expect(meter.periods).toEqual([expect.objectContaining({ period: 'day', limit: 5, used: 0, remaining: 5, source: 'client' })]);
+    expect(d.metersFromEngine).toBe(true);
+
+    const r = (await api(owner).post('/billing/requests', { kind: 'EXTEND_LIMIT', limits: [{ meter: 'discovery_searches', period: 'day', requested: 50 }] }).expect(201)).body;
+    expect(r.title).toBe('Raise Company Discovery searches to 50 per day');
+    // A quotation may only set the engine's meters.
+    await op(admin).post(`/billing/requests/${r.id}/quotation`, { lines: [{ label: 'More searches', quantity: 1, unitCents: 0 }], currency: 'USD', validUntil: day(3), changes: { limits: [{ meter: 'seats', period: 'total', limit: 9 }] } }).expect(400);
+    await op(admin).post(`/billing/requests/${r.id}/quotation`, { lines: [{ label: 'More searches', quantity: 1, unitCents: 0 }], currency: 'USD', validUntil: day(3), changes: { limits: [{ meter: 'discovery_searches', period: 'day', limit: 50 }, { meter: 'discovery_searches', period: 'month', limit: 1000 }] } }).expect(200);
+    // A free quotation needs no payment: accepting it goes straight to payment received.
+    expect((await api(owner).post(`/billing/requests/${r.id}/quotation/accept`, {}).expect(200)).body.status).toBe('PAYMENT_RECEIVED');
+    await op(admin).post(`/billing/requests/${r.id}/approve`, {}).expect(200);
+    await op(admin).post(`/billing/requests/${r.id}/apply`, {}).expect(200);
+
+    d = (await api(owner).get('/billing/dashboard').expect(200)).body;
+    const raised = d.meters.find((m: { key: string }) => m.key === 'discovery_searches');
+    expect(raised.periods.map((p: { period: string; limit: number }) => [p.period, p.limit])).toEqual([['day', 50], ['month', 1000]]);
+    // The engine audited the change with the request number.
+    const platform = (await op(admin).get(`/audit-log?tenantId=${owner.tenantId}`).expect(200)).body as { action: string; metadata: unknown }[];
+    expect(JSON.stringify(platform.filter((l) => l.action === 'tenant.usage_limits_changed'))).toContain(r.number);
+
+    // Usage history: one value per day, engine meters plus AI credits and automation runs.
+    const h = (await api(owner).get(`/billing/usage-history?from=${day(-6)}&to=${day()}`).expect(200)).body;
+    expect(h.days).toHaveLength(7);
+    expect(h.series.map((x: { key: string }) => x.key)).toEqual(expect.arrayContaining(['discovery_searches', 'ai_credits', 'automation_runs']));
+    expect(h.series.every((x: { daily: number[] }) => x.daily.length === 7)).toBe(true);
+    await api(owner).get(`/billing/usage-history?from=${day()}&to=${day(-1)}`).expect(400);
+    await api(member).get(`/billing/usage-history?from=${day()}&to=${day()}`).expect(403);
+  });
 });

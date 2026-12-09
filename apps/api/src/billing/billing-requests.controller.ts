@@ -16,8 +16,8 @@ import {
   type QuotationInput,
   quotationSchema,
   recordPaymentSchema,
-  type UsageHistoryQuery,
-  usageHistoryQuerySchema,
+  type BillingUsageHistoryQuery,
+  billingUsageHistoryQuerySchema,
   verifyPaymentSchema,
   z,
 } from '@dealflow/types';
@@ -48,7 +48,7 @@ export class BillingRequestsController {
 
   @Get('usage-history')
   @RequirePermissions('billing:read')
-  usageHistory(@Auth() auth: AuthContext, @Query(new ZodPipe(usageHistoryQuerySchema)) q: UsageHistoryQuery) {
+  usageHistory(@Auth() auth: AuthContext, @Query(new ZodPipe(billingUsageHistoryQuerySchema)) q: BillingUsageHistoryQuery) {
     return this.dashboard.usageHistory(auth, q);
   }
 
