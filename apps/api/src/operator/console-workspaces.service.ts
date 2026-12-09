@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { transactionLock, type TenantTx } from '@dealflow/database';
+import { Prisma, transactionLock, type TenantTx } from '@dealflow/database';
 import {
   actionAllowed,
   type ConsoleWorkspaceBlacklistInput,
@@ -12,6 +12,9 @@ import {
   type ConsoleDirectoryWorkspace,
   type ConsoleWorkspaceStatus,
   CONSOLE_WORKSPACE_STATUSES,
+  type ConsoleSectionAccess,
+  parseConsoleSectionAccess,
+  type PutConsoleSectionAccess,
   type WorkspaceLevel,
 } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
@@ -94,11 +97,13 @@ export class ConsoleWorkspacesService {
     const people = this.membersOf(snap, row).map((m) => ({ ...(snap.users.get(m.userId) ?? { name: 'Unknown', email: '' }), role: m.role.key }));
     const childIds = row.level === 'SUPER' ? null : row.id;
     const children = rows.filter((r) => r.tenantId === tenantId && r.level !== 'SUPER' && (childIds ? r.parent?.id === childIds : r.parent?.level === 'SUPER')).map((r) => ({ id: r.id, name: r.name, level: r.level, status: r.status }));
-    const features = await this.prisma.run({ tenantId }, async (tx) => {
+    const access = await this.prisma.run({ tenantId }, async (tx) => {
       const org = await resolveOrganisation(tx, tenantId);
-      return (row.level === 'SUPER' ? org.root : org.byId.get(row.id))?.features ?? [];
+      const mine = row.level === 'SUPER' ? org.root : org.byId.get(row.id);
+      return { features: mine?.features ?? [], organisationFeatures: org.root.features, consoleHidden: mine?.consoleHidden ?? [], consoleLocked: mine?.consoleLocked ?? [] };
     });
-    return { ...row, description: node?.description ?? null, department: node?.department ?? null, people, children, features, history: await this.history(tenantId, row) };
+    const consoleAccess = row.level === 'SUPER' ? {} : parseConsoleSectionAccess((node as { consoleAccess?: unknown } | undefined)?.consoleAccess);
+    return { ...row, description: node?.description ?? null, department: node?.department ?? null, people, children, ...access, consoleAccess, history: await this.history(tenantId, row) };
   }
 
   // ───────────── Actions ─────────────
@@ -132,6 +137,28 @@ export class ConsoleWorkspacesService {
       await this.clientAudit(tx, op, tenantId, 'workspace.updated', node, { reason: input.reason, changes });
     });
     if (changes.length) await this.log(op, 'workspace.updated', tenantId, id, { reason: input.reason, changes }, ip);
+    return this.detail(id);
+  }
+
+  /**
+   * The Console's say on a Manager or Executive Workspace's sections (ADR 0140): allow, hide, lock or remove, over the
+   * Super Workspace's. Applies on the workspace's next request and to every workspace below it.
+   */
+  async setSections(op: OperatorContext, id: string, input: PutConsoleSectionAccess, ip: string | null): Promise<ConsoleWorkspaceDetail> {
+    const tenantId = await this.tenantOf(id);
+    let change: { from: ConsoleSectionAccess; to: ConsoleSectionAccess } | null = null;
+    await this.prisma.run({ tenantId }, async (tx) => {
+      await transactionLock(tx, `workspaces:${tenantId}`);
+      const { node, super: isSuper } = await this.target(tx, tenantId, id);
+      if (isSuper) throw new BadRequestException({ code: 'INVALID_SETTING', message: 'The Super Workspace has the client’s sections. Change the client’s features instead.' });
+      const from = parseConsoleSectionAccess((node as { consoleAccess?: unknown }).consoleAccess);
+      const to = parseConsoleSectionAccess(input.access);
+      if (JSON.stringify(from) === JSON.stringify(to)) return;
+      await tx.workspaceNode.update({ where: { id: node.id }, data: { consoleAccess: Object.keys(to).length ? (to as Prisma.InputJsonValue) : null } });
+      await this.clientAudit(tx, op, tenantId, 'workspace.sections_changed', node, { reason: input.reason, access: to });
+      change = { from, to };
+    });
+    if (change) await this.log(op, 'workspace.sections_changed', tenantId, id, { reason: input.reason, ...(change as { from: ConsoleSectionAccess; to: ConsoleSectionAccess }) }, ip);
     return this.detail(id);
   }
 
