@@ -453,4 +453,15 @@ export const features = {
     'Menübereiche für jeden Manager- und Executive-Arbeitsbereich auf einem Bildschirm anzeigen, sperren, ausblenden, entfernen und umbenennen.',
     'أظهر أقسام القائمة واقفلها وأخفها وأزلها وأعد تسميتها لكل مساحات المديرين والتنفيذيين في شاشة واحدة.',
   ],
+  // Usage limits (ADR 0140): counted actions, shown in locked-button notes and refusals.
+  'Company Discovery searches': ['Búsquedas de descubrimiento de empresas', 'Recherches de découverte d’entreprises', 'Suchen der Firmensuche', 'عمليات بحث اكتشاف الشركات'],
+  'Companies added from Discovery': ['Empresas añadidas desde el descubrimiento', 'Entreprises ajoutées depuis la découverte', 'Aus der Firmensuche übernommene Firmen', 'الشركات المضافة من الاكتشاف'],
+  'Email verifications': ['Verificaciones de correo', 'Vérifications d’e-mails', 'E-Mail-Prüfungen', 'عمليات التحقق من البريد'],
+  'Email campaign launches': ['Lanzamientos de campañas de correo', 'Lancements de campagnes d’e-mails', 'Starts von E-Mail-Kampagnen', 'إطلاق حملات البريد'],
+  'Your workspace has used up this limit. Ask your administrator for more.': ['Tu espacio de trabajo ha agotado este límite. Pide más a tu administrador.', 'Votre espace de travail a épuisé cette limite. Demandez-en plus à votre administrateur.', 'Ihr Arbeitsbereich hat dieses Limit ausgeschöpft. Bitten Sie Ihren Administrator um mehr.', 'استنفدت مساحة عملك هذا الحد. اطلب المزيد من المسؤول.'],
+  'Your organisation has used up this limit. It opens again when the period resets.': ['Tu organización ha agotado este límite. Se abre de nuevo cuando se reinicia el periodo.', 'Votre organisation a épuisé cette limite. Elle se rouvre au début de la prochaine période.', 'Ihre Organisation hat dieses Limit ausgeschöpft. Es öffnet sich wieder, wenn der Zeitraum neu beginnt.', 'استنفدت مؤسستك هذا الحد. يُفتح مجددًا عند بدء الفترة التالية.'],
+  'Your organisation has used up this limit. Upgrade your plan to get more.': ['Tu organización ha agotado este límite. Mejora tu plan para obtener más.', 'Votre organisation a épuisé cette limite. Passez à un plan supérieur pour en avoir plus.', 'Ihre Organisation hat dieses Limit ausgeschöpft. Wechseln Sie zu einem größeren Plan, um mehr zu erhalten.', 'استنفدت مؤسستك هذا الحد. رقِّ خطتك للحصول على المزيد.'],
+  'The Super Workspace has the client’s limits. Change those instead.': ['El Super Workspace tiene los límites del cliente. Cambia esos.', 'Le Super Workspace a les limites du client. Modifiez plutôt celles-ci.', 'Der Super Workspace hat die Limits des Kunden. Ändern Sie stattdessen diese.', 'مساحة العمل الرئيسية تتبع حدود العميل. غيّر تلك الحدود بدلًا من ذلك.'],
+  'The start must be on or before the end.': ['El inicio debe ser igual o anterior al final.', 'Le début doit être au plus tard à la fin.', 'Der Beginn muss am oder vor dem Ende liegen.', 'يجب أن تكون البداية في يوم النهاية أو قبله.'],
+  'Ask for 400 days at most.': ['Pide 400 días como máximo.', 'Demandez 400 jours au maximum.', 'Fragen Sie höchstens 400 Tage ab.', 'اطلب 400 يوم كحد أقصى.'],
 } satisfies TextTable;

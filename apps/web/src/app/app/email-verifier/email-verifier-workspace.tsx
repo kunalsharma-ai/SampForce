@@ -21,6 +21,7 @@ import { primeEmailStatuses, refreshEmailStatuses } from '@/lib/email-status';
 import { relativeTime } from '@/lib/format';
 import { type MessageKey, useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
+import { UsageLimitNote, useUsageLock } from '@/components/usage/usage-limit';
 
 const TILES: { key: EmailVerifierFilter | 'all'; label: MessageKey }[] = [
   { key: 'all', label: 'All addresses' },
@@ -48,6 +49,9 @@ export function EmailVerifierWorkspace() {
   const qc = useQueryClient();
   const params = useSearchParams();
   const canCheck = useCan('contacts:write');
+  // Usage limits (ADR 0140): checking locks once the Console's limit is used up, until it resets.
+  const usage = useUsageLock('email_verifications', canCheck);
+  const locked = usage.locked;
   const [status, setStatus] = useState<EmailVerifierFilter | ''>((params.get('status') as EmailVerifierFilter) ?? '');
   const [source, setSource] = useState<EmailHolderType | ''>('');
   const [guessedOnly, setGuessedOnly] = useState(false);
@@ -144,13 +148,13 @@ export function EmailVerifierWorkspace() {
         <CardContent className="flex flex-wrap items-center gap-3 p-4">
           {canCheck && (
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => verify.mutate({ scope: 'all' })} disabled={verify.isPending || !data?.counts.all}>
+              <Button onClick={() => verify.mutate({ scope: 'all' })} disabled={verify.isPending || locked || !data?.counts.all} data-usage-button="email_verifications">
                 <BadgeCheck aria-hidden /> {t('Verify all')}
               </Button>
-              <Button variant="outline" onClick={() => verify.mutate({ scope: 'unchecked' })} disabled={verify.isPending || !data?.counts.unchecked}>
+              <Button variant="outline" onClick={() => verify.mutate({ scope: 'unchecked' })} disabled={verify.isPending || locked || !data?.counts.unchecked}>
                 {t('Verify not checked ({count})', { count: data?.counts.unchecked ?? 0 })}
               </Button>
-              <Button variant="outline" onClick={() => verify.mutate({ scope: 'retry' })} disabled={verify.isPending || !((data?.counts.unknown ?? 0) + (data?.counts.catch_all ?? 0))}>
+              <Button variant="outline" onClick={() => verify.mutate({ scope: 'retry' })} disabled={verify.isPending || locked || !((data?.counts.unknown ?? 0) + (data?.counts.catch_all ?? 0))}>
                 <RotateCcw aria-hidden /> {t('Check unknown again')}
               </Button>
             </div>
@@ -164,11 +168,12 @@ export function EmailVerifierWorkspace() {
               }}
             >
               <Input aria-label={t('Check any address')} placeholder={t('Check any address')} type="email" className="h-9 min-w-0 flex-1 sm:w-64" value={single} onChange={(e) => setSingle(e.target.value)} />
-              <Button type="submit" variant="accent" size="sm" className="h-9" disabled={checkOne.isPending || !single.trim()}>
+              <Button type="submit" variant="accent" size="sm" className="h-9" disabled={checkOne.isPending || locked || !single.trim()}>
                 {checkOne.isPending ? t('Checking…') : t('Check')}
               </Button>
             </form>
           )}
+          {canCheck && <UsageLimitNote meter="email_verifications" status={usage.status} className={usage.status?.blocked ? 'w-full space-y-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-sm' : 'w-full text-xs text-muted-foreground'} />}
           {checkOne.data && (
             <div role="status" className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
               <EmailStateChip info={checkOne.data} />
@@ -337,7 +342,7 @@ export function EmailVerifierWorkspace() {
                             size="sm"
                             variant="ghost"
                             aria-label={t('Verify {email}', { email: r.email })}
-                            disabled={checkOne.isPending && checkOne.variables === r.email}
+                            disabled={locked || (checkOne.isPending && checkOne.variables === r.email)}
                             onClick={() => checkOne.mutate(r.email)}
                           >
                             <BadgeCheck aria-hidden /> {checkOne.isPending && checkOne.variables === r.email ? t('Checking…') : t('Verify')}

@@ -54,6 +54,8 @@ import { OwnServersModule } from './own-servers/own-servers.module';
 import { OrgIntegrationsModule } from './org-integrations/org-integrations.module';
 import { TenantsModule } from './tenants/tenants.module';
 import { FieldAccessInterceptor } from './workspaces/field-access.interceptor';
+import { UsageInterceptor } from './usage/usage.interceptor';
+import { UsageModule } from './usage/usage.module';
 import { ApprovalGuard } from './team-approvals/approval.guard';
 import { ApprovalInterceptor } from './team-approvals/approval.interceptor';
 import { TeamApprovalsModule } from './team-approvals/team-approvals.module';
@@ -140,6 +142,7 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     PortalModule,
     MailModule,
     WorkerModule,
+    UsageModule,
     ApiKeysModule,
     PreferencesModule,
     ViewsModule,
@@ -164,6 +167,8 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     { provide: APP_INTERCEPTOR, useClass: AuditRequiredInterceptor },
     // Record fields the Console withholds from Manager and Executive Workspaces (R8, ADR 0092).
     { provide: APP_INTERCEPTOR, useClass: FieldAccessInterceptor },
+    // Usage limits the Console sets (ADR 0140): counted actions are checked and counted before they run.
+    { provide: APP_INTERCEPTOR, useClass: UsageInterceptor },
   ],
 })
 export class AppModule {}

@@ -1,3 +1,4 @@
+import { consumeUsageIn, isUsageLimitReached, releaseUsageIn } from '../usage/usage.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { createManySkipDuplicates, Prisma, type TenantTx } from '@dealflow/database';
 import { type WorkflowAction, workflowDefinitionSchema } from '@dealflow/types';
@@ -254,6 +255,15 @@ export class WorkflowExecutor {
         this.log.warn({ tenantId: event.tenantId, runLimit }, 'monthly automation run limit reached');
         throw new RunLimitReached(runLimit);
       }
+      // The Console's limits on automation runs per day, week, month or in total (ADR 0140), besides the plan's monthly runs.
+      let counted: Awaited<ReturnType<typeof consumeUsageIn>> = null;
+      try {
+        counted = await consumeUsageIn(tx, { tenantId: event.tenantId }, 'automation_runs', 1);
+      } catch (err) {
+        if (!isUsageLimitReached(err)) throw err;
+        this.log.warn({ tenantId: event.tenantId }, 'automation run usage limit reached');
+        throw new RunLimitReached(runLimit, 'The automation runs the Console allows were used up; workflows were not started.');
+      }
       const r = await createManySkipDuplicates(tx.workflowExecution, 'WorkflowExecution', [{
           tenantId: event.tenantId,
           workflowId: wf.id,
@@ -265,6 +275,7 @@ export class WorkflowExecutor {
           depth: event.depth,
           resumeAt: new Date(),
         }]);
+      if (!r.count) await releaseUsageIn(tx, event.tenantId, 'automation_runs', counted);
       started += r.count;
       used += r.count;
     }
@@ -274,8 +285,11 @@ export class WorkflowExecutor {
 
 /** The tenant used its plan's automation runs for this month; remaining matches are skipped. */
 export class RunLimitReached extends Error {
-  constructor(readonly limit: number) {
-    super(`Monthly automation run limit (${limit}) reached; workflows were not started.`);
+  constructor(
+    readonly limit: number,
+    message?: string,
+  ) {
+    super(message ?? `Monthly automation run limit (${limit}) reached; workflows were not started.`);
   }
 }
 
