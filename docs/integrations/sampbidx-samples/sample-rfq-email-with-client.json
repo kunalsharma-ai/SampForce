@@ -1,0 +1,97 @@
+{
+  "system": "SampForce",
+  "workspace": "Frequent Research Fieldwork Solutions",
+  "transferId": "b467eebd-961c-4180-b8b3-490447d8f531",
+  "sentBy": {
+    "id": "ae471610-c807-4a7d-883d-9e91e98bfd3e",
+    "name": "Rahul Verma",
+    "email": "rahul@frequentresearch.example",
+    "designation": null
+  },
+  "clientTeam": {
+    "poc": null,
+    "owner": {
+      "id": "ae471610-c807-4a7d-883d-9e91e98bfd3e",
+      "name": "Rahul Verma",
+      "email": "rahul@frequentresearch.example",
+      "designation": null
+    },
+    "manager": null
+  },
+  "note": null,
+  "company": {
+    "id": "bd2e1f20-dd99-4f96-97c7-f47ffc1aa90a",
+    "name": "Northwind Insights",
+    "leadNumber": "FRFS01",
+    "country": "IN"
+  },
+  "rfq": null,
+  "client": {
+    "id": "CL-A5FB48",
+    "externalId": "bd2e1f20-dd99-4f96-97c7-f47ffc1aa90a"
+  },
+  "recipients": {
+    "primary": [
+      {
+        "externalId": "0ba2060b-f9db-4598-a216-b310b6e9d78b",
+        "id": "CT-34E1BF",
+        "name": "Priya Nair",
+        "email": "priya@northwind.example",
+        "jobTitle": "Research Manager",
+        "phone": "+91 98000 00000"
+      },
+      {
+        "externalId": "cdceee07-c173-4b74-90cf-785ce8920a1b",
+        "id": "CT-AF547D",
+        "name": "Omar Haddad",
+        "email": "omar@northwind.example",
+        "jobTitle": "Research Manager",
+        "phone": "+91 98000 00001"
+      }
+    ],
+    "cc": [
+      {
+        "externalId": "a437e934-4c29-4131-9ce4-72fce63e4a27",
+        "id": "CT-B58A06",
+        "name": "Lena Fischer",
+        "email": "lena@northwind.example",
+        "jobTitle": "Research Manager",
+        "phone": "+91 98000 00002"
+      }
+    ]
+  },
+  "source": "pasted",
+  "sourceReference": {
+    "type": "company",
+    "id": "bd2e1f20-dd99-4f96-97c7-f47ffc1aa90a",
+    "url": "http://localhost:3000/app/companies/bd2e1f20-dd99-4f96-97c7-f47ffc1aa90a"
+  },
+  "contact": {
+    "id": "0ba2060b-f9db-4598-a216-b310b6e9d78b",
+    "name": "Priya Nair",
+    "email": "priya@northwind.example"
+  },
+  "email": {
+    "subject": "RFQ: Oncologists India n=150",
+    "from": null,
+    "to": [],
+    "cc": [],
+    "date": null,
+    "text": "Hi team,\n\nPlease quote 150 oncologists in India, 20 min online. Brief and quotas attached.\n\nThanks,\nPriya",
+    "attachmentsIncluded": true
+  },
+  "attachments": [
+    {
+      "name": "Oncology brief.pdf",
+      "contentType": "application/pdf",
+      "sizeBytes": 14,
+      "sha256": "5214778372042791309a5ba652526963783f1125dd401dcf37bd427ddbc55e7f"
+    },
+    {
+      "name": "Quota sheet.xlsx",
+      "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "sizeBytes": 10,
+      "sha256": "1b20aa184aaba74bd5d89dc0ef111a8f0b4b40d28e53bd5607e4eaa80a916e8e"
+    }
+  ]
+}

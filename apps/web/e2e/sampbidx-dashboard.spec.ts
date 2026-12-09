@@ -160,6 +160,15 @@ test('a company goes to SampBidx as its whole dashboard, with several primary an
   await expect(summary).toContainText('Copied on RFQs and quotes (1)');
   await expect(dialog.locator('li[data-employee="Omar Haddad"]')).toContainText('+971 50 123 4567');
   await dialog.getByRole('radio', { name: /Oncologist tracker wave 3/ }).click();
+  // The client's RFQ email: subject line, the email, and two documents.
+  const box = dialog.getByTestId('rfq-email-box');
+  await box.getByLabel('RFQ subject line').fill('RFQ: Oncologists, India, n=150, 20 min online');
+  await box.getByLabel('RFQ email', { exact: true }).fill('Hi team,\n\nPlease quote 150 oncologists across India, 20 minute online survey, field in January. The brief and quota sheet are attached.\n\nRegards,\nPriya Nair\nProcurement Lead, Helix Health Panels');
+  await box.getByLabel('Add RFQ documents').setInputFiles([
+    { name: 'Oncology study brief.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 brief') },
+    { name: 'Quota sheet by city and specialty.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('xlsx bytes') },
+  ]);
+  await expect(box.getByRole('list', { name: 'RFQ documents' }).getByRole('listitem')).toHaveCount(2);
   await expectNoOverlap(dialog);
   await axe(page);
   await shotDialog(page, dialog, '01-choose-primary-and-cc');
@@ -187,6 +196,8 @@ test('a company goes to SampBidx as its whole dashboard, with several primary an
   await expect(preview.locator('img')).toBeVisible();
   await expect(dialog).not.toContainText('INTERNAL');
   await expect(dialog).toContainText('Everything SampBidx requires is filled in.');
+  await expect(dialog.getByTestId('rfq-email-review')).toContainText('RFQ: Oncologists, India, n=150, 20 min online');
+  await expect(dialog.getByTestId('rfq-email-review')).toContainText('Quota sheet by city and specialty.xlsx');
   await expectNoOverlap(dialog);
   await axe(page);
   await shotDialog(page, dialog, '02-review-full-dashboard');
@@ -194,6 +205,7 @@ test('a company goes to SampBidx as its whole dashboard, with several primary an
   await dialog.getByRole('button', { name: 'Send client and RFQ' }).click();
   await expect(dialog).toContainText('SampBidx created or updated the client');
   await expect(dialog).toContainText('SampBidx accepted the RFQ');
+  await expect(dialog.locator('[data-result="PASTED_EMAIL"]')).toContainText('RFQ: Oncologists, India, n=150, 20 min online');
   await shotDialog(page, dialog, '03-result');
 
   // What SampBidx got.
@@ -212,6 +224,10 @@ test('a company goes to SampBidx as its whole dashboard, with several primary an
   expect(body.dashboard.offices.map((o) => o.kind)).toEqual(['HEAD_OFFICE', 'OFFICE', 'BRANCH', 'BRANCH']);
   expect(body.dashboard.logo?.dataBase64.length).toBeGreaterThan(50);
   expect(JSON.stringify(body)).not.toMatch(/INTERNAL|tom@|sara@/);
+  const received = (await (await page.request.get(`${SBX_URL}/__received`)).json()) as { path: string; json: { email?: { subject: string }; recipients?: { cc: { name: string }[] } }; parts: { name: string; filename: string | null }[] }[];
+  const mail = received.filter((r) => r.path === '/v1/rfq-emails' && r.json.email?.subject === 'RFQ: Oncologists, India, n=150, 20 min online').at(-1)!;
+  expect(mail.parts.filter((p) => p.name === 'files').map((p) => p.filename)).toEqual(['Oncology study brief.pdf', 'Quota sheet by city and specialty.xlsx']);
+  expect(mail.json.recipients?.cc.map((c) => c.name)).toEqual(['Lena Fischer']);
   await dialog.getByRole('button', { name: 'Done' }).click();
 
   // A narrower window (a laptop with the side panel open) and the dark theme stay tidy.

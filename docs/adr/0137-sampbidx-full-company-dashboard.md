@@ -28,3 +28,10 @@ who are only copied.
 
 The request can be up to about 1.5 MB with a large logo. SampBidx must build version 2 to use it; until then it
 ignores the new fields. Contract: docs/integrations/sampbidx-api.md.
+
+## Addendum (same day): RFQ email and documents
+
+The dialog also takes the RFQ subject line, the RFQ email text and its documents. After the client (and RFQ) are
+accepted they go through the existing pasted-email transfer (`POST /v1/rfq-emails`, kind PASTED_EMAIL, same file
+limits, logged as "RFQ received"), with `client` and the primary/CC `recipients` added. The duplicate check and the
+documents are checked before the client is sent. Build brief for SampBidx: docs/integrations/sampbidx-build-brief.md.

@@ -380,7 +380,7 @@ export class SampbidxService {
    * address sent it; it is never linked on a guess, and no company or contact is created. It is logged on the
    * company as an "RFQ received" interaction unless the person turns that off.
    */
-  async sendPastedEmail(auth: AuthContext, input: SampbidxPastedEmail, meta: RequestMeta): Promise<SampbidxTransferRow> {
+  async sendPastedEmail(auth: AuthContext, input: SampbidxPastedEmail, meta: RequestMeta, people?: { primaryIds: string[]; ccIds: string[] }): Promise<SampbidxTransferRow> {
     const conn = await this.usableConnection(auth.tenantId);
     const parsed = parsePastedEmail(input.text);
     const from = input.from?.trim() || parsed.from;
@@ -424,6 +424,8 @@ export class SampbidxService {
           attachmentIds: files.map((f) => f.id),
           files: files.map((f) => ({ name: f.name, sizeBytes: f.sizeBytes })),
           note: input.note ?? null,
+          // Sent from the company dialog (ADR 0137): the primary and CC people go with the email.
+          ...(people ? { sentPayload: { withClient: true, primaryIds: people.primaryIds, ccIds: people.ccIds } as Prisma.InputJsonValue } : {}),
           createdById: auth.userId,
         },
       });
@@ -662,6 +664,18 @@ export class SampbidxService {
       if (missing.length) throw new BadRequestException({ code: 'SAMPBIDX_INCOMPLETE', message: 'Fill in the missing RFQ details before sending it to SampBidx.', details: missing.map((m) => ({ path: `rfq.${m}`, message: 'is required' })) });
       await this.prisma.run(auth, (tx) => this.assertNotDuplicate(tx, auth.tenantId, { rfqId: rfq!.id, kind: 'RFQ' }, input.resend, `${rfq!.number} is already with SampBidx. Send it again only if SampBidx should get a second copy.`));
     }
+    // The RFQ email and its documents (ADR 0137) are checked before anything goes, so the client never goes alone by mistake.
+    const email = input.rfqEmail ?? null;
+    if (email) {
+      const hash = createHash('sha256').update(pastedEmailKey(email.text)).digest('hex');
+      const ids = [...new Set(email.attachmentIds)];
+      await this.prisma.run(auth, async (tx) => {
+        await this.assertNotDuplicate(tx, auth.tenantId, { kind: 'PASTED_EMAIL', emailTextHash: hash }, input.resend, 'This RFQ email is already with SampBidx. Send it again only if SampBidx should get a second copy.');
+        const files = ids.length ? await tx.sampbidxAttachment.findMany({ where: { tenantId: auth.tenantId, id: { in: ids }, createdById: auth.userId, transferId: null }, select: { id: true, name: true, sizeBytes: true } }) : [];
+        if (files.length !== ids.length) throw new BadRequestException({ code: 'INVALID_FILE', message: 'One of the documents was already sent or removed. Add it again.' });
+        checkFileLimits(files);
+      });
+    }
     const companyName = ctx.company.name;
     const clientTransfer = await this.prisma.run(auth, async (tx) => {
       const t = await tx.sampbidxTransfer.create({
@@ -681,7 +695,17 @@ export class SampbidxService {
       return t;
     });
     const client = await this.deliver(auth, conn, clientTransfer);
-    if (client.delivery !== 'SENT' || !rfq) return { client, rfq: null };
+    if (client.delivery !== 'SENT') return { client, rfq: null, email: null };
+    const sendEmail = () =>
+      email
+        ? this.sendPastedEmail(
+            auth,
+            { companyId: input.companyId, contactId: input.contactId, attachmentIds: email.attachmentIds, source: { type: 'company', id: input.companyId }, rfqId: input.rfqId ?? null, text: email.text, subject: email.subject, note: input.note ?? null, logInteraction: true, resend: input.resend },
+            meta,
+            { primaryIds: roles.primary, ccIds: roles.cc },
+          )
+        : Promise.resolve(null);
+    if (!rfq) return { client, rfq: null, email: await sendEmail() };
     // The RFQ goes with the employee the person picked as the one who shared it.
     if (rfq.contact?.id !== input.contactId) {
       await this.work.updateRfq(auth, rfq.id, { contactId: input.contactId }, meta);
@@ -711,7 +735,8 @@ export class SampbidxService {
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'sampbidx.rfq_sent', entityType: 'rfq', entityId: rfq!.id, metadata: { transferId: t.id, files: files.length, withClient: true }, meta });
       return t;
     });
-    return { client, rfq: await this.deliver(auth, conn, rfqTransfer) };
+    const rfqRow = await this.deliver(auth, conn, rfqTransfer);
+    return { client, rfq: rfqRow, email: await sendEmail() };
   }
 
   /** Saves what the person typed on the preview into the company and employee records (audited like any edit). */
@@ -1003,12 +1028,22 @@ export class SampbidxService {
         ]),
       );
       if (files.length !== t.attachmentIds.length) throw new SampbidxError('gone', 'An attachment of this RFQ email is no longer stored. Send the email again with its files.');
+      // From the company dialog (ADR 0137): the client and its primary and CC people, as on the client itself.
+      const saved = (t.sentPayload ?? {}) as { primaryIds?: string[]; ccIds?: string[] };
+      const withPeople =
+        saved.primaryIds?.length && t.companyId
+          ? {
+              client: (await this.clientRefs(auth, t.companyId, null)).client,
+              recipients: recipients((await this.companyContext(auth, t.companyId, saved.primaryIds[0]!, saved.primaryIds.slice(1), saved.ccIds ?? [])).chosen),
+            }
+          : {};
       return this.client.sendEmail(
         keys,
         t.id,
         {
           ...source,
           ...links,
+          ...withPeople,
           source: 'pasted',
           sourceReference: this.sourceReference(t, email?.conversationId ?? null),
           contact: contact ? { id: contact.id, name: [contact.firstName, contact.lastName].filter(Boolean).join(' '), email: contact.email } : null,

@@ -385,6 +385,19 @@ export const sampbidxSendCompanySchema = z.object({
   note: z.string().trim().max(2000).nullable().optional(),
   /** Send the RFQ again although SampBidx already has it. */
   resend: z.boolean().optional(),
+  /**
+   * The client's RFQ email itself, typed or pasted in the dialog (ADR 0137): its subject, its text and the documents
+   * that came with it (uploaded first with POST /apps/sampbidx/attachments). Sent as POST /v1/rfq-emails once
+   * SampBidx has the client, with the same primary and CC people.
+   */
+  rfqEmail: z
+    .object({
+      subject: z.string().trim().min(1, 'Enter the RFQ subject line').max(300),
+      text: z.string().trim().min(20, 'Paste the whole RFQ email').max(SAMPBIDX_PASTED_EMAIL_MAX_CHARS, 'The pasted email is too long. Leave out older quoted replies.'),
+      attachmentIds: z.array(z.string().uuid()).max(SAMPBIDX_PASTED_MAX_FILES).default([]),
+    })
+    .nullable()
+    .optional(),
 });
 export type SampbidxSendCompanyInput = z.input<typeof sampbidxSendCompanySchema>;
 
@@ -592,6 +605,8 @@ export interface SampbidxCompanyPreview {
 export interface SampbidxCompanySendResult {
   client: SampbidxTransferRow;
   rfq: SampbidxTransferRow | null;
+  /** The RFQ email with its documents (ADR 0137), when one was given and the client went through. */
+  email?: SampbidxTransferRow | null;
 }
 
 // ─── Connection check, settings page and bulk transfers (ADR 0099) ───

@@ -186,4 +186,40 @@ describe('Send the full company dashboard to SampBidx with primary and CC contac
     ]);
     expect(sbx.clients.size).toBe(1);
   });
+
+  it('sends the RFQ subject, the RFQ email and its documents with the company, to the primary and CC people', async () => {
+    const upload = async (name: string, type: string, body: Buffer) => (await rep.agent.post(`/api/v1/apps/sampbidx/attachments?name=${encodeURIComponent(name)}`).set('origin', ORIGIN).set('content-type', type).send(body).expect(200)).body.id as string;
+    const brief = await upload('Oncology brief.pdf', 'application/pdf', Buffer.from('%PDF-1.4 brief'));
+    const quota = await upload('Quota sheet.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', Buffer.from('xlsx bytes'));
+    const text = 'Hi team,\n\nPlease quote 150 oncologists in India, 20 min online. Brief and quotas attached.\n\nThanks,\nPriya';
+    // Subject is required with an email, and nothing goes when it is missing.
+    const puts = sbx.clients.get(companyId)!.puts;
+    await api(rep).post('/apps/sampbidx/transfers/company', { companyId, contactId: priya(), ccContactIds: [lena()], rfqEmail: { subject: '', text, attachmentIds: [brief] } }).expect(400);
+    expect(sbx.clients.get(companyId)!.puts).toBe(puts);
+
+    const r = (
+      await api(rep)
+        .post('/apps/sampbidx/transfers/company', { companyId, contactId: priya(), primaryContactIds: [omar()], ccContactIds: [lena()], rfqEmail: { subject: 'RFQ: Oncologists India n=150', text, attachmentIds: [brief, quota] } })
+        .expect(200)
+    ).body as SampbidxCompanySendResult;
+    expect(r.client.delivery).toBe('SENT');
+    expect(r.email).toMatchObject({ kind: 'PASTED_EMAIL', delivery: 'SENT', title: 'RFQ: Oncologists India n=150' });
+    const got = sbx.received.at(-1)!;
+    expect(got.path).toBe('/v1/rfq-emails');
+    const json = got.json as { client: { id: string; externalId: string }; recipients: { primary: { externalId: string }[]; cc: { externalId: string }[] }; contact: { id: string }; email: { subject: string; text: string; attachmentsIncluded: boolean }; attachments: { name: string }[]; sourceReference: unknown };
+    expect(json.client).toEqual({ id: sbx.clients.get(companyId)!.id, externalId: companyId });
+    expect(json.recipients.primary.map((x) => x.externalId)).toEqual([priya(), omar()]);
+    expect(json.recipients.cc.map((x) => x.externalId)).toEqual([lena()]);
+    expect(json.contact.id).toBe(priya());
+    expect(json.email).toMatchObject({ subject: 'RFQ: Oncologists India n=150', text, attachmentsIncluded: true });
+    expect(json.attachments.map((a) => a.name)).toEqual(['Oncology brief.pdf', 'Quota sheet.xlsx']);
+    expect(got.parts.filter((p) => p.name === 'files').map((p) => p.filename)).toEqual(['Oncology brief.pdf', 'Quota sheet.xlsx']);
+    // The same email again is refused before anything is sent, client included.
+    const before = sbx.clients.get(companyId)!.puts;
+    const dup = await api(rep).post('/apps/sampbidx/transfers/company', { companyId, contactId: priya(), rfqEmail: { subject: 'RFQ: Oncologists India n=150', text, attachmentIds: [] } }).expect(409);
+    expect(dup.body.error.code).toBe('ALREADY_SENT');
+    expect(sbx.clients.get(companyId)!.puts).toBe(before);
+    // Documents already sent cannot be reused by accident.
+    await api(rep).post('/apps/sampbidx/transfers/company', { companyId, contactId: priya(), rfqEmail: { subject: 'Another', text: `${text} (second wave)`, attachmentIds: [brief] } }).expect(400);
+  });
 });

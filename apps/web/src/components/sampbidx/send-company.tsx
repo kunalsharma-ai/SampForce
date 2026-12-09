@@ -1,8 +1,10 @@
 'use client';
 
 import type { SampbidxClientDashboard, SampbidxCompanyCompletion, SampbidxCompanyPreview, SampbidxCompanySendResult, SampbidxContactRole, SampbidxPreviewContact, SampbidxPreviewValue, SampbidxTransferRow } from '@dealflow/types';
+import { SAMPBIDX_ATTACHMENT_MAX_BYTES, SAMPBIDX_PASTED_EMAIL_MAX_CHARS, SAMPBIDX_PASTED_MAX_FILES } from '@dealflow/types';
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Skeleton } from '@dealflow/ui';
-import { ArrowLeft, ArrowRight, Award, Briefcase, Building2, Check, CircleCheck, ExternalLink, FileText, Globe, Info, LayoutDashboard, ListChecks, Mail, MapPin, Phone, Receipt, RotateCw, Send, Star, TriangleAlert, UserRound, Users } from 'lucide-react';
+import { Textarea } from '@/components/crm/select';
+import { ArrowLeft, ArrowRight, Award, Briefcase, Building2, Check, CircleCheck, ExternalLink, FileText, FileUp, Globe, Info, LayoutDashboard, ListChecks, Loader2, Mail, MapPin, Paperclip, Phone, Receipt, RotateCw, Send, Star, TriangleAlert, UserRound, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 import { CompanyLogo } from '@/components/crm/company-logo';
@@ -14,6 +16,8 @@ import { formatDate } from '@/lib/crm';
 import { useRetrySampbidx, useSampbidxCompanyPreview, useSendCompanyToSampbidx } from '@/lib/employee-stages';
 import { type MessageKey, useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
+import { type SampbidxUploadedFile, useSampbidxAttachments } from '@/lib/sampbidx';
+import { formatBytes } from '@/components/forms/upload-zone';
 import { useSampbidxEnabled } from './sampbidx';
 
 /*
@@ -42,6 +46,8 @@ export function SendCompanyToSampbidx({ company, open, onOpenChange, initialCont
   const [note, setNote] = React.useState('');
   const [resend, setResend] = React.useState(false);
   const [result, setResult] = React.useState<SampbidxCompanySendResult | null>(null);
+  // The client's RFQ email itself, with its documents (ADR 0137).
+  const [mail, setMail] = React.useState<RfqMail>({ subject: '', text: '', files: [] });
   const extra = primary.filter((x) => x !== contactId);
   const preview = useSampbidxCompanyPreview(company.id, { contactId, rfqId, extra, cc }, open);
   const send = useSendCompanyToSampbidx();
@@ -57,6 +63,7 @@ export function SendCompanyToSampbidx({ company, open, onOpenChange, initialCont
     setFixContacts({});
     setNote('');
     setResend(false);
+    setMail({ subject: '', text: '', files: [] });
     send.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialContactId]);
@@ -98,6 +105,9 @@ export function SendCompanyToSampbidx({ company, open, onOpenChange, initialCont
         if (!contactValue(c, k)) localBlockers.push(t('{name}: {field} is required by SampBidx.', { name: String(c.name.value ?? ''), field: t(k === 'email' ? 'Email' : k === 'country' ? 'Country' : 'Time zone') }));
       }
     }
+    const hasMail = !!(mail.subject.trim() || mail.text.trim() || mail.files.length);
+    if (hasMail && !mail.subject.trim()) localBlockers.push(t('Enter the RFQ subject line.'));
+    if (hasMail && mail.text.trim().length < 20) localBlockers.push(t('Paste the whole RFQ email.'));
     if (p.rfq?.missing.length) localBlockers.push(t('{number} is missing required RFQ details. Fill them in on the RFQ.', { number: p.rfq.number }));
     const chosenRfq = p.rfqs.find((r) => r.id === rfqId);
     if (chosenRfq?.alreadySent && !resend) localBlockers.push(t('{number} is already with SampBidx. Tick “Send a second copy” only if SampBidx should get it again.', { number: chosenRfq.number }));
@@ -110,7 +120,8 @@ export function SendCompanyToSampbidx({ company, open, onOpenChange, initialCont
       contacts: Object.fromEntries(Object.entries(fixContacts).map(([id, v]) => [id, Object.fromEntries(Object.entries(v).filter(([, x]) => x))])),
     };
     send.mutate(
-      { companyId: company.id, contactId, primaryContactIds: extra, ccContactIds: cc.filter((x) => !primary.includes(x)), rfqId, mayReceiveQuotes, completion, note: note.trim() || null, resend },
+      { companyId: company.id, contactId, primaryContactIds: extra, ccContactIds: cc.filter((x) => !primary.includes(x)), rfqId, mayReceiveQuotes, completion, note: note.trim() || null, resend,
+        rfqEmail: mail.subject.trim() || mail.text.trim() || mail.files.length ? { subject: mail.subject.trim(), text: mail.text.trim(), attachmentIds: mail.files.map((f) => f.id) } : null },
       {
         onSuccess: (r) => {
           setResult(r);
@@ -163,7 +174,7 @@ export function SendCompanyToSampbidx({ company, open, onOpenChange, initialCont
           ) : preview.error && !p ? (
             <p role="alert" className="text-sm text-critical">{preview.error.message}</p>
           ) : !p ? null : step === 'choose' ? (
-            <ChooseStep p={p} contactId={contactId} primary={primary} cc={cc} setRole={setRole} markSharer={markSharer} rfqId={rfqId} setRfqId={setRfqId} resend={resend} setResend={setResend} />
+            <ChooseStep p={p} contactId={contactId} primary={primary} cc={cc} setRole={setRole} markSharer={markSharer} rfqId={rfqId} setRfqId={setRfqId} resend={resend} setResend={setResend} mail={mail} setMail={setMail} />
           ) : step === 'review' ? (
             <ReviewStep
               p={p}
@@ -177,9 +188,10 @@ export function SendCompanyToSampbidx({ company, open, onOpenChange, initialCont
               setMayReceiveQuotes={setMayReceiveQuotes}
               note={note}
               setNote={setNote}
+              mail={mail}
             />
           ) : result ? (
-            <ResultStep result={result} onRetried={(r) => setResult((x) => (x ? { client: x.client.id === r.id ? r : x.client, rfq: x.rfq?.id === r.id ? r : x.rfq } : x))} />
+            <ResultStep result={result} onRetried={(r) => setResult((x) => (x ? { client: x.client.id === r.id ? r : x.client, rfq: x.rfq?.id === r.id ? r : x.rfq, email: x.email?.id === r.id ? r : (x.email ?? null) } : x))} />
           ) : null}
           {send.error && (
             <p role="alert" className="mt-3 rounded-lg border border-critical/40 bg-critical/5 px-3 py-2 text-sm text-critical">
@@ -203,7 +215,7 @@ export function SendCompanyToSampbidx({ company, open, onOpenChange, initialCont
           )}
           {step === 'review' && (
             <Button disabled={!!localBlockers.length || send.isPending || preview.isFetching} onClick={submit} className="bg-gradient-to-r from-teal-600 to-sky-600 text-white hover:from-teal-700 hover:to-sky-700">
-              <Send aria-hidden /> {send.isPending ? t('Waiting for SampBidx…') : rfqId ? t('Send client and RFQ') : t('Send client')}
+              <Send aria-hidden /> {send.isPending ? t('Waiting for SampBidx…') : rfqId || mail.text.trim() ? t('Send client and RFQ') : t('Send client')}
             </Button>
           )}
           {step === 'result' && <Button onClick={() => onOpenChange(false)}>{t('Done')}</Button>}
@@ -224,7 +236,11 @@ function ChooseStep({
   setRfqId,
   resend,
   setResend,
+  mail,
+  setMail,
 }: {
+  mail: RfqMail;
+  setMail: React.Dispatch<React.SetStateAction<RfqMail>>;
   p: SampbidxCompanyPreview;
   contactId: string | null;
   primary: string[];
@@ -378,6 +394,8 @@ function ChooseStep({
         )}
       </section>
 
+      <RfqEmailBox mail={mail} setMail={setMail} />
+
       {p.transfers.length > 0 && (
         <section aria-labelledby="earlier-sends" className="space-y-2 lg:col-span-2">
           <h3 id="earlier-sends" className="text-sm font-semibold">
@@ -391,6 +409,85 @@ function ChooseStep({
         </section>
       )}
     </div>
+  );
+}
+
+type RfqMail = { subject: string; text: string; files: SampbidxUploadedFile[] };
+
+/** The client's RFQ email: subject line, the email itself and its documents, uploaded as they are added (ADR 0137). */
+function RfqEmailBox({ mail, setMail }: { mail: RfqMail; setMail: React.Dispatch<React.SetStateAction<RfqMail>> }) {
+  const t = useT();
+  const id = React.useId();
+  const files = useSampbidxAttachments();
+  const input = React.useRef<HTMLInputElement>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const add = async (list: FileList | null) => {
+    setError(null);
+    let count = mail.files.length;
+    for (const f of Array.from(list ?? [])) {
+      if (count >= SAMPBIDX_PASTED_MAX_FILES) {
+        setError(t('Add at most {count} files.', { count: SAMPBIDX_PASTED_MAX_FILES }));
+        break;
+      }
+      if (f.size > SAMPBIDX_ATTACHMENT_MAX_BYTES) {
+        setError(t('{name} is over 20 MB.', { name: f.name }));
+        continue;
+      }
+      try {
+        const row = await files.add.mutateAsync(f);
+        count++;
+        setMail((m) => ({ ...m, files: [...m.files, row] }));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    }
+    if (input.current) input.current.value = '';
+  };
+  const remove = (f: SampbidxUploadedFile) => {
+    setMail((m) => ({ ...m, files: m.files.filter((x) => x.id !== f.id) }));
+    files.remove.mutate(f.id);
+  };
+  return (
+    <section aria-labelledby={`${id}-h`} className="min-w-0 space-y-2.5 rounded-xl border border-indigo-300/60 bg-indigo-500/[0.04] p-4 lg:col-span-2" data-testid="rfq-email-box">
+      <div>
+        <h3 id={`${id}-h`} className="flex items-center gap-2 text-sm font-semibold">
+          <Mail aria-hidden className="size-4 text-indigo-600 dark:text-indigo-300" /> {t('RFQ email and documents (optional)')}
+        </h3>
+        <p className="text-xs text-muted-foreground">{t('Paste the client’s RFQ email with its subject line and add its documents. SampBidx gets them with the company, sent to the primary people with the CC people copied.')}</p>
+      </div>
+      <div className="grid gap-2.5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <label className="block min-w-0 space-y-1 text-sm">
+          <span className="font-medium">{t('RFQ subject line')}</span>
+          <Input value={mail.subject} maxLength={300} onChange={(e) => setMail((m) => ({ ...m, subject: e.target.value }))} placeholder={t('e.g. RFQ: Oncologists, India, n=150')} />
+        </label>
+        <label className="block min-w-0 space-y-1 text-sm md:row-span-2">
+          <span className="font-medium">{t('RFQ email')}</span>
+          <Textarea value={mail.text} rows={6} maxLength={SAMPBIDX_PASTED_EMAIL_MAX_CHARS} onChange={(e) => setMail((m) => ({ ...m, text: e.target.value }))} placeholder={t('Paste the whole email here, as the client sent it.')} />
+        </label>
+        <div className="min-w-0 space-y-2">
+          <input ref={input} id={`${id}-files`} type="file" multiple tabIndex={-1} aria-label={t('Add RFQ documents')} className="sr-only" onChange={(e) => void add(e.target.files)} />
+          <Button type="button" size="sm" variant="outline" disabled={files.add.isPending} onClick={() => input.current?.click()}>
+            {files.add.isPending ? <Loader2 aria-hidden className="motion-safe:animate-spin" /> : <FileUp aria-hidden />} {t('Add RFQ documents')}
+          </Button>
+          <p className="text-xs text-muted-foreground">{t('Up to {count} files, 20 MB each.', { count: SAMPBIDX_PASTED_MAX_FILES })}</p>
+          {mail.files.length > 0 && (
+            <ul className="space-y-1" aria-label={t('RFQ documents')}>
+              {mail.files.map((f) => (
+                <li key={f.id} className="flex min-w-0 items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-xs">
+                  <Paperclip aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate" title={f.name}>{f.name}</span>
+                  <span className="shrink-0 text-muted-foreground">{formatBytes(f.sizeBytes)}</span>
+                  <button type="button" className="grid size-6 shrink-0 place-items-center rounded-full hover:bg-muted" aria-label={t('Remove {name}', { name: f.name })} onClick={() => remove(f)}>
+                    <X aria-hidden className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && <p role="alert" className="text-xs text-critical">{error}</p>}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -732,7 +829,9 @@ function ReviewStep({
   setMayReceiveQuotes,
   note,
   setNote,
+  mail,
 }: {
+  mail: RfqMail;
   p: SampbidxCompanyPreview;
   fixCompany: NonNullable<SampbidxCompanyCompletion['company']>;
   setFixCompany: React.Dispatch<React.SetStateAction<NonNullable<SampbidxCompanyCompletion['company']>>>;
@@ -941,6 +1040,32 @@ function ReviewStep({
         </section>
       )}
 
+      {mail.text.trim() && (
+        <section aria-labelledby="rfq-email-review" className="min-w-0 overflow-hidden rounded-xl border border-border bg-surface shadow-sm" data-testid="rfq-email-review">
+          <h3 id="rfq-email-review" className="flex items-center gap-2 border-b border-border bg-indigo-500/10 px-4 py-2.5 text-sm font-semibold">
+            <Mail aria-hidden className="size-4" /> {t('RFQ email and documents')}
+          </h3>
+          <div className="space-y-3 p-4 text-sm">
+            <p className="break-words text-base font-semibold">{mail.subject || '—'}</p>
+            <p className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-3 text-sm">{mail.text}</p>
+            {mail.files.length > 0 ? (
+              <ul className="flex flex-wrap gap-1.5">
+                {mail.files.map((f) => (
+                  <li key={f.id} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs">
+                    <Paperclip aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{f.name}</span>
+                    <span className="shrink-0 text-muted-foreground">({formatBytes(f.sizeBytes)})</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t('No documents added.')}</p>
+            )}
+            <p className="text-xs text-muted-foreground">{t('Goes to SampBidx after the client, addressed to the primary people with the CC people copied, and is logged in Interactions.')}</p>
+          </div>
+        </section>
+      )}
+
       <label className="block space-y-1 text-sm">
         <span className="font-medium">{t('Note for the bid team (optional)')}</span>
         <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} rows={2} className="w-full rounded-md border border-input bg-surface px-3 py-2 text-sm" />
@@ -959,6 +1084,7 @@ function ResultStep({ result, onRetried }: { result: SampbidxCompanySendResult; 
       ) : result.client.delivery !== 'SENT' && result.client.rfq ? (
         <p className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">{t('The RFQ waits until SampBidx has the client. Send again once the client is through.')}</p>
       ) : null}
+      {result.email && <ResultCard x={result.email} label={t('RFQ email')} onRetried={onRetried} />}
       <p className="text-xs text-muted-foreground">{t('Sending to SampBidx does not mark the RFQ as won or accepted. Its status stays as it is.')}</p>
     </div>
   );

@@ -366,6 +366,21 @@ employee the person did not mark.
 `POST /v1/rfqs`, when sent from the same dialog, also has `recipients` with the same primary and CC people, so the
 bid can be addressed to all of them. `contact` is still the one who shared the RFQ.
 
+### The RFQ email and documents sent with the client
+
+The dialog also takes the client's **RFQ subject line**, the **RFQ email** itself and its **documents** (up to 10
+files, 20 MB each, 40 MB in all). Once SampBidx has accepted the client (and the RFQ, if one was picked), SampForce
+sends them as `POST /v1/rfq-emails` with `source: "pasted"` (unchanged format), plus:
+
+- `client`: `{ id, externalId }` of the client just sent
+- `recipients`: the same `{ primary, cc }` people as on the client
+- `email.subject`: the subject line the person typed; `email.text`: the email; `files` parts: the documents, each
+  with its file name; `attachments[]`: name, content type, size and sha256 of each
+
+Sample: [`sampbidx-samples/sample-rfq-email-with-client.json`](sampbidx-samples/sample-rfq-email-with-client.json).
+SampForce refuses the same email text twice (unless the person ticks "send a second copy"), and checks that before
+anything goes, so the client is never sent alone by accident. If the client fails, the email is not sent.
+
 ### Building the SampBidx client dashboard
 
 A layout that mirrors SampForce's preview (screenshots in the SampForce project files, `sampforce/sampbidx/screens/`):
@@ -535,6 +550,7 @@ that moment, so update SampBidx straight away.
 - [ ] `POST /v1/rfqs` reading `client`, `contact`, `serviceCategory`, `service` and the country `lines` (kept separate)
 - [ ] `PUT /v1/clients/{externalId}` reading `relationship` (won companies)
 - [ ] Version 2 (`schemaVersion: 2`): store `dashboard` (logo, offices and branches, business information, links, counts) and show it as the client dashboard
+- [ ] RFQ email from the company dialog: `POST /v1/rfq-emails` with `client`, `recipients`, subject, text and `files` parts; link it to the client
 - [ ] Version 2: keep each contact's `role` (PRIMARY / CC); address quotes To the primary people and Cc the CC people (`recipients` on clients and RFQs)
 - [ ] `PUT /v1/deals/{externalId}`: create or update the deal by `externalId`, linked to the client; answer with its id
 - [ ] Same `Idempotency-Key` → same record, answered with the same id
