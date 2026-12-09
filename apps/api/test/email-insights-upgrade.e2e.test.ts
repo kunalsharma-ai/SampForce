@@ -270,7 +270,7 @@ describe('Email Insights upgrade: root causes, suppression, alerts and reports',
       res.on('end', () => cb(null, Buffer.concat(chunks)));
     }).expect(200);
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(xlsx.body as Buffer);
+    await wb.xlsx.load(xlsx.body as unknown as ArrayBuffer);
     expect(wb.worksheets.map((w) => w.name)).toEqual(['Summary', 'Campaigns']);
     expect(String(wb.getWorksheet('Summary')!.getCell('A4').value)).toBe('Emails submitted');
 
