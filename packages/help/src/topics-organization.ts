@@ -938,6 +938,30 @@ export const organizationHelp = {
       'لا تصدر الشهادة إلا عند النجاح الفعلي في التقييم. يمكن للمساحة الرئيسية إلغاؤها، فتُظهر صفحة التحقّق أنها لم تعد صالحة.',
     ],
   },
+  'page.learningCertificateTemplates': {
+    title: 'Certificate templates',
+    what: [
+      'The certificates your people get for passing a course: twelve designs, each with its own title, certificate type, wording, issuer, signatory, signature and colours, for managers, executives or everyone.',
+      'Los certificados que recibe tu equipo al aprobar un curso: doce diseños, cada uno con su título, tipo, texto, emisor, firmante, firma y colores, para responsables, ejecutivos o todos.',
+      'Les certificats que reçoivent vos équipes en réussissant un cours : douze designs, chacun avec son titre, son type, son texte, son émetteur, son signataire, sa signature et ses couleurs, pour les managers, les exécutifs ou tout le monde.',
+      'Die Zertifikate für bestandene Kurse: zwölf Designs, jeweils mit eigenem Titel, Zertifikatsart, Text, Aussteller, Unterzeichner, Unterschrift und Farben, für Manager, Executives oder alle.',
+      'الشهادات التي يحصل عليها فريقك عند اجتياز دورة: اثنا عشر تصميمًا، لكل منها عنوانه ونوعه ونصه وجهة إصداره وموقّعه وتوقيعه وألوانه، للمديرين أو التنفيذيين أو الجميع.',
+    ],
+    how: [
+      'Pick a design, write what it says, draw or upload your signature and save. Make it the default for managers or executives, or choose it on a course in the marking step.',
+      'Elige un diseño, escribe el texto, dibuja o sube tu firma y guarda. Hazla predeterminada para responsables o ejecutivos, o elígela en un curso, en el paso de calificación.',
+      'Choisissez un design, écrivez le texte, dessinez ou importez votre signature et enregistrez. Faites-en le modèle par défaut des managers ou des exécutifs, ou choisissez-le sur un cours, à l’étape de notation.',
+      'Design wählen, Text schreiben, Unterschrift zeichnen oder hochladen und speichern. Als Standard für Manager oder Executives festlegen oder im Bewertungsschritt eines Kurses wählen.',
+      'اختر تصميمًا واكتب نصه وارسم توقيعك أو ارفعه ثم احفظ. اجعله الافتراضي للمديرين أو التنفيذيين، أو اختره لدورة في خطوة التصحيح.',
+    ],
+    where: [
+      'Only the Super Workspace changes templates. Certificates already issued keep the words and signature they were issued with.',
+      'Solo el espacio Super cambia las plantillas. Los certificados ya emitidos conservan su texto y su firma.',
+      'Seul l’espace Super modifie les modèles. Les certificats déjà délivrés gardent leur texte et leur signature.',
+      'Nur der Super-Arbeitsbereich ändert Vorlagen. Bereits ausgestellte Zertifikate behalten Text und Unterschrift.',
+      'المساحة الرئيسية وحدها تغيّر القوالب. وتحتفظ الشهادات الصادرة بنصها وتوقيعها.',
+    ],
+  },
   'page.learningSettings': {
     title: 'Learning settings',
     what: [

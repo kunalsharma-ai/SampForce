@@ -57,6 +57,7 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.learningManage': 'work',
   'page.learningMarking': 'work',
   'page.learningCertificates': 'work',
+  'page.learningCertificateTemplates': 'work',
   'page.learningSettings': 'work',
   'page.approvals': 'work',
   'page.meetings': 'work',

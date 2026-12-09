@@ -195,6 +195,16 @@ describe('learning library, playlists, progress and notes', () => {
     expect(await db.learningNote.count({ where: { moduleId: hrCourse.id } })).toBe(0);
     expect(await db.learningFeedback.count({ where: { moduleId: hrCourse.id } })).toBe(0);
     expect(await db.learningCertificate.findUnique({ where: { id: cert.id } })).not.toBeNull();
+    // The certificate is kept and still shown: to the person, in their count, to their manager and to the Super Workspace.
+    const mineAfter = (await api(exec).get('/learning/me').expect(200)).body as MyLearningView;
+    expect(mineAfter.certificates.map((c) => c.id)).toContain(cert.id);
+    expect(mineAfter.stats.certificates).toBeGreaterThanOrEqual(1);
+    await api(exec).get(`/learning/certificates/${cert.id}`).expect(200);
+    await download(exec, `/learning/certificates/${cert.id}/pdf`);
+    await api(manager).get(`/learning/certificates/${cert.id}`).expect(200);
+    expect(((await api(manager).get('/learning/certificates').expect(200)).body as { id: string }[]).map((c) => c.id)).toContain(cert.id);
+    expect(((await api(owner).get('/learning/certificates').expect(200)).body as { id: string }[]).map((c) => c.id)).toContain(cert.id);
+    await api(outsider).get(`/learning/certificates/${cert.id}`).expect(404);
     const after = ((await api(owner).get('/learning/library').expect(200)).body as LearningLibraryView).playlists.find((p) => p.id === playlist.id)!;
     expect(after.courses.map((c) => c.moduleId)).not.toContain(hrCourse.id);
 

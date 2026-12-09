@@ -125,9 +125,23 @@ export const ASSIGNMENT_STATUS_LABEL: Record<LearningAssignmentStatus, string> =
 export const ATTEMPT_STATUSES = ['IN_PROGRESS', 'AWAITING_MARKING', 'MARKED'] as const;
 export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
 
-export const CERTIFICATE_TEMPLATES = ['CLASSIC', 'MODERN', 'EXECUTIVE'] as const;
+/** Certificate designs (ADR 0103; nine more in ADR 0127). Each is drawn the same way on screen and in the PDF. */
+export const CERTIFICATE_TEMPLATES = ['CLASSIC', 'MODERN', 'EXECUTIVE', 'ROYAL', 'MINIMAL', 'AURORA', 'RIBBON', 'GEOMETRIC', 'ACADEMIC', 'WAVE', 'PRESTIGE', 'CORPORATE'] as const;
 export type CertificateTemplate = (typeof CERTIFICATE_TEMPLATES)[number];
-export const CERTIFICATE_TEMPLATE_LABEL: Record<CertificateTemplate, string> = { CLASSIC: 'Classic', MODERN: 'Modern', EXECUTIVE: 'Executive' };
+export const CERTIFICATE_TEMPLATE_LABEL: Record<CertificateTemplate, string> = {
+  CLASSIC: 'Classic',
+  MODERN: 'Modern',
+  EXECUTIVE: 'Executive',
+  ROYAL: 'Royal',
+  MINIMAL: 'Minimal',
+  AURORA: 'Aurora',
+  RIBBON: 'Ribbon',
+  GEOMETRIC: 'Geometric',
+  ACADEMIC: 'Academic',
+  WAVE: 'Wave',
+  PRESTIGE: 'Prestige',
+  CORPORATE: 'Corporate',
+};
 
 export const DEFAULT_LEARNING_CATEGORIES = ['Sales', 'Communication', 'Research', 'Technology', 'HR', 'Finance', 'Compliance', 'Leadership', 'Product'] as const;
 
@@ -173,6 +187,8 @@ export const learningModuleInputSchema = z
     dueAt: iso.nullable().optional(),
     dueInDays: z.number().int().min(1).max(365).nullable().optional(),
     certificate: z.boolean().optional(),
+    /** The certificate template it awards (ADR 0127); null = the organisation's default for the person. */
+    certificateTemplateId: uuid.nullable().optional(),
     /** Show the right answers and explanations on the result page. */
     showAnswers: z.boolean().optional(),
     shuffleQuestions: z.boolean().optional(),
@@ -615,6 +631,8 @@ export interface LearningModuleRow {
   passMarks: number | null;
   maxAttempts: number;
   certificate: boolean;
+  /** The certificate template it awards (ADR 0127); null = the organisation's default for the person. */
+  certificateTemplateId: string | null;
   dueAt: string | null;
   dueInDays: number | null;
   createdBy: LearningPersonRef | null;
@@ -899,6 +917,18 @@ export interface CertificateRow {
   template: CertificateTemplate;
   accentColor: string;
   revoked: boolean;
+  /** The template's words and signature (ADR 0127); null = the standard wording, no signature image. */
+  templateId: string | null;
+  title: string | null;
+  certificateType: string | null;
+  presentedLine: string | null;
+  bodyLine: string | null;
+  signatureId: string | null;
+  /** The template's own colours, or null for the organisation's brand colours. */
+  primaryColor: string | null;
+  secondaryColor: string | null;
+  /** Given by hand rather than issued when the course was passed. */
+  awarded: boolean;
 }
 
 /**

@@ -183,6 +183,15 @@ export function certificateRow(c: CertificateRec): CertificateRow {
     template: c.template as CertificateTemplate,
     accentColor: c.accentColor,
     revoked: !!c.revokedAt,
+    templateId: c.templateId ?? null,
+    title: c.title ?? null,
+    certificateType: c.certificateType ?? null,
+    presentedLine: c.presentedLine ?? null,
+    bodyLine: c.bodyLine ?? null,
+    signatureId: c.signatureId ?? null,
+    primaryColor: c.primaryColor ?? null,
+    secondaryColor: c.secondaryColor ?? null,
+    awarded: !!c.awardedById,
   };
 }
 
@@ -232,6 +241,7 @@ export async function moduleRows(tx: TenantTx, c: LearningCaller, modules: Modul
       passMarks: m.passMarks ?? null,
       maxAttempts: m.maxAttempts,
       certificate: m.certificate,
+      certificateTemplateId: m.certificateTemplateId ?? null,
       dueAt: iso(m.dueAt),
       dueInDays: m.dueInDays ?? null,
       createdBy: creator ? { id: creator.userId, name: creator.name } : null,

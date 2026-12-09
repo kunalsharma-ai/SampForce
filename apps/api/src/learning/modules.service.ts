@@ -197,6 +197,7 @@ export class LearningModulesService {
           dueAt: input.dueAt ? new Date(input.dueAt) : null,
           dueInDays: input.dueInDays ?? null,
           certificate: input.certificate ?? true,
+          certificateTemplateId: input.certificateTemplateId ?? null,
           showAnswers: input.showAnswers ?? true,
           shuffleQuestions: input.shuffleQuestions ?? false,
           createdById: auth.userId,
@@ -214,7 +215,11 @@ export class LearningModulesService {
     });
   }
 
-  private async checkRefs(tx: TenantTx, c: LearningCaller, input: Pick<LearningModuleInput, 'categoryId' | 'responsibleUserId'>): Promise<void> {
+  private async checkRefs(tx: TenantTx, c: LearningCaller, input: Pick<LearningModuleInput, 'categoryId' | 'responsibleUserId' | 'certificateTemplateId'>): Promise<void> {
+    if (input.certificateTemplateId) {
+      const tpl = await tx.learningCertificateTemplate.findFirst({ where: { id: input.certificateTemplateId, tenantId: c.auth.tenantId, archivedAt: null }, select: { id: true } });
+      if (!tpl) throw new BadRequestException({ code: 'LEARNING_TEMPLATE_UNKNOWN', message: 'That certificate template does not exist any more. Choose another.' });
+    }
     if (input.categoryId) {
       const cat = await tx.learningCategory.findFirst({ where: { id: input.categoryId, tenantId: c.auth.tenantId, archivedAt: null } });
       if (!cat) throw new BadRequestException({ code: 'LEARNING_CATEGORY_UNKNOWN', message: 'That category does not exist.' });
@@ -257,6 +262,7 @@ export class LearningModulesService {
       if (input.dueAt !== undefined) set('dueAt', input.dueAt ? new Date(input.dueAt) : null, 'deadline');
       if (input.dueInDays !== undefined) set('dueInDays', input.dueInDays, 'deadline');
       if (input.certificate !== undefined) set('certificate', input.certificate, 'certificate');
+      if (input.certificateTemplateId !== undefined) set('certificateTemplateId', input.certificateTemplateId, 'certificate template');
       if (input.showAnswers !== undefined) set('showAnswers', input.showAnswers, 'answers on the result page');
       if (input.shuffleQuestions !== undefined) set('shuffleQuestions', input.shuffleQuestions, 'question order');
       if (input.responsibleUserId !== undefined) set('responsibleUserId', input.responsibleUserId, 'responsible manager');

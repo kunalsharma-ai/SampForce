@@ -92,6 +92,7 @@ export * from './availability';
 export * from './achievements';
 export * from './learning';
 export * from './learning-certificate-design';
+export * from './learning-certificate-templates';
 export * from './learning-assignment-paste';
 export * from './learning-languages';
 export * from './calls';
