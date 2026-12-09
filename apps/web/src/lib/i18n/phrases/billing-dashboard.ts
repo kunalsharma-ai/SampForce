@@ -4,6 +4,7 @@ import type { PhraseTable } from './types';
 export const billingDashboard = {
   'Features and limits': ['Funciones y límites', 'Fonctions et limites', 'Funktionen und Limits', 'الميزات والحدود'],
   Usage: ['Uso', 'Utilisation', 'Nutzung', 'الاستخدام'],
+  'Billing requests': ['Solicitudes de facturación', 'Demandes de facturation', 'Abrechnungsanfragen', 'طلبات الفوترة'],
   'At the limit': ['Al llegar al límite', 'À la limite', 'Am Limit', 'عند بلوغ الحد'],
   Upgrade: ['Mejorar', 'Évoluer', 'Upgrade', 'الترقية'],
   Payments: ['Pagos', 'Paiements', 'Zahlungen', 'المدفوعات'],

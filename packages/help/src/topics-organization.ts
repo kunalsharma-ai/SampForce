@@ -1540,6 +1540,30 @@ export const organizationHelp = {
       'تتطلب الأرقام المالية صلاحية عرض الفوترة. التجارب مجانية فلا تُحسب، ويُحسب السعر السنوي بقسمته على اثني عشر.',
     ],
   },
+  'page.operatorBilling': {
+    title: 'Billing requests',
+    what: [
+      'Requests from client Super Workspaces to upgrade, extend limits, add features or add workspaces, with their quotations, payments to verify, and the billing policies and payment methods each client sees.',
+      'Las solicitudes de los Super Workspaces de los clientes para mejorar el plan, ampliar límites, añadir funciones o espacios, con sus cotizaciones, los pagos por verificar y las políticas y métodos de pago que ve cada cliente.',
+      'Les demandes des Super Workspaces clients pour changer d’offre, étendre des limites, ajouter des fonctions ou des espaces, avec leurs devis, les paiements à vérifier, ainsi que les politiques et moyens de paiement que voit chaque client.',
+      'Anfragen der Super Workspaces der Kunden zu Upgrade, höheren Limits, Funktionen oder Workspaces, mit Angeboten, zu prüfenden Zahlungen sowie den Abrechnungsrichtlinien und Zahlungswegen, die jeder Kunde sieht.',
+      'طلبات مساحات Super لدى العملاء للترقية أو زيادة الحدود أو إضافة ميزات أو مساحات عمل، مع عروض الأسعار والمدفوعات التي تنتظر التحقق، وسياسات الفوترة وطرق الدفع التي يراها كل عميل.',
+    ],
+    how: [
+      'Open a request to assign it, review it, share a quotation, approve, apply the change and add notes. Verify a payment only after the money has really arrived.',
+      'Abre una solicitud para asignarla, revisarla, compartir una cotización, aprobar, aplicar el cambio y añadir notas. Verifica un pago solo cuando el dinero haya llegado de verdad.',
+      'Ouvrez une demande pour l’attribuer, l’examiner, partager un devis, approuver, appliquer le changement et ajouter des notes. Ne vérifiez un paiement qu’une fois l’argent réellement reçu.',
+      'Öffnen Sie eine Anfrage, um sie zuzuweisen, zu prüfen, ein Angebot zu teilen, zu genehmigen, die Änderung anzuwenden und Notizen zu ergänzen. Bestätigen Sie eine Zahlung erst, wenn das Geld wirklich eingegangen ist.',
+      'افتح طلبًا لإسناده ومراجعته ومشاركة عرض سعر والموافقة عليه وتطبيق التغيير وإضافة ملاحظات. لا تؤكد دفعة إلا بعد وصول المال فعلًا.',
+    ],
+    where: [
+      'A client’s own confirmation never marks a payment as successful. Applying a request changes that client’s limits, and every step is kept in the audit log.',
+      'La confirmación del propio cliente nunca marca un pago como correcto. Aplicar una solicitud cambia los límites de ese cliente y cada paso queda en el registro de auditoría.',
+      'La confirmation du client ne marque jamais un paiement comme réussi. Appliquer une demande change les limites de ce client, et chaque étape reste dans le journal d’audit.',
+      'Eine Bestätigung des Kunden markiert eine Zahlung nie als erfolgreich. Das Anwenden einer Anfrage ändert die Limits dieses Kunden, und jeder Schritt steht im Prüfprotokoll.',
+      'تأكيد العميل نفسه لا يجعل الدفعة ناجحة أبدًا. تطبيق الطلب يغيّر حدود ذلك العميل، وتُحفظ كل خطوة في سجل التدقيق.',
+    ],
+  },
   'page.operatorOperators': {
     title: 'Operators',
     what: [
