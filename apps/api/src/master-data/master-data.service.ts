@@ -208,6 +208,23 @@ export class MasterDataService {
     return { counts, names };
   }
 
+  /** The countries most used on the workspace's companies and contacts, most first: the pickers' "Frequently used". */
+  frequentCountries(auth: AuthContext, limit = 6): Promise<string[]> {
+    return this.prisma.run(auth, async (tx) => {
+      const totals = new Map<string, number>();
+      for (const collection of ['companies', 'contacts'] as const) {
+        const rows = (await this.aggregate(tx, collection, [
+          { $match: { ...notDeleted, country: { $type: 'string', $ne: '' } } },
+          { $group: { _id: { $toUpper: '$country' }, n: { $sum: 1 } } },
+          { $sort: { n: -1 } },
+          { $limit: 20 },
+        ])) as { _id: string; n: number }[];
+        for (const r of rows) totals.set(r._id, (totals.get(r._id) ?? 0) + r.n);
+      }
+      return [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([c]) => c);
+    });
+  }
+
   private aggregate(tx: TenantTx, collection: 'companies' | 'contacts', pipeline: object[]): Promise<unknown> {
     const delegate = (collection === 'companies' ? tx.company : tx.contact) as unknown as { aggregateRaw(a: { pipeline: object[]; options?: object }): Promise<unknown> };
     return delegate.aggregateRaw({ pipeline, options: { maxTimeMS: 8000 } });

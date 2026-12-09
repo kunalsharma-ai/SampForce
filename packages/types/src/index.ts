@@ -109,3 +109,4 @@ export * from './email-insights';
 export * from './communication-settings';
 export * from './master-data';
 export * from './master-data-seed';
+export * from './postal-codes';

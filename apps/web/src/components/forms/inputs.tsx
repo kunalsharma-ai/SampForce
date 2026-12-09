@@ -6,6 +6,7 @@ import { Minus, Plus } from 'lucide-react';
 import * as React from 'react';
 import { fmtLocale } from '@/lib/i18n/locale';
 import { Combobox, type ComboOption } from './combobox';
+import { CallingCodePicker } from './place-pickers';
 import {
   countryOptions,
   currencyOptions,
@@ -33,7 +34,14 @@ const shellClass =
 
 /** Searchable country picker; stores the ISO 3166-1 alpha-2 code. */
 export function CountrySelect(props: AriaProps & { value: string; onChange: (code: string) => void; disabled?: boolean }) {
-  const options = React.useMemo(() => countryOptions(fmtLocale()), []);
+  const options = React.useMemo(
+    () =>
+      countryOptions(fmtLocale()).map((o) => {
+        const dial = dialCode(o.value as CountryCode);
+        return { ...o, hint: dial ? `${o.value} · ${dial}` : o.value, keywords: `${o.keywords ?? ''} ${dial}`, icon: <span className={`fi fi-${o.value.toLowerCase()} rounded-[2px] shadow-sm`} /> };
+      }),
+    [],
+  );
   return <Combobox {...props} options={options} placeholder="Search countries" />;
 }
 
@@ -69,7 +77,6 @@ export function PhoneInput({
       setState(splitPhone(value, fallback));
     }
   }, [value, fallback]);
-  const options = React.useMemo(() => countryOptions(), []);
   const emit = (country: CountryCode, national: string) => {
     setState({ country, national });
     const v = !national.trim() ? '' : (toE164(national, country) ?? (national.trim().startsWith('+') ? national.trim() : `${dialCode(country)} ${national.trim()}`));
@@ -77,20 +84,8 @@ export function PhoneInput({
     onChange(v);
   };
   return (
-    <div className={shellClass}>
-      <select
-        aria-label="Calling code"
-        disabled={disabled}
-        value={state.country}
-        onChange={(e) => emit(e.target.value as CountryCode, state.national)}
-        className="w-24 shrink-0 border-e border-input bg-muted/40 px-2 text-sm focus-visible:outline-none"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.value} {dialCode(o.value as CountryCode)}
-          </option>
-        ))}
-      </select>
+    <div className="flex w-full gap-2">
+      <CallingCodePicker value={state.country} onChange={(c) => emit(c as CountryCode, state.national)} disabled={disabled} />
       <input
         {...aria}
         type="tel"
@@ -100,7 +95,7 @@ export function PhoneInput({
         value={state.national}
         onChange={(e) => emit(state.country, e.target.value)}
         onBlur={() => state.national && setState((s) => ({ ...s, national: formatAsYouType(s.national, s.country) }))}
-        className={cn(inputClass, 'px-3')}
+        className={cn(shellClass, inputClass, 'px-3')}
       />
     </div>
   );

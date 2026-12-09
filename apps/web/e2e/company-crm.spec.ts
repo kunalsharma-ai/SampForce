@@ -168,7 +168,7 @@ test('a company lead is created step by step with branches, employees and owners
   await main.getByLabel('Country').fill('India');
   await main.getByLabel('Country').press('Enter');
   await expect(main.getByText('Dialling code +91')).toBeVisible();
-  await expect(main.getByLabel('Time zone')).toHaveValue('Asia/Kolkata');
+  await expect(main.getByLabel('Time zone')).toHaveValue('Kolkata · India');
   await main.getByLabel('State / province').fill('Maharashtra');
   await main.getByLabel('City').fill('Pune');
   await main.getByLabel('Full address').fill('Office 402, Baner Road');

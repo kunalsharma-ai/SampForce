@@ -127,3 +127,72 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
   await shot(page, '04-phone-dark');
   await expectCleanLayout(page, 'main');
 });
+
+test('place pickers: flags, frequent countries, + Add state, postal code rules, time zone and two clocks', async ({ page }) => {
+  test.setTimeout(150_000);
+  await signUp(page, `Places ${Date.now()}`);
+  for (const [name, country] of [['Lakeview Research', 'GB'], ['Harbour Panels', 'GB'], ['Pune Fieldwork', 'IN']] as const) {
+    const res = await page.request.post('/api/v1/companies', { data: { name, country }, headers: ORIGIN });
+    expect(res.ok(), await res.text()).toBe(true);
+  }
+  await page.goto('/app/companies/new');
+  const main = page.getByRole('main');
+  await main.getByLabel('Company name *').fill('Northwind Insights');
+  await main.getByRole('button', { name: 'Next' }).click();
+  await expect(main.getByRole('heading', { name: /Company location/ })).toBeVisible();
+
+  // Countries: the workspace's most used first, each with flag, ISO codes and dialling code.
+  const country = main.getByRole('combobox', { name: 'Country' });
+  await country.click();
+  const list = main.getByRole('listbox');
+  await expect(list.getByText('Frequently used')).toBeVisible();
+  await expect(list.getByRole('option').first()).toContainText('United Kingdom');
+  await expect(list.getByRole('option').first()).toContainText('GB · GBR · +44');
+  await expect(list.getByRole('option').nth(1)).toContainText('India');
+  await shot(page, '05-country-picker');
+  // Search by dialling code.
+  await country.fill('+91');
+  await expect(list.getByRole('option').first()).toContainText('India');
+  await country.press('Enter');
+  await expect(country).toHaveValue('India');
+  await expect(main.getByRole('combobox', { name: 'Time zone' })).toHaveValue('Kolkata · India');
+  await expect(main.getByRole('group', { name: 'Your time and theirs' })).toContainText('Same time as you.');
+
+  // A state that is not in the list is added for everyone.
+  const state = main.getByRole('combobox', { name: 'State / province' });
+  await state.fill('Navi Region');
+  await main.getByRole('option', { name: 'Add “Navi Region” to the list' }).click();
+  await expect(state).toHaveValue('Navi Region');
+  await expect
+    .poll(async () => ((await (await page.request.get('/api/v1/master-data/values?kind=STATE&countryCode=IN', { headers: ORIGIN })).json()) as { rows: { name: string }[] }).rows.map((r) => r.name))
+    .toContain('Navi Region');
+  // Cities follow the state; a shipped city is offered for a shipped state.
+  await state.fill('Maharashtra');
+  await main.getByRole('option', { name: 'Maharashtra' }).click();
+  const city = main.getByRole('combobox', { name: 'City' });
+  await city.fill('Pun');
+  await expect(main.getByRole('option', { name: 'Pune' })).toBeVisible();
+  await main.getByRole('option', { name: 'Pune' }).click();
+  await expect(city).toHaveValue('Pune');
+
+  // PIN codes: six digits, not starting with 0.
+  const pin = main.getByLabel('ZIP / postal code');
+  await pin.fill('041104');
+  await pin.blur();
+  await expect(main.getByText('This does not look like a PIN code for India. Example: 110001')).toBeVisible();
+  await expect(main.getByLabel('Keep this code as typed')).toBeVisible();
+  await pin.fill('411 045');
+  await pin.blur();
+  await expect(pin).toHaveValue('411045');
+  await expect(main.getByText(/This does not look like/)).toHaveCount(0);
+
+  // Another zone: the clock pair shows the difference.
+  const zone = main.getByRole('combobox', { name: 'Time zone' });
+  await zone.fill('London');
+  await zone.press('Enter');
+  await expect(zone).toHaveValue('London · United Kingdom');
+  await expect(main.getByRole('group', { name: 'Your time and theirs' })).toContainText(/hours behind you\./);
+  await shot(page, '06-location-step');
+  const axe = await new AxeBuilder({ page }).include('main').analyze();
+  expect(axe.violations).toEqual([]);
+});

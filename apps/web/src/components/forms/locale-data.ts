@@ -16,7 +16,12 @@ const display = (type: 'region' | 'currency', locale?: string) => {
 };
 
 export function countryName(code: string, locale?: string): string {
-  return display('region', locale)?.of(code) ?? code;
+  try {
+    return display('region', locale)?.of(code) ?? code;
+  } catch {
+    // A workspace's own place (Master Data) has an X… code that no language knows.
+    return code;
+  }
 }
 
 let countryCache: { locale: string | undefined; options: ComboOption[] } | null = null;

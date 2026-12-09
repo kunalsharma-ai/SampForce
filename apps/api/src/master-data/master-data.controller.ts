@@ -38,6 +38,11 @@ export class MasterDataController {
     return this.master.list(auth, q);
   }
 
+  @Get('frequent-countries')
+  frequentCountries(@Auth() auth: AuthContext) {
+    return this.master.frequentCountries(auth);
+  }
+
   @Post('values')
   create(@Auth() auth: AuthContext, @Body(new ZodPipe(masterValueInputSchema)) body: MasterValueInput, @Meta() meta: RequestMeta) {
     return this.master.create(auth, body, meta);

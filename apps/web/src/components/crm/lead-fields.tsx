@@ -1,13 +1,16 @@
 'use client';
 
-import { type CrmStatusKind, geoCountry } from '@dealflow/types';
+import { type CrmStatusKind, DEFAULT_CONTACT_TIMES, geoCountry, POSTAL_RULES } from '@dealflow/types';
 import { Button, Field, Input } from '@dealflow/ui';
 import { Plus, Star, Trash2 } from 'lucide-react';
 import * as React from 'react';
 import { Combobox, type ComboOption } from '@/components/forms/combobox';
-import { CountrySelect, PhoneInput, TimeZoneSelect } from '@/components/forms/inputs';
+import { PhoneInput } from '@/components/forms/inputs';
+import { CityPicker, CountryPicker, DualClock, PostalCodeInput, StatePicker, TimeZonePicker } from '@/components/forms/place-pickers';
 import { countryName, currencyOptions } from '@/components/forms/locale-data';
-import { useCities, useCrmStatuses, useRegions } from '@/lib/company-crm';
+import { useContactTimes } from '@/lib/client-time';
+import { useCrmStatuses } from '@/lib/company-crm';
+import { useCan } from '@/lib/session';
 import { type LeadPerson, personLabel, useLeadPeople } from '@/lib/company-leads';
 import { useT } from '@/lib/i18n';
 import { CountryFlag } from './status-chip';
@@ -135,6 +138,7 @@ export function LocationFields({
   errors = {},
   withTimezone,
   withAddress = true,
+  onPostalProblem,
 }: {
   idPrefix: string;
   value: LocationValue;
@@ -142,19 +146,18 @@ export function LocationFields({
   errors?: Errors;
   withTimezone?: boolean;
   withAddress?: boolean;
+  /** Told when the postal code does not fit the country's format and nobody chose to keep it as typed. */
+  onPostalProblem?: (message: string | null) => void;
 }) {
   const t = useT();
   const country = geoCountry(value.country);
-  const regions = useRegions(country?.code);
-  const region = regions.data?.find((r) => r.name.toLowerCase() === value.state.trim().toLowerCase() || r.code === value.state.trim().toUpperCase());
-  const [cityQuery, setCityQuery] = React.useState('');
-  React.useEffect(() => {
-    const h = setTimeout(() => setCityQuery(value.city.trim()), 250);
-    return () => clearTimeout(h);
-  }, [value.city]);
-  const cities = useCities(country?.code, region?.code, cityQuery);
   const currency = country ? currencyOptions().find((c) => c.value === country.currency) : undefined;
+  const canOverride = useCan('crm:configure');
+  const [postalProblem, setPostalProblem] = React.useState<string | null>(null);
+  const [keepPostal, setKeepPostal] = React.useState(false);
+  const mine = useContactTimes();
   const id = (f: string) => `${idPrefix}-${f}`;
+  React.useEffect(() => onPostalProblem?.(postalProblem && !keepPostal ? postalProblem : null), [postalProblem, keepPostal, onPostalProblem]);
   const pickCountry = (code: string) => {
     const c = geoCountry(code);
     // A country with one time zone fills it in; otherwise the person picks one of the country's zones.
@@ -164,7 +167,7 @@ export function LocationFields({
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
         <Field id={id('country')} label={t('Country')} error={errors.country}>
-          <CountrySelect value={value.country} onChange={pickCountry} />
+          <CountryPicker value={value.country} onChange={pickCountry} />
         </Field>
         {country && (
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground" aria-live="polite">
@@ -175,21 +178,11 @@ export function LocationFields({
         )}
       </div>
       <Field id={id('state')} label={t('State / province')} error={errors.state}>
-        <Input list={`${id('state')}-list`} autoComplete="off" value={value.state} onChange={(e) => onChange({ state: e.target.value })} />
+        <StatePicker country={value.country} value={value.state} onChange={(state) => onChange({ state, city: state === value.state ? value.city : '' })} />
       </Field>
-      <datalist id={`${id('state')}-list`}>
-        {regions.data?.map((r) => (
-          <option key={r.code} value={r.name} />
-        ))}
-      </datalist>
       <Field id={id('city')} label={t('City')} error={errors.city}>
-        <Input list={`${id('city')}-list`} autoComplete="off" value={value.city} onChange={(e) => onChange({ city: e.target.value })} />
+        <CityPicker country={value.country} state={value.state} value={value.city} onChange={(city) => onChange({ city })} />
       </Field>
-      <datalist id={`${id('city')}-list`}>
-        {cities.data?.map((c) => (
-          <option key={`${c.name}-${c.region}`} value={c.name} />
-        ))}
-      </datalist>
       {withAddress && (
         <>
           <div className="sm:col-span-2">
@@ -197,26 +190,31 @@ export function LocationFields({
               <Textarea rows={2} value={value.address} onChange={(e) => onChange({ address: e.target.value })} />
             </Field>
           </div>
-          <Field id={id('postalCode')} label={t('ZIP / postal code')} error={errors.postalCode}>
-            <Input autoComplete="off" value={value.postalCode} onChange={(e) => onChange({ postalCode: e.target.value })} />
-          </Field>
+          <div>
+            <Field
+              id={id('postalCode')}
+              label={t('ZIP / postal code')}
+              error={errors.postalCode ?? (postalProblem && !keepPostal ? postalProblem : undefined)}
+              hint={country && POSTAL_RULES[country.code] ? t('Example: {example}', { example: POSTAL_RULES[country.code]!.example }) : undefined}
+            >
+              <PostalCodeInput country={value.country} value={value.postalCode} onChange={(postalCode) => onChange({ postalCode })} onProblem={setPostalProblem} />
+            </Field>
+            {postalProblem && canOverride && (
+              <label className="mt-2 flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={keepPostal} onChange={(e) => setKeepPostal(e.target.checked)} className="size-4 accent-primary" />
+                {t('Keep this code as typed')}
+              </label>
+            )}
+          </div>
         </>
       )}
       {withTimezone && (
-        <Field id={id('timezone')} label={t('Time zone')} error={errors.timezone} hint={country && country.timezones.length > 1 ? t('{country} has {count} time zones.', { country: countryName(country.code), count: country.timezones.length }) : undefined}>
-          {country && country.timezones.length > 0 ? (
-            <Select value={value.timezone ?? ''} onChange={(e) => onChange({ timezone: e.target.value })}>
-              <option value="">{t('Choose a time zone')}</option>
-              {country.timezones.map((z) => (
-                <option key={z} value={z}>
-                  {z}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <TimeZoneSelect value={value.timezone ?? ''} onChange={(z) => onChange({ timezone: z })} />
-          )}
-        </Field>
+        <div className="space-y-3 sm:col-span-2">
+          <Field id={id('timezone')} label={t('Time zone')} error={errors.timezone} hint={country && country.timezones.length > 1 ? t('{country} has {count} time zones.', { country: countryName(country.code), count: country.timezones.length }) : undefined}>
+            <TimeZonePicker value={value.timezone ?? ''} onChange={(z) => onChange({ timezone: z })} country={value.country || undefined} />
+          </Field>
+          <DualClock myZone={mine.data?.contactTimes.timeZone ?? DEFAULT_CONTACT_TIMES.timeZone} theirZone={value.timezone || null} theirLabel={t('Their time')} />
+        </div>
       )}
       <p className="text-xs text-muted-foreground sm:col-span-2">{t('Places from GeoNames (CC BY 4.0) and OpenStreetMap contributors (ODbL). Type any place that is not listed.')}</p>
     </div>
