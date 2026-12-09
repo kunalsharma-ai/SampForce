@@ -1,0 +1,66 @@
+/*
+ * The workspace header (redesign 2026-12-09): one 56 px row with a daylight wash in the colours of the time of day on
+ * the page-name side, and a multicolour edge in the theme's own colours along the bottom. The wash and the edge are
+ * painted behind the row (pointer-events: none), so they can never cover a control. Every animation runs a few times
+ * and stops, so an open tab does not keep the processor busy (idle CPU, PR #190); nothing moves for reduced motion,
+ * or when motion is minimal or off in Theme Studio.
+ */
+.sf-header { isolation: isolate; }
+.sf-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 220% at 0% 0%, color-mix(in srgb, var(--sky-a, transparent) 30%, transparent), transparent 70%),
+    radial-gradient(40% 200% at 22% 100%, color-mix(in srgb, var(--sky-b, transparent) 14%, transparent), transparent 70%);
+}
+.dark .sf-header::before {
+  background:
+    radial-gradient(60% 220% at 0% 0%, color-mix(in srgb, var(--sky-a, transparent) 26%, transparent), transparent 70%),
+    radial-gradient(40% 200% at 22% 100%, color-mix(in srgb, var(--sky-b, transparent) 18%, transparent), transparent 70%);
+}
+[dir='rtl'] .sf-header::before { transform: scaleX(-1); }
+.sf-header::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    hsl(var(--primary)),
+    hsl(var(--secondary)),
+    hsl(var(--accent)),
+    hsl(var(--chart-3)),
+    hsl(var(--chart-4)),
+    hsl(var(--primary))
+  );
+  background-size: 200% 100%;
+}
+
+.sf-mode-icon { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s; }
+.sf-mode-off { transform: translateY(120%) rotate(-90deg); opacity: 0; }
+.sf-theme-orb { transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
+button:hover > .sf-theme-orb { transform: rotate(120deg) scale(1.06); }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='off']):not([data-motion='minimal']) .sf-header::after { animation: sf-header-edge 6s linear 2; }
+  html:not([data-motion='off']):not([data-motion='minimal']) .sf-daylight .sf-dl-rays { animation: sf-dl-spin 24s linear 2; }
+  html:not([data-motion='off']):not([data-motion='minimal']) .sf-daylight .sf-dl-body { animation: sf-dl-rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  html:not([data-motion='off']):not([data-motion='minimal']) .sf-daylight .sf-dl-cloud { animation: sf-dl-drift 7s ease-in-out 2 alternate; }
+  html:not([data-motion='off']):not([data-motion='minimal']) .sf-daylight .sf-dl-star { animation: sf-dl-twinkle 2.4s ease-in-out 3; }
+  html:not([data-motion='off']):not([data-motion='minimal']) .sf-daylight .sf-dl-star:nth-child(2n) { animation-delay: -1s; }
+  html:not([data-motion='off']):not([data-motion='minimal']) .sf-theme-orb { animation: sf-dl-spin 1.2s cubic-bezier(0.22, 1, 0.36, 1) 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-mode-icon, .sf-theme-orb { transition: none; }
+}
+
+@keyframes sf-header-edge { from { background-position: 0% 0; } to { background-position: 200% 0; } }
+@keyframes sf-dl-spin { to { transform: rotate(360deg); } }
+@keyframes sf-dl-rise { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sf-dl-drift { from { transform: translateX(-2px); } to { transform: translateX(3px); } }
+@keyframes sf-dl-twinkle { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.15); } }
