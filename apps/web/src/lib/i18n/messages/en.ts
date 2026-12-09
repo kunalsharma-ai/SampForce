@@ -98,7 +98,6 @@ export const en = {
   'module.team': 'Workspaces',
   'module.integrations': 'Integrations',
   'module.communication-settings': 'Communication Settings',
-  'module.marketplace': 'Marketplace',
   'module.billing': 'Billing',
   'module.settings': 'Settings',
   'module.administration': 'Administration',

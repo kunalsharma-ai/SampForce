@@ -121,7 +121,6 @@ export const ar: Messages = {
   'module.team': 'مساحات العمل',
   'module.integrations': 'التكاملات',
   'module.communication-settings': 'إعدادات الاتصال',
-  'module.marketplace': 'المتجر',
   'module.billing': 'الفوترة',
   'module.settings': 'الإعدادات',
   'module.administration': 'الإدارة',
