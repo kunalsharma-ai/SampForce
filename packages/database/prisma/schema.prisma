@@ -7724,10 +7724,17 @@ model ClientMessage {
 }
 
 /// A meeting a client asked for, and what the team decided.
+/// THE meeting record (ADR 0134, widened by ADR 0146): one row per meeting whether a client booked it in the Client
+/// Workspace, the team made it in Meetings, or it came from SampConnect. The Meetings calendar, the Client Workspace
+/// calendar, the client portal and SampConnect all read and write these rows; there is no second meeting store.
+/// (Calendar events read from Google/Outlook mailboxes stay in `Meeting`, read-only.)
 model ClientMeeting {
   id              String    @id @default(uuid()) @map("_id")
   tenantId        String    @map("tenant_id")
-  accountId       String    @map("account_id")
+  /// The client login (Client Workspace) the meeting belongs to; the client sees it in their portal. Null for a
+  /// meeting with no client login.
+  accountId       String?   @map("account_id")
+  /// Client booking type (CLIENT_MEETING_TYPES); for meetings made in Meetings it is derived from meetingType.
   type            String
   subject         String
   description     String?
@@ -7752,13 +7759,55 @@ model ClientMeeting {
   syncError       String?   @map("sync_error")
   syncAttempts    Int       @default(0) @map("sync_attempts")
   syncedAt        DateTime? @map("synced_at")
+  // ── Meetings (ADR 0146) ──
+  /// MEETINGS, CLIENT_WORKSPACE or SAMPCONNECT: where the meeting was first made.
+  origin          String    @default("CLIENT_WORKSPACE")
+  /// Readable reference, e.g. MTG-00042 (ClientWorkspaceSettings.meetingSeq).
+  referenceNo     String?   @map("reference_no")
+  /// The CRM company the meeting is with.
+  companyId       String?   @map("company_id")
+  /// One of MEETING_KINDS (discovery, demo, negotiation...).
+  meetingType     String?   @map("meeting_type")
+  /// The team member who owns the meeting (the organiser). assignedUserIds are the internal team members.
+  ownerId         String?   @map("owner_id")
+  createdById     String?   @map("created_by_id")
+  /// [{ name, email, designation, company, phone, role, contactId }] — client-side and other people.
+  participants    Json      @default("[]")
+  agenda          String?
+  /// For the team only; never sent to the client portal, SampConnect or any email.
+  internalNotes   String?   @map("internal_notes")
+  /// SAMPCONNECT or EXTERNAL, and for EXTERNAL the platform's name (Zoom, Teams, Phone, In person...).
+  platform        String?
+  platformName    String?   @map("platform_name")
+  /// Contact ids of the participants that are CRM employees, for company and person timelines.
+  contactIds      String[]  @map("contact_ids")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
   @@index([tenantId, startAt])
   @@index([tenantId, accountId, startAt])
+  @@index([tenantId, companyId, startAt])
   @@index([syncState])
   @@map("client_meetings")
+}
+
+/// The history of a meeting (ADR 0146): created, moved, status changes, edits, sync to SampConnect, MOM saved and sent.
+/// Append-only; the previous date and time stay here after a reschedule.
+model ClientMeetingEvent {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @map("tenant_id")
+  meetingId   String   @map("meeting_id")
+  /// created, updated, rescheduled, status, sync_ok, sync_failed, mom_saved, mom_final, mom_sent, mom_failed...
+  kind        String
+  /// meetings, client_workspace, client, sampconnect or system
+  source      String
+  actorUserId String?  @map("actor_user_id")
+  summary     String
+  detail      Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, meetingId, createdAt])
+  @@map("client_meeting_events")
 }
 
 /// A busy time on the company booking calendar (ADR 0134): marked by the team (MANUAL) or read from the connected
@@ -7798,6 +7847,8 @@ model ClientWorkspaceSettings {
   /// Last refresh of SampConnect busy times, and its error when it failed.
   calendarSyncedAt  DateTime? @map("calendar_synced_at")
   calendarSyncError String?   @map("calendar_sync_error")
+  /// Last meeting reference number given out (MTG-00001...), ADR 0146.
+  meetingSeq    Int      @default(0) @map("meeting_seq")
   updatedById   String?  @map("updated_by_id")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")

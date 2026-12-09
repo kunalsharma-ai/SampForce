@@ -104,6 +104,7 @@ export * from './performance';
 export * from './recognition';
 export * from './my-organization';
 export * from './client-workspace';
+export * from './meeting-center';
 export * from './integration-catalogue';
 export * from './mail';
 export * from './email-insights';

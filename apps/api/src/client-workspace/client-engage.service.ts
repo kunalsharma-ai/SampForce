@@ -24,7 +24,9 @@ import {
   type clientWorkspaceSettingsSchema,
   type teamMeetingUpdateSchema,
   type z,
+  isOpenMeeting,
 } from '@dealflow/types';
+import { meetingEvent, whenIn } from '../meeting-center/meeting-shared';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
 import { PrismaService } from '../common/prisma.service';
@@ -306,8 +308,9 @@ export class ClientEngageService {
       const access = await clientWsAccessOf(tx, auth);
       const m = await tx.clientMeeting.findFirst({ where: { tenantId: auth.tenantId, id } });
       if (!m) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Meeting not found.' });
+      if (!m.accountId) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Meeting not found.' });
       const account = await visibleAccount(tx, auth, access, m.accountId);
-      const open = m.status === 'REQUESTED' || m.status === 'CONFIRMED';
+      const open = isOpenMeeting(m.status);
       const data: Parameters<TenantTx['clientMeeting']['update']>[0]['data'] = { decidedById: auth.userId, decidedAt: new Date() };
       if (input.meetingLink !== undefined) data.meetingLink = input.meetingLink;
       if (input.note !== undefined) data.teamNote = input.note;
@@ -332,7 +335,7 @@ export class ClientEngageService {
           clientTitle = `Meeting cancelled: ${m.subject}`;
           break;
         case 'complete':
-          if (m.status !== 'CONFIRMED') throw new ConflictException({ code: 'NOT_OPEN', message: 'Only a confirmed meeting can be marked as held.' });
+          if (!open || m.status === 'REQUESTED') throw new ConflictException({ code: 'NOT_OPEN', message: 'Only a confirmed meeting can be marked as held.' });
           data.status = 'COMPLETED';
           break;
         case 'assign': {
@@ -363,6 +366,14 @@ export class ClientEngageService {
       }
       const next = await tx.clientMeeting.update({ where: { id: m.id }, data });
       await this.calendar.markPending(tx, auth.tenantId, m.id);
+      if (input.action !== 'assign')
+        await meetingEvent(tx, auth.tenantId, m.id, {
+          kind: input.action === 'reschedule' ? 'rescheduled' : 'status',
+          source: 'client_workspace',
+          actorUserId: auth.userId,
+          summary: input.action === 'reschedule' ? `Moved from ${whenIn(m.startAt, m.clientTimeZone)} to ${whenIn(next.startAt, m.clientTimeZone)}` : `${{ confirm: 'Confirmed', reject: 'Declined', cancel: 'Cancelled', complete: 'Marked as held' }[input.action]} in the Client Workspace`,
+          detail: { from: m.status, to: next.status },
+        });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: `client_workspace.meeting_${input.action}`, entityType: 'client_meeting', entityId: m.id, metadata: { accountId: account.id, status: next.status }, meta });
       if (input.action === 'assign') {
         const added = next.assignedUserIds.filter((u) => !m.assignedUserIds.includes(u) && u !== auth.userId);

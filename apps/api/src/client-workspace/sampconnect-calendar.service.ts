@@ -12,7 +12,11 @@ import {
   type ClientCalendarConnection,
   type ClientMeetingType,
   SAMPCONNECT_CALENDAR_KEY,
+  isOpenMeeting,
+  MEETING_KIND_LABELS,
+  type MeetingKind,
 } from '@dealflow/types';
+import { meetingEvent, whenIn } from '../meeting-center/meeting-shared';
 import { z } from 'zod';
 import { SECRET_BOX, type SecretBox } from '../common/crypto';
 import { API_ENV, type ApiEnv } from '../common/env';
@@ -371,21 +375,31 @@ export class SampConnectCalendar {
     const m = await this.prisma.run({ tenantId }, async (tx) => {
       const meeting = await tx.clientMeeting.findFirst({ where: { tenantId, id: meetingId } });
       if (!meeting) return null;
-      const account = await tx.clientAccount.findFirst({
-        where: { tenantId, id: meeting.accountId },
-        select: { companyName: true, contactName: true, email: true },
-      });
+      const account = meeting.accountId
+        ? await tx.clientAccount.findFirst({
+            where: { tenantId, id: meeting.accountId },
+            select: { companyName: true, contactName: true, email: true },
+          })
+        : null;
+      const company = meeting.companyId
+        ? await tx.company.findFirst({ where: { tenantId, id: meeting.companyId }, select: { name: true } })
+        : null;
       const people = meeting.assignedUserIds.length
         ? await tx.user.findMany({
             where: { id: { in: meeting.assignedUserIds } },
             select: { name: true, email: true },
           })
         : [];
-      return { meeting, account, people };
+      return { meeting, account, people, companyName: account?.companyName ?? company?.name ?? null };
     });
     if (!m) return false;
-    const { meeting, account, people } = m;
-    const live = meeting.status === 'REQUESTED' || meeting.status === 'CONFIRMED';
+    const { meeting, account, people, companyName } = m;
+    // Client-side participants of a meeting made in Meetings (ADR 0146); internal notes never leave SampForce.
+    const others = (Array.isArray(meeting.participants) ? (meeting.participants as { name?: string; email?: string | null; role?: string }[]) : [])
+      .filter((p) => p.email && p.email !== account?.email && !people.some((x) => x.email === p.email))
+      .map((p) => ({ name: p.name ?? p.email!, email: p.email!, role: p.role === 'internal' ? 'team' : 'client' }));
+    const fromMeetings = meeting.origin !== 'CLIENT_WORKSPACE';
+    const live = isOpenMeeting(meeting.status);
     try {
       let externalId = meeting.externalEventId;
       let joinUrl: string | null = null;
@@ -396,9 +410,11 @@ export class SampConnectCalendar {
           `/v1/calendar/events/${encodeURIComponent(meeting.id)}${this.q(target)}`,
           {
             calendar: target.calendar,
-            title: `${meeting.subject} (${account?.companyName ?? 'Client'})`,
+            title: companyName ? `${meeting.subject} (${companyName})` : meeting.subject,
             description: [
-              CLIENT_MEETING_TYPE_LABELS[meeting.type as ClientMeetingType] ?? meeting.type,
+              (meeting.meetingType ? MEETING_KIND_LABELS[meeting.meetingType as MeetingKind] : null) ??
+                CLIENT_MEETING_TYPE_LABELS[meeting.type as ClientMeetingType] ??
+                meeting.type,
               meeting.description ?? '',
               meeting.preferredContact ? `Asked to meet: ${meeting.preferredContact}` : '',
             ]
@@ -407,9 +423,9 @@ export class SampConnectCalendar {
             start: meeting.startAt.toISOString(),
             end: meeting.endAt.toISOString(),
             timeZone: meeting.clientTimeZone,
-            status: meeting.status === 'CONFIRMED' ? 'confirmed' : 'tentative',
+            status: meeting.status === 'REQUESTED' ? 'tentative' : 'confirmed',
             location: meeting.meetingLink,
-            url: this.notifier.absolute(`/app/client-workspace?tab=meetings&meeting=${meeting.id}`),
+            url: this.notifier.absolute(fromMeetings ? `/app/meetings/${meeting.id}` : `/app/client-workspace?tab=meetings&meeting=${meeting.id}`),
             attendees: [
               ...(account?.email
                 ? [
@@ -420,9 +436,12 @@ export class SampConnectCalendar {
                     },
                   ]
                 : []),
+              ...others,
               ...people.map((p) => ({ name: p.name, email: p.email, role: 'team' })),
             ],
-            source: { app: 'sampforce', type: 'client_meeting', id: meeting.id },
+            ...(meeting.agenda ? { agenda: meeting.agenda } : {}),
+            ...(meeting.referenceNo ? { reference: meeting.referenceNo } : {}),
+            source: { app: 'sampforce', type: fromMeetings ? 'meeting' : 'client_meeting', id: meeting.id },
           },
         );
         const answer = eventAnswerSchema.safeParse(json);
@@ -572,7 +591,7 @@ export class SampConnectCalendar {
     const tenantId = t.tenantId;
     const out = await this.prisma.run({ tenantId }, async (tx) => {
       const m = await tx.clientMeeting.findFirst({ where: { tenantId, id: c.sampforceId } });
-      if (!m || !['REQUESTED', 'CONFIRMED'].includes(m.status)) return null;
+      if (!m || !isOpenMeeting(m.status)) return null;
       const startAt = c.start ? new Date(c.start) : m.startAt;
       const endAt = c.end
         ? new Date(c.end)
@@ -598,8 +617,9 @@ export class SampConnectCalendar {
           ...(moved ? { reminded: [] } : {}),
         },
       });
-      const account = await tx.clientAccount.findFirst({ where: { tenantId, id: m.accountId } });
-      if (!account) return null;
+      const account = m.accountId
+        ? await tx.clientAccount.findFirst({ where: { tenantId, id: m.accountId } })
+        : null;
       const verb =
         status === 'CANCELLED'
           ? 'cancelled'
@@ -608,20 +628,30 @@ export class SampConnectCalendar {
             : status === 'CONFIRMED' && m.status !== 'CONFIRMED'
               ? 'confirmed'
               : 'updated';
+      await meetingEvent(tx, tenantId, m.id, {
+        kind: moved ? 'rescheduled' : 'status',
+        source: 'sampconnect',
+        summary: moved
+          ? `Moved in SampConnect from ${whenIn(m.startAt, m.clientTimeZone)} to ${whenIn(startAt, m.clientTimeZone)}`
+          : `${verb[0]!.toUpperCase()}${verb.slice(1)} in SampConnect`,
+        detail: { from: { status: m.status, startAt: m.startAt.toISOString() }, to: { status, startAt: startAt.toISOString() } },
+      });
+      const who = account?.companyName ?? (m.companyId ? (await tx.company.findFirst({ where: { tenantId, id: m.companyId }, select: { name: true } }))?.name : null);
       await this.notifier.notify(
         tx,
         tenantId,
-        account,
+        account ?? { id: m.id, assignedUserIds: m.assignedUserIds },
         'meeting',
         {
-          title: `Meeting with ${account.companyName} ${verb} in SampConnect: ${m.subject}`,
-          link: `/app/client-workspace?tab=meetings&meeting=${m.id}`,
+          title: `Meeting${who ? ` with ${who}` : ''} ${verb} in SampConnect: ${m.subject}`,
+          link: m.origin === 'CLIENT_WORKSPACE' ? `/app/client-workspace?tab=meetings&meeting=${m.id}` : `/app/meetings/${m.id}`,
         },
         m.assignedUserIds,
+        account ? undefined : m.assignedUserIds,
       );
       return { next, account, verb };
     });
-    if (out?.account.email) {
+    if (out?.account?.email) {
       const { timeZone } = (await this.prisma.run({ tenantId }, (tx) => settingsOf(tx, tenantId)))
         .availability;
       const when = out.next.startAt.toLocaleString('en-GB', {

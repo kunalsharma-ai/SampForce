@@ -410,9 +410,25 @@ export const CLIENT_MEETING_TYPE_LABELS: Record<ClientMeetingType, string> = {
   project: 'Project discussion',
   follow_up: 'Follow-up meeting',
 };
-export const CLIENT_MEETING_STATUSES = ['REQUESTED', 'CONFIRMED', 'REJECTED', 'CANCELLED', 'COMPLETED'] as const;
+/**
+ * Every meeting status (ADR 0134, widened by ADR 0146 for the Meetings calendar). SCHEDULED: made by the team, not yet
+ * confirmed by the client; RESCHEDULED: moved after it was scheduled or confirmed; REQUESTED: asked for by a client
+ * and waiting for the team ("Pending confirmation" in Meetings).
+ */
+export const CLIENT_MEETING_STATUSES = ['REQUESTED', 'SCHEDULED', 'CONFIRMED', 'RESCHEDULED', 'REJECTED', 'CANCELLED', 'COMPLETED'] as const;
 export type ClientMeetingStatus = (typeof CLIENT_MEETING_STATUSES)[number];
-export const CLIENT_MEETING_STATUS_LABELS: Record<ClientMeetingStatus, string> = { REQUESTED: 'Requested', CONFIRMED: 'Confirmed', REJECTED: 'Declined', CANCELLED: 'Cancelled', COMPLETED: 'Completed' };
+export const CLIENT_MEETING_STATUS_LABELS: Record<ClientMeetingStatus, string> = {
+  REQUESTED: 'Requested',
+  SCHEDULED: 'Scheduled',
+  CONFIRMED: 'Confirmed',
+  RESCHEDULED: 'Rescheduled',
+  REJECTED: 'Declined',
+  CANCELLED: 'Cancelled',
+  COMPLETED: 'Completed',
+};
+/** Statuses of a meeting that is still going to happen: it takes its time on the calendar. */
+export const OPEN_MEETING_STATUSES: readonly ClientMeetingStatus[] = ['REQUESTED', 'SCHEDULED', 'CONFIRMED', 'RESCHEDULED'];
+export const isOpenMeeting = (status: string): boolean => (OPEN_MEETING_STATUSES as readonly string[]).includes(status);
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM');
 export const clientAvailabilitySchema = z

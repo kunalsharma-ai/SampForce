@@ -53,8 +53,8 @@ export class ClientWorkspaceSweep {
           // Claimed first, so two workers never both remind.
           const claimed = await tx.clientMeeting.updateMany({ where: { id: m.id, tenantId: m.tenantId, NOT: { reminded: { has: r.key } } }, data: { reminded: { push: r.key } } });
           if (!claimed.count) return null;
-          const account = await tx.clientAccount.findFirst({ where: { tenantId: m.tenantId, id: m.accountId, deletedAt: null } });
-          if (!account) return null;
+          const account = await tx.clientAccount.findFirst({ where: { tenantId: m.tenantId, id: m.accountId ?? '', deletedAt: null } });
+          if (!m.accountId || !account) return null;
           if (m.assignedUserIds.length) {
             await this.notifier.notify(tx, m.tenantId, { id: account.id, assignedUserIds: [] }, 'meeting', { title: `Meeting with ${account.companyName} ${r.label}: ${m.subject}`, link: `/app/client-workspace?tab=meetings&meeting=${m.id}`, eventId: `client-meeting-reminder:${m.id}:${r.key}` }, m.assignedUserIds);
           }
