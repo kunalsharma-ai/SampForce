@@ -87,8 +87,8 @@ export class MarketSphereService {
   ) {}
 
   private async withIndex<T>(auth: AuthContext, fn: (ctx: Ctx) => Promise<T>): Promise<T> {
+    await this.masterData.seedFor(auth.tenantId);
     return this.prisma.run(auth, async (tx) => {
-      await this.masterData.ensureSeed(tx, auth.tenantId);
       const v = await visibility(tx, auth);
       const sig = await signature(tx, auth.tenantId, v);
       const key = `${auth.tenantId}|${auth.userId}`;

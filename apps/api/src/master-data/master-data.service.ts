@@ -87,6 +87,27 @@ export class MasterDataService {
     return can(auth, 'companies:write') || can(auth, 'contacts:write');
   }
 
+  private readonly seeded = new Set<string>();
+  private readonly seeding = new Map<string, Promise<void>>();
+
+  /**
+   * Seeds a workspace's lists once, in their own transaction, before the caller's. The first visit fires several list
+   * requests at once (department and designation pickers, MarketSphere); without this each one copied the ~8,000
+   * ready-made values in parallel transactions that conflicted and held the API up for seconds.
+   */
+  async seedFor(tenantId: string): Promise<void> {
+    if (this.seeded.has(tenantId)) return;
+    let pending = this.seeding.get(tenantId);
+    if (!pending) {
+      pending = this.prisma
+        .run({ tenantId }, (tx) => this.ensureSeed(tx, tenantId), { timeoutMs: 120_000 })
+        .then(() => void this.seeded.add(tenantId))
+        .finally(() => this.seeding.delete(tenantId));
+      this.seeding.set(tenantId, pending);
+    }
+    await pending;
+  }
+
   /** Copies in the ready-made values this workspace has not had yet. Values someone deleted come back only with a new seed version. */
   async ensureSeed(tx: TenantTx, tenantId: string): Promise<void> {
     const state = await tx.masterDataState.findFirst({ where: { tenantId } });
@@ -138,9 +159,9 @@ export class MasterDataService {
     else await tx.masterDataState.create({ data: { tenantId, seedVersion: MASTER_SEED_VERSION } });
   }
 
-  list(auth: AuthContext, q: MasterListQuery): Promise<MasterListResponse> {
+  async list(auth: AuthContext, q: MasterListQuery): Promise<MasterListResponse> {
+    await this.seedFor(auth.tenantId);
     return this.prisma.run(auth, async (tx) => {
-      await this.ensureSeed(tx, auth.tenantId);
       const where: Record<string, unknown> = { tenantId: auth.tenantId, kind: q.kind };
       if (q.active !== 'all') where.active = q.active === 'true';
       if (q.countryCode) where.countryCode = q.countryCode.toUpperCase();
@@ -305,11 +326,11 @@ export class MasterDataService {
     return out;
   }
 
-  create(auth: AuthContext, raw: MasterValueInput, meta: RequestMeta): Promise<MasterValueRow> {
+  async create(auth: AuthContext, raw: MasterValueInput, meta: RequestMeta): Promise<MasterValueRow> {
     const input = masterValueInputSchema.parse(raw);
     if (!this.canAdd(auth, input.kind)) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Only administrators can add countries.' });
+    await this.seedFor(auth.tenantId);
     return this.prisma.run(auth, async (tx) => {
-      await this.ensureSeed(tx, auth.tenantId);
       // Departments named for a new designation (added inline from the employee form) are found, or made.
       const parentIds = [...input.parentIds];
       if (input.kind === 'DESIGNATION' && input.parentNames?.length) {
@@ -482,13 +503,13 @@ export class MasterDataService {
   }
 
   /** Checks an import file (preview), or writes it (commit). Existing values change only with `overwrite`. */
-  import(auth: AuthContext, raw: MasterImportInput, meta: RequestMeta): Promise<MasterImportResult> {
+  async import(auth: AuthContext, raw: MasterImportInput, meta: RequestMeta): Promise<MasterImportResult> {
     const input = masterImportSchema.parse(raw);
     const kind = input.kind;
+    await this.seedFor(auth.tenantId);
     return this.prisma.run(
       auth,
       async (tx) => {
-        await this.ensureSeed(tx, auth.tenantId);
         const existing = await tx.masterValue.findMany({ where: { tenantId: auth.tenantId, kind } });
         const byScopeKey = new Map(existing.map((r) => [`${r.scope}|${r.key}`, r]));
         const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'JOB_TITLE' ? 'DESIGNATION' : null;
