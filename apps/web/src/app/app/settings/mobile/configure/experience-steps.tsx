@@ -129,7 +129,7 @@ export function AppearanceStep({ draft, edit }: EditProps) {
 /** Plays one of the app's sounds in the browser, the same file the phone plays. */
 function playSound(s: MobileSoundKey) {
   if (s === 'none' || typeof Audio === 'undefined') return;
-  void new Audio(`/sounds/mobile/${s}.wav`).play().catch(() => undefined);
+  void new Audio(`/sounds/effects/${s}.wav`).play().catch(() => undefined);
 }
 
 export function SoundsStep({ draft, edit }: EditProps) {

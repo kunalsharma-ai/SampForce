@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { DEFAULT_SOUND_CHOICES } from '@dealflow/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WorkerService } from '../src/worker/worker.service';
 import { api, ORIGIN, registerUser, startApp, type TestUser } from './helpers';
@@ -84,7 +85,7 @@ describe('on-screen notifications', () => {
 
   it('keeps each person’s pop-up preferences, with defaults, and leaves them alone when an older app saves', async () => {
     const start = (await api(executive).get('/notifications/preferences').expect(200)).body;
-    expect(start).toEqual({ sound: true, volume: 40, mutedSound: [], desktop: false, popups: true, popupSeconds: 6, mutedPopups: [] });
+    expect(start).toEqual({ sound: true, volume: 40, mutedSound: [], desktop: false, popups: true, popupSeconds: 6, mutedPopups: [], soundChoices: DEFAULT_SOUND_CHOICES, ownActionSounds: true });
 
     const saved = (await api(executive).put('/notifications/preferences', { ...start, popupSeconds: 12, mutedPopups: ['records_created', 'team_status'] }).expect(200)).body;
     expect(saved).toMatchObject({ popups: true, popupSeconds: 12, mutedPopups: ['records_created', 'team_status'] });

@@ -2,7 +2,10 @@
 /**
  * Generates the app's notification sounds (ADR 0122) as small WAV files. Every sound is synthesised here from sine
  * waves and envelopes, so SampForce owns them outright: no samples, no third-party audio, no licence to track.
- * Run: node apps/mobile/scripts/make-sounds.mjs  (writes apps/mobile/assets/sounds and apps/web/public/sounds/mobile)
+ * Run: node apps/mobile/scripts/make-sounds.mjs
+ * Writes the phone's sounds to apps/mobile/assets/sounds and the whole library (the phone's plus the browser-only
+ * extras: knock, tick, launch, stamp; ADR 0143) to apps/web/public/sounds/effects, which the web app plays and the
+ * phone configuration screen previews.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 const RATE = 22050;
 const here = dirname(fileURLToPath(import.meta.url));
-const outs = [join(here, '../assets/sounds'), join(here, '../../web/public/sounds/mobile')];
+const mobileOut = join(here, '../assets/sounds');
+const webOut = join(here, '../../web/public/sounds/effects');
 
 /** A note: frequency (Hz), start and length (s), loudness, optional pitch glide and harmonics. */
 function render(notes, seconds) {
@@ -61,8 +65,36 @@ export const SOUNDS = {
   drop: render([{ f: 880, at: 0, len: 0.22, glide: -0.55, decay: 4 }, { f: 440, at: 0.16, len: 0.3, glide: -0.3, decay: 5, gain: 0.35 }], 0.5),
 };
 
-for (const dir of outs) {
+/** Browser-only sounds (ADR 0143). Not bundled in the phone app, whose sound list is fixed by its native build. */
+export const WEB_SOUNDS = {
+  // Calendar and meetings: two short wooden knocks, then a soft high note.
+  knock: render([
+    { f: 330, at: 0, len: 0.07, harm: [1, 0.6, 0.2], decay: 9, gain: 0.8 },
+    { f: 330, at: 0.13, len: 0.07, harm: [1, 0.6, 0.2], decay: 9, gain: 0.8 },
+    { f: 1047, at: 0.28, len: 0.45, harm: [1, 0.25], decay: 6, gain: 0.35 },
+  ], 0.78),
+  // Completed: a quick, bright fifth going up, like a tick in a box.
+  tick: render([
+    { f: 1175, at: 0, len: 0.06, harm: [1, 0.3], decay: 6, gain: 0.5 },
+    { f: 1760, at: 0.06, len: 0.28, harm: [1, 0.25], decay: 7, gain: 0.55 },
+  ], 0.38),
+  // Campaigns: a rising whoosh that lands on a ping.
+  launch: render([
+    { f: 220, at: 0, len: 0.32, glide: 3, harm: [1, 0.5, 0.4, 0.3], gain: 0.35, decay: 2, attack: 0.1 },
+    { f: 1568, at: 0.3, len: 0.4, harm: [1, 0.3], decay: 6, gain: 0.45 },
+  ], 0.75),
+  // Work status: a low thud and a light click, like a stamp on a page.
+  stamp: render([
+    { f: 150, at: 0, len: 0.12, glide: -0.4, harm: [1, 0.4], decay: 6, gain: 0.9 },
+    { f: 2200, at: 0.01, len: 0.03, decay: 8, gain: 0.25 },
+    { f: 784, at: 0.14, len: 0.3, harm: [1, 0.2], decay: 6, gain: 0.3 },
+  ], 0.48),
+};
+
+const write = (dir, set) => {
   mkdirSync(dir, { recursive: true });
-  for (const [name, s] of Object.entries(SOUNDS)) writeFileSync(join(dir, `${name}.wav`), wav(s));
-}
-console.log(`Wrote ${Object.keys(SOUNDS).length} sounds to`, outs.join(', '));
+  for (const [name, s] of Object.entries(set)) writeFileSync(join(dir, `${name}.wav`), wav(s));
+  console.log(`Wrote ${Object.keys(set).length} sounds to ${dir}`);
+};
+write(mobileOut, SOUNDS);
+write(webOut, { ...SOUNDS, ...WEB_SOUNDS });

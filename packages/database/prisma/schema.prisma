@@ -209,6 +209,10 @@ model NotificationPreference {
   popups       Boolean?
   popupSeconds Int?     @map("popup_seconds")
   mutedPopups  String[] @map("muted_popups")
+  /// Sound effects (ADR 0143): { [event]: { sound, volume } }; events not stored use the default sound.
+  soundChoices Json?    @map("sound_choices")
+  /// Sounds for the person's own finished actions; null = on (the default).
+  ownActionSounds Boolean? @map("own_action_sounds")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)

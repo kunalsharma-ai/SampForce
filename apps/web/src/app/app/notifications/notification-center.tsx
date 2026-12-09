@@ -10,12 +10,15 @@ import {
   POPUP_SECONDS_MAX,
   POPUP_SECONDS_MIN,
   type SoundCategoryKey,
+  type SoundEffectKey,
+  soundLevel,
 } from '@dealflow/types';
 import { Button, Card, cn } from '@dealflow/ui';
 import { BellRing, CheckCheck, MonitorPlay, Volume2 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { NotificationItem } from '@/components/notifications/notification-item';
+import { SoundEffectsSettings } from '@/components/notifications/sound-effects-settings';
 import { useChatRealm } from '@/components/shell/chat-button';
 import { useChatSound } from '@/lib/chat';
 import { useT } from '@/lib/i18n';
@@ -27,8 +30,8 @@ import {
   useNotificationSummary,
   useSaveNotificationPreferences,
 } from '@/lib/notification-center';
-import { playChime } from '@/lib/notification-sound';
 import { type OnScreenKind, useOnScreen } from '@/lib/on-screen';
+import { previewSound } from '@/lib/sound-effects';
 
 /** The examples "Show an example" plays: one of each family, so the person sees what each looks like. */
 const EXAMPLES: { kind: OnScreenKind; title: string; body: string }[] = [
@@ -259,7 +262,7 @@ function PreferencesCard() {
         <input type="checkbox" className="mt-1 size-4 accent-[hsl(var(--sf-red))]" checked={prefs.sound} onChange={(e) => update({ sound: e.target.checked })} />
         <span>
           <span className="block text-sm font-medium">{t('Play a sound when a notification arrives')}</span>
-          <span className="block text-xs text-muted-foreground">{t('A short, soft chime, once per notification. Urgent and action-required ones sound a little brighter. Never when you first open SampForce.')}</span>
+          <span className="block text-xs text-muted-foreground">{t('A short sound, once per notification, different for each kind of event: messages, bookings, completed work, wins, warnings and more. Never when you first open SampForce.')}</span>
         </span>
       </label>
 
@@ -281,10 +284,21 @@ function PreferencesCard() {
           aria-valuetext={`${prefs.volume}%`}
         />
         <span className="w-10 text-sm tabular text-muted-foreground">{prefs.volume}%</span>
-        <Button type="button" variant="outline" size="sm" disabled={!prefs.sound} onClick={() => playChime('soft', prefs.volume)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!prefs.sound}
+          onClick={() => {
+            const c = prefs.soundChoices.message;
+            previewSound((c.sound === 'none' ? 'pop' : c.sound) as SoundEffectKey, soundLevel(prefs.volume, { ...c, sound: c.sound === 'none' ? 'pop' : c.sound }));
+          }}
+        >
           <BellRing className="size-4" aria-hidden /> {t('Play a test sound')}
         </Button>
       </div>
+
+      <SoundEffectsSettings prefs={prefs} update={update} />
 
       <ChatSoundSwitch />
 

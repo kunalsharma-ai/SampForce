@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { NotificationRow } from './automation';
 import { NOTIFICATION_CATEGORIES, type NotificationCategoryKey } from './crm-admin';
+import { DEFAULT_SOUND_CHOICES, type SoundChoices, soundChoicesSchema } from './sound-effects';
 
 /*
  * Notification Center (ADR 0075): one store of notifications for every workspace level, reached three ways (the
@@ -155,11 +156,18 @@ export const notificationPreferencesSchema = z
     popupSeconds: z.number().int().min(POPUP_SECONDS_MIN).max(POPUP_SECONDS_MAX).optional(),
     /** Categories that never pop up (they still reach the bell). */
     mutedPopups: z.array(z.enum(SOUND_CATEGORY_KEYS)).max(SOUND_CATEGORY_KEYS.length).optional(),
+    /**
+     * Sound effects (ADR 0143): the sound and volume for each kind of event (message, booking, completion...). Events
+     * left out keep what is stored. Optional, like the pop-up fields, for older apps.
+     */
+    soundChoices: soundChoicesSchema.optional(),
+    /** Play a sound when the person finishes something themselves (completes a task, submits a work status...). */
+    ownActionSounds: z.boolean().optional(),
   })
   .strict();
 export type NotificationPreferencesInput = z.infer<typeof notificationPreferencesSchema>;
 /** Preferences as the API returns them: every field filled in. */
-export type NotificationPreferences = Required<NotificationPreferencesInput>;
+export type NotificationPreferences = Required<Omit<NotificationPreferencesInput, 'soundChoices'>> & { soundChoices: SoundChoices };
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   sound: true,
@@ -169,6 +177,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   popups: true,
   popupSeconds: 6,
   mutedPopups: [],
+  soundChoices: DEFAULT_SOUND_CHOICES,
+  ownActionSounds: true,
 };
 
 /** Whether a notification of this type pops up on screen for someone with these preferences. */
@@ -177,7 +187,11 @@ export function notificationPopsUp(prefs: NotificationPreferences, type: string,
   return !prefs.mutedPopups.includes(categoryOf(type) ?? 'other');
 }
 
-/** Whether a notification of this type plays the chime for someone with these preferences. */
+/**
+ * Whether a notification of this type plays a sound for someone with these preferences: the main switch, the main
+ * volume and the muted categories. Which sound it plays (and whether that event is silent) is `soundEventOf` with
+ * `prefs.soundChoices`.
+ */
 export function notificationChimes(prefs: NotificationPreferences, type: string, categoryOf: (type: string) => NotificationCategoryKey | null): boolean {
   if (!prefs.sound || prefs.volume === 0) return false;
   return !prefs.mutedSound.includes(categoryOf(type) ?? 'other');

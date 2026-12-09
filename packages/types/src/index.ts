@@ -88,6 +88,7 @@ export * from './audit';
 export * from './console-activity';
 export * from './console-notifications';
 export * from './notification-center';
+export * from './sound-effects';
 export * from './availability';
 export * from './achievements';
 export * from './learning';

@@ -32,7 +32,7 @@ quick actions, and more modules (Attendance first). Changes must reach open apps
    refresh lifetime. Refreshes already keep the end date, and a workspace switch keeps it too. Older apps that send
    nothing are remembered, as before.
 5. **Sounds are ours.** `apps/mobile/scripts/make-sounds.mjs` synthesises ten short WAVs (no samples, nothing to
-   license) into the app and into `apps/web/public/sounds/mobile` for previews. Notification types map to ten sound
+   license) into the app and into `apps/web/public/sounds/effects` for previews (since ADR 0143, which also plays them in the browser). Notification types map to ten sound
    categories with `soundCategoryOf`.
 
 ### The redesigned app (part 2)
