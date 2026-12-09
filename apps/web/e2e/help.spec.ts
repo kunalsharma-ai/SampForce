@@ -97,7 +97,7 @@ test('section headings have their own i buttons, and a record page explains itse
 
 test('help text follows the language, including Arabic right to left', async ({ page }) => {
   await signUp(page, 'Help Languages');
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.getByTestId('regional-settings').getByLabel('Language').selectOption('es');
   await page.getByTestId('regional-settings').getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
@@ -112,7 +112,7 @@ test('help text follows the language, including Arabic right to left', async ({ 
   await expect(es).toContainText('Las oportunidades son ventas posibles con un valor, una etapa y una fecha de cierre.');
   await page.keyboard.press('Escape');
 
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.getByTestId('regional-settings').getByLabel('Idioma').selectOption('ar');
   await page.getByTestId('regional-settings').getByRole('button', { name: 'Guardar' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

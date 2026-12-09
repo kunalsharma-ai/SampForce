@@ -78,7 +78,7 @@ test('sets up My Organization, keeps documents and credentials, and shares appro
   await page.getByLabel('Number of employees').fill('180');
   await page.getByLabel('Company description').fill('Market research data collection: online panels, CATI, face-to-face and qualitative fieldwork across Asia, Europe and the Middle East.');
   await page.getByLabel('Registration number').fill('U74999MH2014PTC255001');
-  await page.getByRole('textbox', { name: 'Website', exact: true }).fill('https://northwind-fieldwork.example');
+  await page.getByRole('form', { name: 'Company profile' }).getByRole('textbox', { name: 'Website', exact: true }).fill('https://northwind-fieldwork.example');
   await shot(page, '02-profile-form');
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByRole('heading', { name: 'Northwind Fieldwork', level: 1 })).toBeVisible();

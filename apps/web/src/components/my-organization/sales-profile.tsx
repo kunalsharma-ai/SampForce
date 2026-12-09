@@ -36,7 +36,8 @@ export const salesProfilePayload = (f: Form): SalesProfileInput => ({
 });
 
 /**
- * Who your organisation is, for AI sales emails (ADR 0077). The Super Workspace keeps it; every Manager and Executive
+ * Who your organisation is, for AI sales emails (ADR 0077). Lives on My Organization > Profile (moved from Settings,
+ * 2026-12-09). The Super Workspace keeps it; every Manager and Executive
  * Workspace writes its emails with it, so nobody has to describe the organisation again.
  */
 export function SalesProfileSettings() {
@@ -62,6 +63,12 @@ export function SalesProfileSettings() {
   });
   const p = profile.data;
   const editable = !!p?.editable;
+  // Links such as the email assistant's "Add them" land on #sales-profile; the card only exists once the hub has loaded.
+  const ref = React.useRef<HTMLDivElement>(null);
+  const loaded = !!p;
+  React.useEffect(() => {
+    if (loaded && window.location.hash === '#sales-profile') ref.current?.scrollIntoView({ block: 'start' });
+  }, [loaded]);
   const field = (k: keyof Form) => ({
     value: form?.[k] ?? '',
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -71,7 +78,7 @@ export function SalesProfileSettings() {
   });
 
   return (
-    <Card id="sales-profile" className="scroll-mt-20">
+    <Card ref={ref} id="sales-profile" className="scroll-mt-20" data-sales-profile>
       <CardHeader>
         <div className="flex items-center gap-2">
           <span className="inline-flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">

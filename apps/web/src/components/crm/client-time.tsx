@@ -983,7 +983,7 @@ function WorkingHoursDialog({
 /**
  * Wraps a page: every email or call link inside it (mailto:, tel:, or a button marked data-connect="email|call")
  * first asks whether now is a good time to reach the client, with their time, mine and why. Nothing is ever blocked:
- * "Yes, connect now" goes ahead at once, and the question can be switched off in Settings or from the dialog.
+ * "Yes, connect now" goes ahead at once, and the question can be switched off in My profile or from the dialog.
  */
 export function ConnectCheck({
   subject,
@@ -1117,7 +1117,7 @@ function ConnectDialog({
             checked={stopAsking}
             onChange={(e) => setStopAsking(e.target.checked)}
           />
-          {t('Don’t ask me again (you can turn it back on in Settings)')}
+          {t('Don’t ask me again (you can turn it back on in My profile)')}
         </label>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onCancel}>

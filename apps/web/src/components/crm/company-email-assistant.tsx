@@ -159,8 +159,8 @@ function CompanyEmailAssistantCard({ company: c }: { company: CompanyRow }) {
             <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
             <span>
               {t('Your sales profile has no services or value proposition yet, so the email can only describe your organisation in general.')}{' '}
-              <Link href="/app/settings#sales-profile" className="font-medium text-primary hover:underline">
-                {profile.data?.editable ? t('Add them in Settings') : t('Ask your Super Workspace to add them')}
+              <Link href="/app/my-organization?tab=profile#sales-profile" className="font-medium text-primary hover:underline">
+                {profile.data?.editable ? t('Add them in My Organization') : t('Ask your Super Workspace to add them')}
               </Link>
             </span>
           </p>

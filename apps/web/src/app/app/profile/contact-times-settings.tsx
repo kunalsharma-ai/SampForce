@@ -19,7 +19,7 @@ function zoneList(): string[] {
 }
 
 /**
- * Settings > my time zone and calling hours (ADR 0089). Saved to the person's account, so it follows them; used by the
+ * My profile > my time zone and calling hours (ADR 0089). Saved to the person's account, so it follows them; used by the
  * client-time card on company and employee pages, and by the "good time to contact?" check.
  */
 export function ContactTimesSettings() {

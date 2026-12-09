@@ -56,25 +56,12 @@ test('every sidebar entry leads to a working page', async ({ page }) => {
   }
 });
 
-test('updates workspace settings and records them in the audit log', async ({ page }) => {
-  await signUp(page, 'Settings Org');
-  await page.goto('/app/settings');
-  const name = page.getByLabel('Workspace name');
-  await expect(name).toHaveValue('Settings Org');
-  await name.fill('Settings Org Renamed');
-  // Settings shows more than one card with a status line (the sales profile has its own).
-  const form = page.locator('form').filter({ has: name });
-  await form.getByRole('button', { name: 'Save changes' }).click();
-  await expect(form.getByRole('status')).toHaveText('Saved.');
-  await page.goto('/app/administration');
-  await expect(page.getByRole('cell', { name: 'tenant.updated' })).toBeVisible();
-});
-
-test('persists theme and motion preferences across reloads', async ({ page }) => {
+test('persists mode and motion preferences from Theme Studio across reloads', async ({ page }) => {
   await signUp(page);
-  await page.goto('/app/settings');
-  await page.getByText('Off', { exact: true }).click();
-  await page.getByText('Light', { exact: true }).click();
+  await page.goto('/app/settings/appearance');
+  await page.getByRole('radio', { name: 'Light' }).check({ force: true });
+  await page.getByRole('group', { name: 'Motion' }).getByRole('radio', { name: 'Off' }).check({ force: true });
+  await page.getByRole('button', { name: 'Apply' }).click();
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
   await expect(page.locator('html')).not.toHaveClass(/dark/);

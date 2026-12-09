@@ -434,30 +434,6 @@ export const organizationHelp = {
       'لا يمكن تغييره إلا من مساحة العمل الرئيسية. تستخدم مساحات المديرين والتنفيذيين الملف نفسه، فتتحدث الرسائل دائمًا باسم مؤسستك.',
     ],
   },
-  'settings.workspace': {
-    title: 'Workspace',
-    what: [
-      'Your workspace name, web address, currency and time zone.',
-      'El nombre, la dirección web, la moneda y la zona horaria de tu espacio.',
-      'Le nom, l’adresse web, la devise et le fuseau horaire de votre espace.',
-      'Name, Webadresse, Währung und Zeitzone Ihres Arbeitsbereichs.',
-      'اسم مساحة العمل وعنوانها على الويب وعملتها ومنطقتها الزمنية.',
-    ],
-    how: [
-      'Edit the fields and save. The currency is used for totals and reports.',
-      'Edita los campos y guarda. La moneda se usa en totales e informes.',
-      'Modifiez les champs et enregistrez. La devise sert aux totaux et rapports.',
-      'Bearbeiten Sie die Felder und speichern Sie. Die Währung gilt für Summen und Berichte.',
-      'عدّل الحقول واحفظ. تُستخدم العملة في الإجماليات والتقارير.',
-    ],
-    where: [
-      'Set it once when the workspace is created.',
-      'Configúralo una vez al crear el espacio.',
-      'Réglez-le une fois à la création de l’espace.',
-      'Einmalig beim Anlegen des Arbeitsbereichs.',
-      'اضبطه مرة واحدة عند إنشاء مساحة العمل.',
-    ],
-  },
   'settings.regional': {
     title: 'Language & region',
     what: [
@@ -480,30 +456,6 @@ export const organizationHelp = {
       'Changez-la quand vous préférez une autre langue ; elle vous suit sur tous vos appareils.',
       'Ändern Sie sie jederzeit; die Einstellung gilt auf allen Ihren Geräten.',
       'غيّرها متى فضّلت لغة أخرى؛ فهي تتبعك على كل أجهزتك.',
-    ],
-  },
-  'settings.appearance': {
-    title: 'Appearance & motion',
-    what: [
-      'Your theme, density and how much animation SampForce uses.',
-      'Tu tema, la densidad y cuánta animación usa SampForce.',
-      'Votre thème, la densité et le niveau d’animation de SampForce.',
-      'Ihr Design, die Dichte und wie viel Animation SampForce nutzt.',
-      'مظهرك والكثافة ومقدار الحركة الذي يستخدمه SampForce.',
-    ],
-    how: [
-      'Choose light, dark or system, and set motion to Reduced or Off if animations bother you. Open the Theme Studio for more.',
-      'Elige claro, oscuro o sistema y pon el movimiento en Reducido o Desactivado si te molestan las animaciones. Abre Theme Studio para más.',
-      'Choisissez clair, sombre ou système, et réglez les animations sur Réduites ou Désactivées si elles vous gênent. Ouvrez le Theme Studio pour aller plus loin.',
-      'Wählen Sie hell, dunkel oder System und stellen Sie Bewegung auf Reduziert oder Aus, falls Animationen stören. Mehr im Theme Studio.',
-      'اختر الفاتح أو الداكن أو النظام، واضبط الحركة على مخفّضة أو متوقفة إن أزعجتك. افتح Theme Studio للمزيد.',
-    ],
-    where: [
-      'Use it to make SampForce comfortable for your eyes and your device.',
-      'Úsalo para que SampForce sea cómodo para tu vista y tu dispositivo.',
-      'Utilisez-le pour rendre SampForce confortable pour vos yeux et votre appareil.',
-      'Nutzen Sie es, damit SampForce angenehm für Augen und Gerät ist.',
-      'استخدمه لتجعل SampForce مريحًا لعينيك ولجهازك.',
     ],
   },
   'page.themeStudio': {

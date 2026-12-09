@@ -189,7 +189,6 @@ describe('page phrases', () => {
     ['contrast check labels', [...source('../../../../../packages/types/src/appearance.ts').matchAll(/\['([^']+)', '[\w-]+', '[\w-]+', [\d.]+\]/g)].map((m) => m[1]!)],
     ['custom field validation messages', [...source('../../../../../packages/types/src/custom-fields.ts').matchAll(/(?:regex\([^,]+, |message: )'([^']+)'/g)].map((x) => x[1]!)],
     ['CRM administration validation messages', [...source('../../../../../packages/types/src/crm-admin.ts').matchAll(/(?:regex\([^,]+, |min\(1, |message: )'([^']+)'/g)].map((x) => x[1]!)],
-    ['workspace settings validation messages', [...source('../../app/app/settings/workspace-settings.tsx').matchAll(/(?:min|regex|length)\([^,]+, '([^']+)'\)/g)].map((m) => m[1]!)],
     ['territory validation messages', [...source('../../../../../packages/types/src/territories.ts').matchAll(/(?:min|regex)\([^,]+, '([^']+)'\)|refine\([^,]+, '([^']+)'\)/g)].map((m) => (m[1] ?? m[2])!)],
     // Email sequences: shared labels, sequence statuses, the template designer's checks, and AI availability reasons.
     ['email sequence labels', [...Object.values(MERGE_FIELDS), ...Object.values(RULE_ACTION_LABELS), ...Object.values(ENROLLMENT_LABEL), ...Object.values(EMAIL_TONE_LABELS), ...Object.values(EMAIL_BLOCK_LABELS), 'Draft', 'Active', 'Paused', 'Archived']],

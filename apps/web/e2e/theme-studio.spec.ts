@@ -105,13 +105,12 @@ test('an owner sets the workspace default and a reset returns to it', async ({ p
 
 test('motion, background and low-power settings reach the page', async ({ page }) => {
   await signUp(page, 'Motion Org');
-  await page.goto('/app/settings');
-  await page.getByText('Minimal', { exact: true }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-motion', 'minimal');
   await page.goto('/app/settings/appearance');
+  await page.getByText('Minimal', { exact: true }).click();
   await page.getByText('Plain', { exact: true }).click();
   await page.getByText('Ultra compact', { exact: true }).click();
   await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'minimal');
   await expect(page.locator('html')).toHaveAttribute('data-background', 'plain');
   // Ultra compact keeps small controls at the 24 px WCAG minimum.
   const sm = await page.getByRole('button', { name: 'Save draft as theme' }).evaluate((b) => b.getBoundingClientRect().height);

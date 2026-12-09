@@ -37,7 +37,7 @@ async function workspace(owner: Page, browser: Browser, input: { level: 'MANAGER
  * a tree (the company, its one Super Workspace, the managers and their executives) with an Actions menu on each card;
  * and changing the password while signed in.
  */
-test('settings in nine sections, the workspace tree and changing the password', async ({ page, browser }) => {
+test('settings in eight sections, the workspace tree and changing the password', async ({ page, browser }) => {
   test.setTimeout(180_000);
   const { email } = await signUp(page, 'Tree Traders');
   const north = await workspace(page, browser, { level: 'MANAGER', name: 'North India', department: 'Field Sales' }, 'Rahul Sharma');
@@ -45,14 +45,14 @@ test('settings in nine sections, the workspace tree and changing the password', 
   await workspace(page, browser, { level: 'EXECUTIVE', name: 'Delhi Field', parentId: north }, 'Asha Verma');
   await workspace(page, browser, { level: 'EXECUTIVE', name: 'Punjab Field', parentId: north });
 
-  // Settings: nine sections, each saying what it is for. The old links still work.
+  // Settings: eight sections, each saying what it is for. The old links still work. The Workspace section is gone.
   await page.goto('/app/settings');
   const sections = page.locator('[data-settings-section]');
-  await expect(sections).toHaveCount(9);
-  const titles = ['Workspace', 'Users & Workspaces', 'Roles & Permissions', 'Security', 'Password & Authentication', 'Data Management', 'Notifications', 'Integrations', 'Audit Logs'];
+  await expect(sections).toHaveCount(8);
+  const titles = ['Users & Workspaces', 'Roles & Permissions', 'Security', 'Password & Authentication', 'Data Management', 'Notifications', 'Integrations', 'Audit Logs'];
   for (const [i, title] of titles.entries()) await expect(sections.nth(i).getByRole('heading').first()).toHaveText(title);
-  await expect(page.getByLabel('Workspace name')).toHaveValue('Tree Traders');
-  await shot(page, '20-settings-nine-sections', true);
+  await expect(page.getByLabel('Workspace name')).toHaveCount(0);
+  await shot(page, '20-settings-eight-sections', true);
   await axe(page);
 
   // The hierarchy tree: company, Super Workspace, managers, executives.

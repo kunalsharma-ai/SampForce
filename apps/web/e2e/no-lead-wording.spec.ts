@@ -55,7 +55,7 @@ test('no "Lead" anywhere on the main screens, in English, Spanish and Arabic', a
   }
 
   for (const [lang, inbound] of [['es', 'Contactos entrantes'], ['ar', 'جهات الاتصال الواردة']] as const) {
-    await page.goto('/app/settings');
+    await page.goto('/app/profile');
     await page.getByTestId('regional-settings').getByLabel(/Language|Idioma/).selectOption(lang);
     await page.getByTestId('regional-settings').getByRole('button', { name: /Save|Guardar/ }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
@@ -69,7 +69,7 @@ test('no "Lead" anywhere on the main screens, in English, Spanish and Arabic', a
       expect(await leadWords(page), `${lang} ${path}`).toEqual([]);
     }
     // Back to English for the next language's labels.
-    await page.goto('/app/settings');
+    await page.goto('/app/profile');
     await page.getByTestId('regional-settings').getByLabel(/Idioma|اللغة/).selectOption('en');
     await page.getByTestId('regional-settings').getByRole('button').filter({ hasText: /Guardar|حفظ/ }).click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');

@@ -16,6 +16,7 @@ import { DocumentsPanel } from './documents';
 import { OverviewPanel } from './overview';
 import { CompletenessRing, TONES, type Tone } from './parts';
 import { LogoMenu, ProfileForm } from './profile-form';
+import { SalesProfileSettings } from './sales-profile';
 import { SharePanel, ShareDialog } from './shares';
 
 export type HubTab = 'overview' | 'profile' | 'documents' | 'credentials' | 'shares' | 'activity';
@@ -81,7 +82,12 @@ export function OrganizationHub() {
       </nav>
       <div role="tabpanel" id={`org-panel-${tab}`} aria-labelledby={`org-tab-${tab}`}>
         {tab === 'overview' && <OverviewPanel o={o} go={go} onShare={(ids) => setSharing(ids)} />}
-        {tab === 'profile' && (o.access.canEdit ? <ProfileForm profile={o.profile} onSaved={() => go('overview')} /> : <ReadOnlyNote />)}
+        {tab === 'profile' && (
+          <div className="space-y-6">
+            {o.access.canEdit ? <ProfileForm profile={o.profile} onSaved={() => go('overview')} /> : <ReadOnlyNote />}
+            <SalesProfileSettings />
+          </div>
+        )}
         {tab === 'documents' && <DocumentsPanel access={o.access} onShare={(ids) => setSharing(ids)} />}
         {tab === 'credentials' && o.access.canSeeCredentials && <CredentialsPanel access={o.access} />}
         {tab === 'shares' && <SharePanel onShare={() => setSharing([])} canManage={o.access.canEdit} />}
