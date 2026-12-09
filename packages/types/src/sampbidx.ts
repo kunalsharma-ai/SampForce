@@ -356,11 +356,11 @@ export const sampbidxCompanyPreviewQuerySchema = z.object({
   rfqId: z.string().uuid().optional(),
   /** Further employees to send as client contacts, comma-separated. They go as primary contacts. */
   contactIds: z.string().optional(),
-  /** Employees to send as CC contacts (ADR 0136), comma-separated. */
+  /** Employees to send as CC contacts (ADR 0137), comma-separated. */
   ccContactIds: z.string().optional(),
 });
 
-/** The version of the PUT /v1/clients body. 2 adds the whole company dashboard and primary/CC roles (ADR 0136). */
+/** The version of the PUT /v1/clients body. 2 adds the whole company dashboard and primary/CC roles (ADR 0137). */
 export const SAMPBIDX_CLIENT_SCHEMA_VERSION = 2;
 /** How a client contact is used in SampBidx: PRIMARY people send RFQs and get the quotes; CC people are copied. */
 export const SAMPBIDX_CONTACT_ROLES = ['PRIMARY', 'CC'] as const;
@@ -373,9 +373,9 @@ export const sampbidxSendCompanySchema = z.object({
   contactId: z.string().uuid(),
   /** Other employees to send as primary client contacts (older callers; same as primaryContactIds). */
   extraContactIds: z.array(z.string().uuid()).max(SAMPBIDX_MAX_CONTACTS_PER_ROLE).default([]),
-  /** Further primary contacts: people at the client who send RFQs and get the quotes (ADR 0136). */
+  /** Further primary contacts: people at the client who send RFQs and get the quotes (ADR 0137). */
   primaryContactIds: z.array(z.string().uuid()).max(SAMPBIDX_MAX_CONTACTS_PER_ROLE).default([]),
-  /** CC contacts: people copied on the client's RFQs and quotes (ADR 0136). Never also primary. */
+  /** CC contacts: people copied on the client's RFQs and quotes (ADR 0137). Never also primary. */
   ccContactIds: z.array(z.string().uuid()).max(SAMPBIDX_MAX_CONTACTS_PER_ROLE).default([]),
   /** The RFQ to send with the client; none sends the client only. */
   rfqId: z.string().uuid().nullable().optional(),
@@ -416,7 +416,7 @@ export interface SampbidxPreviewContact {
   marketingConsent: boolean;
   /** SampBidx's id for this person after an earlier send. */
   remoteId: string | null;
-  /** PRIMARY (sends RFQs, gets quotes) or CC (copied). ADR 0136. */
+  /** PRIMARY (sends RFQs, gets quotes) or CC (copied). ADR 0137. */
   role: SampbidxContactRole;
   /** The employee who shared the chosen RFQ. */
   sharedRfq: boolean;
@@ -444,7 +444,7 @@ export interface SampbidxOffice {
 }
 
 /**
- * The whole company dashboard as SampBidx gets it (ADR 0136): everything on the company page except internal
+ * The whole company dashboard as SampBidx gets it (ADR 0137): everything on the company page except internal
  * remarks, owners' notes, where details came from, call history and money. Only the employees the person picked are
  * in `contacts`; the rest of the company's people never go.
  */
@@ -555,7 +555,7 @@ export interface SampbidxCompanyPreview {
     logoUrl: string | null;
     office: { label: string; country: SampbidxPreviewValue; city: SampbidxPreviewValue; address: SampbidxPreviewValue };
   };
-  /** The whole company dashboard exactly as it will be sent (ADR 0136), logo bytes left out. */
+  /** The whole company dashboard exactly as it will be sent (ADR 0137), logo bytes left out. */
   dashboard: SampbidxClientDashboard;
   /** The client in SampBidx after an earlier send. */
   client: { remoteId: string | null; remoteUrl: string | null; lastSyncedAt: string | null } | null;

@@ -927,7 +927,7 @@ export class SampbidxService {
     const source = { system: 'SampForce', workspace: tenant.name, transferId: t.id, sentBy: team.sentBy, clientTeam: team.clientTeam, note: t.note };
     if (t.kind === 'CLIENT') {
       const saved = (t.sentPayload ?? {}) as { contactIds?: string[]; primaryIds?: string[]; ccIds?: string[]; mayReceiveQuotes?: boolean };
-      // Sends from before ADR 0136 have no roles: everyone in them is a primary contact.
+      // Sends from before ADR 0137 have no roles: everyone in them is a primary contact.
       const primary = saved.primaryIds ?? saved.contactIds ?? (t.contactId ? [t.contactId] : []);
       const ctx = await this.companyContext(auth, t.companyId!, primary[0] ?? null, primary.slice(1), saved.ccIds ?? []);
       const gap = ctx.chosen.find((p) => missingContactFields(p).length);
@@ -977,7 +977,7 @@ export class SampbidxService {
       const files = await this.prisma.run(auth, (tx) => tx.companyFile.findMany({ where: { tenantId: auth.tenantId, id: { in: t.fileIds }, rfqId: t.rfqId }, orderBy: { createdAt: 'asc' } }));
       const parts: Part[] = files.map((f) => ({ name: 'files', filename: f.name, contentType: f.contentType || 'application/octet-stream', data: Buffer.from(f.data) }));
       const withClient = await this.clientRefs(auth, rfq.company.id, t.contactId ?? rfq.contact?.id ?? null);
-      // Sent with the client (ADR 0136): the primary and CC people picked then, so the quote reaches all of them.
+      // Sent with the client (ADR 0137): the primary and CC people picked then, so the quote reaches all of them.
       const saved = (t.sentPayload ?? {}) as { primaryIds?: string[]; ccIds?: string[] };
       const people = saved.primaryIds?.length ? (await this.companyContext(auth, rfq.company.id, saved.primaryIds[0]!, saved.primaryIds.slice(1), saved.ccIds ?? [])).chosen : null;
       return this.client.sendRfq(keys, t.id, { ...source, ...withClient, ...(people ? { recipients: recipients(people) } : {}), rfq: rfqPayload(rfq), attachments: files.map((f) => ({ name: f.name, contentType: f.contentType, sizeBytes: f.sizeBytes, sha256: f.sha256 })) }, parts);
@@ -1029,7 +1029,7 @@ export class SampbidxService {
 
   // ─── Helpers ───
 
-  /** The whole company page for SampBidx (ADR 0136); with the logo bytes only for the real request. */
+  /** The whole company page for SampBidx (ADR 0137); with the logo bytes only for the real request. */
   private async dashboardFor(auth: AuthContext, company: Prisma.CompanyGetPayload<object>, withLogoData: boolean) {
     const [extra, kpis] = await Promise.all([
       this.prisma.run(auth, async (tx) => {

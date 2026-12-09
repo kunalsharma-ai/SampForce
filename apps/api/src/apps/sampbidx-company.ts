@@ -5,7 +5,7 @@ import { type CompanyDashboard, type CustomFieldDef, customFieldText, type RfqRo
 /*
  * A SampForce company as a SampBidx client (ADR 0080). The fields follow SampBidx's Clients screen: company name
  * (required), website, industry; the head office (country, city, address); and each contact with name, email,
- * country and time zone (required) plus job title, phone and the two consent ticks. Since ADR 0136 the whole company
+ * country and time zone (required) plus job title, phone and the two consent ticks. Since ADR 0137 the whole company
  * dashboard goes too (profile, logo, offices and branches, business information, links, counts), and each contact is
  * a PRIMARY or CC person. Only employees the person picked go; internal notes, owners, remarks and other employees
  * never do.
@@ -50,13 +50,13 @@ export function recipient(p: SampbidxPreviewContact) {
   return { externalId: p.id, id: p.remoteId, name: p.name.value, email: p.email.value, jobTitle: p.jobTitle.value, phone: p.phone.value };
 }
 
-/** Primary and CC people, for SampBidx to address the quote to (primary) and copy (CC). ADR 0136. */
+/** Primary and CC people, for SampBidx to address the quote to (primary) and copy (CC). ADR 0137. */
 export function recipients(contacts: SampbidxPreviewContact[]) {
   return { primary: contacts.filter((p) => p.role === 'PRIMARY').map(recipient), cc: contacts.filter((p) => p.role === 'CC').map(recipient) };
 }
 
 /**
- * The body of PUT /v1/clients/{externalId}. Version 2 (ADR 0136) keeps every version 1 field as it was and adds
+ * The body of PUT /v1/clients/{externalId}. Version 2 (ADR 0137) keeps every version 1 field as it was and adds
  * `schemaVersion`, `dashboard` (the whole company page), `recipients`, and role details on each contact.
  */
 export function clientPayload(input: {
@@ -118,7 +118,7 @@ export type BranchModel = Prisma.CompanyBranchGetPayload<object>;
 export type LogoModel = Pick<Prisma.CompanyLogoGetPayload<object>, 'contentType' | 'data' | 'sizeBytes' | 'width'>;
 
 /**
- * The whole company page as SampBidx gets it (ADR 0136). Internal remarks (`notes`), where details came from, owners,
+ * The whole company page as SampBidx gets it (ADR 0137). Internal remarks (`notes`), where details came from, owners,
  * call history and money stay in SampForce. `withLogoData` adds the logo bytes (the request to SampBidx); the preview
  * leaves them out and shows the logo SampForce already serves.
  */

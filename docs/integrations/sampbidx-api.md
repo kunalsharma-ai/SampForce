@@ -280,9 +280,9 @@ If the client fails, the RFQ is not sent: the person sees the reason and **Try a
 Sending an RFQ to SampBidx never marks it as won in SampForce. Received, sent to SampBidx, accepted by SampBidx and
 the outcome stay four separate records.
 
-## Version 2 of the client: the whole company dashboard, primary and CC people (ADR 0136)
+## Version 2 of the client: the whole company dashboard, primary and CC people (ADR 0137)
 
-Since ADR 0136, `PUT /v1/clients/{externalId}` carries the **whole company page** so SampBidx can build the same
+Since ADR 0137, `PUT /v1/clients/{externalId}` carries the **whole company page** so SampBidx can build the same
 client dashboard, and each picked person is marked **PRIMARY** or **CC**. It is the same call, the same path and
 the same answer. Nothing in version 1 was renamed, removed or changed in meaning, so a SampBidx that reads only the
 version 1 fields keeps working. Full samples, made by the test suite against the stand-in:

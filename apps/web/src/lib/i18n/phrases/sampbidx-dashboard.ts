@@ -1,6 +1,6 @@
 import type { PhraseTable } from './types';
 
-/** "Send to SampBidx" with the whole company dashboard and primary/CC contacts (ADR 0136). */
+/** "Send to SampBidx" with the whole company dashboard and primary/CC contacts (ADR 0137). */
 export const sampbidxDashboard = {
   'Contacts and RFQ': ['Contactos y RFQ', 'Contacts et RFQ', 'Kontakte und RFQ', 'جهات الاتصال وطلب التسعير'],
   'The whole company dashboard goes to SampBidx as a client, with only the primary and CC people you mark, and the RFQ if you pick one.': [

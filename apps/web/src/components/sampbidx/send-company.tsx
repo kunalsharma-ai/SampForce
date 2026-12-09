@@ -31,7 +31,7 @@ const SERVICE_CATEGORY: Record<string, MessageKey> = { QUANTITATIVE: 'Quantitati
 export function SendCompanyToSampbidx({ company, open, onOpenChange, initialContactId }: { company: { id: string; name: string }; open: boolean; onOpenChange: (o: boolean) => void; initialContactId?: string | null }) {
   const t = useT();
   const [step, setStep] = React.useState<Step>('choose');
-  // contactId is the employee who shared the RFQ: always a primary contact (ADR 0136).
+  // contactId is the employee who shared the RFQ: always a primary contact (ADR 0137).
   const [contactId, setContactId] = React.useState<string | null>(initialContactId ?? null);
   const [rfqId, setRfqId] = React.useState<string | null>(null);
   const [primary, setPrimary] = React.useState<string[]>(initialContactId ? [initialContactId] : []);
@@ -474,7 +474,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /**
- * What SampBidx's client dashboard will show (ADR 0136): the company header with logo, the counts, offices and
+ * What SampBidx's client dashboard will show (ADR 0137): the company header with logo, the counts, offices and
  * branches, business information, links and extra details, and the primary and CC people. Built from the same data
  * that is sent, so what you see here is what SampBidx gets.
  */

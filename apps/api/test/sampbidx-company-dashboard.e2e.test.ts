@@ -7,7 +7,7 @@ import { SBX, startSampbidxFixture, type SampbidxFixture } from './fixtures/samp
 import { api, inviteMember, ORIGIN, registerUser, startApp, type TestUser } from './helpers';
 
 /*
- * The whole company dashboard goes to SampBidx with primary and CC contacts (ADR 0136). A realistic client: head
+ * The whole company dashboard goes to SampBidx with primary and CC contacts (ADR 0137). A realistic client: head
  * office, a second office, two branches, a logo, business information and links, six employees of whom three are
  * picked (two primary, one CC). SampBidx is the local stand-in that follows docs/integrations/sampbidx-api.md.
  */
