@@ -61,7 +61,6 @@ export function auditCategoryMatchers(c: AuditCategory): { exact: string[]; pref
 export const AUDIT_OUTCOMES = ['DONE', 'REFUSED'] as const;
 export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-01');
 /** A day, or a day and a time to the minute or second, as a date or datetime-local input gives it. */
 const dayOrTime = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/, 'Use a date like 2026-12-01 or 2026-12-01T09:30:00');
 
