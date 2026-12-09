@@ -1,6 +1,6 @@
 import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { actionAllowed, FEATURE_BY_KEY, type FeatureKey, WORKSPACE_ACTION_LABEL, type WorkspaceAction } from '@dealflow/types';
+import { actionAllowed, FEATURE_BY_KEY, type FeatureKey, SECTION_API, sectionRefusal, WORKSPACE_ACTION_LABEL, type WorkspaceAction } from '@dealflow/types';
 import {
   ALSO_REQUIRED_FEATURES,
   type AuthedRequest,
@@ -33,6 +33,7 @@ export class HierarchyGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     if (!req.auth) return true;
     const targets = [ctx.getHandler(), ctx.getClass()];
+    await this.checkSection(req);
     const selector = this.reflector.getAllAndOverride<FeatureSelector | undefined>(REQUIRED_FEATURE, targets);
     const explicit = (typeof selector === 'function' ? selector(req) : selector) ?? null;
     const permissions = this.reflector.getAllAndOverride<string[]>(REQUIRED_PERMISSIONS, targets) ?? [];
@@ -73,4 +74,31 @@ export class HierarchyGuard implements CanActivate {
     }
     return true;
   }
+
+  /**
+   * Menu sections without a plan feature (ADR 0135): a section the workspace above removed refuses its API paths, and
+   * a locked one refuses writes. Only requests under such a path resolve the workspace's access for this.
+   */
+  private async checkSection(req: AuthedRequest): Promise<void> {
+    const path = sectionPath(req);
+    if (!SECTION_PATHS.some((p) => path === p || path.startsWith(`${p}/`))) return;
+    const { tenantId, workspaceNodeId } = req.auth!;
+    if (!workspaceNodeId) return;
+    const access = await this.prisma.run({ tenantId }, (tx) => resolveWorkspaceAccess(tx, tenantId, workspaceNodeId));
+    const refused = sectionRefusal(path, req.method.toUpperCase(), access.sections);
+    if (!refused) return;
+    throw new ForbiddenException(
+      refused.why === 'removed'
+        ? { code: 'SECTION_NOT_GIVEN', message: 'This section is not available in your workspace. Ask the administrator of the workspace above yours.', details: [{ path: 'section', message: refused.slug }] }
+        : { code: 'SECTION_LOCKED', message: 'This section is view only in your workspace: the workspace above locked it.', details: [{ path: 'section', message: refused.slug }] },
+    );
+  }
+}
+
+const SECTION_PATHS = Object.values(SECTION_API).flatMap((a) => a.prefixes);
+
+/** The request's path after the /api/v1 prefix, without the query. */
+function sectionPath(req: AuthedRequest): string {
+  const raw = (req.originalUrl || req.url || '').split('?')[0]!;
+  return raw.replace(/^\/api\/v1(?=\/|$)/, '') || '/';
 }

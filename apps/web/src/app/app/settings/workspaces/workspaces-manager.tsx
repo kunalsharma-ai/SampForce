@@ -44,6 +44,7 @@ import { type CreateType, CreateWorkspaceSection } from './create-workspace';
 import { InviteLinkDialog, RemovePersonDialog, SuperWorkspacePeople } from './people-actions';
 import { GrantEverything, PermissionEditor, usePermissionDraft } from './permission-editor';
 import { MemberPosition } from './member-position';
+import { SectionsGrid } from './sections-grid';
 import { InfoTip } from '@/components/info-tip';
 import { DeactivateWorkspaceDialog, DeleteWorkspaceDialog } from './workspace-lifecycle';
 
@@ -112,6 +113,8 @@ export function WorkspacesManager() {
           </div>
         </div>
       )}
+
+      {data.mine.level !== 'EXECUTIVE' && <SectionsGrid tree={data} />}
 
       <SuperWorkspacePeople
         tree={data}

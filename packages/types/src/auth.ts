@@ -84,7 +84,14 @@ export interface MeResponse {
     planFeatures: FeatureKey[];
     /** The plan whose features apply (Free while a paid plan is unpaid or canceled). */
     appliedPlan: string;
+    /** The organisation's own names for menu sections (ADR 0135). */
+    menuLabels?: Partial<Record<string, string>>;
   };
+  /**
+   * When anything about who may use what last changed in the organisation (ADR 0135): the live connection compares
+   * it, and a different stamp reloads this response, so a change by the workspace above shows without signing in again.
+   */
+  accessStamp?: string | null;
   role: string;
   permissions: string[];
   /** The caller's place in the workspace hierarchy (ADR 0071). */
@@ -100,6 +107,8 @@ export interface MeResponse {
     lockedFields?: string[];
     /** Sections the Console withholds from this level; left out of the menu, search and shortcuts like a switched-off page. */
     hiddenSections?: string[];
+    /** Menu sections the workspaces above locked, hid or removed for this one (ADR 0135). Empty for the Super Workspace. */
+    sections?: { hidden: string[]; locked: string[]; removed: string[] };
   };
   memberships: MembershipSummary[];
   /** How this session signed in. */

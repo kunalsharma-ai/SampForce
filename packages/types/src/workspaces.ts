@@ -1,3 +1,4 @@
+import type { EffectiveSections, MenuLabels, SectionAccessMap } from './section-access';
 import { z } from 'zod';
 import { FEATURE_BY_KEY, FEATURE_GROUPS, FEATURE_KEYS, type FeatureGroup, type FeatureKey, featureKeySchema, normaliseFeatures, withParents } from './features';
 import { FIELD_ACCESS_IDS } from './field-access';
@@ -375,6 +376,10 @@ export interface WorkspaceRow {
   /** What applies to it in the end: its own, its parent's and the Console's for its level together. */
   effectiveHiddenFields: string[];
   effectiveLockedFields: string[];
+  /** Menu sections its parent locked, hid or removed for it (ADR 0135); shown sections have no entry. */
+  sectionAccess: SectionAccessMap;
+  /** What applies to it in the end: its own section limits and those of every workspace above it. */
+  effectiveSections: EffectiveSections;
   /** Whether the caller may change what this workspace is granted (they are its parent level). */
   editable: boolean;
   department: string | null;
@@ -402,6 +407,10 @@ export interface WorkspaceTree {
   workspaces: WorkspaceRow[];
   /** The Console's limits for this organisation's levels (W3): what may never be granted below the Super Workspace. */
   rules: import('./workspace-rules').WorkspaceRules;
+  /** The organisation's own names for menu sections (ADR 0135), set by the Super Workspace. */
+  menuLabels: MenuLabels;
+  /** Whether the caller may rename menu sections: the Super Workspace only. */
+  canRenameSections: boolean;
 }
 
 /** The caller's identity in the hierarchy, shown in the header and the profile (ADR 0071). */

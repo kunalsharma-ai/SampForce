@@ -89,6 +89,8 @@ export interface NotificationSummary {
   bySection: Partial<Record<NotificationSectionKey, number>>;
   /** When the newest notification arrived, or null; the live connection waits for anything newer. */
   latestAt: string | null;
+  /** The organisation's access stamp (see MeResponse.accessStamp): a change reloads what the person may use. */
+  accessStamp?: string | null;
 }
 
 export interface NotificationPage {
@@ -124,6 +126,8 @@ export const notificationWaitQuerySchema = z.object({
   after: z.string().datetime().optional(),
   /** Seconds to wait at most (the browser uses 25, under common proxy time-outs). */
   wait: z.coerce.number().int().min(0).max(30).default(25),
+  /** The access stamp the caller has (ADR 0135); the call also returns as soon as it changes. */
+  access: z.string().max(40).optional(),
 });
 
 // ───────────── Personal preferences ─────────────

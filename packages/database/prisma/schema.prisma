@@ -450,6 +450,10 @@ model Tenant {
   defaultLocale         String            @default("en-US") @map("default_locale")
   /// True only for development/demo workspaces populated by the seed script.
   isDemo                Boolean           @default(false) @map("is_demo")
+  /// The organisation's own names for menu sections (ADR 0135): { "deals": "Opportunities" }. Set by the Super Workspace.
+  menuLabels            Json?             @map("menu_labels")
+  /// When who may use what last changed (ADR 0135): every open SampForce of the organisation reloads its access.
+  accessChangedAt       DateTime?         @map("access_changed_at")
   /// Set when an owner hides the getting-started checklist.
   onboardingDismissedAt DateTime?         @map("onboarding_dismissed_at")
   /// Members must turn on two-step verification before they can use the workspace.
@@ -860,6 +864,9 @@ model WorkspaceNode {
   /// Added to what the Console withholds from the level and to what the parent has hidden or locked.
   hiddenFields         String[]  @map("hidden_fields")
   lockedFields         String[]  @map("locked_fields")
+  /// Menu sections the workspace above locked, hid or removed for this one (ADR 0135): { "approvals": "hide" }.
+  /// Shown sections have no entry. Feature-backed sections are removed through `features` instead.
+  sectionAccess        Json?     @map("section_access")
   createdById          String?   @map("created_by_id")
   /// Wizard details (W5): the team or department, a short description, and for a Manager Workspace whose records it
   /// sees: TEAM (its own and its executives'; null means TEAM) or OWN (only its own people's).

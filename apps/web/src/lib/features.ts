@@ -3,6 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { actionAllowed, type ActionGrants, FEATURE_BY_KEY, type FeatureKey, featureForPath } from '@dealflow/types';
 import { useSession } from './session';
+import { MODULES, moduleHref } from './navigation';
 
 /**
  * Plan features (ADR 0057). The API is the authority: it refuses anything outside the workspace's plan. The web app
@@ -42,8 +43,18 @@ export function useSwitchedOff(): (href: string) => boolean {
     for (let k: FeatureKey | undefined = f; k; k = FEATURE_BY_KEY[k]?.parent) if (consoleHidden.has(k)) return true;
     return false;
   };
+  // Sections the workspaces above hid or removed (ADR 0135) are left out the same way.
+  const sections = data?.workspace?.sections;
+  const handedDownOff = (path: string): boolean => {
+    if (!sections || (!sections.hidden.length && !sections.removed.length)) return false;
+    const m = MODULES.find((x) => moduleHref(x) === path);
+    const slug = m ? m.slug || 'home' : null;
+    return !!slug && (sections.hidden.includes(slug) || sections.removed.includes(slug));
+  };
   return (href) => {
-    const f = featureForPath(href.split('?')[0]!);
+    const path = href.split('?')[0]!;
+    if (handedDownOff(path)) return true;
+    const f = featureForPath(path);
     // Left out until the session loads too, so a switched-off section never flashes into the menu.
     return !!f && ((FEATURE_BY_KEY[f].optIn === true && (!ready || !has(f))) || withheld(f));
   };
