@@ -107,8 +107,9 @@ test('an RFQ email is captured and sent to SampBidx in one click wherever the cl
 
   // SampBidx got the whole text, the files, the client, the sender and the source page.
   const received = (await (await page.request.get(`${SBX_URL}/__received`)).json()) as Array<{ path: string; json: Record<string, unknown>; parts: { name: string; filename: string | null }[] }>;
-  const got = received.at(-1)!;
-  expect(got.path).toBe('/v1/rfq-emails');
+  // Other spec files run in parallel against the same stand-in, so pick this email by its company, not by position.
+  const got = received.filter((r) => r.path === '/v1/rfq-emails' && (r.json.company as { id?: string } | undefined)?.id === companyId).at(-1)!;
+  expect(got).toBeTruthy();
   expect(got.json).toMatchObject({
     source: 'pasted',
     workspace: 'Northwind Fieldwork Ltd',
@@ -130,7 +131,8 @@ test('an RFQ email is captured and sent to SampBidx in one click wherever the cl
   await card.getByRole('button', { name: 'Clear' }).click();
 
   // 3. A failed transfer keeps the pasted email, and Try again sends it with the same key.
-  await page.request.post(`${SBX_URL}/__fail`, { data: { count: 1 } });
+  // Only this email fails: other specs share the stand-in and may send at the same time.
+  await page.request.post(`${SBX_URL}/__fail`, { data: { count: 1, match: 'wave 4' } });
   await card.getByLabel('RFQ email text').fill(PASTED.replace('wave 3', 'wave 4').replace('W3', 'W4'));
   await expect(card.getByTestId('rfq-capture-status')).toHaveText('Ready to send');
   await card.getByRole('button', { name: 'Send RFQ to SampBidx' }).click();
@@ -161,7 +163,8 @@ test('an RFQ email is captured and sent to SampBidx in one click wherever the cl
   await shot(page, inInbox, '06-capture-from-inbox');
   await inInbox.getByRole('button', { name: 'Send RFQ to SampBidx' }).click();
   await expect(inInbox.getByTestId('rfq-capture-status')).toHaveText('Sent to SampBidx');
-  expect(((await (await page.request.get(`${SBX_URL}/__received`)).json()) as Array<{ json: { sourceReference?: { type: string } } }>).at(-1)!.json.sourceReference).toMatchObject({ type: 'email' });
+  const fromInbox = ((await (await page.request.get(`${SBX_URL}/__received`)).json()) as Array<{ json: { email?: { subject?: string }; sourceReference?: { type: string } } }>).filter((r) => r.json.email?.subject === 'RFQ: Healthcare HCP CATI, Germany').at(-1)!;
+  expect(fromInbox.json.sourceReference).toMatchObject({ type: 'email' });
 
   // 6. The RFQs page, not tied to a client: someone new at a known domain is only a suggestion to check.
   await page.goto('/app/rfqs');

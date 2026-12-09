@@ -15,7 +15,9 @@ import type { AddressInfo } from 'node:net';
  * named "REFUSE" gets 422.
  *
  * SBX.key is accepted; any other key gets 401. An RFQ whose project name contains "REFUSE" gets 422. POST /__fail
- * with {"count": n} makes the next n sends answer 503. GET /__received lists what arrived (for browser tests).
+ * with {"count": n} makes the next n sends answer 503; with {"count": n, "match": "text"} only sends whose body contains
+ * that text fail, so browser specs running side by side don't take each other's failure. GET /__received lists what
+ * arrived (for browser tests).
  */
 export const SBX = { key: 'sbx_test_key_0123456789', account: 'Frequent Research Bids' };
 
@@ -115,6 +117,7 @@ export async function startSampbidxFixture(port = 0): Promise<SampbidxFixture> {
   const clients = new Map<string, SbxClient>();
   const deals = new Map<string, SbxDeal>();
   let failures = 0;
+  let failMatch: string | null = null;
   const forbidden = new Set<string>();
   const server: Server = createServer((req, res) => {
     const u = new URL(req.url ?? '/', 'http://fixture');
@@ -129,9 +132,16 @@ export async function startSampbidxFixture(port = 0): Promise<SampbidxFixture> {
       if (u.pathname === '/__clients') return void json(200, [...clients.values()]);
       if (u.pathname === '/__deals') return void json(200, [...deals.values()]);
       if (u.pathname === '/__fail' && req.method === 'POST') {
-        failures = Number((JSON.parse(raw.toString() || '{}') as { count?: number }).count ?? 1);
+        const ask = JSON.parse(raw.toString() || '{}') as { count?: number; match?: string };
+        failures = Number(ask.count ?? 1);
+        failMatch = ask.match ?? null;
         return void json(200, { failing: failures });
       }
+      const takeFailure = () => {
+        if (failures <= 0 || (failMatch !== null && !raw.toString('utf8').includes(failMatch))) return false;
+        failures--;
+        return true;
+      };
       calls.push(`${req.method} ${u.pathname}`);
       // SampBidx's API lives under /api; anything else is not it.
       if (!u.pathname.startsWith('/api/v1/')) return void json(404, { error: { message: 'Not found' } });
@@ -140,8 +150,7 @@ export async function startSampbidxFixture(port = 0): Promise<SampbidxFixture> {
       if ([...forbidden].some((f) => path.startsWith(f))) return void json(403, { error: { message: 'Not allowed for this key' } });
       if (req.method === 'GET' && path === '/v1/ping') return void json(200, { ok: true, account: { name: SBX.account }, apiVersion: 'v1' });
       if (req.method === 'POST' && path === '/v1/messages') {
-        if (failures > 0) {
-          failures--;
+        if (takeFailure()) {
           return void json(503, { error: { message: 'Temporarily unavailable' } });
         }
         const idem = (req.headers['idempotency-key'] as string | undefined) ?? null;
@@ -156,8 +165,7 @@ export async function startSampbidxFixture(port = 0): Promise<SampbidxFixture> {
       }
       const clientPath = /^\/v1\/clients\/([^/]+)$/.exec(path);
       if (req.method === 'PUT' && clientPath) {
-        if (failures > 0) {
-          failures--;
+        if (takeFailure()) {
           return void json(503, { error: { message: 'Temporarily unavailable' } });
         }
         const externalId = decodeURIComponent(clientPath[1]!);
@@ -186,8 +194,7 @@ export async function startSampbidxFixture(port = 0): Promise<SampbidxFixture> {
       }
       const dealPath = /^\/v1\/deals\/([^/]+)$/.exec(path);
       if (req.method === 'PUT' && dealPath) {
-        if (failures > 0) {
-          failures--;
+        if (takeFailure()) {
           return void json(503, { error: { message: 'Temporarily unavailable' } });
         }
         const externalId = decodeURIComponent(dealPath[1]!);
@@ -213,8 +220,7 @@ export async function startSampbidxFixture(port = 0): Promise<SampbidxFixture> {
         return void json(prior ? 200 : 201, { id: deal.id, url: `https://sampbidx.example/deals/${deal.id}`, status: 'received' });
       }
       if (req.method === 'POST' && (path === '/v1/rfqs' || path === '/v1/rfq-emails')) {
-        if (failures > 0) {
-          failures--;
+        if (takeFailure()) {
           return void json(503, { error: { message: 'Temporarily unavailable' } });
         }
         const idem = (req.headers['idempotency-key'] as string | undefined) ?? null;
@@ -244,7 +250,7 @@ export async function startSampbidxFixture(port = 0): Promise<SampbidxFixture> {
     deals,
     messages,
     calls,
-    failNext: (n) => void (failures = n),
+    failNext: (n) => void ((failures = n), (failMatch = null)),
     forbidden,
     close: () => new Promise((r) => server.close(() => r())),
   };
