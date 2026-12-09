@@ -153,7 +153,7 @@ export function EmailVerifierWorkspace() {
                 setPage(1);
               }}
               className={cn(
-                'relative flex min-h-[5rem] flex-col justify-between overflow-hidden rounded-xl border bg-surface p-3 text-start transition hover:-translate-y-0.5 hover:shadow-md',
+                'relative flex h-full min-h-[5rem] w-full flex-col justify-between overflow-hidden rounded-xl border bg-surface p-3 text-start transition hover:-translate-y-0.5 hover:shadow-md',
                 active ? 'border-primary ring-2 ring-primary/30' : 'border-border',
               )}
             >
