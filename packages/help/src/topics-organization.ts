@@ -291,7 +291,7 @@ export const organizationHelp = {
     ],
   },
   'billing.usage': {
-    title: 'Usage this month',
+    title: 'Usage and limits',
     what: [
       'How much of each allowance you have used: seats, records, AI credits and more.',
       'Cuánto has usado de cada límite: puestos, registros, créditos de IA y más.',

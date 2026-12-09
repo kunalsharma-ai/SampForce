@@ -258,7 +258,7 @@ export function PaymentForm({ invoiceId, d, amountCents, currency, onDone }: { i
       data-payment-form
       onSubmit={(e) => {
         e.preventDefault();
-        submit.mutate({ channel, reference: reference.trim(), paidOn, note: note.trim(), ...(amountCents !== null ? { amountCents } : {}) }, { onSuccess: () => onDone?.() });
+        submit.mutate({ channel: channel as Exclude<PaymentChannel, 'GATEWAY'>, reference: reference.trim(), paidOn, note: note.trim(), ...(amountCents !== null ? { amountCents } : {}) }, { onSuccess: () => onDone?.() });
       }}
     >
       <p className="text-sm font-medium">{t('Tell Sampledge you have paid {amount}', { amount: formatMoney(amountCents, currency) })}</p>

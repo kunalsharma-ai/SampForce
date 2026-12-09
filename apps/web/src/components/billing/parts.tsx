@@ -7,15 +7,18 @@ import { band, formatDayTime, formatNumber, shareUsed } from '@/lib/billing-dash
 import { type Translator, useT } from '@/lib/i18n';
 
 /** A titled section of the billing page, with an anchor for the section menu. */
-export function Section({ id, title, description, icon, actions, children, ...rest }: { id: string; title: string; description?: string; icon?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
+export function Section({ id, title, description, icon, info, actions, children, ...rest }: { id: string; title: string; description?: string; icon?: React.ReactNode; info?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>) {
   return (
     <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-28 space-y-4" {...rest}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <h2 id={`${id}-heading`} className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-            {icon}
-            <span>{title}</span>
-          </h2>
+          <div className="flex items-center gap-1.5">
+            <h2 id={`${id}-heading`} className="flex items-center gap-2 text-lg font-semibold tracking-tight">
+              {icon}
+              <span>{title}</span>
+            </h2>
+            {info}
+          </div>
           {description && <p className="max-w-3xl text-sm text-muted-foreground">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

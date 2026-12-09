@@ -4,7 +4,7 @@ import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 import { type BillingOverview, type BillingProviderKey, type CatalogPlan, FEATURE_GROUPS, FEATURES, type Interval, type InvoiceRow, offlineInvoiceCents, PLAN_CATALOG, type SelfServePlan, type UsageMeter } from '@dealflow/types';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink, Lock } from 'lucide-react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { Select } from '@/components/crm/select';
 import { ErrorText, Field } from '@/components/revenue/tabs';
@@ -14,6 +14,18 @@ import { useCan } from '@/lib/session';
 import { fmtLocale } from '@/lib/i18n/locale';
 import { useT } from '@/lib/i18n';
 import { InfoTip } from '@/components/info-tip';
+import '@/components/billing/billing.css';
+import { FeatureEntitlements } from '@/components/billing/entitlements';
+import { SubscriptionOverview, UsageAlerts } from '@/components/billing/overview';
+import { Section } from '@/components/billing/parts';
+import { PaymentsAndInvoices } from '@/components/billing/payments';
+import { type RequestPreset, RequestDialog } from '@/components/billing/request-dialog';
+import { RequestDetailDialog, RequestsPanel } from '@/components/billing/requests';
+import { PlanTerms } from '@/components/billing/terms';
+import { PlanComparison } from '@/components/billing/upgrade';
+import { AtTheLimit, UsageMeters, WorkspaceAllocationPanel } from '@/components/billing/usage';
+import { UsageHistory } from '@/components/billing/usage-history';
+import { useBillingDashboard } from '@/lib/billing-dashboard';
 
 const usd = (n: number) => `$${n}`;
 const PROVIDER_LABEL: Record<BillingProviderKey | 'OFFLINE', string> = { STRIPE: 'Stripe', RAZORPAY: 'Razorpay', OFFLINE: 'Paid by invoice' };
@@ -22,16 +34,37 @@ const planName = (code: string | null) => PLAN_CATALOG.find((p) => p.code === co
 export function BillingWorkspace() {
   const t = useT();
   const billing = useBilling();
+  const dash = useBillingDashboard();
   const canManage = useCan('billing:manage');
   const params = useSearchParams();
+  const router = useRouter();
   const checkout = params.get('checkout');
+  const [preset, setPreset] = useState<RequestPreset | null>(null);
+  const openRequest = params.get('request');
+  const setOpenRequest = (id: string | null) => {
+    const next = new URLSearchParams(params.toString());
+    if (id) next.set('request', id);
+    else next.delete('request');
+    router.replace(`/app/billing${next.size ? `?${next}` : ''}`, { scroll: false });
+  };
 
-  if (billing.isPending) return <Skeleton className="h-96" />;
-  if (billing.error) return <ErrorText error={billing.error} />;
+  if (billing.isPending || dash.isPending) return <Skeleton className="h-96" />;
+  if (billing.error || dash.error) return <ErrorText error={billing.error ?? dash.error} />;
   const b = billing.data;
+  const d = dash.data;
+  const sections = [
+    { id: 'plan-includes', label: t('Features and limits') },
+    { id: 'usage', label: t('Usage') },
+    { id: 'workspaces', label: t('Workspaces') },
+    { id: 'at-limit', label: t('At the limit') },
+    { id: 'upgrade', label: t('Upgrade') },
+    { id: 'requests', label: t('Requests') },
+    { id: 'payments', label: t('Payments') },
+    { id: 'terms', label: t('Terms') },
+  ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {checkout === 'success' && (
         <Card role="status" className="border-success/40 p-4 text-sm">
           {t('Thanks. The payment provider has your order; this page shows the new plan as soon as the provider confirms the payment to SampForce, usually within a minute.')}
@@ -40,11 +73,68 @@ export function BillingWorkspace() {
       {checkout === 'canceled' && <Card role="status" className="p-4 text-sm text-muted-foreground">{t('Checkout was canceled. Nothing was charged.')}</Card>}
       <StatusBanner b={b} />
       {b.offline.openInvoice && <OpenInvoice b={b} inv={b.offline.openInvoice} canManage={canManage} />}
-      <CurrentPlan b={b} canManage={canManage} />
-      <Usage b={b} />
-      <PlanFeatures b={b} />
-      <Plans b={b} canManage={canManage} />
-      <Invoices />
+      <SubscriptionOverview d={d} onRequest={setPreset} />
+      <UsageAlerts d={d} onRequest={setPreset} />
+
+      <nav aria-label={t('Billing sections')} className="bl-nav bl-noprint sticky top-14 z-20 -mx-1 overflow-x-auto rounded-xl border border-border bg-surface/95 p-1 shadow-sm backdrop-blur">
+        <ul className="flex min-w-max gap-1">
+          {sections.map((s) => (
+            <li key={s.id}>
+              <a href={`#${s.id}`} className="block rounded-lg px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+                {s.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <Section id="plan-includes" title={t('Your plan includes: features, access and usage limits')} description={t('Every module, what your plan gives, what Sampledge added or held back for you, its limits and how to use it.')} info={<InfoTip topic="billing.features" />}>
+        <FeatureEntitlements d={d} onRequest={setPreset} />
+      </Section>
+
+      <Section id="usage" title={t('Usage and limits')} info={<InfoTip topic="billing.usage" />} description={t('What you have used of every limited allowance, when each one resets, and how use moved over time. You are warned at 75%, 90% and 100%.')}>
+        <UsageMeters meters={d.meters} d={d} onRequest={setPreset} />
+        <UsageHistory />
+      </Section>
+
+      <Section id="workspaces" title={t('Workspace allocation and usage')} description={t('Manager and Executive Workspaces your subscription allows, how many exist and their state.')}>
+        <WorkspaceAllocationPanel d={d} onRequest={setPreset} />
+      </Section>
+
+      <Section id="at-limit" title={t('What happens at a limit')} description={t('Read from your plan’s and Sampledge’s settings for your account.')}>
+        <AtTheLimit d={d} />
+      </Section>
+
+      <Section id="upgrade" title={t('Upgrade your plan and extend your limits')} info={<InfoTip topic="billing.plans" />} description={t('Requests go to the Sampledge billing team. They answer with a quotation; nothing changes until you accept and your payment is verified.')}>
+        <PlanComparison d={d} onRequest={setPreset} />
+        <details className="rounded-xl border border-border bg-surface p-4">
+          <summary className="cursor-pointer font-medium">{t('Manage your subscription yourself')}</summary>
+          <div className="mt-4 space-y-6">
+            <CurrentPlan b={b} canManage={canManage} />
+            <Plans b={b} canManage={canManage} />
+          </div>
+        </details>
+      </Section>
+
+      <Section
+        id="requests"
+        title={t('Requests to Sampledge')}
+        description={t('Every upgrade, limit, workspace and feature request, where it stands and what was agreed.')}
+        actions={canManage ? <Button size="sm" onClick={() => setPreset({ kind: 'UPGRADE_PLAN' })}>{t('New request')}</Button> : undefined}
+      >
+        <RequestsPanel onOpen={setOpenRequest} onNew={() => setPreset({ kind: 'OTHER' })} canManage={canManage} />
+      </Section>
+
+      <Section id="payments" title={t('Payments and billing history')} info={<InfoTip topic="billing.invoices" />} description={t('What is owed, how to pay, and every invoice, receipt and payment. A payment counts only once Sampledge has verified it.')}>
+        <PaymentsAndInvoices d={d} />
+      </Section>
+
+      <Section id="terms" title={t('Plan details, billing policies and terms')} description={t('Only what Sampledge has written for your account is shown here.')}>
+        <PlanTerms d={d} />
+      </Section>
+
+      <RequestDialog d={d} preset={preset} onClose={() => setPreset(null)} onCreated={(id) => { setPreset(null); setOpenRequest(id); }} />
+      <RequestDetailDialog id={openRequest} d={d} onClose={() => setOpenRequest(null)} />
     </div>
   );
 }
@@ -211,46 +301,6 @@ function CurrentPlan({ b, canManage }: { b: BillingOverview; canManage: boolean 
   );
 }
 
-function Meter({ label, m, unit }: { label: string; m: UsageMeter; unit?: string }) {
-  const t = useT();
-  const pct = m.limit ? Math.min(100, Math.round((m.used / m.limit) * 100)) : 0;
-  return (
-    <div className="rounded-lg border border-border p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-lg font-semibold tabular">
-        {m.used.toLocaleString(fmtLocale())}
-        <span className="text-sm font-normal text-muted-foreground"> / {m.limit === null ? t('no limit') : `${m.limit.toLocaleString(fmtLocale())}${unit ?? ''}`}</span>
-      </p>
-      {m.limit !== null && (
-        <div className="mt-2 h-1.5 rounded-full bg-muted" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <div className={cn('h-full rounded-full', pct >= 90 ? 'bg-critical' : pct >= 75 ? 'bg-warning' : 'bg-primary')} style={{ width: `${pct}%` }} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Usage({ b }: { b: BillingOverview }) {
-  const t = useT();
-  return (
-    <section aria-labelledby="usage-heading">
-      <div className="mb-3 flex items-center gap-1.5">
-        <h2 id="usage-heading" className="text-lg font-semibold">
-          {t('Usage this month')}
-        </h2>
-        <InfoTip topic="billing.usage" />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Meter label={t('Seats in use')} m={{ used: b.usage.members.used + b.usage.pendingInvitations, limit: b.usage.members.limit }} />
-        <Meter label={t('Pipelines')} m={b.usage.pipelines} />
-        <Meter label={t('AI credits')} m={b.usage.aiCredits} />
-        <Meter label={t('Automation runs')} m={b.usage.automationRuns} />
-      </div>
-      <p className="mt-2 text-xs text-muted-foreground">{t('AI credits scale with active members and reset on the 1st (UTC). When an allowance is used up, that feature pauses until the next month or an upgrade; nothing is billed automatically for overage.')}</p>
-    </section>
-  );
-}
-
 function Plans({ b, canManage }: { b: BillingOverview; canManage: boolean }) {
   const t = useT();
   const [interval, setInterval] = useState<Interval>(b.interval);
@@ -405,102 +455,5 @@ function PlanCard({ p, b, interval, action }: { p: CatalogPlan; b: BillingOvervi
         {action && <div className="mt-3">{action}</div>}
       </Card>
     </li>
-  );
-}
-
-/** What the plan includes, by group, with what the SampForce team granted or withheld for this workspace (ADR 0057). */
-function PlanFeatures({ b }: { b: BillingOverview }) {
-  const t = useT();
-  const has = new Set(b.features);
-  const plan = b.catalog.find((p) => p.code === b.appliedPlan);
-  const inPlan = new Set(plan?.entitlements.features ?? []);
-  return (
-    <Card data-billing-features="">
-      <CardHeader>
-        <div className="flex items-center gap-1.5">
-          <CardTitle>{t('Features in your plan')}</CardTitle>
-          <InfoTip topic="billing.features" />
-        </div>
-        <CardDescription>{t('{n} of {total} features', { n: b.features.length, total: FEATURES.length })}</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {FEATURE_GROUPS.map((g) => (
-          <section key={g} aria-labelledby={`feature-group-${g}`}>
-            <h3 id={`feature-group-${g}`} className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              {t.maybe(g)}
-            </h3>
-            <ul className="space-y-1 text-sm">
-              {FEATURES.filter((f) => f.group === g).map((f) => {
-                const on = has.has(f.key);
-                const changed = on !== inPlan.has(f.key);
-                return (
-                  <li key={f.key} className={cn('flex items-start gap-2', !on && 'text-muted-foreground')} data-feature={f.key} data-included={on ? 'yes' : 'no'}>
-                    {on ? <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />}
-                    <span>
-                      <span title={t.maybe(f.description)}>{t.maybe(f.label)}</span>
-                      <span className="sr-only">: {on ? t('Included') : t('Not in your plan')}</span>
-                      {changed && <span className="ms-1 text-xs text-muted-foreground">({on ? t('added for your workspace') : t('turned off for your workspace')})</span>}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
-      </CardContent>
-    </Card>
-  );
-}
-
-function Invoices() {
-  const t = useT();
-  const invoices = useInvoices();
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center gap-1.5">
-          <CardTitle>{t('Invoices')}</CardTitle>
-          <InfoTip topic="billing.invoices" />
-        </div>
-        <CardDescription>{t('Amounts exclude taxes. Links open the payment provider’s copy where there is one.')}</CardDescription>
-      </CardHeader>
-      <CardContent className="overflow-x-auto">
-        {invoices.isPending ? (
-          <Skeleton className="h-16" />
-        ) : !invoices.data?.length ? (
-          <p className="text-sm text-muted-foreground">{t('No invoices yet.')}</p>
-        ) : (
-          <table className="w-full min-w-[560px] text-sm">
-            <caption className="sr-only">{t('Invoices')}</caption>
-            <thead className="text-start text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="py-2 font-medium">{t('Invoice')}</th>
-                <th scope="col" className="py-2 font-medium">{t('Issued')}</th>
-                <th scope="col" className="py-2 font-medium">{t('Status')}</th>
-                <th scope="col" className="py-2 text-end font-medium">{t('Total')}</th>
-                <th scope="col" className="py-2 font-medium"><span className="sr-only">{t('Links')}</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {invoices.data.map((i) => (
-                <tr key={i.id} className="border-t border-border">
-                  <td className="py-2.5">{i.number ?? t('{provider} payment', { provider: t.maybe(PROVIDER_LABEL[i.provider]) })}</td>
-                  <td className="py-2.5 text-muted-foreground">{formatDate(i.issuedAt)}</td>
-                  <td className="py-2.5"><Badge tone={INVOICE_STATUS[i.status].tone}>{t.maybe(INVOICE_STATUS[i.status].label)}</Badge></td>
-                  <td className="py-2.5 text-end tabular">{formatMinor(i.totalCents, i.currency)}</td>
-                  <td className="py-2.5 text-end">
-                    {(i.hostedUrl ?? i.pdfUrl) && (
-                      <a href={(i.hostedUrl ?? i.pdfUrl)!} target="_blank" rel="noreferrer" className="text-primary underline-offset-2 hover:underline">
-                        {t('View')}<span className="sr-only"> {t('invoice {number}', { number: i.number ?? '' })}</span>
-                      </a>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </CardContent>
-    </Card>
   );
 }

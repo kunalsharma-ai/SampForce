@@ -54,7 +54,7 @@ export function UsageHistory() {
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-        {t('{from} to {to}, by day (UTC).', { from: formatDay(`${from}T12:00:00Z`), to: formatDay(`${to}T12:00:00Z`) })}
+        {t('{from} to {to}, by day.', { from: formatDay(`${from}T12:00:00Z`), to: formatDay(`${to}T12:00:00Z`) })}
       </p>
       {q.isPending ? <Skeleton className="h-40" /> : q.error ? <ErrorText error={q.error} /> : <Charts h={q.data} />}
     </div>

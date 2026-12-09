@@ -14,7 +14,7 @@ type Filter = 'included' | 'missing' | 'all';
 /** Every feature the Console assigned (or did not), one card each, with its limits and what to do next. */
 export function FeatureEntitlements({ d, onRequest }: { d: BillingDashboard; onRequest: (p: RequestPreset) => void }) {
   const t = useT();
-  const [filter, setFilter] = useState<Filter>('included');
+  const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const has = (f: BillingFeatureRow) => f.access === 'enabled' || f.access === 'granted';
   const counts = { included: d.features.filter(has).length, missing: d.features.filter((f) => !has(f)).length, all: d.features.length };

@@ -22,7 +22,7 @@ export const billingText = {
     'Sie haben diesen Tarif bereits. Bitten Sie stattdessen um höhere Limits oder zusätzliche Funktionen.',
     'أنت بالفعل على هذه الخطة. اطلب رفع الحدود أو إضافة ميزات بدلًا من ذلك.',
   ],
-  'Current plan': ['Plan actual', 'Forfait actuel', 'Aktueller Tarif', 'الخطة الحالية'],
+  'Current plan': ['Plan actual', 'Offre actuelle', 'Aktueller Tarif', 'الخطة الحالية'],
   'This quotation was valid until {date}. Ask Sampledge for a new one.': [
     'Esta cotización era válida hasta el {date}. Pide una nueva a Sampledge.',
     'Ce devis était valable jusqu’au {date}. Demandez-en un nouveau à Sampledge.',
