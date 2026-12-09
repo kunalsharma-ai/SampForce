@@ -16,6 +16,7 @@ import {
   z,
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, type RequestMeta, RequirePermissions } from '../common/auth-context';
+import { NoPasswordConfirmation } from '../common/password-confirmation/password-confirmation.decorator';
 import { ZodPipe } from '../common/zod.pipe';
 import { MeetingCenterService } from './meeting-center.service';
 import { MeetingEmailService } from './meeting-email.service';
@@ -196,6 +197,7 @@ export class MeetingCenterController {
 
   @Delete(':id/mom/emails/:emailId')
   @HttpCode(204)
+  @NoPasswordConfirmation('Deletes an unsent MOM email draft (a sent email cannot be deleted); nothing worth a password is lost')
   @RequirePermissions('activities:write')
   async deleteMomEmail(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Param('emailId', uuid) emailId: string) {
     await this.emails.remove(auth, id, emailId);
