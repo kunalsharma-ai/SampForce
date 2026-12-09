@@ -7759,6 +7759,10 @@ model ClientMeeting {
   syncError       String?   @map("sync_error")
   syncAttempts    Int       @default(0) @map("sync_attempts")
   syncedAt        DateTime? @map("synced_at")
+  /// Two-way sync v2 (ADR 0146): SampForce's own change counter, sent as `revision` with every PUT, and the last
+  /// SampConnect revision applied, so late, repeated or echoed webhooks are ignored instead of looping.
+  syncRevision     Int       @default(0) @map("sync_revision")
+  externalRevision Int?      @map("external_revision")
   // ── Meetings (ADR 0146) ──
   /// MEETINGS, CLIENT_WORKSPACE or SAMPCONNECT: where the meeting was first made.
   origin          String    @default("CLIENT_WORKSPACE")
@@ -7808,6 +7812,30 @@ model ClientMeetingEvent {
 
   @@index([tenantId, meetingId, createdAt])
   @@map("client_meeting_events")
+}
+
+/// The SampConnect calendar sync log (ADR 0146): every meeting sent (OUT) and every webhook received (IN), with what
+/// SampForce did. Kept 90 days.
+model CalendarSyncLog {
+  id              String   @id @default(uuid()) @map("_id")
+  tenantId        String   @map("tenant_id")
+  meetingId       String?  @map("meeting_id")
+  /// OUT (SampForce -> SampConnect) or IN (webhook)
+  direction       String
+  /// OUT: create, update, delete. IN: the webhook event name.
+  action          String
+  /// OK, FAILED or SKIPPED (a repeat, an echo of SampForce's own change, an older revision)
+  status          String
+  message         String?
+  externalEventId String?  @map("external_event_id")
+  /// The webhook delivery id, so a delivery sent twice is applied once.
+  deliveryId      String?  @map("delivery_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, meetingId, createdAt])
+  @@index([tenantId, deliveryId])
+  @@map("calendar_sync_logs")
 }
 
 /// A busy time on the company booking calendar (ADR 0134): marked by the team (MANUAL) or read from the connected

@@ -12,6 +12,8 @@ import type {
   MeetingOverview,
   MeetingRescheduleInput,
   MeetingStatusInput,
+  MeetingSyncLogRow,
+  MeetingSyncResult,
   MeetingUpdateInput,
 } from '@dealflow/types';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -96,4 +98,22 @@ export function useMeetingMutations() {
     reschedule: useMutation({ mutationFn: ({ id, ...body }: MeetingRescheduleInput & { id: string }) => api<MeetingDetail>(`${B}/${id}/reschedule`, { method: 'POST', json: body }), onSuccess: done }),
     status: useMutation({ mutationFn: ({ id, ...body }: MeetingStatusInput & { id: string }) => api<MeetingDetail>(`${B}/${id}/status`, { method: 'POST', json: body }), onSuccess: done }),
   };
+}
+
+/** The SampConnect sync log (ADR 0146): every send and every webhook, newest first. */
+export function useMeetingSyncLog(f: { meetingId?: string; status?: 'OK' | 'FAILED' | 'SKIPPED' | ''; limit?: number } = {}, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: ['meeting-center', 'sync-log', f],
+    queryFn: () => api<MeetingSyncLogRow[]>(`${B}/sync-log${qs({ meetingId: f.meetingId, status: f.status, limit: f.limit })}`),
+  });
+}
+
+/** "Sync now": reads SampConnect again and sends every meeting still waiting or failed. */
+export function useMeetingSyncNow() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<MeetingSyncResult>(`${B}/sync`, { method: 'POST', json: {} }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['meeting-center'] }),
+  });
 }

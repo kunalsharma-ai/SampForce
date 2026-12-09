@@ -49,15 +49,25 @@ stays under the "Calendar sync & notes" tab.
   calendar invite.
 - Internal notes never leave the team: not in the client portal, SampConnect or any email.
 
-### 3. SampConnect
+### 3. SampConnect, two ways (contract v2)
 
 The existing `sampconnect_calendar` sender (ADR 0134) also sends Meetings: attendees are the participants, the source
-type is `meeting` and links back to `/app/meetings/{id}`. Two-way sync (events created in SampConnect, revisions against
-loops, a sync log) follows in the next PR together with version 2 of `docs/integrations/sampconnect-calendar-api.md`.
-The existing SampConnect connection is not changed.
+type is `meeting` and links back to `/app/meetings/{id}`. The existing SampConnect connection is not changed.
+
+Version 2 of `docs/integrations/sampconnect-calendar-api.md` adds the way back:
+
+- `calendar.event.created`: a meeting made in SampConnect becomes a meeting here (origin SAMPCONNECT), once per
+  SampConnect event id, under the CRM company matched by domain, with attendees who have a login as the team.
+- Changes and deletes can name the meeting by SampConnect's `eventId`; SampForce's PUT carries `eventId` and its own
+  `revision` (`syncRevision`, raised on every change to send).
+- Loops and repeats: a delivery id already applied is ignored; a SampConnect `revision` not above the last applied
+  (`externalRevision`) is ignored; a change marked `changedBy: sampforce` or carrying the current `sampforceRevision`
+  is SampForce's own coming back and is ignored. SampForce never sends back what it applied from a webhook.
+- `calendar_sync_logs` records every send and webhook (OK, FAILED with the try number, SKIPPED with why), shown in the
+  Meetings sync dialog (with "Sync now") and on each meeting page; kept 90 days by the worker.
 
 ## Later parts
 
-2. SampConnect two-way sync v2. 3. Universal MOM (rule-based organiser, optional AI that never invents). 4. Send the
+3. Universal MOM (rule-based organiser, optional AI that never invents). 4. Send the
 MOM over SMTP from Communication Settings with Email Insights tracking. 5. Reminders (24 h, 1 h, 30 min, 10 min),
 follow-up meetings, Console/plan registration (`meetings` feature, API prefix `meeting-center`).

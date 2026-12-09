@@ -5,11 +5,12 @@ import { Button, cn, Skeleton } from '@dealflow/ui';
 import { AlertTriangle, ArrowLeft, Building2, CalendarClock, CalendarX, CheckCircle2, CircleDot, ClipboardList, Clock, ExternalLink, History, Link2, ListChecks, Lock, Mail, Pencil, RefreshCw, Users, Video } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
-import { useMeeting } from '@/lib/meeting-center';
+import { useMeeting, useMeetingSyncLog } from '@/lib/meeting-center';
 import { useT } from '@/lib/i18n';
 import { formatDayIn } from '@/lib/zoned-time';
 import { CloseDialog } from './actions';
 import { MeetingFormDialog } from './meeting-form';
+import { SyncLogList } from './sync-log';
 import { durationLabel, isJoinable, KindLabel, Monogram, STATUS_TONE, StatusBadge, timeRange, useMeetingZone } from './parts';
 
 /**
@@ -227,7 +228,20 @@ function SyncBox({ m }: { m: MeetingDetail }) {
         </p>
       )}
       {!m.sync.state && <p className="text-xs text-muted-foreground">{t('SampConnect calendar is not connected, so this meeting is only in SampForce.')}</p>}
+      {(m.sync.state || m.origin === 'SAMPCONNECT') && <MeetingSyncLog id={m.id} />}
     </div>
+  );
+}
+
+function MeetingSyncLog({ id }: { id: string }) {
+  const t = useT();
+  const [open, setOpen] = React.useState(false);
+  const log = useMeetingSyncLog({ meetingId: id, limit: 20 }, open);
+  return (
+    <details className="pt-1" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer text-xs font-medium text-primary">{t('Sync log')}</summary>
+      <div className="mt-2">{log.isLoading ? <Skeleton className="h-16 w-full" /> : <SyncLogList rows={log.data ?? []} showMeeting={false} />}</div>
+    </details>
   );
 }
 

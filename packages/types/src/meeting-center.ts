@@ -356,3 +356,32 @@ export interface MeetingConflict {
   /** Who it clashes for (the organiser or a team member), when known. */
   people: string[];
 }
+
+/** One row of the SampConnect calendar sync log (ADR 0146, contract v2). */
+export interface MeetingSyncLogRow {
+  id: string;
+  meetingId: string | null;
+  referenceNo: string | null;
+  subject: string | null;
+  /** OUT = SampForce to SampConnect, IN = a webhook from SampConnect. */
+  direction: 'IN' | 'OUT';
+  action: string;
+  status: 'OK' | 'FAILED' | 'SKIPPED';
+  message: string | null;
+  createdAt: string;
+}
+
+export const meetingSyncLogQuerySchema = z
+  .object({
+    meetingId: z.string().uuid().optional(),
+    status: z.enum(['OK', 'FAILED', 'SKIPPED']).optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+  })
+  .strict();
+
+export interface MeetingSyncResult {
+  connected: boolean;
+  sent: number;
+  failed: number;
+  error: string | null;
+}

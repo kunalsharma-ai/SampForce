@@ -6,6 +6,7 @@ import {
   meetingListQuerySchema,
   meetingRescheduleSchema,
   meetingStatusSchema,
+  meetingSyncLogQuerySchema,
   meetingUpdateSchema,
   z,
 } from '@dealflow/types';
@@ -44,6 +45,19 @@ export class MeetingCenterController {
   @RequirePermissions('activities:read')
   conflicts(@Auth() auth: AuthContext, @Body(new ZodPipe(meetingConflictQuerySchema)) body: z.output<typeof meetingConflictQuerySchema>) {
     return this.meetings.conflicts(auth, body);
+  }
+
+  @Get('sync-log')
+  @RequirePermissions('activities:read')
+  syncLog(@Auth() auth: AuthContext, @Query(new ZodPipe(meetingSyncLogQuerySchema)) q: z.output<typeof meetingSyncLogQuerySchema>) {
+    return this.meetings.syncLog(auth, q);
+  }
+
+  @Post('sync')
+  @HttpCode(200)
+  @RequirePermissions('activities:write')
+  sync(@Auth() auth: AuthContext) {
+    return this.meetings.syncNow(auth);
   }
 
   @Get(':id')

@@ -14,6 +14,7 @@ import { MeetingActions } from './actions';
 import { MeetingCalendar, MeetingCard } from './calendar';
 import { MeetingFormDialog } from './meeting-form';
 import { isJoinable, StatusBadge, useMeetingZone } from './parts';
+import { SyncDialog } from './sync-log';
 
 const TABS = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -73,6 +74,7 @@ function Hero({ onAdd }: { onAdd: () => void }) {
   const t = useT();
   const o = useMeetingOverview();
   const tz = useMeetingZone();
+  const [syncOpen, setSyncOpen] = React.useState(false);
   const next = o.data?.next[0];
   return (
     <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-700 via-violet-700 to-fuchsia-700 p-6 text-white shadow-xl sm:p-8">
@@ -85,10 +87,12 @@ function Hero({ onAdd }: { onAdd: () => void }) {
           <p className="mt-2 max-w-xl text-white/85">
             {o.data ? t('Today: {today} · This week: {week} · This month: {month}', { today: o.data.counts.today, week: o.data.counts.thisWeek, month: o.data.counts.thisMonth }) : t('Loading…')}
           </p>
-          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs">
+          <button type="button" onClick={() => setSyncOpen(true)} className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs transition hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
             <Link2 className="size-3.5" aria-hidden />
             {o.data?.sampconnect.connected ? (o.data.sampconnect.error ? t('SampConnect: could not read the calendar') : t('Synced with SampConnect')) : t('SampConnect not connected')}
-          </p>
+            <span className="underline underline-offset-2">{t('Sync log')}</span>
+          </button>
+          {syncOpen && <SyncDialog onClose={() => setSyncOpen(false)} />}
         </div>
         {next && (
           <Link href={`/app/meetings/${next.id}`} className="w-full max-w-sm rounded-2xl bg-white/15 p-4 backdrop-blur transition hover:bg-white/20 sm:w-auto">

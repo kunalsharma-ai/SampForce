@@ -11,6 +11,9 @@ import {
   type MeetingDetail,
   type MeetingOverview,
   type MeetingParticipant,
+  type MeetingSyncLogRow,
+  type MeetingSyncResult,
+  type meetingSyncLogQuerySchema,
   OPEN_MEETING_STATUSES,
   type meetingCalendarQuerySchema,
   type meetingConflictQuerySchema,
@@ -204,6 +207,61 @@ export class MeetingCenterService {
         sampconnect: { connected: sc.connected, error: sc.error },
       };
     });
+  }
+
+  /** The SampConnect sync log (ADR 0146). People who do not see everything only see rows of meetings they see. */
+  syncLog(auth: AuthContext, q: z.output<typeof meetingSyncLogQuerySchema>): Promise<MeetingSyncLogRow[]> {
+    return this.prisma.run(auth, async (tx) => {
+      const v = await visibility(tx, auth);
+      let ids: string[] | null = null;
+      if (q.meetingId) {
+        const m = await tx.clientMeeting.findFirst({ where: { tenantId: auth.tenantId, id: q.meetingId, AND: [meetingScope(v)] }, select: { id: true } });
+        if (!m) throw notFound();
+        ids = [m.id];
+      } else if (!v.all) {
+        ids = (await tx.clientMeeting.findMany({ where: { tenantId: auth.tenantId, AND: [meetingScope(v)] }, select: { id: true }, orderBy: { updatedAt: 'desc' }, take: 2000 })).map((m) => m.id);
+      }
+      const rows = await tx.calendarSyncLog.findMany({
+        where: { tenantId: auth.tenantId, ...(ids ? { meetingId: { in: ids } } : {}), ...(q.status ? { status: q.status } : {}) },
+        orderBy: { createdAt: 'desc' },
+        take: q.limit,
+      });
+      const meetingIds = [...new Set(rows.map((r) => r.meetingId).filter((x): x is string => !!x))];
+      const meetings = meetingIds.length
+        ? await tx.clientMeeting.findMany({ where: { tenantId: auth.tenantId, id: { in: meetingIds } }, select: { id: true, referenceNo: true, subject: true } })
+        : [];
+      const byId = new Map(meetings.map((m) => [m.id, m]));
+      return rows.map((r) => ({
+        id: r.id,
+        meetingId: r.meetingId,
+        referenceNo: r.meetingId ? (byId.get(r.meetingId)?.referenceNo ?? null) : null,
+        subject: r.meetingId ? (byId.get(r.meetingId)?.subject ?? null) : null,
+        direction: r.direction as 'IN' | 'OUT',
+        action: r.action,
+        status: r.status as 'OK' | 'FAILED' | 'SKIPPED',
+        message: r.message,
+        createdAt: r.createdAt.toISOString(),
+      }));
+    });
+  }
+
+  /** "Sync now": reads busy times again and sends every meeting still waiting or failed (also after the 8 automatic tries). */
+  async syncNow(auth: AuthContext): Promise<MeetingSyncResult> {
+    const status = await this.calendar.status(auth.tenantId);
+    if (!status.connected) return { connected: false, sent: 0, failed: 0, error: null };
+    await this.calendar.refresh(auth.tenantId, { force: true });
+    const waiting = await this.prisma.run(auth, async (tx) => {
+      const v = await visibility(tx, auth);
+      return tx.clientMeeting.findMany({ where: { tenantId: auth.tenantId, syncState: { in: ['PENDING', 'FAILED'] }, AND: [meetingScope(v)] }, select: { id: true }, take: 100 });
+    });
+    let sent = 0;
+    let failed = 0;
+    for (const m of waiting) {
+      if (await this.calendar.send(auth.tenantId, m.id)) sent++;
+      else failed++;
+    }
+    const after = await this.calendar.status(auth.tenantId);
+    return { connected: true, sent, failed, error: after.error };
   }
 
   get(auth: AuthContext, id: string): Promise<MeetingDetail> {
