@@ -201,7 +201,7 @@ const NO_INFO: EmailStatusInfo = { status: null, reason: null, checkedAt: null, 
  * The status badge for an address: the state's icon on its own coloured circle. Press it for the details, Check
  * again and Edit address. Renders nothing for an empty address; shows "Not checked" until the verifier has looked.
  */
-export function EmailStatusIcon({ email, className, info: given }: { email: string | null | undefined; className?: string; info?: EmailStatusInfo }) {
+export function EmailStatusIcon({ email, className, info: given, labelled }: { email: string | null | undefined; className?: string; info?: EmailStatusInfo; labelled?: boolean }) {
   const t = useT();
   const q = useEmailStatus(given ? null : email);
   const info = given ?? q.data;
@@ -219,9 +219,13 @@ export function EmailStatusIcon({ email, className, info: given }: { email: stri
           onClick={(e) => e.stopPropagation()}
           aria-label={label}
           title={info?.reason ? `${t(look.label)}: ${t.maybe(EMAIL_CHECK_REASON_LABELS[info.reason])}` : t(look.label)}
-          className={cn('relative inline-flex size-6 shrink-0 items-center justify-center rounded-full outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring', className)}
+          className={cn(
+            'relative inline-flex shrink-0 items-center justify-center rounded-full outline-none transition-transform focus-visible:ring-2 focus-visible:ring-ring',
+            labelled ? 'hover:brightness-110' : 'size-6 hover:scale-110',
+            className,
+          )}
         >
-          <StateDisc state={state} className={cn('size-[1.125rem] shadow-sm', state === 'unchecked' && 'shadow-none')} />
+          {labelled ? <EmailStateChip info={info ?? NO_INFO} /> : <StateDisc state={state} className={cn('size-[1.125rem] shadow-sm', state === 'unchecked' && 'shadow-none')} />}
           {info?.guessed && <span aria-hidden className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-accent ring-2 ring-background" />}
         </button>
       </PopoverTrigger>
@@ -233,7 +237,18 @@ export function EmailStatusIcon({ email, className, info: given }: { email: stri
 }
 
 /** An address with its status icon in front, as a mailto link. Long addresses wrap instead of overlapping. */
-export function EmailWithStatus({ email, className, linkClassName, children }: { email: string; className?: string; linkClassName?: string; children?: React.ReactNode }) {
+export function EmailWithStatus({ email, className, linkClassName, children, labelled }: { email: string; className?: string; linkClassName?: string; children?: React.ReactNode; labelled?: boolean }) {
+  if (labelled) {
+    // The address, with its status named under it: Valid, Invalid, Accepts all... (ADR 0125).
+    return (
+      <span className={cn('inline-flex min-w-0 max-w-full flex-col items-start gap-1', className)}>
+        <a href={`mailto:${email}`} className={cn('min-w-0 max-w-full break-all text-primary hover:underline', linkClassName)} title={email}>
+          {children ?? email}
+        </a>
+        <EmailStatusIcon email={email} labelled />
+      </span>
+    );
+  }
   return (
     <span className={cn('inline-flex min-w-0 max-w-full items-center gap-1', className)}>
       <EmailStatusIcon email={email} />

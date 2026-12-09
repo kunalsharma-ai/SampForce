@@ -214,11 +214,11 @@ function EmployeeLine({ row: r, stages, canWrite, onHistory }: { row: EmployeeAc
           {r.jobTitle && <p className="truncate text-xs text-muted-foreground" title={r.jobTitle}>{r.jobTitle}</p>}
           <div className="flex min-w-0 flex-col gap-0.5 text-xs">
             {r.email && (
-              <span className="inline-flex min-h-6 min-w-0 items-center gap-1">
-                <EmailStatusIcon email={r.email} />
+              <span className="inline-flex min-h-6 min-w-0 flex-wrap items-center gap-1.5">
                 <a href={`mailto:${r.email}`} className="min-w-0 truncate text-primary hover:underline" title={r.email}>
                   {r.email}
                 </a>
+                <EmailStatusIcon email={r.email} labelled />
               </span>
             )}
             {r.phone && (

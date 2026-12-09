@@ -634,7 +634,7 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                     <td className="space-y-0.5 px-2 py-2 text-xs">
                       {r.email && (
                         <span className="flex min-h-6 items-center">
-                          <EmailWithStatus email={r.email} />
+                          <EmailWithStatus email={r.email} labelled />
                         </span>
                       )}
                       {r.phone && (
