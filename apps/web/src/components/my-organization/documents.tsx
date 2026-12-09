@@ -7,24 +7,31 @@ import {
   ORG_DOCUMENT_VISIBILITIES,
   ORG_DOCUMENT_VISIBILITY_LABELS,
   type OrgAccess,
-  type OrgDocumentCategory,
   type OrgDocumentDetail,
   type OrgDocumentMeta,
   type OrgDocumentQuery,
   type OrgDocumentRow,
   type OrgDocumentVisibility,
   type OrgExpiryStatus,
+  ORG_CLIENT_ACCESS,
+  ORG_CLIENT_ACCESS_LABELS,
+  ORG_CLIENT_ACCESS_HELP,
+  ORG_DOCUMENT_STATUSES,
+  ORG_DOCUMENT_STATUS_LABELS,
+  type OrgClientAccess,
+  type OrgDocumentStatus,
 } from '@dealflow/types';
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Field, Input } from '@dealflow/ui';
 import { CheckCircle2, Download, Eye, FilePlus2, FileStack, History, Lock, MoreHorizontal, Pencil, RefreshCw, Search, Send, ShieldCheck, Trash2, UploadCloud, X } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import { Select, Textarea } from '@/components/crm/select';
+import { CategorySelect, ClientAccessPicker } from './client-access';
 import { ConfirmDeletionDialog } from '@/components/security/confirm-deletion-dialog';
 import { ApiError } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { documentFileUrl, useOrgDocument, useOrgDocuments, useOrgMutations } from '@/lib/my-organization';
-import { CATEGORY_STYLE, EmptyState, ExpiryBadge, FileTypeIcon, formatDay, formatSize, formatWhen, TONES } from './parts';
+import { documentFileUrl, useOrgCategories, useOrgDocument, useOrgDocuments, useOrgMutations, useShowcaseMutations } from '@/lib/my-organization';
+import { categoryStyle, EmptyState, ExpiryBadge, FileTypeIcon, formatDay, formatSize, formatWhen, TONES } from './parts';
 
 const EXPIRY_FILTERS: { key: OrgExpiryStatus | ''; label: 'Any expiry' | 'Expired' | 'Expiring soon' | 'Valid' | 'No expiry date' }[] = [
   { key: '', label: 'Any expiry' },
@@ -42,7 +49,10 @@ export function DocumentsPanel({ access, onShare }: { access: OrgAccess; onShare
   const pathname = usePathname();
   const [q, setQ] = React.useState('');
   const [search, setSearch] = React.useState('');
-  const [category, setCategory] = React.useState<OrgDocumentCategory | ''>((params.get('category') as OrgDocumentCategory) ?? '');
+  const [category, setCategory] = React.useState<string>(params.get('category') ?? '');
+  const [clientAccess, setClientAccess] = React.useState<OrgClientAccess | ''>((params.get('clientAccess') as OrgClientAccess) ?? '');
+  const [status, setStatus] = React.useState<OrgDocumentStatus | ''>('');
+  const categories = useOrgCategories();
   const [expiry, setExpiry] = React.useState<OrgExpiryStatus | ''>((params.get('expiry') as OrgExpiryStatus) ?? '');
   const [shareable, setShareable] = React.useState(params.get('shareable') === 'true');
   const [sort, setSort] = React.useState<NonNullable<OrgDocumentQuery['sort']>>('recent');
@@ -70,9 +80,9 @@ export function DocumentsPanel({ access, onShare }: { access: OrgAccess; onShare
     if (params.get('document')) setOpenId(params.get('document'));
   }, [params, access.canEdit]);
 
-  const query: OrgDocumentQuery = { q: search || undefined, category: category || undefined, expiry: expiry || undefined, shareable: shareable ? 'true' : undefined, sort };
+  const query: OrgDocumentQuery = { q: search || undefined, category: category || undefined, clientAccess: clientAccess || undefined, status: status || undefined, expiry: expiry || undefined, shareable: shareable ? 'true' : undefined, sort };
   const docs = useOrgDocuments(query);
-  const filtered = !!(search || category || expiry || shareable);
+  const filtered = !!(search || category || clientAccess || status || expiry || shareable);
   const list = docs.data ?? [];
   const shareableIds = new Set(list.filter((d) => d.clientShareable).map((d) => d.id));
   const chosen = selected.filter((id) => shareableIds.has(id));
@@ -93,6 +103,22 @@ export function DocumentsPanel({ access, onShare }: { access: OrgAccess; onShare
               </option>
             ))}
           </Select>
+          <Select aria-label={t('Client access')} value={clientAccess} onChange={(e) => setClientAccess(e.target.value as OrgClientAccess | '')} className="w-auto">
+            <option value="">{t('Any client access')}</option>
+            {ORG_CLIENT_ACCESS.map((x) => (
+              <option key={x} value={x}>
+                {t.maybe(ORG_CLIENT_ACCESS_LABELS[x])}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label={t('Status')} value={status} onChange={(e) => setStatus(e.target.value as OrgDocumentStatus | '')} className="w-auto">
+            <option value="">{t('Any status')}</option>
+            {ORG_DOCUMENT_STATUSES.map((x) => (
+              <option key={x} value={x}>
+                {t.maybe(ORG_DOCUMENT_STATUS_LABELS[x])}
+              </option>
+            ))}
+          </Select>
           <Select aria-label={t('Sort by')} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="w-auto">
             <option value="recent">{t('Recently updated')}</option>
             <option value="title">{t('Title A to Z')}</option>
@@ -110,9 +136,11 @@ export function DocumentsPanel({ access, onShare }: { access: OrgAccess; onShare
         </div>
         <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="group" aria-label={t('Category')}>
           <CategoryChip active={!category} onClick={() => setCategory('')} label={t('All categories')} />
-          {ORG_DOCUMENT_CATEGORIES.map((c) => (
-            <CategoryChip key={c} active={category === c} onClick={() => setCategory(category === c ? '' : c)} label={t.maybe(ORG_DOCUMENT_CATEGORY_LABELS[c])} category={c} />
-          ))}
+          {(categories.data ?? ORG_DOCUMENT_CATEGORIES.map((c) => ({ key: c, label: ORG_DOCUMENT_CATEGORY_LABELS[c], custom: false, documents: 0 })))
+            .filter((c) => !c.custom || c.documents > 0 || category === c.key)
+            .map((c) => (
+              <CategoryChip key={c.key} active={category === c.key} onClick={() => setCategory(category === c.key ? '' : c.key)} label={c.custom ? c.label : t.maybe(c.label)} category={c.key} />
+            ))}
         </div>
       </div>
 
@@ -208,8 +236,8 @@ export function DocumentsPanel({ access, onShare }: { access: OrgAccess; onShare
   );
 }
 
-function CategoryChip({ active, onClick, label, category }: { active: boolean; onClick: () => void; label: string; category?: OrgDocumentCategory }) {
-  const style = category ? CATEGORY_STYLE[category] : null;
+function CategoryChip({ active, onClick, label, category }: { active: boolean; onClick: () => void; label: string; category?: string }) {
+  const style = category ? categoryStyle(category) : null;
   return (
     <button
       type="button"
@@ -228,7 +256,7 @@ function CategoryChip({ active, onClick, label, category }: { active: boolean; o
 
 function DocumentCard({ doc: d, access, selected, onSelect, onOpen, onShare }: { doc: OrgDocumentRow; access: OrgAccess; selected: boolean; onSelect: (on: boolean) => void; onOpen: () => void; onShare: () => void }) {
   const t = useT();
-  const style = CATEGORY_STYLE[d.category];
+  const style = categoryStyle(d.category);
   return (
     <li
       className={cn(
@@ -248,7 +276,7 @@ function DocumentCard({ doc: d, access, selected, onSelect, onOpen, onShare }: {
           <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
             <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium', TONES[style.tone])}>
               <style.icon className="size-3" aria-hidden />
-              {t.maybe(ORG_DOCUMENT_CATEGORY_LABELS[d.category])}
+              {t.maybe(d.categoryLabel)}
             </span>
             {d.visibility !== 'ALL' && (
               <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 font-medium text-muted-foreground" title={t.maybe(ORG_DOCUMENT_VISIBILITY_LABELS[d.visibility])}>
@@ -270,9 +298,11 @@ function DocumentCard({ doc: d, access, selected, onSelect, onOpen, onShare }: {
         <ExpiryBadge expiry={d.expiry} daysLeft={d.daysLeft} expiryDate={d.expiryDate} />
         {d.clientShareable && (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-500/30 dark:text-emerald-300">
-            <CheckCircle2 className="size-3" aria-hidden /> {t('Approved for clients')}
+            <CheckCircle2 className="size-3" aria-hidden /> {t.maybe(ORG_CLIENT_ACCESS_LABELS[d.clientAccess])}
           </span>
         )}
+        {d.status !== 'ACTIVE' && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">{t.maybe(ORG_DOCUMENT_STATUS_LABELS[d.status])}</span>}
+        {d.media === 'link' && <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-semibold text-sky-800 dark:text-sky-300">{t('Link')}</span>}
         {d.versionCount > 1 && (
           <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
             <History className="size-3" aria-hidden /> {t('Version {n}', { n: d.file.version })}
@@ -313,7 +343,7 @@ function IconLink({ href, label, icon: Icon }: { href: string; label: string; ic
 
 interface MetaForm {
   title: string;
-  category: OrgDocumentCategory;
+  category: string;
   description: string;
   issuer: string;
   referenceNumber: string;
@@ -322,9 +352,13 @@ interface MetaForm {
   tags: string;
   visibility: OrgDocumentVisibility;
   clientShareable: boolean;
+  clientAccess: OrgClientAccess;
+  clientIds: string[];
+  status: OrgDocumentStatus;
+  internalNotes: string;
 }
 
-const emptyMeta = (): MetaForm => ({ title: '', category: 'registration', description: '', issuer: '', referenceNumber: '', issueDate: '', expiryDate: '', tags: '', visibility: 'ALL', clientShareable: false });
+const emptyMeta = (): MetaForm => ({ title: '', category: 'registration', description: '', issuer: '', referenceNumber: '', issueDate: '', expiryDate: '', tags: '', visibility: 'ALL', clientShareable: false, clientAccess: 'INTERNAL', clientIds: [], status: 'ACTIVE', internalNotes: '' });
 const metaOf = (d: OrgDocumentRow): MetaForm => ({
   title: d.title,
   category: d.category,
@@ -336,6 +370,10 @@ const metaOf = (d: OrgDocumentRow): MetaForm => ({
   tags: d.tags.join(', '),
   visibility: d.visibility,
   clientShareable: d.clientShareable,
+  clientAccess: d.clientAccess,
+  clientIds: d.clientIds,
+  status: d.status,
+  internalNotes: d.internalNotes ?? '',
 });
 const toMeta = (f: MetaForm): OrgDocumentMeta => ({
   title: f.title.trim(),
@@ -350,7 +388,11 @@ const toMeta = (f: MetaForm): OrgDocumentMeta => ({
     .map((s) => s.trim())
     .filter(Boolean),
   visibility: f.visibility,
-  clientShareable: f.clientShareable,
+  // Client access (ADR 0134) decides what clients see; only documents every workspace sees can reach clients.
+  clientAccess: f.visibility === 'ALL' ? f.clientAccess : 'INTERNAL',
+  clientIds: f.clientAccess === 'SELECTED' || f.clientAccess === 'RESTRICTED' ? f.clientIds : [],
+  status: f.status,
+  internalNotes: f.internalNotes.trim() || null,
 });
 
 /** A title from a file name: "iso-9001_certificate.pdf" becomes "Iso 9001 certificate". */
@@ -378,13 +420,7 @@ function MetaFields({ value: v, onChange, access, errors, idPrefix }: { value: M
         </Field>
       </div>
       <Field id={`${idPrefix}-category`} label={t('Category')} error={errors.category}>
-        <Select value={v.category} onChange={(e) => set('category', e.target.value as OrgDocumentCategory)}>
-          {ORG_DOCUMENT_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {t.maybe(ORG_DOCUMENT_CATEGORY_LABELS[c])}
-            </option>
-          ))}
-        </Select>
+        <CategorySelect id={`${idPrefix}-category`} value={v.category} onChange={(c) => set('category', c)} canAdd={access.canEdit} />
       </Field>
       <Field id={`${idPrefix}-issuer`} label={t('Issued by')} error={errors.issuer}>
         <Input value={v.issuer} onChange={(e) => set('issuer', e.target.value)} maxLength={200} placeholder={t('For example, Registrar of Companies')} />
@@ -415,19 +451,31 @@ function MetaFields({ value: v, onChange, access, errors, idPrefix }: { value: M
           ))}
         </Select>
       </Field>
-      <label
-        className={cn(
-          'flex cursor-pointer items-start gap-3 self-end rounded-xl border p-3 text-sm transition',
-          v.clientShareable ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-border bg-background/60',
-          v.visibility !== 'ALL' && 'cursor-not-allowed opacity-60',
-        )}
-      >
-        <input type="checkbox" className="mt-0.5 size-4 accent-[hsl(var(--primary))]" checked={v.clientShareable && v.visibility === 'ALL'} disabled={v.visibility !== 'ALL'} onChange={(e) => set('clientShareable', e.target.checked)} />
-        <span>
-          <span className="block font-medium">{t('Approved for clients')}</span>
-          <span className="block text-xs text-muted-foreground">{v.visibility === 'ALL' ? t('Anyone in the team can share it with a client.') : t('Only documents every workspace can see can be shared with clients.')}</span>
-        </span>
-      </label>
+      <Field id={`${idPrefix}-status`} label={t('Status')} error={errors.status}>
+        <Select value={v.status} onChange={(e) => set('status', e.target.value as OrgDocumentStatus)}>
+          {ORG_DOCUMENT_STATUSES.map((x) => (
+            <option key={x} value={x}>
+              {t.maybe(ORG_DOCUMENT_STATUS_LABELS[x])}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <div className="sm:col-span-2">
+        <ClientAccessPicker
+          idPrefix={idPrefix}
+          access={v.visibility === 'ALL' ? v.clientAccess : 'INTERNAL'}
+          clientIds={v.clientIds}
+          disabled={v.visibility !== 'ALL'}
+          levels={ORG_CLIENT_ACCESS}
+          onChange={(clientAccess, clientIds) => onChange({ ...v, clientAccess: clientAccess as OrgClientAccess, clientIds, clientShareable: clientAccess !== 'INTERNAL' })}
+        />
+        {v.visibility !== 'ALL' && <p className="mt-1 text-xs text-muted-foreground">{t('Only documents every workspace can see can be shared with clients.')}</p>}
+      </div>
+      <div className="sm:col-span-2">
+        <Field id={`${idPrefix}-notes`} label={t('Internal notes')} hint={t('Only your team sees these notes, never clients.')} error={errors.internalNotes}>
+          <Textarea rows={2} value={v.internalNotes} onChange={(e) => set('internalNotes', e.target.value)} maxLength={5000} />
+        </Field>
+      </div>
     </div>
   );
 }
@@ -435,6 +483,9 @@ function MetaFields({ value: v, onChange, access, errors, idPrefix }: { value: M
 function UploadDialog({ open, access, onClose, onUploaded }: { open: boolean; access: OrgAccess; onClose: () => void; onUploaded: (id: string) => void }) {
   const t = useT();
   const { upload } = useOrgMutations();
+  const { addLink } = useShowcaseMutations();
+  const [kind, setKind] = React.useState<'file' | 'link'>('file');
+  const [url, setUrl] = React.useState('');
   const [file, setFile] = React.useState<File | null>(null);
   const [meta, setMeta] = React.useState<MetaForm>(emptyMeta);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
@@ -444,6 +495,8 @@ function UploadDialog({ open, access, onClose, onUploaded }: { open: boolean; ac
   React.useEffect(() => {
     if (!open) return;
     setFile(null);
+    setKind('file');
+    setUrl('');
     setMeta(emptyMeta());
     setErrors({});
     upload.reset();
@@ -453,7 +506,7 @@ function UploadDialog({ open, access, onClose, onUploaded }: { open: boolean; ac
   const pick = (f: File | undefined) => {
     if (!f) return;
     if (f.size > ORG_DOCUMENT_MAX_BYTES) {
-      setErrors({ file: t('Files can be up to 15 MB.') });
+      setErrors({ file: t('Files can be up to 100 MB.') });
       return;
     }
     setErrors({});
@@ -463,8 +516,12 @@ function UploadDialog({ open, access, onClose, onUploaded }: { open: boolean; ac
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file) {
+    if (kind === 'file' && !file) {
       setErrors({ file: t('Choose a file to upload.') });
+      return;
+    }
+    if (kind === 'link' && !url.trim()) {
+      setErrors({ url: t('Paste the address of the file or video.') });
       return;
     }
     if (!meta.title.trim()) {
@@ -472,7 +529,7 @@ function UploadDialog({ open, access, onClose, onUploaded }: { open: boolean; ac
       return;
     }
     try {
-      const doc = await upload.mutateAsync({ file, meta: toMeta(meta) });
+      const doc = kind === 'link' ? await addLink.mutateAsync({ ...toMeta(meta), url: url.trim() }) : await upload.mutateAsync({ file: file!, meta: toMeta(meta) });
       onClose();
       onUploaded(doc.id);
     } catch (err) {
@@ -484,8 +541,20 @@ function UploadDialog({ open, access, onClose, onUploaded }: { open: boolean; ac
     <Dialog open={open} onOpenChange={(o) => !o && !upload.isPending && onClose()}>
       <DialogContent className="top-[4%] max-h-[92vh] max-w-2xl overflow-y-auto p-6">
         <DialogTitle className="text-lg font-semibold">{t('Upload a document')}</DialogTitle>
-        <DialogDescription className="mb-4 text-sm text-muted-foreground">{t('PDF, images, Word, Excel, PowerPoint, text or ZIP, up to 15 MB.')}</DialogDescription>
+        <DialogDescription className="mb-4 text-sm text-muted-foreground">{t('Documents, images, videos, audio, presentations or ZIP, up to 100 MB. Programs and scripts are refused.')}</DialogDescription>
         <form onSubmit={submit} noValidate className="space-y-5">
+          <div role="radiogroup" aria-label={t('What to add')} className="inline-flex gap-1 rounded-xl border border-border bg-background/60 p-1">
+            {(['file', 'link'] as const).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium', kind === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted')}>
+                {k === 'file' ? t('Upload a file') : t('Add a link (YouTube, Vimeo, Drive…)')}
+              </button>
+            ))}
+          </div>
+          {kind === 'link' ? (
+            <Field id="org-upload-url" label={t('Link address *')} hint={t('Large videos and files kept elsewhere: clients open them from the link.')} error={errors.url}>
+              <Input type="url" inputMode="url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />
+            </Field>
+          ) : (
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -526,18 +595,19 @@ function UploadDialog({ open, access, onClose, onUploaded }: { open: boolean; ac
               </p>
             )}
           </div>
+          )}
           <MetaFields value={meta} onChange={setMeta} access={access} errors={errors} idPrefix="org-upload" />
-          {upload.error && !Object.keys(errorsOf(upload.error)).length && (
+          {(upload.error ?? addLink.error) && !Object.keys(errorsOf(upload.error ?? addLink.error)).length && (
             <p role="alert" className="text-sm text-critical">
-              {upload.error.message}
+              {(upload.error ?? addLink.error)!.message}
             </p>
           )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={upload.isPending}>
               {t('Cancel')}
             </Button>
-            <Button type="submit" disabled={upload.isPending}>
-              <UploadCloud className="size-4" aria-hidden /> {upload.isPending ? t('Uploading…') : t('Upload')}
+            <Button type="submit" disabled={upload.isPending || addLink.isPending}>
+              <UploadCloud className="size-4" aria-hidden /> {upload.isPending || addLink.isPending ? t('Uploading…') : kind === 'link' ? t('Add link') : t('Upload')}
             </Button>
           </div>
         </form>
@@ -587,7 +657,7 @@ function DocumentView({ doc: d, access, onEdit, onReplace, onShare, onDeleted }:
   const { update, remove } = useOrgMutations();
   const [confirming, setConfirming] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const style = CATEGORY_STYLE[d.category];
+  const style = categoryStyle(d.category);
   const canApprove = access.canEdit && d.visibility === 'ALL';
 
   const toggleApproval = async () => {
@@ -609,7 +679,7 @@ function DocumentView({ doc: d, access, onEdit, onReplace, onShare, onDeleted }:
             <DialogDescription className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
               <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium', TONES[style.tone])}>
                 <style.icon className="size-3" aria-hidden />
-                {t.maybe(ORG_DOCUMENT_CATEGORY_LABELS[d.category])}
+                {t.maybe(d.categoryLabel)}
               </span>
               <span className="text-muted-foreground">
                 {d.file.fileName} · {formatSize(d.file.sizeBytes)}
@@ -658,8 +728,9 @@ function DocumentView({ doc: d, access, onEdit, onReplace, onShare, onDeleted }:
         <div className={cn('rounded-xl border p-3 text-sm', d.clientShareable ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-border bg-background/60')}>
           <p className="flex items-center gap-1.5 font-semibold">
             {d.clientShareable ? <CheckCircle2 className="size-4 text-emerald-600" aria-hidden /> : <ShieldCheck className="size-4 text-muted-foreground" aria-hidden />}
-            {d.clientShareable ? t('Approved for clients') : t('Internal only')}
+            {t.maybe(ORG_CLIENT_ACCESS_LABELS[d.clientAccess])}
           </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t.maybe(ORG_CLIENT_ACCESS_HELP[d.clientAccess])}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {d.clientShareable
               ? d.approvedBy

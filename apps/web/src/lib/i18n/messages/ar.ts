@@ -118,6 +118,7 @@ export const ar: Messages = {
   'module.reports': 'التقارير والتحليلات',
   'module.gamification': 'تحفيز المبيعات',
   'module.my-organization': 'مؤسستي',
+  'module.client-workspace': 'Client Workspace',
   'module.team': 'مساحات العمل',
   'module.integrations': 'التكاملات',
   'module.communication-settings': 'إعدادات الاتصال',

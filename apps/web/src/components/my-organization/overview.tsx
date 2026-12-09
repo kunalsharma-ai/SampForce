@@ -1,6 +1,6 @@
 'use client';
 
-import { ORG_DOCUMENT_CATEGORY_LABELS, ORG_SHARE_SECTION_LABELS, type OrgAddress, type OrgOverview } from '@dealflow/types';
+import { ORG_SHARE_SECTION_LABELS, type OrgAddress, type OrgOverview, orgCategoryLabel } from '@dealflow/types';
 import { Button, cn } from '@dealflow/ui';
 import { AlarmClock, ArrowUpRight, Building2, ClipboardList, Contact, FileCheck2, Globe, Landmark, Mail, MapPin, Phone, ShieldCheck, Sparkles, UserRound } from 'lucide-react';
 import * as React from 'react';
@@ -11,7 +11,7 @@ import { useT } from '@/lib/i18n';
 import { useOrgDocuments } from '@/lib/my-organization';
 import { RecentActivity } from './activity';
 import type { HubTab } from './hub';
-import { CATEGORY_STYLE, CopyButton, EmptyState, ExpiryBadge, Fact, FileTypeIcon, HubCard, TONES } from './parts';
+import { categoryStyle, CopyButton, EmptyState, ExpiryBadge, Fact, FileTypeIcon, HubCard, TONES } from './parts';
 
 /** The hub's first page: everything important about the organisation, each part in its own card. */
 export function OverviewPanel({ o, go, onShare }: { o: OrgOverview; go: (tab: HubTab, extra?: Record<string, string>) => void; onShare: (ids: string[]) => void }) {
@@ -274,13 +274,13 @@ function ApprovedDocuments({ onShare }: { onShare: (ids: string[]) => void }) {
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('Documents ready to share')}</p>
       <ul className="space-y-1.5">
         {list.map((d) => {
-          const style = CATEGORY_STYLE[d.category];
+          const style = categoryStyle(d.category);
           return (
             <li key={d.id} className="flex items-center gap-2 text-sm">
               <span className={cn('inline-flex size-6 items-center justify-center rounded-md', TONES[style.tone])}>
                 <style.icon className="size-3.5" aria-hidden />
               </span>
-              <span className="min-w-0 flex-1 truncate" title={t.maybe(ORG_DOCUMENT_CATEGORY_LABELS[d.category])}>
+              <span className="min-w-0 flex-1 truncate" title={t.maybe(orgCategoryLabel(d.category))}>
                 {d.title}
               </span>
             </li>

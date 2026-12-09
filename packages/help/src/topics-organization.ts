@@ -26,6 +26,30 @@ export const organizationHelp = {
       'يحتفظ استبدال الملف بكل الإصدارات السابقة. تذكّرك المستندات ذات تاريخ الانتهاء قبل 30 يومًا و7 أيام. بيانات الدخول مشفّرة وتحتاج كلمة مرورك لكشفها ولا تُشارك أبدًا. يسجل سجل النشاط كل تغيير ومشاركة.',
     ],
   },
+  'page.clientWorkspace': {
+    title: 'Client Workspace',
+    what: [
+      'Client sign-ins to a read-only page of My Organization. See what they open and download, answer comments, chat and take meeting bookings.',
+      'Accesos de clientes a una página de solo lectura de Mi organización. Ve qué abren y descargan, responde comentarios, chatea y recibe reservas.',
+      'Accès clients à une page en lecture seule de Mon organisation. Voyez ce qu’ils ouvrent et téléchargent, répondez, discutez et recevez leurs réservations.',
+      'Kundenzugänge zu einer schreibgeschützten Seite von Meine Organisation. Sehen, was sie öffnen und laden, Kommentare beantworten, chatten, Buchungen annehmen.',
+      'دخول العملاء إلى صفحة للقراءة فقط من مؤسستي. شاهد ما يفتحونه ويحمّلونه، ورد على التعليقات، ودردش معهم واستقبل الحجوزات.',
+    ],
+    how: [
+      'Add a client: copy the generated password once or send a one-time link. Untick sections they should not see, set an end date and pick who looks after them.',
+      'Añade un cliente: copia la contraseña generada una vez o envía un enlace de un solo uso. Desmarca secciones, pon fecha de fin y elige quién lo atiende.',
+      'Ajoutez un client : copiez le mot de passe généré une fois ou envoyez un lien unique. Décochez des sections, fixez une date de fin et choisissez qui le suit.',
+      'Kunden anlegen: erzeugtes Passwort einmal kopieren oder Einmal-Link senden. Bereiche abwählen, Enddatum setzen und Betreuer wählen.',
+      'أضف عميلًا: انسخ كلمة المرور المولّدة مرة واحدة أو أرسل رابطًا لمرة واحدة. ألغِ تحديد الأقسام، وحدد تاريخ انتهاء واختر من يتابعه.',
+    ],
+    where: [
+      'Calendar: clients see only free slots in your booking hours. Busy times, days off and SampConnect events close slots; one slot is never booked twice. Scrolling is not tracked.',
+      'Calendario: los clientes solo ven huecos libres en tu horario. Horas ocupadas, días libres y SampConnect cierran huecos; un hueco nunca se reserva dos veces.',
+      'Calendrier : les clients ne voient que les créneaux libres. Créneaux occupés, congés et SampConnect ferment des créneaux ; jamais deux réservations du même.',
+      'Kalender: Kunden sehen nur freie Termine. Belegte Zeiten, freie Tage und SampConnect sperren Termine; ein Termin wird nie doppelt gebucht.',
+      'التقويم: لا يرى العملاء إلا المواعيد المتاحة. الأوقات المشغولة والعطلات وSampConnect تغلق المواعيد؛ ولا يُحجز موعد مرتين أبدًا.',
+    ],
+  },
   'page.team': {
     title: 'Workspace creation',
     what: [

@@ -95,6 +95,9 @@ export const LOOKUP_FIELDS = {
   Subscription: { fields: ['providerCustomerId', 'providerSubscriptionId'], extra: {} },
   // Learning certificates (ADR 0097): the public verification page finds a certificate by its code.
   LearningCertificate: { fields: ['code'], extra: {} },
+  // Client Workspace sign-in (ADR 0134): one login page for every organisation, so a username is found before its
+  // organisation is known, and a new username is checked against every organisation's.
+  ClientAccount: { fields: ['usernameKey'], extra: {} },
 } as const;
 export type LookupModel = keyof typeof LOOKUP_FIELDS;
 
@@ -131,7 +134,8 @@ const WORKER_ALL = new Set([
 // LearningAssignment: learning deadline reminders (ADR 0097) find the workspaces with assignments due; each is sent in its context.
 // OrgIntegration: the website enquiry pull (ADR 0105) finds every organisation's live website connection; each is synced in its own context.
 // DiscoveryProfile: Company Discovery's background refill (ADR 0119) finds profiles whose backlog runs low; each is searched in its own workspace.
-const WORKER_READ = new Set(['DiscoveryProfile', 'OrgIntegration', 'LearningAssignment', 'ChatMessage', 'Contact', 'Contract', 'CrmSettings', 'OrgDocument', 'ProspectImport', 'Rfq', 'Subscription', 'Task', 'Tenant']);
+// ClientMeeting: Client Workspace meeting reminders (ADR 0134) find confirmed meetings starting soon; each is sent in its own workspace.
+const WORKER_READ = new Set(['ClientMeeting', 'DiscoveryProfile', 'OrgIntegration', 'LearningAssignment', 'ChatMessage', 'Contact', 'Contract', 'CrmSettings', 'OrgDocument', 'ProspectImport', 'Rfq', 'Subscription', 'Task', 'Tenant']);
 /** Collections the operator console may read across workspaces (`operator_scan`). */
 const OPERATOR_READ = new Set([
   'Tenant',

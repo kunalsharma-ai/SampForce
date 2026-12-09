@@ -26,6 +26,7 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.announcements': 'workspaces',
   'page.mobileConfiguration': 'mobile',
   'page.myOrganization': 'workspaces',
+  'page.clientWorkspace': 'workspaces',
   'page.team': 'workspaces',
   'page.administration': 'workspaces',
   'page.workspaceSecurity': 'workspaces',

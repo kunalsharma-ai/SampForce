@@ -332,7 +332,7 @@ runs every 30 seconds.
 | A container keeps restarting and `docker inspect <name> --format '{{.State.OOMKilled}}'` says `true` | It reached its memory limit. Raise that container's limit in `.env` (Memory, section 11) and run `docker compose -f docker-compose.prod.yml up -d` |
 | Build stops with `Killed`, `JavaScript heap out of memory` or `SIGABRT`, often after `Checking validity of types` | Two causes, both handled by `scripts/rebuild.sh`. (1) The code on the server is older than the build fix (the web build log shows `pnpm --filter @dealflow/web... build` instead of `build:image`): `git pull`. (2) Images built at the same time with `up -d --build` on a small server: build one at a time with `scripts/rebuild.sh`, which also adds swap |
 | "Too many redirects", or sign-in goes straight back to the login page | A proxy in front of SampForce sends plain HTTP on to Caddy (which redirects to HTTPS, forever), or does not pass `X-Forwarded-Proto: https`, so the secure sign-in cookies are dropped. With your own nginx, follow "Behind your own nginx" below; with Cloudflare, set SSL/TLS to **Full (strict)**, never Flexible. Then clear the site's cookies in the browser once |
-| `413 Request Entity Too Large` when sending an email with attachments or importing a file | Your own nginx allows 1 MB by default: `client_max_body_size 30m;` (already in `nginx/sampforce.conf`) |
+| `413 Request Entity Too Large` when sending an email with attachments or importing a file | Your own nginx allows 1 MB by default: `client_max_body_size 110m;` (already in `nginx/sampforce.conf`) |
 | `Authentication failed` in the api, worker or migrate logs | `.env` was regenerated after the first start. Restore the original `.env`, or change the user's password (above) |
 | `mongo` stays unhealthy, logs mention the key file | `mongo/keyfile` is missing or was changed. Restore it with `.env`; `scripts/generate-secrets.sh` writes it only once |
 | Password-reset emails do not arrive | Add SMTP in the operator console under Providers and press Test connection |
@@ -356,7 +356,7 @@ does everything, including the certificate.
 3. `scripts/rebuild.sh --no-pull` (or `docker compose -f docker-compose.prod.yml -f docker-compose.behind-nginx.yml up -d`).
 
 The file explains each setting. The ones that matter most: `X-Forwarded-Proto https` (without it sign-in loops),
-the WebSocket `Upgrade` headers (live chat), `client_max_body_size 30m` (attachments) and never pointing nginx at
+the WebSocket `Upgrade` headers (live chat), `client_max_body_size 110m` (attachments and 100 MB documents) and never pointing nginx at
 Caddy's port 80 (a redirect loop).
 
 ## 13. What has and has not been tested

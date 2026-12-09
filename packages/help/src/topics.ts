@@ -95,6 +95,7 @@ export const PAGE_HELP: Readonly<Record<string, HelpId>> = {
   '/app/reports/replay': 'page.replay',
   '/app/gamification': 'page.gamification',
   '/app/my-organization': 'page.myOrganization',
+  '/app/client-workspace': 'page.clientWorkspace',
   '/app/team': 'page.team',
   '/app/integrations': 'page.integrations',
   '/app/communication-settings': 'page.communicationSettings',

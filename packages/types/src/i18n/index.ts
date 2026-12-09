@@ -8,6 +8,7 @@ import { errorsRecords } from './text/errors-records';
 import { errorsWork } from './text/errors-work';
 import { learningNotifications, learningText } from './text/learning';
 import { communicationText } from './text/communication';
+import { clientWorkspaceNotifications, clientWorkspaceText } from './text/client-workspace';
 import { features } from './text/features';
 import { integrationsText } from './text/integrations';
 import { mobile } from './text/mobile';
@@ -22,9 +23,9 @@ import { workspaces } from './text/workspaces';
 export { pickLanguage, placeholdersOf, TextCatalogue, type TextRow, type TextTable, type TextVars } from './catalogue';
 
 /** Every table of text the server writes, by area. A phrase lives in one table (i18n.test.ts checks for repeats). */
-export const SERVER_TEXT_TABLES = { validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, notifications, composed, crmAdmin, crmAdminNotifications, workspaces, mobile, consoleAdmin, recognition, recognitionNotifications, myOrganization, myOrganizationNotifications, learningText, learningNotifications, integrationsText, communicationText } as const;
+export const SERVER_TEXT_TABLES = { validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, notifications, composed, crmAdmin, crmAdminNotifications, workspaces, mobile, consoleAdmin, recognition, recognitionNotifications, myOrganization, myOrganizationNotifications, learningText, learningNotifications, integrationsText, communicationText, clientWorkspaceText, clientWorkspaceNotifications } as const;
 
-const broad = [validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, crmAdmin, workspaces, mobile, consoleAdmin, recognition, myOrganization, learningText, integrationsText, communicationText];
+const broad = [validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, crmAdmin, workspaces, mobile, consoleAdmin, recognition, myOrganization, learningText, integrationsText, communicationText, clientWorkspaceText];
 
 /**
  * The server's text in Spanish, French, German and Arabic, for translating finished English text: the API's error and
@@ -35,7 +36,7 @@ const broad = [validation, errorsAccess, errorsRecords, errorsWork, errorsProvid
 export const SERVER_TEXT = /* @__PURE__ */ new TextCatalogue(broad, RENAMED_TEXT);
 
 /** For notifications, which are stored in English and translated when someone opens them. */
-export const NOTIFICATION_TEXT = /* @__PURE__ */ new TextCatalogue([...broad, notifications, crmAdminNotifications, recognitionNotifications, myOrganizationNotifications, learningNotifications], RENAMED_TEXT);
+export const NOTIFICATION_TEXT = /* @__PURE__ */ new TextCatalogue([...broad, notifications, crmAdminNotifications, recognitionNotifications, myOrganizationNotifications, learningNotifications, clientWorkspaceNotifications], RENAMED_TEXT);
 
 /** Every phrase, for `tr(key)` in the API, which writes a known phrase by its key. */
 export const ALL_SERVER_TEXT = /* @__PURE__ */ new TextCatalogue(Object.values(SERVER_TEXT_TABLES));

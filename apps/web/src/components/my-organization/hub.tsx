@@ -2,7 +2,7 @@
 
 import { type OrgOverview, WORKSPACE_LEVEL_LABEL } from '@dealflow/types';
 import { Button, cn, Skeleton } from '@dealflow/ui';
-import { Activity, AlarmClock, Building2, CheckCircle2, Eye, FileStack, KeyRound, LayoutGrid, Link2, Pencil, Send, Share2, Upload, UserRoundCog } from 'lucide-react';
+import { Activity, AlarmClock, Sparkles, Building2, CheckCircle2, Eye, FileStack, KeyRound, LayoutGrid, Link2, Pencil, Send, Share2, Upload, UserRoundCog } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import { CompanyLogo } from '@/components/crm/company-logo';
@@ -17,11 +17,13 @@ import { OverviewPanel } from './overview';
 import { CompletenessRing, TONES, type Tone } from './parts';
 import { LogoMenu, ProfileForm } from './profile-form';
 import { SharePanel, ShareDialog } from './shares';
+import { ShowcasePanel } from './showcase';
 
-export type HubTab = 'overview' | 'profile' | 'documents' | 'credentials' | 'shares' | 'activity';
+export type HubTab = 'overview' | 'profile' | 'showcase' | 'documents' | 'credentials' | 'shares' | 'activity';
 const TABS: { key: HubTab; label: MessageKey; icon: typeof LayoutGrid }[] = [
   { key: 'overview', label: 'Overview', icon: LayoutGrid },
   { key: 'profile', label: 'Company profile', icon: Building2 },
+  { key: 'showcase', label: 'Showcase', icon: Sparkles },
   { key: 'documents', label: 'Documents', icon: FileStack },
   { key: 'credentials', label: 'Credentials', icon: KeyRound },
   { key: 'shares', label: 'Client shares', icon: Share2 },
@@ -82,6 +84,7 @@ export function OrganizationHub() {
       <div role="tabpanel" id={`org-panel-${tab}`} aria-labelledby={`org-tab-${tab}`}>
         {tab === 'overview' && <OverviewPanel o={o} go={go} onShare={(ids) => setSharing(ids)} />}
         {tab === 'profile' && (o.access.canEdit ? <ProfileForm profile={o.profile} onSaved={() => go('overview')} /> : <ReadOnlyNote />)}
+        {tab === 'showcase' && <ShowcasePanel access={o.access} brandName={o.profile.brandName} />}
         {tab === 'documents' && <DocumentsPanel access={o.access} onShare={(ids) => setSharing(ids)} />}
         {tab === 'credentials' && o.access.canSeeCredentials && <CredentialsPanel access={o.access} />}
         {tab === 'shares' && <SharePanel onShare={() => setSharing([])} canManage={o.access.canEdit} />}

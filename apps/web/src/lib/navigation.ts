@@ -49,6 +49,7 @@ import {
   Users,
   Workflow,
   GraduationCap,
+  Presentation,
 } from 'lucide-react';
 
 export type ModuleStatus = 'available' | 'planned';
@@ -197,6 +198,8 @@ export const MODULES: ModuleDef[] = [
     capabilities: ['Admin-chosen scoring rules with daily limits', 'Personal and team leaderboards', 'Badges and target progress', 'Competitions and team challenges'], inMenu: false },
   { slug: 'my-organization', label: 'My Organization', icon: Landmark, group: 'Organization', status: 'available', phase: 1,
     summary: 'Your own company profile, documents, credentials and the links you share with clients.', capabilities: [] },
+  { slug: 'client-workspace', label: 'Client Workspace', icon: Presentation, group: 'Organization', status: 'available', phase: 1,
+    summary: 'Client logins to a read-only portal of your organisation: what they open, their comments, reactions, chat and meeting bookings (ADR 0134).', capabilities: [] },
   { slug: 'team', label: 'Workspaces', icon: Users, group: 'Organization', status: 'available', phase: 1, href: '/app/settings/workspaces',
     summary: 'Create Manager and Executive Workspaces, invite their people and choose what each may use.', capabilities: [] },
   { slug: 'integrations', label: 'Integrations', icon: Plug, group: 'Organization', status: 'available', phase: 1,
