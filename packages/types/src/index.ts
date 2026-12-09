@@ -1,5 +1,6 @@
 export * from './auth';
 export * from './billing';
+export * from './billing-requests';
 export * from './automation';
 export * from './crm';
 export * from './csv';

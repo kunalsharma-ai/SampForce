@@ -172,6 +172,11 @@ const OPERATOR_READ = new Set([
   // The integration audit log (ADR 0105): what each client connected, tested and disconnected, by whom and when. The
   // summaries never hold keys or tokens.
   'OrgIntegrationEvent',
+  // Billing requests (ADR 0141): the Console's billing queue lists every client's requests and payments waiting for
+  // verification. Quotations, payments and status changes are written in the client's own context.
+  'BillingRequest',
+  'BillingRequestEvent',
+  'BillingPayment',
 ]);
 
 /** Revoked grants: the application may not rewrite these records. */

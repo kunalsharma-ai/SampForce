@@ -107,7 +107,8 @@ export class BillingService {
         seats: sub.seats,
         seatLimit: ent.seatLimit,
         restricted: ent.restricted,
-        provider: sub.provider,
+        // A subscription is never QUOTATION; that value is for invoices from billing requests (ADR 0141).
+        provider: sub.provider as BillingOverview['provider'],
         currentPeriodEnd: sub.currentPeriodEnd?.toISOString() ?? null,
         trialEndsAt: sub.status === 'TRIALING' ? (sub.trialEndsAt?.toISOString() ?? null) : null,
         trialAvailable: !sub.trialUsedAt && sub.planCode === 'free',
@@ -299,7 +300,7 @@ export class BillingService {
     if (sub.provider === 'NONE' || !sub.providerSubscriptionId || sub.planCode === 'free' || !LIVE.includes(sub.status) || sub.status === 'TRIALING') {
       throw new ConflictException({ code: 'NO_PAID_SUBSCRIPTION', message: 'This workspace has no paid subscription to change. Choose a plan first.' });
     }
-    const adapter = this.providers.get(sub.provider);
+    const adapter = this.providers.get(sub.provider as BillingProviderKey);
     if (!adapter.configured) throw notConfigured(sub.provider === 'STRIPE' ? 'Stripe' : 'Razorpay');
     return adapter;
   }
