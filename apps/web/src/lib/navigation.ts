@@ -92,7 +92,7 @@ export const MODULES: ModuleDef[] = [
     summary: 'Organisations, parent-child hierarchies and buying committees.',
     capabilities: ['Account hierarchy', 'Buying committee and stakeholder mapping', 'Relationship health scoring', 'AI account briefings (later phase)'] },
   { slug: 'master-data', label: 'Master Data', icon: Database, group: 'Workspace', status: 'available', phase: 2,
-    summary: 'Every industry, department, designation, place and email pattern your forms offer, and your companies and contacts segmented by them (ADR 0126).',
+    summary: 'Every industry, department, designation, place and email pattern your forms offer, and your companies and contacts segmented by them (ADR 0128).',
     capabilities: ['Shared dropdown lists with add, edit, on/off and usage', 'Import from Excel or CSV with a preview', 'Industry, department and designation segmentation', 'Contact lists for campaigns with export'] },
   { slug: 'contacts', label: 'Contacts', icon: ContactRound, group: 'Workspace', status: 'available', phase: 2,
     summary: 'People you sell to, with a unified communication timeline.',

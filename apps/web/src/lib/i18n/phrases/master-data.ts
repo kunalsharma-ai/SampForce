@@ -1,6 +1,6 @@
 import type { PhraseTable } from './types';
 
-/** Master Data admin screens (ADR 0126). */
+/** Master Data admin screens (ADR 0128). */
 export const masterData = {
   "Changed": ["Cambiado", "Modifié", "Geändert", "تم التغيير"],
   "Deleted": ["Eliminado", "Supprimé", "Gelöscht", "تم الحذف"],

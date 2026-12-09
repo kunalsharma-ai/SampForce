@@ -2,7 +2,7 @@ import { GEO_COUNTRIES } from '@dealflow/types';
 import { RENAMED_ZONES } from './locale-data';
 
 /**
- * IANA time zones with the countries that use them, their current UTC offset and name (ADR 0126). Offsets come from
+ * IANA time zones with the countries that use them, their current UTC offset and name (ADR 0128). Offsets come from
  * the browser's own time zone data, so daylight saving is always the one in force now.
  */
 export interface ZoneInfo {

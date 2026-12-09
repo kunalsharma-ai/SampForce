@@ -5,7 +5,7 @@ import { classifyTitle, SEED_DEPARTMENTS, SEED_INDUSTRIES } from '@dealflow/type
 import { api, inviteMember, registerUser, startApp, type TestUser } from './helpers';
 
 /*
- * ADR 0126: Master Data lists. Ready-made values, adding from the forms, administration (rename, turn off, delete),
+ * ADR 0128: Master Data lists. Ready-made values, adding from the forms, administration (rename, turn off, delete),
  * usage counts from real companies and contacts, import with preview and export.
  */
 describe('master data lists', () => {

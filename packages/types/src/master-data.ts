@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { foldName } from './client-time';
 
 /*
- * Master Data (ADR 0126): the shared lists behind every dropdown of the company and employee forms, and the
+ * Master Data (ADR 0128): the shared lists behind every dropdown of the company and employee forms, and the
  * segmentation of the CRM's own companies and contacts by industry, department and designation.
  *
  * Companies and contacts stay the single source of truth: they keep the value's name (as they always did), and the

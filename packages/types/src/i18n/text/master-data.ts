@@ -1,6 +1,6 @@
 import type { TextTable } from '../catalogue';
 
-/** Master Data (ADR 0126): the API's messages about list values, their import and their use on records. */
+/** Master Data (ADR 0128): the API's messages about list values, their import and their use on records. */
 export const masterDataText = {
   'Value not found.': ['Valor no encontrado.', 'Valeur introuvable.', 'Wert nicht gefunden.', 'القيمة غير موجودة.'],
   'Choose a country': ['Elige un país', 'Choisissez un pays', 'Wählen Sie ein Land', 'اختر دولة'],

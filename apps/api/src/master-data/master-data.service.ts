@@ -67,7 +67,7 @@ const notDeleted = { $or: [{ deleted_at: null }, { deleted_at: { $exists: false 
 const can = (auth: AuthContext, p: string) => auth.permissions.includes(p);
 
 /**
- * Master Data lists (ADR 0126). Everyone who uses the CRM reads them (the pickers); people who create companies or
+ * Master Data lists (ADR 0128). Everyone who uses the CRM reads them (the pickers); people who create companies or
  * contacts may add values while they work, so a new department or status is there for everyone at once; changing,
  * deactivating, deleting, importing and adding countries need crm:configure. Every change is audited.
  */

@@ -2,7 +2,7 @@ import type { MasterImportInput, MasterImportResult, MasterKind, MasterListRespo
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, downloadFile } from './api';
 
-/** Master Data lists (ADR 0126): pickers read the active values; the admin panel reads everything with usage. */
+/** Master Data lists (ADR 0128): pickers read the active values; the admin panel reads everything with usage. */
 
 const KEY = ['master-data'] as const;
 

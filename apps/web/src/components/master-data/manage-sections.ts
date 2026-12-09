@@ -20,7 +20,7 @@ import {
 import type { MessageKey } from '@/lib/i18n';
 
 /**
- * The sections of Master Data > Manage lists (ADR 0126). A `kind` section is one of our own lists; a `href` section
+ * The sections of Master Data > Manage lists (ADR 0128). A `kind` section is one of our own lists; a `href` section
  * links to a list another screen owns (company statuses, custom fields...). Other features add their link here.
  */
 export type ManageSection =

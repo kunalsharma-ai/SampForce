@@ -4,7 +4,7 @@ import { signUp } from './helpers';
 import { expectCleanLayout, setMode } from './layout-check';
 
 /*
- * Master Data > Manage lists (ADR 0126), end to end against the real API and database: the shipped lists are there,
+ * Master Data > Manage lists (ADR 0128), end to end against the real API and database: the shipped lists are there,
  * a value added here is saved and counted, a value typed on a company before the list knew it shows up under "On
  * records but not in the list", a rename reaches the records, a used value can only be turned off, an unused one can
  * be deleted, a custom email pattern is checked and previewed, and a CSV import shows its preview before saving.

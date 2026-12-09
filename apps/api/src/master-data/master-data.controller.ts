@@ -23,7 +23,7 @@ const historyQuery = z.object({ kind: z.enum(MASTER_KINDS).optional(), id: z.str
 const exportQuery = z.object({ kind: z.enum(MASTER_KINDS), format: z.enum(['csv', 'xlsx']).default('xlsx') });
 
 /**
- * Master Data lists (ADR 0126). Everyone in the workspace reads them (the pickers); people who create companies or
+ * Master Data lists (ADR 0128). Everyone in the workspace reads them (the pickers); people who create companies or
  * contacts may add values; changes, imports and deletions need crm:configure (checked here and in the service).
  */
 @Controller('master-data')

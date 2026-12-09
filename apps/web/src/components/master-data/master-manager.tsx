@@ -20,7 +20,7 @@ import { ValueDialog } from './value-dialog';
 
 const SOURCE_LABEL = { seed: 'Ready-made', user: 'Added', import: 'Imported', record: 'From records' } as const;
 
-/** Master Data > Manage lists (ADR 0126): every dropdown's values, with usage, on/off, import, export and history. */
+/** Master Data > Manage lists (ADR 0128): every dropdown's values, with usage, on/off, import, export and history. */
 export function MasterManager() {
   const t = useT();
   const params = useSearchParams();
