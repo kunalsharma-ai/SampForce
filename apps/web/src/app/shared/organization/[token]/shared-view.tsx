@@ -1,6 +1,6 @@
 'use client';
 
-import { ORG_DOCUMENT_CATEGORY_LABELS, ORG_PREVIEW_TYPES, type OrgSharedView, orgCategoryLabel } from '@dealflow/types';
+import { ORG_PREVIEW_TYPES, type OrgSharedView, orgCategoryLabel } from '@dealflow/types';
 import { Button, cn, Skeleton } from '@dealflow/ui';
 import { ArrowUpRight, Building2, Contact, Download, Eye, FileCheck2, Globe, Landmark, Link2Off, Mail, MapPin, Phone, UserRound } from 'lucide-react';
 import * as React from 'react';
