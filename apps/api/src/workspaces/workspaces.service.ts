@@ -674,7 +674,7 @@ export class WorkspacesService {
           }
           if (f) {
             if (!parent.features.includes(f)) {
-              throw new ForbiddenException({ code: 'FEATURE_NOT_GRANTED', message: `${FEATURE_BY_KEY[f].label} is not available to the workspace above, so it cannot be given here.`, details: [{ path: `sections.${slug}`, message: f }] });
+              throw new ForbiddenException({ code: 'FEATURE_NOT_GRANTED', message: `${FEATURE_BY_KEY[f].label} is not available to the workspace above, so it cannot be granted here.`, details: [{ path: `sections.${slug}`, message: f }] });
             }
             features.add(f);
             // A subfeature's section brings its feature with it, as ticking it in the Permission Center does.
