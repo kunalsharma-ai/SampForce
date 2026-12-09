@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowLeft, Building2, CalendarClock, CalendarX, CheckCir
 import Link from 'next/link';
 import * as React from 'react';
 import { PageHelp } from '@/components/page-help';
-import { useMeeting, useMeetingSyncLog } from '@/lib/meeting-center';
+import { momPdfUrl, useMeeting, useMeetingSyncLog, useMom } from '@/lib/meeting-center';
 import { useT } from '@/lib/i18n';
 import { formatDayIn } from '@/lib/zoned-time';
 import { CloseDialog } from './actions';
@@ -190,7 +190,7 @@ export function MeetingDetailView({ id }: { id: string }) {
             <SyncBox m={m} />
           </Panel>
           <Panel icon={Mail} title={t('Minutes of meeting')} tone="from-fuchsia-500 to-rose-500">
-            <p className="text-sm text-muted-foreground">{t('The MOM for this meeting will be prepared and sent from here.')}</p>
+            <MomBox m={m} />
           </Panel>
         </aside>
       </div>
@@ -246,6 +246,42 @@ function MeetingSyncLog({ id }: { id: string }) {
       <summary className="cursor-pointer text-xs font-medium text-primary">{t('Sync log')}</summary>
       <div className="mt-2">{log.isLoading ? <Skeleton className="h-16 w-full" /> : <SyncLogList rows={log.data ?? []} showMeeting={false} />}</div>
     </details>
+  );
+}
+
+function MomBox({ m }: { m: MeetingDetail }) {
+  const t = useT();
+  const mom = useMom(m.id);
+  if (mom.isLoading) return <Skeleton className="h-16 w-full" />;
+  const row = mom.data;
+  const started = !!row?.id;
+  return (
+    <div className="space-y-3 text-sm">
+      {started ? (
+        <p className="inline-flex items-center gap-2">
+          <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', row!.status === 'FINAL' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200' : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200')}>
+            {row!.status === 'FINAL' ? t('Final') : t('Draft')}
+          </span>
+          <span className="text-muted-foreground">{t('{count} action items · {decisions} decisions', { count: row!.content.actions.length, decisions: row!.content.decisions.length })}</span>
+        </p>
+      ) : (
+        <p className="text-muted-foreground">{t('No MOM yet. Write your call notes and they are organised into the 11 sections.')}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button asChild size="sm">
+          <Link href={`/app/meetings/${m.id}/mom`}>
+            <ClipboardList className="size-4" aria-hidden /> {started ? t('Open MOM') : t('Prepare MOM')}
+          </Link>
+        </Button>
+        {started && (
+          <Button asChild size="sm" variant="outline">
+            <a href={momPdfUrl(m.id, 'client')} download>
+              {t('Download PDF')}
+            </a>
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 

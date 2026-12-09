@@ -14,6 +14,9 @@ import type {
   MeetingStatusInput,
   MeetingSyncLogRow,
   MeetingSyncResult,
+  MomContentInput,
+  MomOrganiseResult,
+  MomRow,
   MeetingUpdateInput,
 } from '@dealflow/types';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -116,4 +119,35 @@ export function useMeetingSyncNow() {
     mutationFn: () => api<MeetingSyncResult>(`${B}/sync`, { method: 'POST', json: {} }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['meeting-center'] }),
   });
+}
+
+// ─── Universal MOM ───
+
+export function useMom(meetingId: string) {
+  return useQuery({ enabled: !!meetingId, queryKey: ['meeting-center', 'mom', meetingId], queryFn: () => api<MomRow>(`${B}/${meetingId}/mom`) });
+}
+
+export function useMomPreview(meetingId: string, version: 'client' | 'internal', enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: ['meeting-center', 'mom-preview', meetingId, version],
+    queryFn: () => api<{ html: string }>(`${B}/${meetingId}/mom/preview?version=${version}`),
+  });
+}
+
+export const momPdfUrl = (meetingId: string, version: 'client' | 'internal') => `/api/v1${B}/${meetingId}/mom/pdf?version=${version}`;
+
+export function useMomMutations(meetingId: string) {
+  const qc = useQueryClient();
+  const done = async (row: MomRow) => {
+    qc.setQueryData(['meeting-center', 'mom', meetingId], row);
+    await qc.invalidateQueries({ queryKey: ['meeting-center', 'detail', meetingId] });
+    await qc.invalidateQueries({ queryKey: ['meeting-center', 'mom-preview', meetingId] });
+  };
+  return {
+    save: useMutation({ mutationFn: (body: MomContentInput & { version?: number }) => api<MomRow>(`${B}/${meetingId}/mom`, { method: 'PUT', json: body }), onSuccess: done }),
+    organise: useMutation({ mutationFn: (body: { notes: string; useAi: boolean }) => api<MomOrganiseResult>(`${B}/${meetingId}/mom/organise`, { method: 'POST', json: body }) }),
+    final: useMutation({ mutationFn: () => api<MomRow>(`${B}/${meetingId}/mom/final`, { method: 'POST', json: {} }), onSuccess: done }),
+    reopen: useMutation({ mutationFn: () => api<MomRow>(`${B}/${meetingId}/mom/reopen`, { method: 'POST', json: {} }), onSuccess: done }),
+  };
 }

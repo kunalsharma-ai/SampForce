@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   meetingCalendarQuerySchema,
   meetingConflictQuerySchema,
@@ -7,19 +8,26 @@ import {
   meetingRescheduleSchema,
   meetingStatusSchema,
   meetingSyncLogQuerySchema,
+  momOrganiseSchema,
+  momSaveSchema,
+  momVersionQuerySchema,
   meetingUpdateSchema,
   z,
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, type RequestMeta, RequirePermissions } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
 import { MeetingCenterService } from './meeting-center.service';
+import { MeetingMomService } from './meeting-mom.service';
 
 const uuid = new ParseUUIDPipe();
 
 /** Meetings (ADR 0146): the team's meeting calendar on the one meeting record shared with Client Workspace and SampConnect. */
 @Controller('meeting-center')
 export class MeetingCenterController {
-  constructor(private readonly meetings: MeetingCenterService) {}
+  constructor(
+    private readonly meetings: MeetingCenterService,
+    private readonly moms: MeetingMomService,
+  ) {}
 
   @Get('overview')
   @RequirePermissions('activities:read')
@@ -90,5 +98,57 @@ export class MeetingCenterController {
   @RequirePermissions('activities:write')
   status(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(meetingStatusSchema)) body: z.output<typeof meetingStatusSchema>, @Meta() meta: RequestMeta) {
     return this.meetings.setStatus(auth, id, body, meta);
+  }
+
+  // ─── Universal MOM ───
+
+  @Get(':id/mom')
+  @RequirePermissions('activities:read')
+  mom(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.moms.get(auth, id);
+  }
+
+  @Put(':id/mom')
+  @RequirePermissions('activities:write')
+  saveMom(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(momSaveSchema)) body: z.output<typeof momSaveSchema>, @Meta() meta: RequestMeta) {
+    return this.moms.save(auth, id, body, meta);
+  }
+
+  /** Sorts call notes into the MOM sections (rules, optionally AI quoting the notes). Saves nothing. */
+  @Post(':id/mom/organise')
+  @HttpCode(200)
+  @RequirePermissions('activities:write')
+  organise(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(momOrganiseSchema)) body: z.output<typeof momOrganiseSchema>) {
+    return this.moms.organise(auth, id, body);
+  }
+
+  @Post(':id/mom/final')
+  @HttpCode(200)
+  @RequirePermissions('activities:write')
+  finalMom(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.moms.finalize(auth, id, meta);
+  }
+
+  @Post(':id/mom/reopen')
+  @HttpCode(200)
+  @RequirePermissions('activities:write')
+  reopenMom(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.moms.reopen(auth, id, meta);
+  }
+
+  @Get(':id/mom/preview')
+  @RequirePermissions('activities:read')
+  async previewMom(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Query(new ZodPipe(momVersionQuerySchema)) q: z.output<typeof momVersionQuerySchema>) {
+    return { html: await this.moms.html(auth, id, q.version) };
+  }
+
+  @Get(':id/mom/pdf')
+  @RequirePermissions('activities:read')
+  async momPdf(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Query(new ZodPipe(momVersionQuerySchema)) q: z.output<typeof momVersionQuerySchema>, @Res() res: Response) {
+    const file = await this.moms.pdf(auth, id, q.version);
+    res.setHeader('content-type', 'application/pdf');
+    res.setHeader('content-disposition', `attachment; filename="${file.name}"`);
+    res.setHeader('cache-control', 'no-store');
+    res.end(file.data);
   }
 }

@@ -66,8 +66,29 @@ Version 2 of `docs/integrations/sampconnect-calendar-api.md` adds the way back:
 - `calendar_sync_logs` records every send and webhook (OK, FAILED with the try number, SKIPPED with why), shown in the
   Meetings sync dialog (with "Sync now") and on each meeting page; kept 90 days by the worker.
 
+### 4. Universal MOM
+
+`meeting_moms` keeps one MOM per meeting (unique per tenant and meeting): DRAFT or FINAL, a `version` that rises with
+every save (a save based on an older version is refused with VERSION_CONFLICT, so two people cannot overwrite each
+other), and the 11 sections in `content` (`momContentSchema` in packages/types/src/meeting-mom.ts). Sections 1 and 2
+(overview, participants) are read from the meeting itself, so they never drift.
+
+- **Organiser without AI** (standing rule): `organiseNotes` places each line of the call notes by its label
+  (`Decision:`, `Action:`, `Question:` …) or by keywords, keeps the wording, fills an action's owner and deadline only
+  when the line states them (no weekday guessing), and marks what is missing for review. Lines it cannot place stay in
+  the discussion points word for word.
+- **AI is optional** (agent `meeting_notes`, ADR 0067 providers). Its answer is only used where it quotes the notes
+  (`quotedFrom`); anything else is dropped, so it can find lines the rules missed but cannot invent decisions,
+  commitments, deadlines or requirements. Without AI the rules answer stands.
+- **Client and internal versions**: the client version (PDF, preview, later the email) leaves out the call notes, the
+  internal notes and the review marks. Rendered by `mom-render.ts` as email-safe HTML and an A4 PDF (Inter, Arabic
+  text through the existing shaping path).
+- Making final, reopening and starting a MOM are recorded in the meeting history and the audit log.
+- Rich text: sections are plain text with line breaks (no rich-text editor exists in the app yet); the PDF and email
+  keep the line breaks.
+
 ## Later parts
 
-3. Universal MOM (rule-based organiser, optional AI that never invents). 4. Send the
+4. Send the
 MOM over SMTP from Communication Settings with Email Insights tracking. 5. Reminders (24 h, 1 h, 30 min, 10 min),
 follow-up meetings, Console/plan registration (`meetings` feature, API prefix `meeting-center`).

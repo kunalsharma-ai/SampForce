@@ -7814,6 +7814,26 @@ model ClientMeetingEvent {
   @@map("client_meeting_events")
 }
 
+/// Universal Minutes of Meeting (ADR 0146): one per meeting, the 11 sections in `content` (momContentSchema). DRAFT
+/// while written, FINAL once generated; `version` rises with every save so two people cannot overwrite each other.
+model MeetingMom {
+  id            String    @id @default(uuid()) @map("_id")
+  tenantId      String    @map("tenant_id")
+  meetingId     String    @map("meeting_id")
+  /// DRAFT or FINAL
+  status        String    @default("DRAFT")
+  version       Int       @default(1)
+  content       Json
+  finalizedAt   DateTime? @map("finalized_at")
+  finalizedById String?   @map("finalized_by_id")
+  updatedById   String?   @map("updated_by_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@unique([tenantId, meetingId])
+  @@map("meeting_moms")
+}
+
 /// The SampConnect calendar sync log (ADR 0146): every meeting sent (OUT) and every webhook received (IN), with what
 /// SampForce did. Kept 90 days.
 model CalendarSyncLog {

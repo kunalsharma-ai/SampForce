@@ -434,6 +434,30 @@ export const engageHelp = {
       'افتحه قبل الاجتماع للتحضير وبعده لإغلاقه.',
     ],
   },
+  'page.meetingMom': {
+    title: 'Minutes of meeting',
+    what: [
+      'The universal minutes of one meeting in 11 sections, from the overview and participants to action items, next meeting and closing remarks, with a client version and an internal version.',
+      'El acta universal de una reunión en 11 secciones, desde el resumen y los participantes hasta las acciones, la próxima reunión y el cierre, con una versión para el cliente y otra interna.',
+      'Le compte rendu universel d’une réunion en 11 sections, de la synthèse et des participants aux actions, à la prochaine réunion et à la conclusion, avec une version client et une version interne.',
+      'Das universelle Protokoll eines Meetings in 11 Abschnitten, von Überblick und Teilnehmern bis zu Aufgaben, nächstem Meeting und Abschluss, mit einer Kunden- und einer internen Fassung.',
+      'المحضر الموحد لاجتماع واحد في 11 قسمًا، من النظرة العامة والمشاركين إلى الإجراءات والاجتماع التالي والخاتمة، بنسخة للعميل وأخرى داخلية.',
+    ],
+    how: [
+      'Write the call notes, press Organise into MOM, check what is marked for review, save, preview and generate the final MOM. Owners and deadlines are only filled when your notes state them.',
+      'Escribe las notas, pulsa Organizar en el acta, revisa lo marcado, guarda, previsualiza y genera el acta final. Responsables y plazos solo se rellenan si tus notas los indican.',
+      'Écrivez les notes, cliquez sur Organiser en compte rendu, vérifiez ce qui est signalé, enregistrez, prévisualisez et générez la version finale. Responsables et échéances viennent de vos notes.',
+      'Notizen schreiben, In Protokoll ordnen klicken, Markiertes prüfen, speichern, ansehen und das finale Protokoll erstellen. Verantwortliche und Fristen kommen nur aus Ihren Notizen.',
+      'اكتب الملاحظات، واضغط تنظيم في المحضر، وراجع ما عُلِّم، ثم احفظ واعرض وأنشئ المحضر النهائي. لا يُملأ المسؤولون والمواعيد إلا مما تذكره ملاحظاتك.',
+    ],
+    where: [
+      'Use it right after a client meeting, while the call is fresh.',
+      'Úsalo justo después de una reunión con un cliente, con la llamada aún reciente.',
+      'Utilisez-le juste après une réunion client, tant que l’appel est frais.',
+      'Nutzen Sie es direkt nach einem Kundenmeeting, solange das Gespräch frisch ist.',
+      'استخدمه مباشرة بعد اجتماع مع عميل، والمكالمة لا تزال حاضرة.',
+    ],
+  },
   'page.meetingRecord': {
     title: 'Meeting notes',
     what: [

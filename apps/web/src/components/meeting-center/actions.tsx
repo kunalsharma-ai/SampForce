@@ -2,7 +2,8 @@
 
 import { isOpenMeeting, type MeetingCenterRow, type MeetingDetail } from '@dealflow/types';
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Field } from '@dealflow/ui';
-import { CalendarCheck, CalendarClock, CalendarX, CheckCircle2, Loader2, MoreHorizontal, Pencil } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CalendarX, CheckCircle2, ClipboardList, Loader2, MoreHorizontal, Pencil } from 'lucide-react';
+import Link from 'next/link';
 import * as React from 'react';
 import { Textarea } from '@/components/crm/select';
 import { useMeeting, useMeetingMutations } from '@/lib/meeting-center';
@@ -41,6 +42,11 @@ export function MeetingActions({ m, size = 'sm' }: { m: MeetingCenterRow; size?:
               <CheckCircle2 className="size-4" aria-hidden /> {t('Mark as held')}
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem asChild>
+            <Link href={`/app/meetings/${m.id}/mom`}>
+              <ClipboardList className="size-4" aria-hidden /> {t('Prepare MOM')}
+            </Link>
+          </DropdownMenuItem>
           {open && (
             <DropdownMenuItem onSelect={() => setClosing('CANCELLED')} className="text-critical">
               <CalendarX className="size-4" aria-hidden /> {t('Cancel meeting')}
