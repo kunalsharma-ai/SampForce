@@ -87,8 +87,25 @@ other), and the 11 sections in `content` (`momContentSchema` in packages/types/s
 - Rich text: sections are plain text with line breaks (no rich-text editor exists in the app yet); the PDF and email
   keep the line breaks.
 
+### 5. Send MOM to client (SMTP)
+
+- A MOM email (`MeetingEmail`, `meeting_emails`) is DRAFT, SENDING, SENT or FAILED. It is sent from an account in
+  Communication Settings (ADR 0116) on which the sender holds the `send` permission, over that account's own SMTP
+  server. The password is read on the server only (`CommStore.ownServer`); the web never sees it.
+- Only a FINAL MOM is sent, and only its client version: the sender's message, then the 11 sections as HTML, a
+  plain-text copy and, by default, the client PDF. Internal notes, call notes and review marks are never in it.
+- Subject `Minutes of Meeting | <Company> | <date>`; To = client participants, CC = our participants (the sender
+  excluded); everything is editable.
+- The row is claimed (DRAFT/FAILED to SENDING in one update) before sending, so a double click sends once; a SENDING
+  row silent for 10 minutes may be tried again. SENT only when the SMTP server accepted at least one recipient;
+  refused recipients are listed. Otherwise FAILED with the reason (`explainSendError`), and it can be edited and
+  sent again. A sent email cannot be changed or deleted.
+- Email Insights tracks it with the new source `MEETING` (one tracked email per outside recipient, evidence
+  `smtp_accepted`, open pixel when the workspace tracks opens). Connection health is recorded (`CommStore.record`).
+- The meeting history gets "MOM emailed to …" or "MOM email to … failed: …"; the audit log gets `meeting.mom_sent` /
+  `meeting.mom_send_failed`.
+
 ## Later parts
 
-4. Send the
-MOM over SMTP from Communication Settings with Email Insights tracking. 5. Reminders (24 h, 1 h, 30 min, 10 min),
-follow-up meetings, Console/plan registration (`meetings` feature, API prefix `meeting-center`).
+5. Reminders (24 h, 1 h, 30 min, 10 min), follow-up meetings, Console/plan registration (`meetings` feature, API
+prefix `meeting-center`), sounds for "book a meeting" and "MOM sent".

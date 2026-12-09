@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import {
   meetingCalendarQuerySchema,
@@ -8,6 +8,7 @@ import {
   meetingRescheduleSchema,
   meetingStatusSchema,
   meetingSyncLogQuerySchema,
+  momEmailSchema,
   momOrganiseSchema,
   momSaveSchema,
   momVersionQuerySchema,
@@ -17,6 +18,7 @@ import {
 import { Auth, type AuthContext, Meta, type RequestMeta, RequirePermissions } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
 import { MeetingCenterService } from './meeting-center.service';
+import { MeetingEmailService } from './meeting-email.service';
 import { MeetingMomService } from './meeting-mom.service';
 
 const uuid = new ParseUUIDPipe();
@@ -27,6 +29,7 @@ export class MeetingCenterController {
   constructor(
     private readonly meetings: MeetingCenterService,
     private readonly moms: MeetingMomService,
+    private readonly emails: MeetingEmailService,
   ) {}
 
   @Get('overview')
@@ -150,5 +153,51 @@ export class MeetingCenterController {
     res.setHeader('content-disposition', `attachment; filename="${file.name}"`);
     res.setHeader('cache-control', 'no-store');
     res.end(file.data);
+  }
+
+  // ───────────── Sending the MOM to the client ─────────────
+
+  @Get(':id/mom/email-defaults')
+  @RequirePermissions('activities:read')
+  momEmailDefaults(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.emails.defaults(auth, id);
+  }
+
+  @Get(':id/mom/emails')
+  @RequirePermissions('activities:read')
+  momEmails(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.emails.list(auth, id);
+  }
+
+  @Post(':id/mom/emails')
+  @RequirePermissions('activities:write')
+  createMomEmail(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(momEmailSchema)) body: z.output<typeof momEmailSchema>, @Meta() meta: RequestMeta) {
+    return this.emails.create(auth, id, body, meta);
+  }
+
+  @Put(':id/mom/emails/:emailId')
+  @RequirePermissions('activities:write')
+  updateMomEmail(
+    @Auth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Param('emailId', uuid) emailId: string,
+    @Body(new ZodPipe(momEmailSchema)) body: z.output<typeof momEmailSchema>,
+    @Meta() meta: RequestMeta,
+  ) {
+    return this.emails.update(auth, id, emailId, body, meta);
+  }
+
+  @Post(':id/mom/emails/:emailId/send')
+  @HttpCode(200)
+  @RequirePermissions('activities:write')
+  sendMomEmail(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Param('emailId', uuid) emailId: string, @Meta() meta: RequestMeta) {
+    return this.emails.send(auth, id, emailId, meta);
+  }
+
+  @Delete(':id/mom/emails/:emailId')
+  @HttpCode(204)
+  @RequirePermissions('activities:write')
+  async deleteMomEmail(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Param('emailId', uuid) emailId: string) {
+    await this.emails.remove(auth, id, emailId);
   }
 }

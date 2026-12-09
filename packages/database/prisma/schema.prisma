@@ -7834,6 +7834,40 @@ model MeetingMom {
   @@map("meeting_moms")
 }
 
+/// A MOM email to the client (ADR 0146): a draft, or one sent through a Communication Settings account over SMTP.
+/// SENT only once the SMTP server accepted it.
+model MeetingEmail {
+  id             String    @id @default(uuid()) @map("_id")
+  tenantId       String    @map("tenant_id")
+  meetingId      String    @map("meeting_id")
+  /// The company the meeting is with, for the company's meeting history.
+  companyId      String?   @map("company_id")
+  /// DRAFT, SENDING, SENT or FAILED
+  status         String    @default("DRAFT")
+  accountId      String?   @map("account_id")
+  fromAddress    String?   @map("from_address")
+  toAddresses    String[]  @map("to_addresses")
+  ccAddresses    String[]  @map("cc_addresses")
+  bccAddresses   String[]  @map("bcc_addresses")
+  subject        String
+  message        String    @default("")
+  attachPdf      Boolean   @default(true) @map("attach_pdf")
+  accepted       String[]
+  rejected       String[]
+  error          String?
+  serverResponse String?   @map("server_response")
+  messageId      String?   @map("message_id")
+  momVersion     Int?      @map("mom_version")
+  sentAt         DateTime? @map("sent_at")
+  createdById    String?   @map("created_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, meetingId, createdAt])
+  @@index([tenantId, companyId, createdAt])
+  @@map("meeting_emails")
+}
+
 /// The SampConnect calendar sync log (ADR 0146): every meeting sent (OUT) and every webhook received (IN), with what
 /// SampForce did. Kept 90 days.
 model CalendarSyncLog {

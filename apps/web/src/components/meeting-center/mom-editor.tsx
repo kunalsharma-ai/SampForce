@@ -27,6 +27,7 @@ import {
   Eye,
   FileText,
   Lock,
+  Mail,
   Plus,
   RotateCcw,
   Save,
@@ -37,7 +38,9 @@ import {
 import Link from 'next/link';
 import * as React from 'react';
 import { PageHelp } from '@/components/page-help';
+import { MomEmailHistory, SendMomDialog } from './send-mom';
 import { useMeeting, useMom, useMomMutations, useMomPreview, momPdfUrl } from '@/lib/meeting-center';
+import type { MomEmailRow } from '@dealflow/types';
 import { useT } from '@/lib/i18n';
 import { formatDayIn } from '@/lib/zoned-time';
 import { KindLabel, StatusBadge, timeRange, useMeetingZone } from './parts';
@@ -60,6 +63,7 @@ export function MomEditor({ meetingId }: { meetingId: string }) {
   const [dirty, setDirty] = React.useState(false);
   const [notice, setNotice] = React.useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(null);
   const [preview, setPreview] = React.useState<'client' | 'internal' | null>(null);
+  const [sending, setSending] = React.useState<{ email: MomEmailRow | null } | null>(null);
   const [useAi, setUseAi] = React.useState(false);
 
   React.useEffect(() => {
@@ -186,9 +190,14 @@ export function MomEditor({ meetingId }: { meetingId: string }) {
             </Button>
             {mom.data.canEdit &&
               (final ? (
-                <Button variant="outline" className="border-white/40 bg-white/10 text-white hover:bg-white/20" disabled={mut.reopen.isPending} onClick={reopen}>
-                  <RotateCcw className="size-4" aria-hidden /> {t('Reopen to edit')}
-                </Button>
+                <>
+                  <Button variant="outline" className="border-white/40 bg-white/10 text-white hover:bg-white/20" disabled={mut.reopen.isPending} onClick={reopen}>
+                    <RotateCcw className="size-4" aria-hidden /> {t('Reopen to edit')}
+                  </Button>
+                  <Button className="bg-white text-indigo-700 hover:bg-white/90" onClick={() => setSending({ email: null })}>
+                    <Mail className="size-4" aria-hidden /> {t('Send to client')}
+                  </Button>
+                </>
               ) : (
                 <>
                   <Button variant="outline" className="border-white/40 bg-white/10 text-white hover:bg-white/20" disabled={mut.save.isPending || !dirty} onClick={() => void save()}>
@@ -374,6 +383,22 @@ export function MomEditor({ meetingId }: { meetingId: string }) {
         </div>
       </div>
 
+      <MomEmailHistory meetingId={m.id} canEdit={mom.data.canEdit} onEdit={(email) => setSending({ email })} />
+
+      {sending && (
+        <SendMomDialog
+          meetingId={m.id}
+          email={sending.email}
+          onClose={() => setSending(null)}
+          onResult={(row) =>
+            setNotice(
+              row.status === 'SENT'
+                ? { tone: row.rejected.length ? 'warn' : 'ok', text: [t('Sent to {to}. The mail server accepted it.', { to: row.accepted.join(', ') }), row.rejected.length ? t('Refused by the mail server: {list}', { list: row.rejected.join(', ') }) : ''].filter(Boolean).join(' ') }
+                : { tone: 'ok', text: t('Email saved as a draft.') },
+            )
+          }
+        />
+      )}
       {preview && <PreviewDialog meetingId={m.id} version={preview} onVersion={setPreview} onClose={() => setPreview(null)} dirty={dirty} />}
     </div>
   );

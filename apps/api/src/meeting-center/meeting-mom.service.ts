@@ -65,7 +65,7 @@ export class MeetingMomService {
   ) {}
 
   /** The meeting (visible to the caller) and whether they may edit it. */
-  private async meetingOf(auth: AuthContext, meetingId: string) {
+  async meetingOf(auth: AuthContext, meetingId: string) {
     return this.prisma.run(auth, async (tx) => {
       const v = await visibility(tx, auth);
       const m = await tx.clientMeeting.findFirst({ where: { tenantId: auth.tenantId, id: meetingId, AND: [meetingScope(v)] } });

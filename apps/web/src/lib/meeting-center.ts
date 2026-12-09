@@ -15,6 +15,9 @@ import type {
   MeetingSyncLogRow,
   MeetingSyncResult,
   MomContentInput,
+  MomEmailDefaults,
+  MomEmailInput,
+  MomEmailRow,
   MomOrganiseResult,
   MomRow,
   MeetingUpdateInput,
@@ -149,5 +152,32 @@ export function useMomMutations(meetingId: string) {
     organise: useMutation({ mutationFn: (body: { notes: string; useAi: boolean }) => api<MomOrganiseResult>(`${B}/${meetingId}/mom/organise`, { method: 'POST', json: body }) }),
     final: useMutation({ mutationFn: () => api<MomRow>(`${B}/${meetingId}/mom/final`, { method: 'POST', json: {} }), onSuccess: done }),
     reopen: useMutation({ mutationFn: () => api<MomRow>(`${B}/${meetingId}/mom/reopen`, { method: 'POST', json: {} }), onSuccess: done }),
+  };
+}
+
+// ───────────── Sending the MOM to the client ─────────────
+
+export function useMomEmailDefaults(meetingId: string, enabled: boolean) {
+  return useQuery({ queryKey: ['meeting-center', 'mom-email-defaults', meetingId], queryFn: () => api<MomEmailDefaults>(`${B}/${meetingId}/mom/email-defaults`), enabled });
+}
+
+export function useMomEmails(meetingId: string) {
+  return useQuery({ queryKey: ['meeting-center', 'mom-emails', meetingId], queryFn: () => api<MomEmailRow[]>(`${B}/${meetingId}/mom/emails`) });
+}
+
+export function useMomEmailMutations(meetingId: string) {
+  const qc = useQueryClient();
+  const done = async () => {
+    await qc.invalidateQueries({ queryKey: ['meeting-center', 'mom-emails', meetingId] });
+    await qc.invalidateQueries({ queryKey: ['meeting-center', 'detail', meetingId] });
+  };
+  return {
+    save: useMutation({
+      mutationFn: ({ id, ...body }: MomEmailInput & { id?: string }) =>
+        id ? api<MomEmailRow>(`${B}/${meetingId}/mom/emails/${id}`, { method: 'PUT', json: body }) : api<MomEmailRow>(`${B}/${meetingId}/mom/emails`, { method: 'POST', json: body }),
+      onSettled: done,
+    }),
+    send: useMutation({ mutationFn: (id: string) => api<MomEmailRow>(`${B}/${meetingId}/mom/emails/${id}/send`, { method: 'POST', json: {} }), onSettled: done }),
+    remove: useMutation({ mutationFn: (id: string) => api<void>(`${B}/${meetingId}/mom/emails/${id}`, { method: 'DELETE' }), onSettled: done }),
   };
 }

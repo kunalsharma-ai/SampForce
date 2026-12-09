@@ -377,3 +377,108 @@ export function quotedFrom(notes: string, piece: string): boolean {
   const p = words(piece);
   return !!p && words(notes).includes(p);
 }
+
+// ───────────── Sending the MOM to the client (ADR 0146, part 4) ─────────────
+
+/** DRAFT: saved, not sent. SENDING: handed to the SMTP server, no answer yet. SENT: the server accepted it. FAILED: it refused or could not be reached. */
+export const MOM_EMAIL_STATUSES = ['DRAFT', 'SENDING', 'SENT', 'FAILED'] as const;
+export type MomEmailStatus = (typeof MOM_EMAIL_STATUSES)[number];
+export const MOM_EMAIL_STATUS_LABELS: Record<MomEmailStatus, string> = { DRAFT: 'Draft', SENDING: 'Sending', SENT: 'Sent', FAILED: 'Failed' };
+
+const emailAddress = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(320)
+  .refine((v) => /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(v), 'Enter valid email addresses');
+const addressList = (max: number) =>
+  z
+    .array(emailAddress)
+    .max(max, 'At most 50 addresses in each field')
+    .default([])
+    .transform((list) => [...new Set(list)]);
+
+export const momEmailSchema = z
+  .object({
+    accountId: z.string().uuid('Choose the email account to send from'),
+    to: addressList(50).refine((l) => l.length > 0, 'Add at least one recipient'),
+    cc: addressList(50),
+    bcc: addressList(50),
+    subject: z.string().trim().min(1, 'Enter a subject').max(300),
+    message: z.string().max(10_000).default(''),
+    attachPdf: z.boolean().default(true),
+    /** false keeps it as a draft. */
+    send: z.boolean().default(false),
+  })
+  .strict();
+export type MomEmailInput = z.input<typeof momEmailSchema>;
+
+export interface MomEmailRow {
+  id: string;
+  status: MomEmailStatus;
+  account: { id: string; name: string; address: string } | null;
+  from: string | null;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  message: string;
+  attachPdf: boolean;
+  /** Addresses the SMTP server accepted and refused (only after sending). */
+  accepted: string[];
+  rejected: string[];
+  /** Why sending failed, in plain words. */
+  error: string | null;
+  /** The SMTP server's own answer, e.g. "250 2.0.0 OK queued". */
+  serverResponse: string | null;
+  /** Version of the MOM that was sent. */
+  momVersion: number | null;
+  sentAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: { id: string; name: string } | null;
+  canSend: boolean;
+}
+
+export interface MomEmailAccountOption {
+  id: string;
+  name: string;
+  address: string;
+  displayName: string | null;
+  isDefault: boolean;
+  health: string;
+}
+
+export interface MomEmailDefaults {
+  /** Accounts the caller holds the "send" permission on (Communication Settings). */
+  accounts: MomEmailAccountOption[];
+  to: string[];
+  cc: string[];
+  subject: string;
+  message: string;
+  momStatus: MomStatus;
+  /** Why sending is not possible now (no account, MOM not final), or null. */
+  blocked: string | null;
+}
+
+/** "Minutes of Meeting | Acme Ltd | 9 December 2026" */
+export function momEmailSubject(company: string, startAt: string, timeZone: string): string {
+  const date = new Date(startAt).toLocaleDateString('en-GB', { timeZone, day: 'numeric', month: 'long', year: 'numeric' });
+  return `Minutes of Meeting | ${company} | ${date}`;
+}
+
+/** The suggested message above the minutes. The sender can change it. */
+export function momEmailMessage(o: { names: string[]; title: string; date: string; sender: string; organisation: string; attachPdf: boolean }): string {
+  const greeting = o.names.length === 1 ? `Dear ${o.names[0]},` : o.names.length > 1 && o.names.length <= 3 ? `Dear ${o.names.slice(0, -1).join(', ')} and ${o.names.at(-1)},` : 'Dear all,';
+  return [
+    greeting,
+    '',
+    `Thank you for your time in our meeting "${o.title}" on ${o.date}. Please find the minutes of meeting below${o.attachPdf ? ', also attached as a PDF' : ''}.`,
+    '',
+    'Kindly review the discussion points, decisions and action items, and let us know if anything needs to be corrected or added.',
+    '',
+    'Best regards,',
+    o.sender,
+    o.organisation,
+  ].join('\n');
+}

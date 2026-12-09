@@ -10,6 +10,7 @@ import {
   MOM_SIDE_LABELS,
   type MeetingDetail,
   type MomContent,
+  type MomSection,
   type MomStatus,
 } from '@dealflow/types';
 import { hasArabic, PdfText } from '../commercial/pdf-text';
@@ -150,6 +151,56 @@ export function momHtml(d: MomDocument): string {
   if (d.preparedBy) out.push(`<p style="color:#64748b;font-size:12px;margin-top:20px">Prepared by ${esc(d.preparedBy)}, ${esc(d.organisation)}</p>`);
   out.push('</div>');
   return out.join('');
+}
+
+/** The email to the client: the sender's message, then the client version of the minutes (never the internal one). */
+export function momEmailHtml(d: MomDocument, message: string, openPixel: string | null): string {
+  if (d.version !== 'client') throw new Error('Only the client version of a MOM is emailed');
+  const intro = message.trim() ? `<div style="font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;font-size:14px;line-height:1.5;max-width:760px;margin-bottom:20px">${para(message.trim())}</div>` : '';
+  const pixel = openPixel ? `<img src="${esc(openPixel)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">` : '';
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;background:#ffffff">${intro}${momHtml(d)}${pixel}</body></html>`;
+}
+
+/** Plain-text version of the email, for mail apps that do not show HTML. */
+export function momText(d: MomDocument, message: string): string {
+  if (d.version !== 'client') throw new Error('Only the client version of a MOM is emailed');
+  const c = d.content;
+  const out: string[] = [];
+  if (message.trim()) out.push(message.trim(), '', '────────────────────────', '');
+  out.push(`MINUTES OF MEETING: ${d.meeting.title}`, '');
+  const head = (n: number, s: MomSection) => out.push('', `${n}. ${MOM_SECTION_LABELS[s].toUpperCase()}`);
+  const lines = (items: string[]) => (items.length ? items.forEach((i) => out.push(`- ${i}`)) : out.push('None recorded.'));
+  head(1, 'overview');
+  overviewRows(d).forEach(([k, v]) => out.push(`${k}: ${v}`));
+  head(2, 'participants');
+  lines(participantRows(d).map((r) => r.filter(Boolean).join(', ')));
+  head(3, 'objective');
+  out.push(has(c.objective) ? c.objective : 'None recorded.');
+  head(4, 'discussion');
+  if (!c.discussion.length) out.push('None recorded.');
+  c.discussion.forEach((p, i) => {
+    out.push(`${i + 1}. ${p.topic || 'Discussion'}`);
+    if (has(p.detail)) out.push(p.detail);
+    if (has(p.clientFeedback)) out.push(`Client feedback: ${p.clientFeedback}`);
+    if (has(p.requirements)) out.push(`Business requirements: ${p.requirements}`);
+    if (has(p.observations)) out.push(`Observations: ${p.observations}`);
+  });
+  head(5, 'requirements');
+  lines(requirementRows(c).map(([k, v]) => `${k}: ${v}`));
+  head(6, 'decisions');
+  lines(c.decisions);
+  head(7, 'actions');
+  lines(actionRows(c).map(([item, who, when, status]) => `${item} (${[who, when, status].filter((x) => x && x !== '—').join(', ')})`));
+  head(8, 'questions');
+  lines(c.questions);
+  head(9, 'nextSteps');
+  lines(c.nextSteps);
+  head(10, 'nextMeeting');
+  lines(nextMeetingRows(c).map(([k, v]) => `${k}: ${v}`));
+  head(11, 'closing');
+  out.push(has(c.closing) ? c.closing : 'None recorded.');
+  if (d.preparedBy) out.push('', `Prepared by ${d.preparedBy}, ${d.organisation}`);
+  return out.join('\n');
 }
 
 // ─────────────────────────── PDF ───────────────────────────
