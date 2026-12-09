@@ -1,18 +1,20 @@
 'use client';
 
 import {
-  COMPANY_TYPES,
+  applyEmailPattern,
   companyLeadSchema,
   type CustomFieldDef,
   type EnrichField,
   LEAD_FORM_STEPS,
+  LEGACY_LEAD_STEP,
   type LeadDraftRow,
   type LeadFormStep,
+  normaliseEmailPattern,
   PORTAL_DOCUMENT_MAX_BYTES,
   PORTAL_DOCUMENT_TYPES,
 } from '@dealflow/types';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Field, Input, Skeleton } from '@dealflow/ui';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, FileText, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, ExternalLink, FileText, Keyboard, Pencil, Plus, Save, Sparkles, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
@@ -39,16 +41,21 @@ import { CustomFieldInput, fieldDefault, fieldLogic, fieldPayloadValue, useField
 import { Select, Textarea } from '@/components/crm/select';
 import { CountryFlag, StatusChip } from '@/components/crm/status-chip';
 import { formatBytes, UploadZone } from '@/components/forms/upload-zone';
+import { Combobox, type ComboOption } from '@/components/forms/combobox';
+import { NumberStepper } from '@/components/forms/inputs';
+import { MasterMultiPicker, MasterSelect, useEmailPatterns } from '@/components/master-data/master-pickers';
+import { PatternPreview } from '@/components/master-data/value-dialog';
+import { useMasterMutations } from '@/lib/master-data';
 import { DuplicateNotice, useDuplicateCheck } from '@/components/crm/duplicate-notice';
 import { InfoTip } from '@/components/info-tip';
 import { ApiError } from '@/lib/api';
-import { useCrmStatuses, useDepartments } from '@/lib/company-crm';
+import { useCrmStatuses, useDepartments, useStatusMutations } from '@/lib/company-crm';
 import { personLabel, uploadCompanyFile, useCreateCompanyLead, useLeadDrafts, useLeadDraft, useRemoveLeadDraft, useSaveLeadDraft } from '@/lib/company-leads';
 import { useMembers } from '@/lib/crm';
 import { relativeTime } from '@/lib/format';
 import { useTeams } from '@/lib/gamification';
 import { type MessageKey, useT } from '@/lib/i18n';
-import { useSession } from '@/lib/session';
+import { useCan, useSession } from '@/lib/session';
 import { AutofillFinder } from './autofill-finder';
 import { employeeFromPerson } from '@/components/crm/found-people';
 
@@ -57,9 +64,8 @@ const STEP_LABELS = {
   location: 'Company location',
   business: 'Business details',
   employees: 'Employees / POCs',
-  ownership: 'Company ownership & POC assignment',
-  status: 'Company status',
-  remarks: 'Remarks & attachments',
+  ownership: 'Ownership & status',
+  extra: 'Email pattern & more',
   review: 'Review & save',
 } as const satisfies Record<LeadFormStep, MessageKey>;
 
@@ -70,8 +76,9 @@ const FIELD_STEP: Record<string, LeadFormStep> = {
   name: 'company', websites: 'company', linkedinUrls: 'company', emails: 'company', phones: 'company', overview: 'company', website: 'company', linkedinUrl: 'company', primaryEmail: 'company', primaryPhone: 'company',
   country: 'location', state: 'location', city: 'location', address: 'location', postalCode: 'location', timezone: 'location', headquarters: 'location',
   foundedYear: 'business', branchCount: 'business', industry: 'business', companySize: 'business', companyType: 'business', specialties: 'business', businessCategory: 'business',
-  ownerId: 'ownership', managerId: 'ownership', pocUserId: 'ownership', departmentId: 'ownership', teamId: 'ownership',
-  statusId: 'status', notes: 'remarks', customFields: 'remarks',
+  industries: 'business', businessCategories: 'business',
+  ownerId: 'ownership', managerId: 'ownership', pocUserId: 'ownership', departmentId: 'ownership', teamId: 'ownership', statusId: 'ownership',
+  emailPattern: 'extra', notes: 'extra', customFields: 'extra',
 };
 
 export interface CompanyValue {
@@ -91,10 +98,15 @@ export interface CompanyValue {
   foundedYear: string;
   branchCount: string;
   industry: string;
+  /** Every industry chosen (ADR 0128); `industry` mirrors the first, which older screens and auto-fill read. */
+  industries: string[];
   companySize: string;
   companyType: string;
   specialties: string;
   businessCategory: string;
+  businessCategories: string[];
+  /** The address pattern the company's people use, such as {first}.{last}. */
+  emailPattern: string;
   ownerId: string;
   managerId: string;
   pocUserId: string;
@@ -106,7 +118,13 @@ export interface CompanyValue {
   customFields: Record<string, unknown>;
 }
 
+/** How the person fills the form: Find details from the website (auto-fill, unchanged), or every field by hand. */
+type EntryMode = 'auto' | 'manual';
+
 interface LeadForm {
+  /** 2 for drafts saved by the seven-step form. */
+  v?: 2;
+  mode?: EntryMode;
   company: CompanyValue;
   branches: BranchValue[];
   employees: EmployeeValue[];
@@ -118,18 +136,26 @@ const one = (): PointValue[] => [{ value: '', primary: true }];
 const emptyForm = (): LeadForm => ({
   company: {
     name: '', websites: one(), linkedinUrls: one(), emails: one(), phones: one(), overview: '', country: '', state: '', city: '', address: '', postalCode: '', timezone: '', headquarters: '',
-    foundedYear: '', branchCount: '', industry: '', companySize: '', companyType: '', specialties: '', businessCategory: '', ownerId: '', managerId: '', pocUserId: '', departmentId: '', teamId: '', statusId: '', notes: '', customFields: {},
+    foundedYear: '', branchCount: '', industry: '', industries: [], companySize: '', companyType: '', specialties: '', businessCategory: '', businessCategories: [], emailPattern: '', ownerId: '', managerId: '', pocUserId: '', departmentId: '', teamId: '', statusId: '', notes: '', customFields: {},
   },
   branches: [],
   employees: [],
+  v: 2,
+  mode: 'auto',
 });
 
 /** A draft saved by an older form keeps working: missing parts take their empty values. */
 function fromDraft(d: LeadDraftRow): LeadForm {
   const base = emptyForm();
   const data = d.data as Partial<LeadForm>;
+  const company = { ...base.company, ...(data.company ?? {}) };
+  // Drafts from before many industries / categories: the single value becomes the list.
+  if (!company.industries.length && company.industry) company.industries = [company.industry];
+  if (!company.businessCategories.length && company.businessCategory) company.businessCategories = [company.businessCategory];
   return {
-    company: { ...base.company, ...(data.company ?? {}) },
+    v: 2,
+    mode: data.mode ?? 'auto',
+    company,
     branches: (data.branches ?? []).map((b) => ({ ...emptyBranch(), ...b })),
     employees: (data.employees ?? []).map((e) => ({ ...emptyEmployee(), ...e })),
     autofillSkip: data.autofillSkip ?? [],
@@ -137,6 +163,23 @@ function fromDraft(d: LeadDraftRow): LeadForm {
 }
 
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
+
+/** The step a draft was left on, in the seven-step form. */
+export function draftStep(d: Pick<LeadDraftRow, 'step' | 'data'>): number {
+  const step = (d.data as { v?: number }).v === 2 ? d.step : (LEGACY_LEAD_STEP[d.step] ?? 0);
+  return Math.min(Math.max(step, 0), LEAD_FORM_STEPS.length - 1);
+}
+
+/** The company's own domain, from its main website: where pattern-made addresses go. */
+export function companyDomain(c: Pick<CompanyValue, 'websites'>): string | null {
+  const site = filledPoints(c.websites)[0]?.value;
+  if (!site) return null;
+  try {
+    return new URL(/^https?:\/\//i.test(site) ? site : `https://${site}`).hostname.replace(/^www\./, '') || null;
+  } catch {
+    return null;
+  }
+}
 
 function payload(form: LeadForm, draftId: string | null, fields: CustomFieldDef[]) {
   const c = form.company;
@@ -167,11 +210,14 @@ function payload(form: LeadForm, draftId: string | null, fields: CustomFieldDef[
       headquarters: c.headquarters,
       foundedYear: num(c.foundedYear),
       branchCount: num(c.branchCount),
-      industry: c.industry,
+      industry: c.industries[0] ?? '',
+      industries: c.industries,
       companySize: c.companySize,
       companyType: c.companyType,
       specialties: c.specialties,
-      businessCategory: c.businessCategory,
+      businessCategory: c.businessCategories[0] ?? '',
+      businessCategories: c.businessCategories,
+      emailPattern: normaliseEmailPattern(c.emailPattern) ?? (c.emailPattern.trim() || null),
       ownerId: c.ownerId || null,
       // Left out when empty, so the API fills in the owner's reporting manager.
       ...(c.managerId ? { managerId: c.managerId } : {}),
@@ -231,7 +277,7 @@ export function LeadWizard() {
   React.useEffect(() => {
     if (draft.data && !loaded) {
       setForm(fromDraft(draft.data));
-      setStep(draft.data.step);
+      setStep(draftStep(draft.data));
       setDraftId(draft.data.id);
       setLoaded(true);
     }
@@ -244,6 +290,16 @@ export function LeadWizard() {
     requestAnimationFrame(() => headingRef.current?.focus());
   };
   const setCompany = (patch: Partial<CompanyValue>) => setForm((f) => ({ ...f, company: { ...f.company, ...patch } }));
+  /** Find details fills the single industry and category; the lists take them as their first value. */
+  const applyFound = (patch: Partial<CompanyValue>) =>
+    setForm((f) => {
+      const next = { ...f.company, ...patch };
+      const lead = (list: string[], v: string | undefined) => (v && !list.some((x) => x.toLowerCase() === v.toLowerCase()) ? [v, ...list] : list);
+      next.industries = lead(next.industries, patch.industry);
+      next.businessCategories = lead(next.businessCategories, patch.businessCategory);
+      return { ...f, company: next };
+    });
+  const mode: EntryMode = form.mode ?? 'auto';
 
   const validate = (): Errors => {
     const parsed = companyLeadSchema.safeParse(payload(form, draftId, customDefs.data ?? []));
@@ -270,7 +326,7 @@ export function LeadWizard() {
   const onSaveDraft = async () => {
     setFormError(null);
     try {
-      const d = await saveDraft.mutateAsync({ id: draftId, input: { step, data: form as unknown as Record<string, unknown> } });
+      const d = await saveDraft.mutateAsync({ id: draftId, input: { step, data: { ...form, v: 2 } as unknown as Record<string, unknown> } });
       if (!draftId) {
         setDraftId(d.id);
         router.replace(`/app/companies/new?draft=${d.id}`, { scroll: false });
@@ -352,6 +408,7 @@ export function LeadWizard() {
           <CardContent className="space-y-6">
             {current === 'company' && (
               <div className="grid gap-4 sm:grid-cols-2">
+                <EntryModeChoice value={mode} onChange={(m) => setForm((f) => ({ ...f, mode: m }))} />
                 <div className="sm:col-span-2">
                   <Field id="lead-name" label={t('Company name *')} error={ce.name}>
                     <Input autoComplete="organization" value={c.name} onChange={(e) => setCompany({ name: e.target.value })} />
@@ -361,20 +418,22 @@ export function LeadWizard() {
                 <div className="sm:col-span-2">
                   <PointsEditor id="lead-websites" label={t('Official website URL')} kind="url" values={c.websites} onChange={(websites) => setCompany({ websites })} errors={pointErrors(ce, 'websites')} addLabel={t('Add website')} />
                 </div>
-                <AutofillFinder
-                  company={c}
-                  onApply={setCompany}
-                  skip={form.autofillSkip ?? []}
-                  onSkip={(autofillSkip) => setForm((f) => ({ ...f, autofillSkip }))}
-                  employeeNames={form.employees.map((e) => `${e.firstName} ${e.lastName}`.trim()).filter(Boolean)}
-                  onAddPeople={(people) =>
-                    setForm((f) => ({
-                      ...f,
-                      // A blank employee row left from the form's start is replaced, not kept above the found people.
-                      employees: [...f.employees.filter((e) => e.firstName.trim() || e.lastName.trim() || e.emails.some((p) => p.value.trim())), ...people.map((p) => employeeFromPerson(p))],
-                    }))
-                  }
-                />
+                {mode === 'auto' && (
+                  <AutofillFinder
+                    company={c}
+                    onApply={applyFound}
+                    skip={form.autofillSkip ?? []}
+                    onSkip={(autofillSkip) => setForm((f) => ({ ...f, autofillSkip }))}
+                    employeeNames={form.employees.map((e) => `${e.firstName} ${e.lastName}`.trim()).filter(Boolean)}
+                    onAddPeople={(people) =>
+                      setForm((f) => ({
+                        ...f,
+                        // A blank employee row left from the form's start is replaced, not kept above the found people.
+                        employees: [...f.employees.filter((e) => e.firstName.trim() || e.lastName.trim() || e.emails.some((p) => p.value.trim())), ...people.map((p) => employeeFromPerson(p))],
+                      }))
+                    }
+                  />
+                )}
                 <div className="sm:col-span-2">
                   <PointsEditor id="lead-linkedin" label={t('Company LinkedIn URL')} kind="url" values={c.linkedinUrls} onChange={(linkedinUrls) => setCompany({ linkedinUrls })} errors={pointErrors(ce, 'linkedinUrls')} addLabel={t('Add LinkedIn page')} />
                 </div>
@@ -404,37 +463,33 @@ export function LeadWizard() {
             {current === 'business' && (
               <div className="space-y-6">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field id="lead-industry" label={t('Industry')} error={ce.industry}>
-                    <Input value={c.industry} onChange={(e) => setCompany({ industry: e.target.value })} />
-                  </Field>
-                  <Field id="lead-businessCategory" label={t('Business category')} error={ce.businessCategory}>
-                    <Input value={c.businessCategory} onChange={(e) => setCompany({ businessCategory: e.target.value })} />
+                  <div className="sm:col-span-2">
+                    <Field id="lead-industries" label={t('Industries')} error={ce.industries ?? ce.industry} hint={t('Choose one or more. The first is the main industry.')}>
+                      <MasterMultiPicker kind="INDUSTRY" itemLabel="industry" value={c.industries} onChange={(industries) => setCompany({ industries, industry: industries[0] ?? '' })} placeholder={t('Search industries')} />
+                    </Field>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Field id="lead-businessCategories" label={t('Business categories')} error={ce.businessCategories ?? ce.businessCategory} hint={t('Choose one or more. The first is the main category.')}>
+                      <MasterMultiPicker
+                        kind="BUSINESS_CATEGORY"
+                        itemLabel="business category"
+                        value={c.businessCategories}
+                        onChange={(businessCategories) => setCompany({ businessCategories, businessCategory: businessCategories[0] ?? '' })}
+                        placeholder={t('Search business categories')}
+                      />
+                    </Field>
+                  </div>
+                  <Field id="lead-companyType" label={t('Company type')} error={ce.companyType}>
+                    <MasterSelect kind="COMPANY_TYPE" value={c.companyType} onChange={(companyType) => setCompany({ companyType })} />
                   </Field>
                   <Field id="lead-companySize" label={t('Company size')} error={ce.companySize}>
-                    <Select value={c.companySize} onChange={(e) => setCompany({ companySize: e.target.value })}>
-                      <option value="">{t('Not known')}</option>
-                      {COMPANY_SIZES.map((s) => (
-                        <option key={s} value={s}>
-                          {t('{range} employees', { range: s })}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field id="lead-companyType" label={t('Company type')} error={ce.companyType}>
-                    <Select value={c.companyType} onChange={(e) => setCompany({ companyType: e.target.value })}>
-                      <option value="">{t('Not known')}</option>
-                      {COMPANY_TYPES.map((s) => (
-                        <option key={s} value={s}>
-                          {t.maybe(s)}
-                        </option>
-                      ))}
-                    </Select>
+                    <MasterSelect kind="COMPANY_SIZE" value={c.companySize} onChange={(companySize) => setCompany({ companySize })} />
                   </Field>
                   <Field id="lead-foundedYear" label={t('Founded year')} error={ce.foundedYear}>
-                    <Input inputMode="numeric" value={c.foundedYear} onChange={(e) => setCompany({ foundedYear: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
+                    <YearPicker value={c.foundedYear} onChange={(foundedYear) => setCompany({ foundedYear })} />
                   </Field>
                   <Field id="lead-branchCount" label={t('Number of branches')} error={ce.branchCount} hint={form.branches.length ? t('Counted from the branches below when left empty.') : undefined}>
-                    <Input inputMode="numeric" value={c.branchCount} onChange={(e) => setCompany({ branchCount: e.target.value.replace(/\D/g, '').slice(0, 6) })} />
+                    <NumberStepper label={t('Number of branches')} min={0} max={100000} value={c.branchCount} onChange={(branchCount) => setCompany({ branchCount })} />
                   </Field>
                   <div className="sm:col-span-2">
                     <Field id="lead-specialties" label={t('Company specialties')} error={ce.specialties}>
@@ -503,60 +558,77 @@ export function LeadWizard() {
               </section>
             )}
 
-            {current === 'ownership' && <OwnershipStep value={c} onChange={setCompany} errors={ce} />}
-
-            {current === 'status' && (
-              <div className="max-w-md space-y-3">
-                <Field id="lead-statusId" label={t('Company status')} error={ce.statusId}>
-                  <StatusSelect kind="COMPANY" value={c.statusId} onChange={(statusId) => setCompany({ statusId })} />
-                </Field>
-                <StatusPreview id={c.statusId} />
+            {current === 'ownership' && (
+              <div className="space-y-6">
+                <OwnershipStep value={c} onChange={setCompany} errors={ce} />
+                <div className="space-y-3 border-t border-border pt-6">
+                  <h3 id="lead-status-heading" className="text-base font-semibold">
+                    {t('Company status')}
+                  </h3>
+                  <div className="max-w-md space-y-3">
+                    <Field id="lead-statusId" label={t('Company status')} error={ce.statusId}>
+                      <StatusSelect kind="COMPANY" value={c.statusId} onChange={(statusId) => setCompany({ statusId })} />
+                    </Field>
+                    <StatusPreview id={c.statusId} />
+                    <AddStatus onAdded={(statusId) => setCompany({ statusId })} />
+                  </div>
+                </div>
               </div>
             )}
 
-            {current === 'remarks' && (
-              <div className="space-y-4">
-                <Field id="lead-notes" label={t('Remarks')} error={ce.notes}>
-                  <Textarea rows={5} value={c.notes} onChange={(e) => setCompany({ notes: e.target.value })} />
-                </Field>
-                {companyFields.length > 0 && (
-                  <fieldset className="space-y-4">
-                    <legend className="mb-2 text-sm font-semibold">{t('Custom fields')}</legend>
-                    {companyFields.filter(cfLogic.shows).map((d) => (
-                      <CustomFieldInput
-                        key={d.key}
-                        def={d}
-                        entity="COMPANY"
-                        id={`lead-cf-${d.key}`}
-                        value={cfLogic.valueOf(d, c.customFields[d.key] ?? fieldDefault(d))}
-                        onChange={(v) => setCompany({ customFields: { ...c.customFields, [d.key]: v } })}
-                        error={ce[`customFields.${d.key}`]}
-                      />
-                    ))}
-                  </fieldset>
-                )}
-                <div className="space-y-2">
-                  <UploadZone
-                    label={t('Attachments')}
-                    accept={[...PORTAL_DOCUMENT_TYPES]}
-                    maxBytes={PORTAL_DOCUMENT_MAX_BYTES}
-                    onFile={(f) => setFiles((list) => [...list.filter((x) => x.name !== f.name), f])}
-                    hint={t('PDF, image, text, CSV, Word, Excel or PowerPoint, up to 10 MB each. Uploaded when you save the company; drafts keep the text only.')}
-                  />
-                  {files.length > 0 && (
-                    <ul className="divide-y divide-border rounded-md border border-border" aria-label={t('Attachments')}>
-                      {files.map((f) => (
-                        <li key={f.name} className="flex items-center gap-2 px-3 py-2 text-sm">
-                          <FileText aria-hidden className="size-4 text-muted-foreground" />
-                          <span className="min-w-0 flex-1 truncate">{f.name}</span>
-                          <span className="text-muted-foreground">{formatBytes(f.size)}</span>
-                          <Button type="button" variant="ghost" size="sm" onClick={() => setFiles((list) => list.filter((x) => x !== f))} aria-label={t('Remove {value}', { value: f.name })}>
-                            <X aria-hidden />
-                          </Button>
-                        </li>
+            {current === 'extra' && (
+              <div className="space-y-6">
+                <EmailPatternSection
+                  value={c.emailPattern}
+                  onChange={(emailPattern) => setCompany({ emailPattern })}
+                  domain={companyDomain(c)}
+                  error={ce.emailPattern}
+                  employees={form.employees}
+                  onFillEmployees={(employees) => setForm((f) => ({ ...f, employees }))}
+                />
+                <div className="space-y-4 border-t border-border pt-6">
+                  <Field id="lead-notes" label={t('Remarks')} error={ce.notes}>
+                    <Textarea rows={5} value={c.notes} onChange={(e) => setCompany({ notes: e.target.value })} />
+                  </Field>
+                  {companyFields.length > 0 && (
+                    <fieldset className="space-y-4">
+                      <legend className="mb-2 text-sm font-semibold">{t('Custom fields')}</legend>
+                      {companyFields.filter(cfLogic.shows).map((d) => (
+                        <CustomFieldInput
+                          key={d.key}
+                          def={d}
+                          entity="COMPANY"
+                          id={`lead-cf-${d.key}`}
+                          value={cfLogic.valueOf(d, c.customFields[d.key] ?? fieldDefault(d))}
+                          onChange={(v) => setCompany({ customFields: { ...c.customFields, [d.key]: v } })}
+                          error={ce[`customFields.${d.key}`]}
+                        />
                       ))}
-                    </ul>
+                    </fieldset>
                   )}
+                  <div className="space-y-2">
+                    <UploadZone
+                      label={t('Attachments')}
+                      accept={[...PORTAL_DOCUMENT_TYPES]}
+                      maxBytes={PORTAL_DOCUMENT_MAX_BYTES}
+                      onFile={(f) => setFiles((list) => [...list.filter((x) => x.name !== f.name), f])}
+                      hint={t('PDF, image, text, CSV, Word, Excel or PowerPoint, up to 10 MB each. Uploaded when you save the company; drafts keep the text only.')}
+                    />
+                    {files.length > 0 && (
+                      <ul className="divide-y divide-border rounded-md border border-border" aria-label={t('Attachments')}>
+                        {files.map((f) => (
+                          <li key={f.name} className="flex items-center gap-2 px-3 py-2 text-sm">
+                            <FileText aria-hidden className="size-4 text-muted-foreground" />
+                            <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                            <span className="text-muted-foreground">{formatBytes(f.size)}</span>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setFiles((list) => list.filter((x) => x !== f))} aria-label={t('Remove {value}', { value: f.name })}>
+                              <X aria-hidden />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -614,6 +686,7 @@ function OwnershipStep({ value, onChange, errors }: { value: CompanyValue; onCha
   const reportsTo = members.data?.find((m) => m.userId === ownerId)?.reportingManager ?? null;
   const departments = useDepartments();
   const teams = useTeams();
+  const canInvite = useCan('members:manage');
   return (
     <div className="space-y-6">
       <dl className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2">
@@ -630,6 +703,14 @@ function OwnershipStep({ value, onChange, errors }: { value: CompanyValue; onCha
         <Field id="lead-ownerId" label={t('Company owner')} error={errors.ownerId} hint={t('You can give companies to yourself and to people who report to you.')}>
           <PersonSelect assignableOnly value={ownerId} onChange={(id) => onChange({ ownerId: id })} />
         </Field>
+        {canInvite && (
+          <p className="text-sm sm:col-span-2">
+            <a href="/app/team" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline">
+              <Plus aria-hidden className="size-4" /> {t('Someone not listed? Invite them to the workspace')} <ExternalLink aria-hidden className="size-3.5" />
+            </a>
+            <span className="ms-1 text-muted-foreground">{t('Opens in a new tab. Save a draft first; once they join, pick them here.')}</span>
+          </p>
+        )}
         <div>
           <p className="text-sm font-medium">{t('Company owner designation')}</p>
           <p className="mt-2 text-sm text-muted-foreground">{owner?.designation ?? t('No designation set')}</p>
@@ -740,9 +821,9 @@ function Review({ form, files, errors, onEdit }: { form: LeadForm; files: File[]
         ['Headquarters', c.headquarters],
       ])}
       {section('business', [
-        ['Industry', c.industry],
-        ['Business category', c.businessCategory],
-        ['Company size', c.companySize && t('{range} employees', { range: c.companySize })],
+        ['Industries', c.industries.join(', ')],
+        ['Business categories', c.businessCategories.join(', ')],
+        ['Company size', c.companySize && (/[a-z]/i.test(c.companySize) ? c.companySize : t('{range} employees', { range: c.companySize }))],
         ['Company type', c.companyType && t.maybe(c.companyType)],
         ['Founded year', c.foundedYear],
         ['Number of branches', c.branchCount || (form.branches.length ? String(form.branches.length) : '')],
@@ -754,9 +835,10 @@ function Review({ form, files, errors, onEdit }: { form: LeadForm; files: File[]
         ['Company owner', personLabel(owner)],
         ['Assigned manager', manager ? personLabel(manager) : t('The owner’s reporting manager')],
         ['POC name', personLabel(poc)],
+        ['Company status', status && <StatusChip status={status} />],
       ])}
-      {section('status', [['Company status', status && <StatusChip status={status} />]])}
-      {section('remarks', [
+      {section('extra', [
+        ['Email pattern', c.emailPattern && <span className="font-mono">{`${c.emailPattern}@${companyDomain(c) ?? 'company.com'}`}</span>],
         ['Remarks', c.notes],
         ['Attachments', files.map((f) => f.name).join(', ')],
       ])}
@@ -782,7 +864,7 @@ function DraftPicker() {
             <li key={d.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
               <span className="font-medium">{d.title ?? t('Untitled company')}</span>
               <span className="text-muted-foreground">
-                {t('Step {n} of {total}: {name}', { n: d.step + 1, total: LEAD_FORM_STEPS.length, name: t(STEP_LABELS[LEAD_FORM_STEPS[d.step] ?? 'company']) })} · {relativeTime(d.updatedAt)}
+                {t('Step {n} of {total}: {name}', { n: draftStep(d) + 1, total: LEAD_FORM_STEPS.length, name: t(STEP_LABELS[LEAD_FORM_STEPS[draftStep(d)] ?? 'company']) })} · {relativeTime(d.updatedAt)}
               </span>
               <span className="ms-auto flex gap-1">
                 <Button asChild size="sm" variant="outline">
@@ -797,5 +879,238 @@ function DraftPicker() {
         </ul>
       </CardContent>
     </Card>
+  );
+}
+
+/** Find details from the website (the auto-fill, as it is) or every field typed by hand. Both save the same company. */
+function EntryModeChoice({ value, onChange }: { value: EntryMode; onChange: (m: EntryMode) => void }) {
+  const t = useT();
+  const options: {
+    value: EntryMode;
+    icon: React.ReactNode;
+    title: MessageKey;
+    text: MessageKey;
+  }[] = [
+    {
+      value: 'auto',
+      icon: <Sparkles aria-hidden className="size-5" />,
+      title: 'Find details automatically',
+      text: 'Enter the website, then Find details fills what it can. You check every value.',
+    },
+    {
+      value: 'manual',
+      icon: <Keyboard aria-hidden className="size-5" />,
+      title: 'Enter details manually',
+      text: 'Type every field yourself. Nothing is looked up.',
+    },
+  ];
+  return (
+    <fieldset className="sm:col-span-2">
+      <legend className="mb-2 text-sm font-medium">{t('How do you want to add this company?')}</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className={`flex cursor-pointer gap-3 rounded-lg border p-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${value === o.value ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50'}`}
+          >
+            <input type="radio" name="lead-entry-mode" value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="sr-only" />
+            <span className={value === o.value ? 'text-primary' : 'text-muted-foreground'}>{o.icon}</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold">{t(o.title)}</span>
+              <span className="block text-xs text-muted-foreground">{t(o.text)}</span>
+            </span>
+            {value === o.value && <Check aria-hidden className="ms-auto size-4 shrink-0 text-primary" />}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Years from this one back to 1800, newest first; typing narrows the list. */
+function YearPicker({ value, onChange, ...aria }: { value: string; onChange: (year: string) => void; id?: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) {
+  const t = useT();
+  const options = React.useMemo<ComboOption[]>(() => {
+    const now = new Date().getFullYear();
+    return Array.from({ length: now - 1800 + 1 }, (_, i) => String(now - i)).map((y) => ({
+      value: y,
+      label: y,
+    }));
+  }, []);
+  return <Combobox {...aria} options={options} value={value} onChange={onChange} placeholder={t('Choose a year')} />;
+}
+
+const STATUS_COLOURS = ['#2563eb', '#0d9488', '#16a34a', '#ca8a04', '#ea580c', '#dc2626', '#9333ea', '#64748b'];
+
+/** "+ Add status" for people who manage the CRM lists: saved to Settings → CRM Configuration and chosen here. */
+function AddStatus({ onAdded }: { onAdded: (id: string) => void }) {
+  const t = useT();
+  const can = useCan('crm:configure');
+  const m = useStatusMutations('COMPANY');
+  const [open, setOpen] = React.useState(false);
+  const [name, setName] = React.useState('');
+  const [color, setColor] = React.useState(STATUS_COLOURS[0]!);
+  const [error, setError] = React.useState<string | null>(null);
+  if (!can) return null;
+  if (!open)
+    return (
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+          <Plus aria-hidden /> {t('Add status')}
+        </Button>
+        <Link href="/app/settings/crm?section=company" className="text-primary underline-offset-2 hover:underline">
+          {t('Edit, reorder or turn off statuses')}
+        </Link>
+      </div>
+    );
+  const save = async () => {
+    setError(null);
+    try {
+      const row = await m.create.mutateAsync({
+        kind: 'COMPANY',
+        name: name.trim(),
+        color,
+        meaning: 'ACTIVE',
+      });
+      onAdded(row.id);
+      setOpen(false);
+      setName('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('Could not save.'));
+    }
+  };
+  return (
+    <fieldset className="space-y-3 rounded-lg border border-border p-3">
+      <legend className="px-1 text-sm font-medium">{t('New status')}</legend>
+      <Field id="lead-new-status" label={t('Status name')} error={error ?? undefined}>
+        <Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <div role="radiogroup" aria-label={t('Colour')} className="flex flex-wrap gap-2">
+        {STATUS_COLOURS.map((hex) => (
+          <button
+            key={hex}
+            type="button"
+            role="radio"
+            aria-checked={color === hex}
+            aria-label={hex}
+            onClick={() => setColor(hex)}
+            className={`size-7 rounded-full border-2 ${color === hex ? 'border-foreground' : 'border-transparent'}`}
+            style={{ backgroundColor: hex }}
+          />
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Button type="button" size="sm" onClick={save} disabled={!name.trim() || m.create.isPending}>
+          <Check aria-hidden /> {t('Add status')}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+          {t('Cancel')}
+        </Button>
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * The company's email pattern: a ready-made or saved one from Master Data, or a custom one with placeholders, shown
+ * live on sample names at the company's domain. It can fill the addresses of employees who have none; those are
+ * guesses until the Email Verifier checks them, and the form says so.
+ */
+function EmailPatternSection({
+  value,
+  onChange,
+  domain,
+  error,
+  employees,
+  onFillEmployees,
+}: {
+  value: string;
+  onChange: (pattern: string) => void;
+  domain: string | null;
+  error?: string;
+  employees: EmployeeValue[];
+  onFillEmployees: (employees: EmployeeValue[]) => void;
+}) {
+  const t = useT();
+  const patterns = useEmailPatterns();
+  const m = useMasterMutations();
+  const [custom, setCustom] = React.useState(false);
+  const [saved, setSaved] = React.useState<string | null>(null);
+  const normal = normaliseEmailPattern(value);
+  const listed = patterns.rows.find((r) => r.pattern === normal);
+  const options = React.useMemo<ComboOption[]>(
+    () =>
+      patterns.rows.map((r) => ({
+        value: r.pattern!,
+        label: `${r.pattern}@`,
+        hint: r.name,
+        keywords: r.name,
+      })),
+    [patterns.rows],
+  );
+  const at = domain ?? 'company.com';
+  const missing = employees.filter((e) => !e.emails.some((p) => p.value.trim()) && (e.firstName.trim() || e.lastName.trim()));
+  const fill = () => {
+    if (!normal || !domain) return;
+    onFillEmployees(
+      employees.map((e) => {
+        if (e.emails.some((p) => p.value.trim())) return e;
+        const local = applyEmailPattern(normal, e.firstName, e.lastName);
+        return local ? { ...e, emails: [{ value: `${local}@${domain}`, primary: true }] } : e;
+      }),
+    );
+  };
+  const saveForReuse = () => {
+    if (!normal) return;
+    m.add.mutate({ kind: 'EMAIL_PATTERN', name: normal, pattern: normal }, { onSuccess: () => setSaved(normal) });
+  };
+  return (
+    <section aria-labelledby="lead-pattern-heading" className="space-y-3">
+      <div>
+        <h3 id="lead-pattern-heading" className="text-base font-semibold">
+          {t('Email pattern')}
+        </h3>
+        <p className="text-sm text-muted-foreground">{t('How this company writes its people’s addresses. Used to suggest addresses for employees who have none.')}</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {custom ? (
+          <Field
+            id="lead-emailPattern"
+            label={t('Custom pattern')}
+            error={error}
+            hint={t('Placeholders: {list}. The part after @ is the company’s own domain.', {
+              list: '{first} {last} {middle} {f} {l} {m} {fullname}',
+            })}
+          >
+            <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="{first}.{last}" className="font-mono" />
+          </Field>
+        ) : (
+          <Field id="lead-emailPattern" label={t('Email pattern')} error={error}>
+            <Combobox options={options} value={normal ?? value} onChange={onChange} freeText placeholder={t('Search patterns')} />
+          </Field>
+        )}
+        <div className="flex flex-wrap items-end gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => setCustom((x) => !x)}>
+            {custom ? t('Choose from the list') : t('Write a custom pattern')}
+          </Button>
+          {custom && normal && (saved === normal || (!listed && patterns.canAdd)) && (
+            <Button type="button" variant="ghost" size="sm" onClick={saveForReuse} disabled={m.add.isPending || saved === normal}>
+              <Save aria-hidden /> {saved === normal ? t('Saved for reuse') : t('Save for reuse')}
+            </Button>
+          )}
+        </div>
+      </div>
+      {value.trim() && <PatternPreview pattern={value} domain={at} />}
+      {!domain && value.trim() && <p className="text-xs text-muted-foreground">{t('Add the company website on step 1 to use its domain.')}</p>}
+      {normal && domain && missing.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-border p-3 text-sm">
+          <span>{t('{count} employees have no email address.', { count: missing.length })}</span>
+          <Button type="button" size="sm" variant="outline" onClick={fill}>
+            {t('Fill them from this pattern')}
+          </Button>
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">{t('Addresses made from a pattern are guesses. They are not marked verified until the Email Verifier checks them.')}</p>
+    </section>
   );
 }

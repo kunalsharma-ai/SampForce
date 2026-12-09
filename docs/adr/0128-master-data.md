@@ -51,3 +51,20 @@ changed.
   Company; department → designation on employees; the Master Data dashboard with drill-down, saved segments and
   export.
 - The old internal `Department` / `Designation` models (a workspace's own staff) are unrelated and unchanged.
+
+## Part 3: Create New Company in seven steps
+
+- Steps: Company information, Company location, Business details, Employees / POCs, Ownership & status (status
+  moved in, with "+ Add status" for `crm:configure`), Email pattern & more (pattern, remarks, custom fields,
+  attachments), Review & save. `LEAD_FORM_STEPS` changed; drafts from the eight-step form carry no `v: 2` and their
+  step is mapped with `LEGACY_LEAD_STEP`, so old drafts open at the right place.
+- Step 1 asks "Find details automatically" (the auto-fill panel, unchanged, the default) or "Enter details manually"
+  (the panel is not shown). AutofillFinder's code is untouched; the wizard only puts a found industry / category first
+  in the new lists.
+- Companies keep several industries and business categories (`industries[]`, `businessCategories[]`); the first is
+  mirrored to `industry` / `businessCategory`, which older screens, reports and auto-fill read. Changing only the single
+  field replaces the main value and keeps the others. Rows read a company saved before as a one-item list.
+- Company type and size come from Master Data with "+ Add"; founded year is a year picker; branches a stepper (min 0).
+- `Company.emailPattern` holds the normalised pattern (`{f}{last}`); a custom one can be saved to the EMAIL_PATTERN
+  list. The step can fill addresses for employees who have none; those are not verified until the Email Verifier
+  checks them.

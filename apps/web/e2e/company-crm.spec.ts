@@ -142,7 +142,7 @@ test('a company lead is created step by step with branches, employees and owners
   await shot(page, '09-companies-create-new-lead');
   await main.getByRole('link', { name: 'Create new company' }).click();
   await expect(page).toHaveURL(/\/app\/companies\/new$/);
-  await expect(main.getByRole('heading', { name: 'Step 1 of 8: Company information' })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Step 1 of 7: Company information' })).toBeVisible();
 
   // Step 1 refuses to move on without a name.
   await main.getByRole('button', { name: 'Next' }).click();
@@ -164,7 +164,7 @@ test('a company lead is created step by step with branches, employees and owners
   await expect(page).toHaveURL(/draft=/);
 
   await main.getByRole('button', { name: 'Next' }).click();
-  await expect(main.getByRole('heading', { name: 'Step 2 of 8: Company location' })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Step 2 of 7: Company location' })).toBeVisible();
   await main.getByLabel('Country').fill('India');
   await main.getByLabel('Country').press('Enter');
   await expect(main.getByText('Dialling code +91')).toBeVisible();
@@ -177,10 +177,15 @@ test('a company lead is created step by step with branches, employees and owners
   await shot(page, '11-lead-step2-location');
 
   await main.getByRole('button', { name: 'Next' }).click();
-  await main.getByLabel('Industry').fill('Market research');
-  await main.getByLabel('Company size').selectOption('51-200');
-  await main.getByLabel('Company type').selectOption('Private company');
+  await main.getByLabel('Industries').fill('Market Research');
+  await main.getByLabel('Industries').press('Enter');
+  await main.getByLabel('Industries').press('Escape');
+  await main.getByLabel('Company size').fill('51–100');
+  await main.getByLabel('Company size').press('Enter');
+  await main.getByLabel('Company type').fill('Private Limited');
+  await main.getByLabel('Company type').press('Enter');
   await main.getByLabel('Founded year').fill('2009');
+  await main.getByLabel('Founded year').press('Enter');
   await main.getByLabel('Company specialties').fill('B2B panels, CATI, healthcare fieldwork');
   await main.getByRole('button', { name: 'Add branch' }).click();
   await main.getByLabel('Branch name *').fill('Berlin office');
@@ -209,24 +214,21 @@ test('a company lead is created step by step with branches, employees and owners
   await main.getByLabel('POC name').fill('Test');
   await main.getByLabel('POC name').press('Enter');
   await axe(page);
-  await shot(page, '14-lead-step5-ownership');
-
-  await main.getByRole('button', { name: 'Next' }).click();
   await main.getByLabel('Company status').selectOption({ label: 'Discussion Phase' });
-  await shot(page, '15-lead-step6-status');
+  await shot(page, '14-lead-step5-ownership');
 
   await main.getByRole('button', { name: 'Next' }).click();
   await main.getByLabel('Remarks').fill('Met their procurement team at the Quirks event.');
   await main.locator('input[type=file]').setInputFiles({ name: 'acme-brief.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 Acme brief') });
   await expect(main.getByRole('list', { name: 'Attachments' })).toContainText('acme-brief.pdf');
-  await shot(page, '16-lead-step7-remarks');
+  await shot(page, '16-lead-step6-remarks');
 
   await main.getByRole('button', { name: 'Next' }).click();
-  await expect(main.getByRole('heading', { name: 'Step 8 of 8: Review & save' })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Step 7 of 7: Review & save' })).toBeVisible();
   await expect(main).toContainText('sales@acmepanels.example');
   await expect(main).toContainText('Rahul Verma – Business Development Executive');
   await axe(page);
-  await shot(page, '17-lead-step8-review');
+  await shot(page, '17-lead-step7-review');
   await main.getByRole('button', { name: 'Save company' }).click();
 
   // The company page: lead number, profile, employees, branches, ownership and files.

@@ -206,3 +206,110 @@ test('place pickers: flags, frequent countries, + Add state, postal code rules, 
   const axe = await new AxeBuilder({ page }).include('main').analyze();
   expect(axe.violations).toEqual([]);
 });
+
+test('create new company in seven steps, by hand: several industries, lists with + Add, year, branches, status, email pattern', async ({ page }) => {
+  test.setTimeout(180_000);
+  await signUp(page, `Wizard ${Date.now()}`);
+  await page.goto('/app/companies/new');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Step 1 of 7: Company information' })).toBeVisible();
+
+  // Two ways in: Find details (the auto-fill, as it was) or by hand, which hides the look-up.
+  await expect(main.getByRole('region', { name: 'Fill in the rest automatically' })).toBeVisible();
+  await main.getByText('Enter details manually').click();
+  await expect(main.getByRole('radio', { name: /Enter details manually/ })).toBeChecked();
+  await expect(main.getByRole('region', { name: 'Fill in the rest automatically' })).toHaveCount(0);
+  await main.getByLabel('Company name *').fill('Bluefin Analytics');
+  await main.getByLabel('Official website URL 1', { exact: true }).fill('https://www.bluefin-analytics.example');
+  await shot(page, '09-wizard-step1-manual');
+  await main.getByRole('button', { name: 'Next' }).click();
+  await main.getByRole('combobox', { name: 'Country' }).fill('India');
+  await main.getByRole('combobox', { name: 'Country' }).press('Enter');
+  await main.getByRole('button', { name: 'Next' }).click();
+
+  // Business: several industries from Kunal's list, a new category added to the list, master types and sizes.
+  await expect(main.getByRole('heading', { name: 'Step 3 of 7: Business details' })).toBeVisible();
+  const industries = main.getByRole('combobox', { name: 'Industries' });
+  await industries.fill('Healthcare');
+  await main.getByRole('option', { name: 'Healthcare', exact: true }).click();
+  await industries.fill('Market Research');
+  await main.getByRole('option', { name: 'Market Research', exact: true }).click();
+  await industries.press('Escape');
+  const categories = main.getByRole('combobox', { name: 'Business categories' });
+  await categories.fill('Panel Analytics');
+  await categories.press('Enter');
+  await categories.press('Escape');
+  await expect
+    .poll(async () => ((await (await page.request.get('/api/v1/master-data/values?kind=BUSINESS_CATEGORY', { headers: ORIGIN })).json()) as { rows: { name: string }[] }).rows.map((r) => r.name))
+    .toContain('Panel Analytics');
+  const type = main.getByRole('combobox', { name: 'Company type' });
+  await type.fill('Private Limited');
+  await main.getByRole('option', { name: 'Private Limited Company' }).click();
+  const size = main.getByRole('combobox', { name: 'Company size' });
+  await size.click();
+  await expect(main.getByRole('option', { name: '100,000+ Employees' })).toBeAttached();
+  await size.fill('201');
+  await main.getByRole('option', { name: '201–500 Employees' }).click();
+  const year = main.getByRole('combobox', { name: 'Founded year' });
+  await year.fill('2014');
+  await main.getByRole('option', { name: '2014' }).click();
+  await main.getByRole('button', { name: 'Increase Number of branches' }).click();
+  await main.getByRole('button', { name: 'Increase Number of branches' }).click();
+  await expect(main.getByRole('spinbutton', { name: 'Number of branches' })).toHaveValue('2');
+  await main.getByRole('button', { name: 'Decrease Number of branches' }).click();
+  await main.getByRole('button', { name: 'Decrease Number of branches' }).click();
+  await expect(main.getByRole('button', { name: 'Decrease Number of branches' })).toBeDisabled();
+  await main.getByRole('button', { name: 'Increase Number of branches' }).click();
+  await shot(page, '10-wizard-step3-business');
+  await main.getByRole('button', { name: 'Next' }).click();
+
+  // Employees, then ownership and status on one step, with a new status added here.
+  await main.getByRole('button', { name: 'Add employee / POC' }).click();
+  await main.getByLabel('Employee name *').fill('Meera Iyer');
+  await main.getByRole('button', { name: 'Next' }).click();
+  await expect(main.getByRole('heading', { name: 'Step 5 of 7: Ownership & status' })).toBeVisible();
+  await main.getByRole('button', { name: 'Add status' }).click();
+  await main.getByLabel('Status name').fill('Pilot running');
+  await main.getByRole('radio', { name: '#16a34a' }).click();
+  await main.getByRole('button', { name: 'Add status' }).click();
+  await expect(main.getByLabel('Company status')).toHaveValue(/[0-9a-f-]{36}/);
+  await expect(main.getByLabel('Company status').locator('option:checked')).toHaveText('Pilot running');
+  await shot(page, '11-wizard-step5-ownership-status');
+  await main.getByRole('button', { name: 'Next' }).click();
+
+  // Email pattern: a custom one, previewed at the company's domain, saved for reuse, filling the employee's address.
+  await expect(main.getByRole('heading', { name: 'Step 6 of 7: Email pattern & more' })).toBeVisible();
+  await main.getByRole('button', { name: 'Write a custom pattern' }).click();
+  await main.getByLabel('Custom pattern').fill('{f}{last}.in');
+  await expect(main.getByRole('list', { name: 'Preview' })).toContainText('psharma.in@bluefin-analytics.example');
+  await main.getByRole('button', { name: 'Save for reuse' }).click();
+  await expect(main.getByRole('button', { name: 'Saved for reuse' })).toBeDisabled();
+  await expect(main.getByText('1 employees have no email address.')).toBeVisible();
+  await main.getByRole('button', { name: 'Fill them from this pattern' }).click();
+  await expect(main.getByText(/employees have no email address/)).toHaveCount(0);
+  await expect(main.getByText(/not marked verified until the Email Verifier checks them/)).toBeVisible();
+  await shot(page, '12-wizard-step6-email-pattern');
+  const axe = await new AxeBuilder({ page }).include('main').analyze();
+  expect(axe.violations).toEqual([]);
+  await main.getByRole('button', { name: 'Next' }).click();
+
+  await expect(main.getByRole('heading', { name: 'Step 7 of 7: Review & save' })).toBeVisible();
+  await expect(main).toContainText('Healthcare, Market Research');
+  await expect(main).toContainText('{f}{last}.in@bluefin-analytics.example');
+  await shot(page, '13-wizard-step7-review');
+  await main.getByRole('button', { name: 'Save company' }).click();
+  await expect(page).toHaveURL(/\/app\/companies\/[0-9a-f-]{36}$/);
+  const id = page.url().split('/').pop()!;
+  const saved = await (await page.request.get(`/api/v1/companies/${id}`)).json();
+  expect(saved.industries).toEqual(['Healthcare', 'Market Research']);
+  expect(saved.industry).toBe('Healthcare');
+  expect(saved.businessCategories).toEqual(['Panel Analytics']);
+  expect(saved.companyType).toBe('Private Limited Company');
+  expect(saved.companySize).toBe('201–500 Employees');
+  expect(saved.foundedYear).toBe(2014);
+  expect(saved.branchCount).toBe(1);
+  expect(saved.emailPattern).toBe('{f}{last}.in');
+  expect(saved.status.name).toBe('Pilot running');
+  const people = await (await page.request.get(`/api/v1/contacts?companyId=${id}`)).json();
+  expect(JSON.stringify(people)).toContain('miyer.in@bluefin-analytics.example');
+});

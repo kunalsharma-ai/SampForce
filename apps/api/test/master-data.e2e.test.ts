@@ -118,6 +118,34 @@ describe('master data lists', () => {
     expect((await list('COUNTRY')).rows.find((r: { code: string }) => r.code === 'XAT').usage).toBe(0);
   });
 
+  it('saves several industries and business categories and an email pattern on a company, the first mirrored to the single field', async () => {
+    const res = (
+      await http
+        .post('/company-leads', {
+          company: { name: 'Multi Sector Co', country: 'IN', industries: ['Healthcare', 'Market Research'], businessCategories: ['B2B'], emailPattern: '{first}.{last}' },
+          employees: [],
+        })
+        .expect(201)
+    ).body;
+    const id = res.company.id;
+    let co = (await http.get(`/companies/${id}`).expect(200)).body;
+    expect(co.industries).toEqual(['Healthcare', 'Market Research']);
+    expect(co.industry).toBe('Healthcare');
+    expect(co.businessCategories).toEqual(['B2B']);
+    expect(co.businessCategory).toBe('B2B');
+    expect(co.emailPattern).toBe('{first}.{last}');
+    // A screen that changes only the single industry replaces the main one and keeps the others behind it.
+    await http.patch(`/companies/${id}`, { industry: 'Retail' }).expect(200);
+    co = (await http.get(`/companies/${id}`).expect(200)).body;
+    expect(co.industries).toEqual(['Retail', 'Market Research']);
+    // Every industry a company is in counts as use.
+    const industries = (await list('INDUSTRY')).rows as { name: string; usage: number }[];
+    expect(industries.find((r) => r.name === 'Market Research')!.usage).toBe(2); // Usage Panels, and here as a second industry
+    // A company saved before many industries reads its single one as the list.
+    const old = (await http.post('/companies', { name: 'Single Sector Co', country: 'IN', industry: 'Retail' }).expect(201)).body;
+    expect(old.industries).toEqual(['Retail']);
+  });
+
   it('renames a value on the records that use it, refuses to delete one in use, and turns values off instead', async () => {
     const dept = (await list('DEPARTMENT')).rows.find((r: { name: string }) => r.name === 'Strategic Partnerships');
     await http.del(`/master-data/values/${dept.id}`).expect(409);

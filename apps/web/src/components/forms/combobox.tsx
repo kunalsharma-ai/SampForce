@@ -209,7 +209,8 @@ export function Combobox({
       {open && (
         <ul ref={listRef} id={listId} role="listbox" aria-label={aria['aria-label']} className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-popover p-1 shadow-lg">
           {shown.length === 0 ? (
-            <li role="presentation" className="px-2 py-1.5 text-sm text-muted-foreground">
+            // An option (not a bare note) so the listbox always has the children its role needs.
+            <li role="option" aria-selected={false} aria-disabled="true" className="px-2 py-1.5 text-sm text-muted-foreground">
               No matches
             </li>
           ) : (
