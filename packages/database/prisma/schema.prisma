@@ -30,6 +30,26 @@ model Counter {
   @@map("counters")
 }
 
+/// How much of a counted action (ADR 0140) an organisation, or one of its workspaces, used in one period: the day,
+/// week or month it is named after in the organisation's time zone (D2026-12-09, W2026-12-07, M2026-12) or T for all
+/// time. Counted only when the action succeeded; a new period starts a new row, so limits reset by themselves.
+model UsageCounter {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @map("tenant_id")
+  /// "org" for the whole organisation, or a WorkspaceNode id.
+  scope     String
+  meter     String
+  period    String
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, scope, meter, period])
+  @@index([tenantId, meter, period])
+  @@map("usage_counters")
+}
+
 model Plan {
   code                    String   @id @map("_id")
   name                    String
@@ -436,6 +456,7 @@ enum TenantStatus {
 }
 
 model Tenant {
+  usageCounters         UsageCounter[]
   portalSettings        PortalSettings?
   portalUsers           PortalUser[]
   forecastSettings      ForecastSettings?
@@ -717,6 +738,9 @@ model Subscription {
   /// Console rules for this client's workspaces (workspace redesign W3): only what differs from its plan's rules.
   /// Shape: WorkspaceRulesOverride in @dealflow/types; null = the plan's rules.
   workspaceRules         Json?              @map("workspace_rules")
+  /// Usage limits the Console set for this client (ADR 0140): only what differs from its plan's. Shape:
+  /// UsageLimitsOverride in @dealflow/types (a number replaces the plan's limit, null = no limit); null = the plan's.
+  usageLimits            Json?              @map("usage_limits")
   /// Sales-led terms the Console Admin agreed with this client (ADR 0071): price for one billing period in minor
   /// units, its currency, whether it has been paid, the term in months and whether it renews by itself.
   priceCents             Int?               @map("price_cents")
@@ -860,6 +884,9 @@ model WorkspaceNode {
   /// Added to what the Console withholds from the level and to what the parent has hidden or locked.
   hiddenFields         String[]  @map("hidden_fields")
   lockedFields         String[]  @map("locked_fields")
+  /// Usage limits the Console set for this one workspace (ADR 0140), counted on its own people's use and checked
+  /// with the organisation's. Shape: UsageLimitsOverride in @dealflow/types; null = only the organisation's limits.
+  usageLimits          Json?     @map("usage_limits")
   createdById          String?   @map("created_by_id")
   /// Wizard details (W5): the team or department, a short description, and for a Manager Workspace whose records it
   /// sees: TEAM (its own and its executives'; null means TEAM) or OWN (only its own people's).

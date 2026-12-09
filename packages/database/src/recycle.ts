@@ -50,7 +50,7 @@ const NOT_KEPT = new Set([
   'TenantFeatureOverride', 'SupportGrant', 'Invoice', 'BillingEvent', 'SsoConnection', 'SsoIdentity', 'ScimToken', 'ApiKey', 'IntegrationConnection',
   'AppConnection', 'Webhook', 'WebhookDelivery', 'MobileAccess', 'MobileDevice', 'MobilePush', 'ChatSignal', 'ChatPresence', 'AiUsage', 'ProviderUsage',
   'TeamApproval', 'TeamApprovalSettings', 'RecycleBatch', 'RecycleEntry', 'IntegrationSyncLog', 'WorkflowStep', 'AiRun',
-  'TenantIntegrationAccess', 'OrgIntegration', 'OrgIntegrationEvent', 'OrgIntegrationUsage',
+  'TenantIntegrationAccess', 'OrgIntegration', 'OrgIntegrationEvent', 'OrgIntegrationUsage', 'UsageCounter',
   // Communication Settings (ADR 0116): connection registry, access and its log; sealed sign-ins are not kept.
   'EmailConnection', 'EmailAccount', 'EmailAllocation', 'EmailAccess', 'EmailDelegation', 'EmailCommEvent',
 ]);

@@ -148,7 +148,7 @@ export class OperatorService {
     const before = (await planDefinitions(this.prisma as unknown as TenantTx))[code];
     const features = normaliseFeatures(input.features);
     // Workspace limits are kept unless this edit sets them; the catalogue version marks the list as complete.
-    const next = { maxManagerWorkspaces: before.maxManagerWorkspaces, maxExecutiveWorkspaces: before.maxExecutiveWorkspaces, ...input.limits, features, catalogVersion: FEATURE_CATALOG_VERSION };
+    const next = { maxManagerWorkspaces: before.maxManagerWorkspaces, maxExecutiveWorkspaces: before.maxExecutiveWorkspaces, ...input.limits, features, usage: before.usage, catalogVersion: FEATURE_CATALOG_VERSION };
     await this.prisma.plan.update({ where: { code }, data: { entitlements: next as unknown as Prisma.InputJsonValue } });
     const added = features.filter((f) => !before.features.includes(f));
     const removed = before.features.filter((f) => !features.includes(f));

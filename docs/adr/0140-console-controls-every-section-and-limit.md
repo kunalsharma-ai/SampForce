@@ -33,3 +33,25 @@ modules of the open PRs.
 - Guarantee for future work: `apps/web/src/lib/console-control.test.ts` fails when a menu section maps to no
   feature. The few sections every organisation needs (dashboard, settings, billing, administration, integrations) are
   listed there with the reason.
+
+## Decision (part 2: usage limits)
+
+- Meters (`packages/types/src/usage-limits.ts`): company auto-fill (Find details, Enrich, the new-company look-up),
+  Find people, Company Discovery searches, companies added from Discovery, email verifications, email campaign
+  launches and automation runs. Only button presses count; the automatic fill of a new company does not (Kunal,
+  2026-12-09).
+- Limits per day, week, month and in total, in the organisation's time zone. A plan sets them
+  (`plans.entitlements.usage`); the Console overrides them per client (`Subscription.usageLimits`, null = no limit)
+  and adds a workspace's own limit on top (`WorkspaceNode.usageLimits`, not for the Super Workspace).
+- `UsageCounter` keeps one row per scope (`org` or a workspace), meter and period key (`D2026-12-09`, `W<Monday>`,
+  `M2026-12`, `T`). Periods reset by the key changing; nothing has to run at midnight.
+- `UsageInterceptor` counts the routes in `usage-routes.ts` before the handler, refuses with 429
+  `USAGE_LIMIT_REACHED` (details carry the numbers and the reset time), gives the count back when the action fails and
+  settles bulk calls to what was really done. The auto-fill and extraction code is not changed (standing rule).
+  Automation runs are counted in the executor, next to the plan's monthly runs.
+- `GET /usage` tells the app what is left; buttons lock with a lock icon, say when they open again, and list the
+  plans with more with a link to Billing. A workspace's own limit sends people to their administrator instead.
+  `GET /usage/history` gives daily buckets for Billing's history; `ConsoleUsageService.setClientUsageLimits` lets
+  Billing apply a request through the same audited path.
+- Console routes: `GET/PUT operator/usage-limits/clients/:id`, `PUT …/workspaces/:nodeId`; each change goes to the
+  platform audit log with before and after, and to the client's own log.

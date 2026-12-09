@@ -76,6 +76,8 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
       const sent = await askApproval(approvalAskOf((init.method ?? 'GET').toUpperCase(), path, json, err.message, err.details));
       throw new ApiError(0, sent ? 'APPROVAL_REQUESTED' : 'APPROVAL_NOT_REQUESTED', sent ? 'Sent to your manager for approval. Nothing was deleted yet.' : 'Nothing was deleted.');
     }
+    // A usage limit the Console set is used up (ADR 0140): buttons of that action lock until it resets.
+    if (res.status === 429 && err?.code === 'USAGE_LIMIT_REACHED' && typeof window !== 'undefined') window.dispatchEvent(new Event('sampforce:usage'));
     throw new ApiError(
       res.status,
       err?.code ?? 'ERROR',

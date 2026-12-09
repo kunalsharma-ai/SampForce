@@ -11,6 +11,10 @@
  *   { "action": "featureOverride", "tenantId": "...", "feature": "sampbidx_chat", "enabled": true }
  *   { "action": "featureOverrides", "tenantId": "...", "features": { "leads_section": true, "accounts_section": true } }
  *   { "action": "workspaceRules", "tenantId": "...", "override": { "managerHiddenSections": ["quotes"] } | null }
+ *   { "action": "usageLimits", "tenantId": "...", "override": { "company_autofill": { "day": 1 } } | null, "used"?: { "company_autofill": 1 } }
+ *     the Console's usage limits for the client (ADR 0140), and optionally what was used today already.
+ *   { "action": "usagePlans", "tenantId": "...", "plans": [{ "code": "custom_e2e_x", "name": "...", "usage": {...} }], "current": "custom_e2e_x" }
+ *     Console-made plans with usage limits (every feature of Enterprise Plus), and moves the client onto one of them.
  *   { "action": "trackedEmails", "tenantId": "...", "userId": "...", "subject": "...", "emails": [{ "to": "...", "opened"?: true, "clicked"?: "https://...", "replied"?: true, "bounce"?: { "code": "5.1.1", "reason": "..." } }] }
  *     one-off emails as Email Insights (ADR 0115) records them once Gmail accepted them, with what happened next. The
  *     real tracking path (pixel, link, reply and bounce from the synced mailbox) is tested in the API suite.
@@ -21,7 +25,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createPrismaClient, type TenantTx, withDbContext } from '@dealflow/database';
-import { emailInsightStatus, type TrackedDeliveryState } from '@dealflow/types';
+import { emailInsightStatus, type TrackedDeliveryState, usagePeriodKey } from '@dealflow/types';
 import { storeEmail } from '../src/integrations/threading';
 
 type Fixture =
@@ -33,6 +37,8 @@ type Fixture =
   | { action: 'featureOverrides'; tenantId: string; features: Record<string, boolean> }
   | { action: 'backdateWorkSession'; tenantId: string; userId: string; hours: number; breakMinutes: number }
   | { action: 'workspaceRules'; tenantId: string; override: Record<string, unknown> | null }
+  | { action: 'usageLimits'; tenantId: string; override: Record<string, unknown> | null; used?: Record<string, number> }
+  | { action: 'usagePlans'; tenantId: string; plans: { code: string; name: string; usage: Record<string, unknown> }[]; current: string }
   | { action: 'legacyInvite'; tenantId: string; invitedById: string; email: string; roleKey: string }
   | { action: 'trackedEmails'; tenantId: string; userId: string; subject: string; emails: { to: string; opened?: boolean; clicked?: string; replied?: boolean; bounce?: { code: string; reason: string } }[] };
 
@@ -123,6 +129,24 @@ async function main(): Promise<void> {
       await withDbContext(prisma, { tenantId: f.tenantId }, (tx) =>
         tx.subscription.updateMany({ where: { tenantId: f.tenantId }, data: { workspaceRules: (f.override ?? null) as never } }),
       );
+    } else if (f.action === 'usageLimits') {
+      // The Console's usage limits for the client (ADR 0140) and, for the test, today's use so far.
+      await withDbContext(prisma, { tenantId: f.tenantId }, async (tx) => {
+        await tx.subscription.updateMany({ where: { tenantId: f.tenantId }, data: { usageLimits: (f.override ?? null) as never } });
+        const tenant = await tx.tenant.findFirstOrThrow({ where: { id: f.tenantId }, select: { defaultTimezone: true } });
+        for (const [meter, count] of Object.entries(f.used ?? {})) {
+          const period = usagePeriodKey('day', new Date(), tenant.defaultTimezone || 'UTC');
+          await tx.usageCounter.upsert({ where: { tenantId_scope_meter_period: { tenantId: f.tenantId, scope: 'org', meter, period } }, create: { tenantId: f.tenantId, scope: 'org', meter, period, count }, update: { count } });
+        }
+      });
+    } else if (f.action === 'usagePlans') {
+      const { PLAN_ENTITLEMENTS, FEATURE_CATALOG_VERSION } = await import('@dealflow/types');
+      for (const p of f.plans) {
+        const entitlements = { ...PLAN_ENTITLEMENTS.enterprise_plus, usage: p.usage, catalogVersion: FEATURE_CATALOG_VERSION } as never;
+        const terms = { description: null, priceCents: null, currency: 'USD', billingFrequency: 'MONTH', supportLevel: 'STANDARD', durationMonths: 12, autoRenew: true, upgradeTo: [], available: true } as never;
+        await prisma.plan.upsert({ where: { code: p.code }, create: { code: p.code, name: p.name, custom: true, isPublic: false, entitlements, terms }, update: { name: p.name, entitlements, terms } });
+      }
+      await withDbContext(prisma, { tenantId: f.tenantId }, (tx) => tx.subscription.updateMany({ where: { tenantId: f.tenantId }, data: { planCode: f.current, status: 'ACTIVE' } }));
     } else if (f.action === 'legacyInvite') {
       const token = randomBytes(32).toString('base64url');
       await withDbContext(prisma, { tenantId: f.tenantId }, async (tx) => {

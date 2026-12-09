@@ -150,6 +150,7 @@ export class ConsoleService {
     return {
       code: r.code, name: PLAN_CATALOG.find((p) => p.code === r.code)?.name ?? r.name, custom: r.custom || !isPlanCode(r.code), features: d.features,
       limits: { maxUsers: d.maxUsers, maxPipelines: d.maxPipelines, monthlyAiCredits: d.monthlyAiCredits, automationRunsPerMonth: d.automationRunsPerMonth, maxManagerWorkspaces: d.maxManagerWorkspaces, maxExecutiveWorkspaces: d.maxExecutiveWorkspaces },
+      usage: d.usage,
       terms: this.termsOf(r), clients, updatedAt: r.updatedAt.toISOString(),
     };
   }
@@ -173,11 +174,11 @@ export class ConsoleService {
       data: {
         code, name: input.name, custom: true, isPublic: false,
         monthlyPriceCents: input.terms.billingFrequency === 'MONTH' ? input.terms.priceCents : null,
-        entitlements: { ...input.limits, features, catalogVersion: FEATURE_CATALOG_VERSION } as Prisma.InputJsonValue,
+        entitlements: { ...input.limits, features, usage: input.usage, catalogVersion: FEATURE_CATALOG_VERSION } as Prisma.InputJsonValue,
         terms: input.terms as unknown as Prisma.InputJsonValue,
       },
     });
-    await this.log(op.id, 'plan.created', null, { plan: code, name: input.name, reason: input.reason, features: features.length, limits: input.limits, terms: input.terms }, ip);
+    await this.log(op.id, 'plan.created', null, { plan: code, name: input.name, reason: input.reason, features: features.length, limits: input.limits, usage: input.usage, terms: input.terms }, ip);
     return this.plans();
   }
 
@@ -196,6 +197,7 @@ export class ConsoleService {
     const before = (await planDefinitions(this.prisma as unknown as TenantTx))[code]!;
     const features = input.features ? normaliseFeatures(input.features) : before.features;
     const limits = input.limits ?? { maxUsers: before.maxUsers, maxPipelines: before.maxPipelines, monthlyAiCredits: before.monthlyAiCredits, automationRunsPerMonth: before.automationRunsPerMonth, maxManagerWorkspaces: before.maxManagerWorkspaces, maxExecutiveWorkspaces: before.maxExecutiveWorkspaces };
+    const usage = input.usage ?? before.usage;
     const terms = { ...this.termsOf(row), ...(input.terms ?? {}) };
     const shipped = PLAN_CATALOG.find((p) => p.code === code);
     await this.prisma.plan.upsert({
@@ -203,19 +205,19 @@ export class ConsoleService {
       create: {
         code, name: row.name, custom: false, monthlyPriceCents: shipped?.monthly !== null && shipped?.monthly !== undefined ? shipped.monthly * 100 : null,
         annualMonthlyPriceCents: shipped?.annualMonthly !== null && shipped?.annualMonthly !== undefined ? shipped.annualMonthly * 100 : null,
-        entitlements: { ...limits, features, catalogVersion: FEATURE_CATALOG_VERSION } as Prisma.InputJsonValue,
+        entitlements: { ...limits, features, usage, catalogVersion: FEATURE_CATALOG_VERSION } as Prisma.InputJsonValue,
         terms: terms as unknown as Prisma.InputJsonValue,
       },
       update: {
         ...(input.name ? { name: input.name } : {}),
-        entitlements: { ...limits, features, catalogVersion: FEATURE_CATALOG_VERSION } as Prisma.InputJsonValue,
+        entitlements: { ...limits, features, usage, catalogVersion: FEATURE_CATALOG_VERSION } as Prisma.InputJsonValue,
         terms: terms as unknown as Prisma.InputJsonValue,
       },
     });
     await this.log(op.id, 'plan.definition_changed', null, {
       plan: code, reason: input.reason, added: features.filter((f) => !before.features.includes(f)), removed: before.features.filter((f) => !features.includes(f)),
-      limits: { from: { ...before, features: undefined }, to: limits }, ...(input.terms ? { terms: input.terms } : {}), ...(input.name ? { name: { from: row.name, to: input.name } } : {}),
-    }, ip, { target: { type: 'plan', id: code, label: input.name ?? row.name }, ...changedFields({ name: row.name, ...before, terms: this.termsOf(row) } as Record<string, unknown>, { name: input.name ?? row.name, ...limits, features, terms }) });
+      limits: { from: { ...before, features: undefined, usage: undefined }, to: limits }, ...(input.usage ? { usage: { from: before.usage, to: usage } } : {}), ...(input.terms ? { terms: input.terms } : {}), ...(input.name ? { name: { from: row.name, to: input.name } } : {}),
+    }, ip, { target: { type: 'plan', id: code, label: input.name ?? row.name }, ...changedFields({ name: row.name, ...before, terms: this.termsOf(row) } as Record<string, unknown>, { name: input.name ?? row.name, ...limits, features, usage, terms }) });
     return this.plans();
   }
 
