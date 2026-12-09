@@ -3,14 +3,14 @@
 import { type UsageMeterKey, type UsageMeterStatus, type UsageStatusResponse } from '@dealflow/types';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as React from 'react';
-import { api, CHANGE_EVENT } from './api';
+import { api } from './api';
 
 /** Fired on window when the API refuses a counted action because a usage limit is used up (ADR 0140). */
 export const USAGE_EVENT = 'sampforce:usage';
 
 /**
- * What the caller's organisation and workspace have left of every counted action (ADR 0140). Read again after any
- * change goes through, after a refusal, and at the moment a used-up limit starts again, so a locked button opens by
+ * What the caller's organisation and workspace have left of every counted action (ADR 0140). Read again after a counted
+ * action goes through, after a refusal, and at the moment a used-up limit starts again, so a locked button opens by
  * itself when the day turns.
  */
 export function useUsage(enabled = true) {
@@ -29,11 +29,9 @@ export function useUsage(enabled = true) {
       clearTimeout(timer);
       timer = setTimeout(() => void qc.invalidateQueries({ queryKey: ['usage'] }), 400);
     };
-    window.addEventListener(CHANGE_EVENT, again);
     window.addEventListener(USAGE_EVENT, again);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener(CHANGE_EVENT, again);
       window.removeEventListener(USAGE_EVENT, again);
     };
   }, [enabled, qc]);
