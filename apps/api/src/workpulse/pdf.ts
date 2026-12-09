@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit';
-import { type PulseCounts, type StaffCard, WORK_NOTE_SECTION_LABEL, WORK_NOTE_SECTIONS, WORK_REPORT_STATUS_LABEL, type WorkActivityRow, type WorkReportDetail } from '@dealflow/types';
-import { inLanguage, requestLanguage, requestLocale, tr } from '../common/request-language';
+import { type PulseCounts, type StaffCard, WORK_NOTE_SECTION_LABEL, WORK_NOTE_SECTIONS, WORK_REPORT_STATUS_LABEL, type WorkActivityRow, type WorkCommentKind, type WorkReportDetail } from '@dealflow/types';
+import { inLanguage, requestLanguage, requestLocale, localize, tr } from '../common/request-language';
 import { hasArabic, PdfText } from '../commercial/pdf-text';
 
 /*
@@ -203,7 +203,7 @@ function draw(input: PdfInput): Promise<Buffer> {
       for (const cm of comments) {
         need(26);
         doc.fillColor(MUTED).fontSize(8.5);
-        w.text(say(`${cm.author.name} · ${fmtTime(cm.createdAt, input.timeZone)} · ${tr(KIND_LABEL[cm.kind] ?? 'Comment')}`), L + 8, doc.y + 2, { bold: true, width: CW - 8 });
+        w.text(say(`${cm.author.name} · ${fmtTime(cm.createdAt, input.timeZone)} · ${tr(KIND_LABEL[cm.kind])}`), L + 8, doc.y + 2, { bold: true, width: CW - 8 });
         doc.fillColor(INK).fontSize(9.5);
         if (cm.body) w.text(say(cm.body), L + 8, doc.y, { bold: false, width: CW - 8 });
       }
@@ -246,7 +246,7 @@ function draw(input: PdfInput): Promise<Buffer> {
     doc.fillColor(MUTED).fontSize(9);
     w.text(say(time), L + CW - 120, y0 + 7, { bold: false, width: 110, align: 'right' });
     doc.fillColor(a.category.colour).fontSize(8.5);
-    w.text(say(tr(a.category.label).toUpperCase()), L + 16, doc.y + 1, { bold: true, width: CW - 30 });
+    w.text(say(localize(a.category.label).toUpperCase()), L + 16, doc.y + 1, { bold: true, width: CW - 30 });
     if (body) {
       doc.fillColor('#374151').fontSize(9.5);
       w.text(body, L + 16, doc.y + 2, { bold: false, width: CW - 30 });
@@ -277,7 +277,7 @@ function draw(input: PdfInput): Promise<Buffer> {
   return done;
 }
 
-const KIND_LABEL: Record<string, string> = {
+const KIND_LABEL: Record<WorkCommentKind, string> = {
   COMMENT: 'Comment',
   CLARIFICATION_REQUEST: 'Clarification requested',
   CORRECTION_REQUEST: 'Correction requested',

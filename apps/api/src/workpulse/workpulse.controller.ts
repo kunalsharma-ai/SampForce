@@ -28,7 +28,8 @@ import {
 import { featureNotIncluded, hasFeature } from '../billing/entitlements';
 import { Auth, type AuthContext, Meta, type RequestMeta } from '../common/auth-context';
 import { PrismaService } from '../common/prisma.service';
-import { tr } from '../common/request-language';
+import { NoPasswordConfirmation } from '../common/password-confirmation';
+import { localize, tr } from '../common/request-language';
 import { ZodPipe } from '../common/zod.pipe';
 import { toWorkbook } from '../crm/company-export.service';
 import { fileFrom, readUpload, sendFile } from '../portal/portal-documents';
@@ -92,6 +93,7 @@ export class WorkPulseController {
   }
 
   @Delete('activities/:id')
+  @NoPasswordConfirmation('Removes an activity from your own unsubmitted draft')
   removeActivity(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
     return this.pulse.removeActivity(auth, id);
   }
@@ -102,6 +104,7 @@ export class WorkPulseController {
   }
 
   @Delete('files/:id')
+  @NoPasswordConfirmation('Removes a file from your own unsubmitted draft')
   @HttpCode(204)
   removeFile(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
     return this.pulse.removeAttachment(auth, id);
@@ -204,7 +207,7 @@ export class WorkPulseController {
         a.activityDate,
         r.header.person.name,
         a.title,
-        tr(a.category.label),
+        localize(a.category.label),
         a.startTime ?? '',
         a.endTime ?? '',
         a.company?.name ?? '',
@@ -267,6 +270,7 @@ export class WorkPulseController {
   }
 
   @Delete('exceptions/:id')
+  @NoPasswordConfirmation('Removes a leave entry; nothing stored is lost and it can be added again')
   @HttpCode(204)
   removeException(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
     return this.pulse.removeException(auth, id, meta);

@@ -102,7 +102,9 @@ export class WorkPulseRemindersService {
           await this.notifications.send(tx, tenantId, [p.id], {
             type: final ? 'workpulse.reminder_final' : 'workpulse.reminder',
             title: final ? 'Final reminder: Daily Work Status Pending' : 'Daily Work Status Pending',
-            body: `Your daily work status for ${label} has not been submitted yet. Please complete and submit your report before the office closing time.${started ? ' Your draft is saved.' : ''}`,
+            body: started
+              ? `Your daily work status for ${label} has not been submitted yet. Please complete and submit your report before the office closing time. Your draft is saved.`
+              : `Your daily work status for ${label} has not been submitted yet. Please complete and submit your report before the office closing time.`,
             link: `${LINK}?tab=my`,
             priority: final ? 'HIGH' : 'NORMAL',
             actionRequired: true,
