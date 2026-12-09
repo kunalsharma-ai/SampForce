@@ -75,7 +75,8 @@ test('the menu can be reordered and modules hidden; hidden modules are still fou
 
   await page.reload();
   const workspace = section(page, 'modules').first().getByRole('link');
-  await expect(workspace.nth(2)).toHaveText('Deals');
+  // Two places up from after Companies, Master Data, MarketSphere and Contacts.
+  await expect(workspace.nth(4)).toHaveText('Deals');
   await expect(section(page, 'modules').getByRole('link', { name: 'Meetings' })).toHaveCount(0);
 
   await page.keyboard.press('Control+k');

@@ -181,8 +181,8 @@ test('place pickers: flags, frequent countries, + Add state, postal code rules, 
   await main.getByRole('option', { name: 'Maharashtra' }).click();
   const city = main.getByRole('combobox', { name: 'City' });
   await city.fill('Pun');
-  await expect(main.getByRole('option', { name: 'Pune' })).toBeVisible();
-  await main.getByRole('option', { name: 'Pune' }).click();
+  await expect(main.getByRole('option', { name: 'Pune', exact: true })).toBeVisible();
+  await main.getByRole('option', { name: 'Pune', exact: true }).click();
   await expect(city).toHaveValue('Pune');
 
   // PIN codes: six digits, not starting with 0.
