@@ -90,6 +90,12 @@ export const consolePlanUpdateSchema = z
   .strict();
 export type ConsolePlanUpdateInput = z.infer<typeof consolePlanUpdateSchema>;
 
+/** POST /operator/console-plans/:code/duplicate (ADR 0140). */
+export const consolePlanDuplicateSchema = z.object({ name: z.string().trim().min(2).max(80), reason }).strict();
+export type ConsolePlanDuplicateInput = z.infer<typeof consolePlanDuplicateSchema>;
+/** DELETE /operator/console-plans/:code (ADR 0140): Console-made plans with no clients only. */
+export const consolePlanDeleteSchema = z.object({ reason }).strict();
+
 export interface ConsolePlanTerms {
   description: string | null;
   priceCents: number | null;

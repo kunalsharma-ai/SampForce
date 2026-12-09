@@ -55,3 +55,14 @@ modules of the open PRs.
   Billing apply a request through the same audited path.
 - Console routes: `GET/PUT operator/usage-limits/clients/:id`, `PUT …/workspaces/:nodeId`; each change goes to the
   platform audit log with before and after, and to the client's own log.
+
+## Decision (part 3: Console plans and client limits)
+
+- The plan editor has a usage grid (every counted action × day, week, month, total; empty = no limit). Plan cards
+  show the limits in one line.
+- Plans can be duplicated (`POST /operator/console-plans/:code/duplicate`; the copy is not offered until turned on),
+  offered or no longer offered (`terms.available`), and Console-made plans deleted (`DELETE …/:code`) when no client is
+  on them and no unpaid invoice asks for them. Other plans stop listing a deleted plan as an upgrade. Shipped plans
+  cannot be deleted. Every action needs a reason and goes to the platform audit log (`plan.deleted` is new).
+- The client's Subscription tab shows used / limit for every action and period, and the Console sets the client's own
+  limits there (empty = plan's, a number, or "none" for no limit).

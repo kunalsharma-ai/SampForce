@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import {
@@ -15,6 +15,9 @@ import {
   consoleSearchQuerySchema,
   type ConsolePlanCreateInput,
   consolePlanCreateSchema,
+  consolePlanDeleteSchema,
+  type ConsolePlanDuplicateInput,
+  consolePlanDuplicateSchema,
   type ConsolePlanUpdateInput,
   consolePlanUpdateSchema,
   type ConsoleRenewInput,
@@ -201,6 +204,20 @@ export class OperatorController {
   @OperatorPermission('plans.manage')
   updatePlan(@Operator() op: OperatorContext, @Param('code', new ZodPipe(z.string().regex(/^[a-z0-9_]{1,60}$/))) code: string, @Body(new ZodPipe(consolePlanUpdateSchema)) body: ConsolePlanUpdateInput, @Req() req: Request) {
     return this.console.updatePlan(op, code, body, ip(req));
+  }
+
+  /** A copy of a plan under a new name, not offered until turned on (ADR 0140). */
+  @Post('console-plans/:code/duplicate')
+  @OperatorPermission('plans.manage')
+  duplicatePlan(@Operator() op: OperatorContext, @Param('code', new ZodPipe(z.string().regex(/^[a-z0-9_]{1,60}$/))) code: string, @Body(new ZodPipe(consolePlanDuplicateSchema)) body: ConsolePlanDuplicateInput, @Req() req: Request) {
+    return this.console.duplicatePlan(op, code, body, ip(req));
+  }
+
+  /** Deletes a Console-made plan that no client is on (ADR 0140). */
+  @Delete('console-plans/:code')
+  @OperatorPermission('plans.manage')
+  deletePlan(@Operator() op: OperatorContext, @Param('code', new ZodPipe(z.string().regex(/^[a-z0-9_]{1,60}$/))) code: string, @Body(new ZodPipe(consolePlanDeleteSchema)) body: { reason: string }, @Req() req: Request) {
+    return this.console.deletePlan(op, code, body.reason, ip(req));
   }
 
   /** The signed-in operator with their Console palette, colour mode, sidebar and sound (ADR 0074). */

@@ -25,6 +25,8 @@ describe('usage limits', () => {
     get: (url: string) => admin.get(`/api/v1/operator${url}`),
     put: (url: string, body: object) => admin.put(`/api/v1/operator${url}`).set('origin', ORIGIN).send(body),
     patch: (url: string, body: object) => admin.patch(`/api/v1/operator${url}`).set('origin', ORIGIN).send(body),
+    post: (url: string, body: object) => admin.post(`/api/v1/operator${url}`).set('origin', ORIGIN).send(body),
+    del: (url: string, body: object) => admin.delete(`/api/v1/operator${url}`).set('origin', ORIGIN).send(body),
   };
 
   async function company(name: string): Promise<string> {
@@ -152,5 +154,38 @@ describe('usage limits', () => {
     expect(out.override).toEqual({ company_autofill: { day: 10, month: 200 }, people_finder: { month: null } });
     out = await svc.setClientUsageLimits(opCtx, owner.tenantId, [{ meter: 'company_autofill', period: 'day', limit: 'plan' }, { meter: 'company_autofill', period: 'month', limit: 'plan' }, { meter: 'people_finder', period: 'month', limit: 'plan' }], 'Back to the plan', null);
     expect(out.override).toBeNull();
+  });
+
+  it('duplicates a plan with its usage limits and deletes Console-made plans nobody is on', async () => {
+    type Row = { code: string; name: string; custom: boolean; usage: object; terms: { available: boolean; upgradeTo: string[] }; clients: number };
+    const tag = randomUUID().slice(0, 4);
+    const limits = { maxUsers: null, maxPipelines: null, monthlyAiCredits: 100, automationRunsPerMonth: 100, maxManagerWorkspaces: 2, maxExecutiveWorkspaces: 10 };
+    const terms = { description: null, priceCents: 1000, currency: 'USD', billingFrequency: 'MONTH', supportLevel: 'STANDARD', durationMonths: 12, autoRenew: true, upgradeTo: [], available: true };
+    const made = (await op.post('/console-plans', { name: `Research ${tag}`, features: ['company_enrichment'], limits, usage: { company_autofill: { day: 10 } }, terms, reason: 'Ten a day plan' }).expect(201)).body as Row[];
+    const source = made.find((p) => p.name === `Research ${tag}`)!;
+    const copied = (await op.post(`/console-plans/${source.code}/duplicate`, { name: `Research ${tag} copy`, reason: 'Variant for a partner' }).expect(201)).body as Row[];
+    const copy = copied.find((p) => p.name === `Research ${tag} copy`)!;
+    expect(copy).toMatchObject({ custom: true, usage: { company_autofill: { day: 10 } }, terms: { available: false } });
+    // The source lists the copy as an upgrade; deleting the copy takes it out of that list.
+    await op.patch(`/console-plans/${source.code}`, { terms: { upgradeTo: [copy.code] }, reason: 'Upgrade path' }).expect(200);
+    await op.del('/console-plans/enterprise_plus', { reason: 'Not allowed' }).expect(400);
+    const sub = await asTenant(owner.tenantId, (tx) => tx.subscription.findFirstOrThrow({ where: { tenantId: owner.tenantId }, select: { planCode: true } }));
+    await asTenant(owner.tenantId, (tx) => tx.subscription.update({ where: { tenantId: owner.tenantId }, data: { planCode: source.code } }));
+    try {
+      const refused = await op.del(`/console-plans/${source.code}`, { reason: 'Clients still on it' }).expect(409);
+      expect(refused.body.error.code).toBe('PLAN_IN_USE');
+    } finally {
+      await asTenant(owner.tenantId, (tx) => tx.subscription.update({ where: { tenantId: owner.tenantId }, data: { planCode: sub.planCode } }));
+    }
+    const after = (await op.del(`/console-plans/${copy.code}`, { reason: 'Not needed after all' }).expect(200)).body as Row[];
+    expect(after.some((p) => p.code === copy.code)).toBe(false);
+    expect(after.find((p) => p.code === source.code)!.terms.upgradeTo).toEqual([]);
+    await op.del(`/console-plans/${source.code}`, { reason: 'Clean up the test plan' }).expect(200);
+    const db = ownerClient();
+    try {
+      expect(await db.platformAuditLog.count({ where: { action: 'plan.deleted' } })).toBeGreaterThanOrEqual(2);
+    } finally {
+      await db.$disconnect();
+    }
   });
 });
