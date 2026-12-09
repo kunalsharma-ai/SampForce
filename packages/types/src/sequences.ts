@@ -490,7 +490,7 @@ export const ENROLLMENT_FINISHED: EnrollmentStatus[] = ['COMPLETED', 'REPLIED', 
 
 // ───────────── Do-not-email list ─────────────
 
-export const SUPPRESSION_REASONS = ['UNSUBSCRIBED', 'BOUNCED', 'MANUAL'] as const;
+export const SUPPRESSION_REASONS = ['UNSUBSCRIBED', 'BOUNCED', 'COMPLAINED', 'MANUAL'] as const;
 export type SuppressionReason = (typeof SUPPRESSION_REASONS)[number];
 
 export const suppressionInputSchema = z.object({

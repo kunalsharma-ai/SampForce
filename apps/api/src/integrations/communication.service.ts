@@ -16,7 +16,7 @@ import { EmailTracker, type TrackRequest } from '../email-insights/email-tracker
 import { buildTrackedBody } from '../email-insights/tracked-body';
 
 /** How Email Insights tracks a send (ADR 0115); `false` for emails that are not to a recipient (test sends). */
-export type TrackOptions = Pick<TrackRequest, 'source' | 'templateId' | 'campaignId' | 'campaignName' | 'sequence' | 'tracking'> | false;
+export type TrackOptions = Pick<TrackRequest, 'source' | 'templateId' | 'campaignId' | 'campaignName' | 'emailCampaignId' | 'sequence' | 'tracking'> | false;
 
 export interface EmailQuery {
   contactId?: string;
@@ -142,6 +142,10 @@ export class CommunicationService {
           contactId: links.contactId, leadId: links.leadId,
         })
       : null;
+    // The do-not-email list (hard bounce, spam complaint, unsubscribe, added by hand): recorded, never sent.
+    if (tracked?.suppressed.includes(mail.to.trim().toLowerCase())) {
+      throw new ConflictException({ code: 'SUPPRESSED', message: 'This address is on the do-not-email list.' });
+    }
     if (tracked && !mail.html && tracked.source !== 'SEQUENCE') {
       const built = buildTrackedBody(mail.body, { trackOpens: tracked.trackOpens, trackClicks: tracked.trackClicks, openUrl: this.tracker.openUrl(tracked.token), clickUrl: (u) => this.tracker.clickUrl(tracked.token, u) });
       if (built.html) mail = { ...mail, html: built.html };

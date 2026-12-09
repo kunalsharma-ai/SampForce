@@ -27,6 +27,7 @@ export const NOTIFICATION_SECTIONS = [
   { key: 'portal', label: 'Client portal', href: '/app/portal', types: ['portal.'] },
   { key: 'communication', label: 'Inbox and messages', href: '/app/communication', types: ['inbox.', 'sms.', 'whatsapp.'] },
   { key: 'sequences', label: 'Sequences', href: '/app/sequences', types: ['sequence.', 'email.'] },
+  { key: 'email-insights', label: 'Email Insights', href: '/app/email-insights', types: ['email_insights.'] },
   { key: 'website-enquiries', label: 'Website enquiries', href: '/app/website-enquiries', types: ['website_enquiry.'] },
   { key: 'targets', label: 'Targets', href: '/app/targets', types: ['target.'] },
   { key: 'gamification', label: 'Competitions', href: '/app/gamification', types: ['gamification.'] },
