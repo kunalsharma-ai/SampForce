@@ -726,7 +726,7 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
     limitation: 'Each company connects its own website. Enquiries go to your organisation only.',
   }),
   // SampConnect (Sampledge-Connect): its module API answers GET /v1/integration/me for a SampForce module key
-  // (sk_sampforce_...), which is the connection test (ADR 0137).
+  // (sk_sampforce_...), which is the connection test (ADR 0142).
   connect({
     key: 'sampconnect', name: 'SampConnect', category: 'sampledge', tier: 'all',
     description: 'Chat, calls and meetings for the Sampledge suite. Connect your SampConnect account with its SampForce key.',
@@ -812,7 +812,7 @@ export const DEFAULT_INTEGRATION_SETTINGS: PlatformIntegrationSettings = { enabl
 
 /**
  * The Console's word for an entry's permission: Enabled (every plan), Available for selected plans, Given to chosen
- * companies only (the default for everything outside OFFERED_BY_DEFAULT, ADR 0137), Restricted, Disabled.
+ * companies only (the default for everything outside OFFERED_BY_DEFAULT, ADR 0142), Restricted, Disabled.
  */
 export type ConsoleIntegrationPermission = 'enabled' | 'selected_plans' | 'chosen_companies' | 'restricted' | 'disabled';
 
@@ -852,7 +852,7 @@ export interface ClientIntegrationAccess {
 export type IntegrationAvailabilityState = 'available' | 'add_on' | 'not_in_plan' | 'not_offered' | 'blocked' | 'off' | 'coming_soon';
 
 /**
- * The only integrations every client is offered without the Console choosing (ADR 0137, Kunal 2026-12-09): SampBidx,
+ * The only integrations every client is offered without the Console choosing (ADR 0142, Kunal 2026-12-09): SampBidx,
  * SampConnect, the SampConnect calendar and Email (SMTP). Everything else in the catalogue, shipped or added in the
  * Console, reaches a client only when the Console gives it to that client (Enabled on the client's page) or ticks it
  * for a plan. The company dialer stays offered too: it is part of Calls and is set up there, not on this page.
@@ -882,7 +882,7 @@ export interface IntegrationAvailability {
   state: IntegrationAvailabilityState;
   /**
    * Why it is available: the plan, an add-on, the Console's allow for this client, or 'kept': connected before the
-   * Console started giving integrations one by one (ADR 0137), so it keeps working and stays visible.
+   * Console started giving integrations one by one (ADR 0142), so it keeps working and stays visible.
    */
   via: 'plan' | 'add_on' | 'client' | 'kept' | null;
   maxConnections: number | null;
@@ -900,7 +900,7 @@ export function tierIncludes(tier: IntegrationTier, planCode: string): boolean {
 
 /**
  * Whether a plan includes an entry: the plans the Console ticked, or, when it never chose, the entry's tier, but only
- * for the few entries offered to everyone (ADR 0137). Anything else is in no plan until the Console says so.
+ * for the few entries offered to everyone (ADR 0142). Anything else is in no plan until the Console says so.
  */
 export function planIncludes(entry: Pick<IntegrationEntry, 'key' | 'tier'>, settings: PlatformIntegrationSettings, planCode: string | null): boolean {
   if (!planCode) return false;
@@ -912,7 +912,7 @@ export function planIncludes(entry: Pick<IntegrationEntry, 'key' | 'tier'>, sett
  * The one rule for what an organisation may use. Order matters: coming soon and SampForce's switch first, then the
  * Console's block for this client, then its allow or add-on, then the plan. A built-in entry also needs its plan
  * feature (featureOk false = the plan leaves the feature out). An entry the Console never gave this organisation is
- * 'not_offered' (ADR 0137), unless the organisation already had it connected (`connected`): then it keeps working.
+ * 'not_offered' (ADR 0142), unless the organisation already had it connected (`connected`): then it keeps working.
  */
 export function integrationAvailability(
   entry: Pick<IntegrationEntry, 'key' | 'status' | 'tier'>,
@@ -1371,11 +1371,11 @@ export interface ConsoleIntegrationRow extends IntegrationEntry {
   /** Companies with their own Enabled / Disabled choice for it. */
   overrides: { allowed: number; blocked: number };
   updatedAt: string | null;
-  /** One of the few offered to every client without a choice (ADR 0137). */
+  /** One of the few offered to every client without a choice (ADR 0142). */
   offeredByDefault: boolean;
 }
 
-/** One client and one integration, for the Console's "Give to companies" list (ADR 0137). */
+/** One client and one integration, for the Console's "Give to companies" list (ADR 0142). */
 export interface ConsoleIntegrationClientRow {
   tenantId: string;
   client: string;

@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { AVAILABILITY_TONE, STATE_TONE } from '@/lib/org-integrations';
 import { IntegrationActivity } from './integration-activity';
 
-/** The choices for one company (ADR 0137): give it, take it away, or leave the default (offered to all, or not given). */
+/** The choices for one company (ADR 0142): give it, take it away, or leave the default (offered to all, or not given). */
 const modes = (row: ConsoleClientIntegrationRow): { value: ClientIntegrationAccess['mode']; label: string }[] => [
   { value: 'default', label: row.offeredByDefault ? 'Default (on)' : 'Not given' },
   { value: 'allow', label: 'Given' },

@@ -254,7 +254,7 @@ export class ConsoleIntegrationsService {
 
   /**
    * Every client and whether it has this integration: given (Enabled), taken away (Disabled), by its plan, or not given.
-   * Backs the Console's "Give to companies" list, so a new tool can be passed to chosen Super Workspaces (ADR 0137).
+   * Backs the Console's "Give to companies" list, so a new tool can be passed to chosen Super Workspaces (ADR 0142).
    */
   async integrationClients(key: string): Promise<ConsoleIntegrationClientRow[]> {
     const { cat, entry } = await this.entryOrThrow(key);

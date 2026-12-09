@@ -13,7 +13,7 @@ import { useT } from '@/lib/i18n';
 import { addable, CATEGORY_TILE, connectHref, customAllowed, initials } from '@/lib/org-integrations';
 
 /**
- * Add integration (ADR 0105, ADR 0137): only what SampForce has given this organisation, grouped by category. Nothing
+ * Add integration (ADR 0105, ADR 0142): only what SampForce has given this organisation, grouped by category. Nothing
  * else is listed: a new tool is added and given in the Console first.
  */
 export default function IntegrationCataloguePage() {

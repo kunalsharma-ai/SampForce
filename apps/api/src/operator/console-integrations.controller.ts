@@ -91,7 +91,7 @@ export class ConsoleIntegrationsController {
     return this.svc.deleteType(op, key, ip(req));
   }
 
-  /** Every client and whether it has this integration, to give it to chosen companies (ADR 0137). */
+  /** Every client and whether it has this integration, to give it to chosen companies (ADR 0142). */
   @Get('integrations/:key/clients')
   @OperatorPermission('clients.view')
   integrationClients(@Param('key', keyPipe) key: string) {

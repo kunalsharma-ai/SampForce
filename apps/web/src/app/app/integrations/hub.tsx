@@ -179,7 +179,7 @@ function ManagePanel({ open, onClose, onPick }: { open: Open; onClose: () => voi
 }
 
 /**
- * Only what SampForce gave the organisation (ADR 0137): SampBidx, SampConnect, the SampConnect calendar and Email
+ * Only what SampForce gave the organisation (ADR 0142): SampBidx, SampConnect, the SampConnect calendar and Email
  * (SMTP) for everyone, plus anything the Console added for it. No long list of other tools.
  */
 function AddConnection({ onPick }: { onPick: (v: string) => void }) {

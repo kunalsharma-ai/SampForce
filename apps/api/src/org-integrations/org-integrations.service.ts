@@ -47,7 +47,7 @@ export interface OrgContext {
   planCode: string | null;
   features: Set<string>;
   access: Map<string, ReturnType<typeof accessOf>>;
-  /** Catalogue keys the organisation already has a live connection for: these keep working (ADR 0137). */
+  /** Catalogue keys the organisation already has a live connection for: these keep working (ADR 0142). */
   connected: Set<string>;
 }
 

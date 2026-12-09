@@ -92,7 +92,7 @@ export async function setFeature(page: Page, feature: string, enabled: boolean) 
   await fixture({ action: 'featureOverride', tenantId: me.tenant.id, feature, enabled });
 }
 
-/** Gives integrations to the signed-in organisation, as the Console's "Give to companies" does (ADR 0137). */
+/** Gives integrations to the signed-in organisation, as the Console's "Give to companies" does (ADR 0142). */
 export async function giveIntegrations(page: Page, ...keys: string[]) {
   const me = await (await page.request.get('/api/v1/auth/me')).json();
   await fixture({ action: 'giveIntegrations', tenantId: me.tenant.id, keys });

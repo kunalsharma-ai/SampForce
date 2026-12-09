@@ -24,7 +24,7 @@ test('a connected email server shows in Your connections, set up and managed wit
   await expect(hub.getByRole('heading', { name: 'Nothing connected yet' })).toBeVisible();
   await shot(page, '01-empty');
 
-  // Add a connection lists only what SampForce gives every company (ADR 0137); Email (SMTP) goes to Communication
+  // Add a connection lists only what SampForce gives every company (ADR 0142); Email (SMTP) goes to Communication
   // Settings. The older panel form (?open=smtp) still works for links made before.
   await hub.getByRole('button', { name: 'Add a connection' }).first().click();
   const panel = page.getByRole('dialog');

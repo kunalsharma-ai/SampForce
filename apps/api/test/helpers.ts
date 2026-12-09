@@ -68,7 +68,7 @@ export async function setPlan(tenantId: string, planCode: PlanCode, seats = 10):
 }
 
 /**
- * The Console gives integrations to a company (ADR 0137): only SampBidx, SampConnect, its calendar and Email (SMTP)
+ * The Console gives integrations to a company (ADR 0142): only SampBidx, SampConnect, its calendar and Email (SMTP)
  * are offered without it. Same row the Console's "Give to companies" writes.
  */
 export async function giveIntegrations(tenantId: string, ...keys: string[]): Promise<void> {

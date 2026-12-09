@@ -73,7 +73,7 @@ describe('API & Integrations (ADR 0104)', () => {
     await new Promise<void>((r) => fx.server.close(() => r()));
   });
 
-  it('offers only SampBidx, SampConnect and Email (SMTP) until the Console gives more (ADR 0137)', async () => {
+  it('offers only SampBidx, SampConnect and Email (SMTP) until the Console gives more (ADR 0142)', async () => {
     const rows = (await h().get('/org-integrations/catalogue').expect(200)).body as { key: string; status: string; availability: { state: string; via: string | null } }[];
     expect(rows.length).toBeGreaterThanOrEqual(100);
     const available = rows.filter((r) => r.availability.state === 'available').map((r) => r.key).sort();

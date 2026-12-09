@@ -40,7 +40,7 @@ export const AVAILABILITY_TONE: Record<IntegrationAvailabilityState, Tone> = { a
 
 export const STATE_TONE: Record<OrgIntegrationState, Tone> = { connected: 'success', error: 'critical', prepared: 'warning', connecting: 'primary', untested: 'warning', reauth: 'warning', disconnected: 'neutral' };
 
-/** Shown first when adding a connection: the ones offered to every client (ADR 0137). */
+/** Shown first when adding a connection: the ones offered to every client (ADR 0142). */
 export const FEATURED_INTEGRATIONS = ['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp'] as const;
 
 /**
@@ -74,7 +74,7 @@ export function connectHref(e: { key: string; status: string; builtIn?: { href: 
 }
 
 /**
- * What the Super Workspace may add on the Integrations page (ADR 0137): only what SampForce gave the organisation
+ * What the Super Workspace may add on the Integrations page (ADR 0142): only what SampForce gave the organisation
  * (offered to everyone, Enabled for it in the Console, or in its plan by the Console's choice). Entries it may keep
  * only because they were connected before are managed from Your connections, not offered again; the company dialer is
  * set up in Calls.

@@ -76,7 +76,7 @@ export async function availabilityFor(tx: TenantTx, tenantId: string, key: strin
 
 /**
  * Catalogue keys an organisation already uses: a live catalogue connection, a company dialer or a built-in app it
- * set up. Integrations connected before the Console gave them one by one keep working and stay visible (ADR 0137).
+ * set up. Integrations connected before the Console gave them one by one keep working and stay visible (ADR 0142).
  */
 export async function connectedKeys(tx: Pick<TenantTx, 'orgIntegration' | 'dialer' | 'appConnection'>, tenantId: string): Promise<Set<string>> {
   const [orgs, dialers, apps] = await Promise.all([

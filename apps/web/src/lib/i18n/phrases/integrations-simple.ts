@@ -141,7 +141,7 @@ export const integrationsSimple = {
     'Die Dialer-Integration ist in Ihrem aktuellen Tarif nicht enthalten. Wenden Sie sich an Ihren Administrator.',
     'تكامل برنامج الاتصال غير مشمول في خطتك الحالية. تواصل مع المسؤول.',
   ],
-  // Only what SampForce gave the organisation (ADR 0137)
+  // Only what SampForce gave the organisation (ADR 0142)
   'Connect the tools SampForce has given your organisation. Your Super Workspace admin connects them here; ask SampForce for anything else.': [
     'Conecta las herramientas que SampForce ha dado a tu organización. El administrador de tu Super Workspace las conecta aquí; pide a SampForce cualquier otra.',
     'Connectez les outils que SampForce a donnés à votre organisation. L’administrateur de votre Super Workspace les connecte ici ; demandez à SampForce pour tout autre outil.',

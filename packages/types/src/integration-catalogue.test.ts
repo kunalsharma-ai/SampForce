@@ -119,7 +119,7 @@ describe('availability', () => {
     expect(integrationAvailability({ key: 'sampbidx', status: 'built_in', tier: 'all' }, s, null, 'growth', false).state).toBe('not_in_plan');
   });
 
-  it('offers only SampBidx, SampConnect, its calendar and Email (SMTP) until the Console gives more (ADR 0137)', () => {
+  it('offers only SampBidx, SampConnect, its calendar and Email (SMTP) until the Console gives more (ADR 0142)', () => {
     const allow = { mode: 'allow' as const, addOn: false, maxConnections: null, monthlyCalls: null, note: null };
     for (const key of OFFERED_BY_DEFAULT) {
       const e = INTEGRATION_CATALOGUE.find((x) => x.key === key);

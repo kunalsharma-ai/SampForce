@@ -1,4 +1,4 @@
-# ADR 0137: Integrations reach a company only when the Console gives them
+# ADR 0142: Integrations reach a company only when the Console gives them
 
 Date: 2026-12-09. Status: accepted. Builds on ADR 0104, 0105 and 0110.
 

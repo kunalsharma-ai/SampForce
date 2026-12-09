@@ -110,7 +110,7 @@ async function main(): Promise<void> {
         });
       });
     } else if (f.action === 'giveIntegrations') {
-      // The Console's "Give to companies" (ADR 0137): only a few integrations are offered without it.
+      // The Console's "Give to companies" (ADR 0142): only a few integrations are offered without it.
       await withDbContext(prisma, { tenantId: f.tenantId }, async (tx) => {
         for (const key of f.keys) {
           await tx.tenantIntegrationAccess.upsert({ where: { tenantId_key: { tenantId: f.tenantId, key } }, create: { tenantId: f.tenantId, key, mode: 'allow', updatedBy: 'e2e' }, update: { mode: 'allow' } });

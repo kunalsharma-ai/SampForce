@@ -15,7 +15,7 @@ function takeAway(row: ConsoleIntegrationRow, c: ConsoleIntegrationClientRow): C
 }
 
 /**
- * Give one integration to chosen companies (ADR 0137): each company's Super Workspace sees it on its Integrations page
+ * Give one integration to chosen companies (ADR 0142): each company's Super Workspace sees it on its Integrations page
  * only once it is given here (or its plan includes it by the Console's choice). Take away hides it again; a company
  * that already connected it keeps its connection unless it is taken away.
  */

@@ -32,7 +32,7 @@ import { can, useOperator } from '../operator-shell';
 
 const KEY = ['operator', 'integrations'] as const;
 
-/** The few offered to every company first, then tools added here, then given ones, then the rest (ADR 0137). */
+/** The few offered to every company first, then tools added here, then given ones, then the rest (ADR 0142). */
 const rank = (r: ConsoleIntegrationRow) => (r.offeredByDefault ? 0 : r.consoleMade ? 1 : r.permission !== 'chosen_companies' || r.overrides.allowed ? 2 : 3);
 
 const PERMISSION_TONE: Record<ConsoleIntegrationPermission, 'success' | 'primary' | 'warning' | 'neutral' | 'accent'> = { enabled: 'success', selected_plans: 'primary', chosen_companies: 'accent', restricted: 'warning', disabled: 'neutral' };
@@ -68,7 +68,7 @@ function PermissionEditor({ row, plans, onDone }: { row: ConsoleIntegrationRow; 
       onDone();
     },
   });
-  // Outside the few offered to everyone, an integration reaches only the companies it is given to (ADR 0137).
+  // Outside the few offered to everyone, an integration reaches only the companies it is given to (ADR 0142).
   const options: { value: ConsoleIntegrationPermission; label: string; hint: string }[] = [
     ...(row.offeredByDefault ? [] : [{ value: 'chosen_companies' as const, label: 'Chosen companies only', hint: 'Only the companies you give it to with Give to companies. Nobody else sees it.' }]),
     { value: 'enabled', label: 'Enabled', hint: 'Every plan can connect it.' },

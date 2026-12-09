@@ -24,7 +24,7 @@ describe('company sign-in connections (Microsoft 365, Google Workspace)', () => 
     }
     app = await startApp();
     owner = await registerUser(app, 'Frequent Research');
-    // ADR 0137: Microsoft 365 and Google Workspace reach a company only when the Console gives them.
+    // ADR 0142: Microsoft 365 and Google Workspace reach a company only when the Console gives them.
     await giveIntegrations(owner.tenantId, 'microsoft_365', 'google_workspace');
   });
 
