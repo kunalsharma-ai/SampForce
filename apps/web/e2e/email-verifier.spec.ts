@@ -77,19 +77,30 @@ test('builds missing addresses from a company’s pattern and verifies every add
   // The Email Verifier lists every address in the CRM; Verify all checks the rest.
   await page.goto('/app/email-verifier');
   await expect(page.getByRole('heading', { name: 'Email Verifier', level: 1 })).toBeVisible();
+  // This server can reach the (stand-in) mail servers, and says so.
+  await expect(page.getByRole('region', { name: 'Mailbox checks on this server' }).getByText('Mailbox checks are working on this server.')).toBeVisible();
   const table = page.getByRole('table', { name: 'Email addresses' });
   for (const email of ['info@acme.test', 'jane.doe@acme.test', 'ravi.kumar@acme.test', 'tomas.herrera@acme.test', 'owen@catchall.test']) await expect(table.getByRole('link', { name: email })).toBeVisible();
   await page.getByRole('button', { name: 'Verify all' }).click();
-  await expect(page.locator('[data-email-row="owen@catchall.test"]').getByText('Accept-all')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-email-row="owen@catchall.test"]').getByText('Accepts all')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-email-row="jane.doe@acme.test"]').getByText('Valid', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-email-row="info@acme.test"]').getByText('Invalid', { exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Addresses by status' }).getByRole('button', { name: /Valid\s*2/ })).toBeVisible();
   await shot(page, '04-email-verifier');
   expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
 
+  // A wrong address is corrected in place and checked again at once: Tomás's real address exists.
+  const tomas = page.locator('[data-email-row="tomas.herrera@acme.test"]');
+  await tomas.getByRole('button', { name: 'Edit tomas.herrera@acme.test' }).click();
+  await tomas.getByLabel('Correct this address').fill('tomas@acme.test');
+  await shot(page, '05-edit-address');
+  await tomas.getByRole('button', { name: 'Save and check' }).click();
+  await expect(page.locator('[data-email-row="tomas@acme.test"]').getByText('Valid', { exact: true })).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-email-row="tomas.herrera@acme.test"]')).toHaveCount(0);
+
   // A status tile filters the list.
   await page.getByRole('group', { name: 'Addresses by status' }).getByRole('button', { name: /Invalid/ }).click();
-  await expect(table.getByRole('link', { name: 'tomas.herrera@acme.test' })).toBeVisible();
+  await expect(table.getByRole('link', { name: 'info@acme.test' })).toBeVisible();
   await expect(table.getByRole('link', { name: 'jane.doe@acme.test' })).toHaveCount(0);
 
   // Any address can be checked on its own.
@@ -99,14 +110,28 @@ test('builds missing addresses from a company’s pattern and verifies every add
 
   // The contacts list shows the same icons.
   await page.goto('/app/contacts');
-  await expect(page.getByRole('button', { name: 'Email status: Accept-all' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Email status: Accepts all' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Email status: Valid' }).first()).toBeVisible();
-  await shot(page, '05-contacts-list');
+  await shot(page, '06-contacts-list');
+
+  // The badge's details offer Check again and Edit address wherever an address is shown.
+  await page.getByRole('button', { name: 'Email status: Accepts all' }).click();
+  const owen = page.getByRole('dialog').filter({ hasText: 'owen@catchall.test' });
+  await expect(owen.getByText('The company accepts every address, so this one cannot be confirmed. Email with care.')).toBeVisible();
+  await expect(owen.getByRole('button', { name: 'Edit address' })).toBeVisible();
+  await shot(page, '07-badge-details');
+  await owen.getByRole('button', { name: 'Edit address' }).click();
+  const editing = page.getByRole('dialog').filter({ has: page.getByLabel('Correct this address') });
+  await editing.getByLabel('Correct this address').fill('owen.price@acme.test');
+  await editing.getByRole('button', { name: 'Save and check' }).click();
+  await expect(page.getByRole('dialog').getByText('owen.price@acme.test')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('dialog').locator('[data-email-state="invalid"]')).toBeVisible({ timeout: 10_000 });
+  await page.keyboard.press('Escape');
 
   // No sideways scroll on a phone-sized screen.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/app/email-verifier');
   await expect(page.getByRole('heading', { name: 'Email Verifier', level: 1 })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-  await shot(page, '06-email-verifier-phone');
+  await shot(page, '08-email-verifier-phone');
 });

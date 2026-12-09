@@ -25,6 +25,7 @@ export const EMAIL_CHECK_REASONS = [
   'mailbox_disabled',
   'disposable',
   'smtp_unreachable',
+  'smtp_blocked',
   'smtp_temporary',
   'smtp_refused',
   'smtp_off',
@@ -43,8 +44,9 @@ export const EMAIL_CHECK_REASON_LABELS: Record<EmailCheckReason, string> = {
   mailbox_disabled: 'The mail server says this mailbox is disabled.',
   disposable: 'This is a throwaway (disposable) email service.',
   smtp_unreachable: 'The domain receives email, but its mail server could not be reached from your SampForce server (port 25 is often blocked by hosting providers).',
-  smtp_temporary: 'The mail server asked to try again later. SampForce will check once more.',
-  smtp_refused: 'The mail server would not say whether this mailbox exists.',
+  smtp_blocked: 'The domain is real and receives email, but this mailbox could not be checked: your SampForce server cannot reach mail servers (outgoing port 25 is blocked by the hosting provider).',
+  smtp_temporary: 'The mail server asked to try again later (greylisting). SampForce checks again by itself in a few minutes.',
+  smtp_refused: 'The mail server would not say whether this mailbox exists (it may block checks from your server).',
   smtp_off: 'The domain receives email. Mailbox checks are switched off on this server.',
   bounced: 'An email to this address bounced.',
 };
@@ -53,7 +55,14 @@ export const EMAIL_CHECK_REASON_LABELS: Record<EmailCheckReason, string> = {
 export const VERIFIER_STATUSES = ['valid', 'invalid', 'catch_all', 'unknown', 'risky', 'bounced'] as const satisfies readonly EmailStatus[];
 
 /** Filter values of the verifier list: a status, or `unchecked`. */
-export const EMAIL_VERIFIER_FILTERS = [...VERIFIER_STATUSES, 'needs_verification', 'unchecked'] as const;
+export const EMAIL_VERIFIER_FILTERS = [...VERIFIER_STATUSES, 'needs_verification', 'unchecked', 'domain_ok'] as const;
+
+/**
+ * Unknown only because this server could not ask the mail server (port 25 blocked, server unreachable, checks off):
+ * the domain is real and receives email. Shown as "Domain OK" (ADR 0125).
+ */
+export const DOMAIN_ONLY_REASONS: readonly EmailCheckReason[] = ['smtp_blocked', 'smtp_unreachable', 'smtp_off'];
+export const isDomainOnly = (s: { status: string | null; reason: string | null }): boolean => s.status === 'unknown' && !!s.reason && (DOMAIN_ONLY_REASONS as readonly string[]).includes(s.reason);
 export type EmailVerifierFilter = (typeof EMAIL_VERIFIER_FILTERS)[number];
 
 /** Where an address is kept in the CRM. */
@@ -105,6 +114,8 @@ export interface EmailVerifierCounts {
   risky: number;
   bounced: number;
   needs_verification: number;
+  /** Unknown only because this server could not ask the mail server; not counted in `unknown`. */
+  domain_ok: number;
   unchecked: number;
   queued: number;
   guessed: number;
@@ -147,6 +158,38 @@ export interface EmailVerifyQueued {
 
 export const emailCheckSchema = z.object({ email: address.min(3, 'Enter an email address') });
 export type EmailCheckInput = z.infer<typeof emailCheckSchema>;
+
+/** Corrects an address everywhere the person can change it (contacts, companies, branches, leads), then checks it. */
+export const emailChangeSchema = z
+  .object({ from: address.min(3), to: address.min(3, 'Enter an email address').email('Enter a valid email address') })
+  .refine((v) => v.from !== v.to, { message: 'The new address is the same as the old one', path: ['to'] });
+export type EmailChangeInput = z.infer<typeof emailChangeSchema>;
+
+export interface EmailChangeResult {
+  /** The new address with its fresh check. */
+  row: EmailVerifierRow;
+  /** Records whose address was changed. */
+  changed: EmailHolder[];
+  /** Records left alone, with why (no permission, details hidden, the new address belongs to someone else). */
+  skipped: { holder: EmailHolder; message: string }[];
+}
+
+/** Whether this SampForce server can ask mail servers about mailboxes (outgoing port 25), ADR 0125. */
+export interface EmailServerCheck {
+  state: 'open' | 'blocked' | 'refused' | 'off';
+  /** The mail server the test reached (or tried). */
+  host: string | null;
+  /** A refusing mail server's own words. */
+  reply: string | null;
+  failure: string | null;
+  ms: number;
+  checkedAt: string;
+  /** The name and sender this server gives mail servers (EMAIL_VERIFIER_HELO, EMAIL_VERIFIER_MAIL_FROM). */
+  helo: string;
+  mailFrom: string;
+  /** The EHLO name looks like a placeholder (localhost, an IP); many mail servers refuse such names. */
+  heloLooksWrong: boolean;
+}
 
 export const emailLookupSchema = z.object({ emails: z.array(address).min(1).max(500) });
 export type EmailLookupInput = z.infer<typeof emailLookupSchema>;

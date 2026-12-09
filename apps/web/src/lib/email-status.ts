@@ -56,8 +56,8 @@ export function useEmailStatus(email: string | null | undefined) {
     queryFn: () => load(key!),
     enabled: !!key,
     staleTime: 60_000,
-    // A queued address is re-read until its check is done.
-    refetchInterval: (q) => (q.state.data?.queued ? 8_000 : false),
+    // A queued address is re-read until its check is done (most finish within a few seconds).
+    refetchInterval: (q) => (q.state.data?.queued ? 1_500 : false),
     retry: false,
   });
 }

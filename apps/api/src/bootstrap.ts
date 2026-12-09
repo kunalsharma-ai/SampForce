@@ -3,6 +3,7 @@ import { type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule } from '@nestjs/swagger';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import { json } from 'express';
 import helmet from 'helmet';
@@ -23,6 +24,10 @@ export async function createApp(): Promise<INestApplication> {
   app.use(requestLanguageMiddleware);
   app.use(auditContextMiddleware);
   app.use(helmet());
+  // Lists of records are large JSON; gzip makes them several times smaller, which matters most behind a gateway that
+  // passes the API's answers on as they are (a plain nginx in front of /api/v1, ADR 0125). Caddy leaves them alone.
+  // Byte-range answers (learning videos and files) stay as they are, so their offsets keep matching.
+  app.use(compression({ threshold: 1024, filter: (req, res) => !req.headers.range && compression.filter(req, res) }));
   app.use(cookieParser());
   // Replaces Nest's default JSON parser so SCIM clients' application/scim+json bodies are parsed too.
   // 1 MB fits a pasted meeting transcript (up to 200,000 characters); recordings stream past the parsers.

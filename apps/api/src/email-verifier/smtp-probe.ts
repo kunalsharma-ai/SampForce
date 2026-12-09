@@ -32,6 +32,8 @@ export interface ProbeOptions {
   from: string;
   rcpts: string[];
   timeoutMs: number;
+  /** How long to wait for the connection itself (default: timeoutMs). */
+  connectTimeoutMs?: number;
 }
 
 class Conversation {
@@ -111,7 +113,7 @@ export async function smtpProbe(o: ProbeOptions): Promise<ProbeResult> {
       const timer = setTimeout(() => {
         s.destroy();
         reject(new Error('Connection timed out'));
-      }, o.timeoutMs);
+      }, o.connectTimeoutMs ?? o.timeoutMs);
       s.once('connect', () => {
         clearTimeout(timer);
         resolve(s);

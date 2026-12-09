@@ -1,6 +1,8 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
+  type EmailChangeInput,
+  emailChangeSchema,
   type EmailCheckInput,
   emailCheckSchema,
   type EmailLookupInput,
@@ -16,6 +18,7 @@ import {
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, type RequestMeta, RequirePermissions } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
+import { EmailEditService } from './email-edit.service';
 import { EmailPatternsService } from './email-patterns.service';
 import { EmailVerifierService } from './email-verifier.service';
 
@@ -27,7 +30,27 @@ const uuid = new ParseUUIDPipe();
  */
 @Controller('email-verifier')
 export class EmailVerifierController {
-  constructor(private readonly verifier: EmailVerifierService) {}
+  constructor(
+    private readonly verifier: EmailVerifierService,
+    private readonly edits: EmailEditService,
+  ) {}
+
+  /** Whether this server can check mailboxes (outgoing port 25). `fresh=true` tests again now. */
+  @Get('server-check')
+  @RequirePermissions('contacts:read')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  serverCheck(@Query('fresh') fresh?: string) {
+    return this.verifier.serverCheck(fresh === 'true');
+  }
+
+  /** Corrects an address on every record the person can change, then checks the new one at once. */
+  @Post('change')
+  @HttpCode(200)
+  @RequirePermissions('contacts:write')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  change(@Auth() auth: AuthContext, @Body(new ZodPipe(emailChangeSchema)) body: EmailChangeInput, @Meta() meta: RequestMeta) {
+    return this.edits.change(auth, body, meta);
+  }
 
   @Get()
   @RequirePermissions('contacts:read')

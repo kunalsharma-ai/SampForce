@@ -11,11 +11,12 @@ import {
   type EmailVerifyQueued,
 } from '@dealflow/types';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Building2, ChevronLeft, ChevronRight, Info, Mail, RotateCcw, Search, ServerOff, Sparkles, UserRound, Users } from 'lucide-react';
+import { BadgeCheck, Building2, ChevronLeft, ChevronRight, Info, Mail, Pencil, RotateCcw, Search, Sparkles, UserRound, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { EMAIL_STATE_LOOK, EmailStateChip, EmailStatusIcon } from '@/components/email/email-status-icon';
+import { EditAddress, EMAIL_STATE_LOOK, EmailStateChip, EmailStatusIcon } from '@/components/email/email-status-icon';
+import { ServerCheckPanel } from '@/components/email/server-check-panel';
 import { api } from '@/lib/api';
 import { primeEmailStatuses, refreshEmailStatuses } from '@/lib/email-status';
 import { relativeTime } from '@/lib/format';
@@ -26,7 +27,8 @@ const TILES: { key: EmailVerifierFilter | 'all'; label: MessageKey }[] = [
   { key: 'all', label: 'All addresses' },
   { key: 'valid', label: 'Valid' },
   { key: 'invalid', label: 'Invalid' },
-  { key: 'catch_all', label: 'Accept-all' },
+  { key: 'catch_all', label: 'Accepts all' },
+  { key: 'domain_ok', label: 'Domain OK' },
   { key: 'unknown', label: 'Unknown' },
   { key: 'risky', label: 'Risky' },
   { key: 'bounced', label: 'Bounced' },
@@ -56,6 +58,7 @@ export function EmailVerifierWorkspace() {
   const [page, setPage] = useState(1);
   const [single, setSingle] = useState('');
   const [note, setNote] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
 
   // Search as the person types, a moment after they stop.
   useEffect(() => {
@@ -76,7 +79,7 @@ export function EmailVerifierWorkspace() {
     queryFn: () => api<EmailVerifierPage>(`/email-verifier?${query.toString()}`),
     placeholderData: keepPreviousData,
     // While checks are running the page follows them.
-    refetchInterval: (q) => (q.state.data?.counts.queued ? 4000 : false),
+    refetchInterval: (q) => (q.state.data?.counts.queued ? 2000 : false),
   });
   const data = list.data;
   const queued = data?.counts.queued ?? 0;
@@ -109,10 +112,13 @@ export function EmailVerifierWorkspace() {
   return (
     <div className="space-y-5">
       {/* Counts by state: each tile filters the list. */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8" role="group" aria-label={t('Addresses by status')}>
+      <ServerCheckPanel />
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9" role="group" aria-label={t('Addresses by status')}>
         {TILES.map((tile) => {
           const look = tile.key === 'all' ? null : EMAIL_STATE_LOOK[tile.key];
           const Icon = look?.icon ?? Mail;
+          const accent = look?.disc.split(' ')[0] ?? 'bg-foreground';
           const count = data ? data.counts[tile.key] : null;
           const active = (status || 'all') === tile.key;
           return (
@@ -125,15 +131,18 @@ export function EmailVerifierWorkspace() {
                 setPage(1);
               }}
               className={cn(
-                'flex min-h-[4.5rem] flex-col justify-between rounded-xl border bg-surface p-3 text-start transition hover:border-primary/50 hover:shadow-sm',
+                'relative flex min-h-[5rem] flex-col justify-between overflow-hidden rounded-xl border bg-surface p-3 text-start transition hover:-translate-y-0.5 hover:shadow-md',
                 active ? 'border-primary ring-2 ring-primary/30' : 'border-border',
               )}
             >
-              <span className={cn('flex items-center gap-1.5 text-xs font-medium', look?.tone.replace('/70', '') ?? 'text-foreground')}>
-                <Icon aria-hidden className="size-4 shrink-0" />
+              <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1', accent)} />
+              <span className={cn('flex items-center gap-1.5 text-xs font-semibold', look?.tone ?? 'text-foreground')}>
+                <span aria-hidden className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-full', look?.disc ?? 'bg-foreground text-background')}>
+                  <Icon aria-hidden className={cn('size-3', tile.key === 'unchecked' && 'size-4')} />
+                </span>
                 <span className="truncate">{t(tile.label)}</span>
               </span>
-              <span className="text-2xl font-semibold tabular-nums">{count ?? '–'}</span>
+              <span className="text-2xl font-bold tabular-nums">{count ?? '–'}</span>
             </button>
           );
         })}
@@ -171,7 +180,7 @@ export function EmailVerifierWorkspace() {
           )}
           {checkOne.data && (
             <div role="status" className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
-              <EmailStateChip info={checkOne.data} />
+              <EmailStateChip info={checkOne.data} size="lg" />
               <span className="break-all font-medium">{checkOne.data.email}</span>
               {checkOne.data.reason && <span className="text-muted-foreground">{t.maybe(EMAIL_CHECK_REASON_LABELS[checkOne.data.reason])}</span>}
             </div>
@@ -200,15 +209,6 @@ export function EmailVerifierWorkspace() {
         </CardContent>
       </Card>
 
-      {data && !data.smtp.enabled && (
-        <Notice icon={Info}>{t('Mailbox checks are switched off on this server (EMAIL_VERIFIER_SMTP=false), so SampForce checks spelling, domains and mail servers only. Mailboxes show as Unknown.')}</Notice>
-      )}
-      {data && data.smtp.enabled && data.smtp.unreachable > 0 && (
-        <Notice icon={ServerOff} tone="warning">
-          {t('Addresses whose mail server could not be reached from this server: {count}.', { count: data.smtp.unreachable })}{' '}
-          {t('Many hosting providers block outgoing port 25. Ask your host to open it for this server, or run SampForce on a server that allows it; these addresses then get a real answer on the next check.')}
-        </Notice>
-      )}
       <Notice icon={Info}>
         {t('Accept-all and Unknown are honest answers: some mail servers (often Google Workspace and Microsoft 365) accept every address or refuse to say, so a mailbox there cannot be confirmed without sending an email.')}
       </Notice>
@@ -288,15 +288,21 @@ export function EmailVerifierWorkspace() {
                   {data.rows.map((r) => (
                     <tr key={r.email} className="align-top hover:bg-muted/30" data-email-row={r.email}>
                       <td className="px-3 py-2.5">
-                        <EmailStateChip info={r} />
+                        <EmailStateChip info={checkOne.isPending && checkOne.variables === r.email ? { ...r, queued: true } : r} />
                       </td>
                       <td className="max-w-[18rem] px-3 py-2.5">
+                        {editing === r.email ? (
+                          <div className="w-64 max-w-full">
+                            <EditAddress email={r.email} onDone={() => { setEditing(null); done(); }} />
+                          </div>
+                        ) : (
                         <span className="flex min-w-0 items-start gap-1.5">
                           <EmailStatusIcon email={r.email} info={r} className="mt-px" />
                           <a href={`mailto:${r.email}`} className="min-w-0 break-all font-medium text-foreground hover:text-primary hover:underline">
                             {r.email}
                           </a>
                         </span>
+                        )}
                         <span className="mt-1 flex flex-wrap gap-1 ps-6">
                           {r.guessed && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-1.5 py-px text-[11px] text-foreground" title={r.guessPattern ? t.maybe(EMAIL_PATTERN_LABELS[r.guessPattern]) : undefined}>
@@ -341,6 +347,9 @@ export function EmailVerifierWorkspace() {
                             onClick={() => checkOne.mutate(r.email)}
                           >
                             <BadgeCheck aria-hidden /> {checkOne.isPending && checkOne.variables === r.email ? t('Checking…') : t('Verify')}
+                          </Button>
+                          <Button size="sm" variant="ghost" aria-label={t('Edit {email}', { email: r.email })} onClick={() => setEditing(r.email)}>
+                            <Pencil aria-hidden /> {t('Edit')}
                           </Button>
                         </td>
                       )}
