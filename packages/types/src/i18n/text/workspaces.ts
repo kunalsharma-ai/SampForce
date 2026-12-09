@@ -159,6 +159,7 @@ export const workspaces = {
   'Comment not found.': ['Comentario no encontrado.', 'Commentaire introuvable.', 'Kommentar nicht gefunden.', 'التعليق غير موجود.'],
   'Say what is blocking it': ['Indica qué la bloquea', 'Indiquez ce qui la bloque', 'Geben Sie an, was sie blockiert', 'اذكر ما يعيقها'],
   'Only the person who assigned this task, or a workspace above it, can change it.': ['Solo quien asignó esta tarea, o un espacio superior, puede cambiarla.', 'Seule la personne qui a attribué cette tâche, ou un espace au-dessus, peut la modifier.', 'Nur wer diese Aufgabe zugewiesen hat oder ein übergeordneter Arbeitsbereich kann sie ändern.', 'لا يغيّر هذه المهمة إلا من أسندها أو مساحة عمل أعلى.'],
+  'Use a date like 2026-12-01 or 2026-12-01T09:30:00': ['Usa una fecha como 2026-12-01 o 2026-12-01T09:30:00', 'Utilisez une date comme 2026-12-01 ou 2026-12-01T09:30:00', 'Verwenden Sie ein Datum wie 2026-12-01 oder 2026-12-01T09:30:00', 'استخدم تاريخًا مثل 2026-12-01 أو 2026-12-01T09:30:00'],
   'Use a date like 2026-12-01': ['Usa una fecha como 2026-12-01', 'Utilisez une date comme 2026-12-01', 'Verwenden Sie ein Datum wie 2026-12-01', 'استخدم تاريخًا مثل 2026-12-01'],
   'Enter an amount above 0': ['Introduce una cantidad mayor que 0', 'Saisissez un montant supérieur à 0', 'Geben Sie einen Betrag über 0 ein', 'أدخل قيمة أكبر من 0'],
   'Choose when the period ends': ['Elige cuándo termina el periodo', 'Choisissez la fin de la période', 'Wählen Sie das Ende des Zeitraums', 'اختر متى تنتهي الفترة'],
