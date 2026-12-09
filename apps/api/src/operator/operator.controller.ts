@@ -54,6 +54,7 @@ import {
 } from '@dealflow/types';
 import { Public } from '../common/auth-context';
 import { CompanyClosureService } from '../tenants/company-closure.service';
+import { NoPasswordConfirmation } from '../common/password-confirmation';
 import { ZodPipe } from '../common/zod.pipe';
 import { Operator, type OperatorContext, OperatorGuard, OperatorAny, OperatorNoAudit, OperatorPermission, OperatorTokens } from './operator-auth';
 import { ConsoleService } from './console.service';
@@ -215,6 +216,7 @@ export class OperatorController {
 
   /** Deletes a Console-made plan that no client is on (ADR 0140). */
   @Delete('console-plans/:code')
+  @NoPasswordConfirmation('Only a Console-made plan no client is on can be deleted; nothing of a client is removed, and it is audited.')
   @OperatorPermission('plans.manage')
   deletePlan(@Operator() op: OperatorContext, @Param('code', new ZodPipe(z.string().regex(/^[a-z0-9_]{1,60}$/))) code: string, @Body(new ZodPipe(consolePlanDeleteSchema)) body: { reason: string }, @Req() req: Request) {
     return this.console.deletePlan(op, code, body.reason, ip(req));
