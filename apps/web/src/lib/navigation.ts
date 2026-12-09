@@ -155,7 +155,9 @@ export const MODULES: ModuleDef[] = [
     capabilities: ['Company and employee tracking', 'Exact dates and times', 'Honest open and delivery figures', 'Campaign comparison'] },
   { slug: 'prospects', label: 'Prospect Lists', icon: ListChecks, group: 'Engage', status: 'available', phase: 9,
     summary: 'Lists of people to contact, from files, the browser extension or Apollo.io, kept out of the CRM until you add them.',
-    capabilities: ['CSV and Excel import with column mapping', 'Filters by industry, country, size and title', 'Duplicate removal, move and copy', 'Send a list to a sequence and track results'] },
+    capabilities: ['CSV and Excel import with column mapping', 'Filters by industry, country, size and title', 'Duplicate removal, move and copy', 'Send a list to a sequence and track results'],
+    // Kunal 2026-12-09: out of the menu only; the page, API, extension box and data stay (like Sales Gamification).
+    inMenu: false },
   { slug: 'meetings', label: 'Meetings', icon: CalendarDays, group: 'Engage', status: 'available', phase: 3,
     summary: 'Customer meetings synced from Google Calendar or Outlook.',
     capabilities: ['Google and Microsoft calendar sync', 'Scheduling links (later phase)', 'AI summaries of pasted meeting notes'] },
