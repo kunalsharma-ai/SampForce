@@ -354,16 +354,29 @@ export const sampbidxCompanyPreviewQuerySchema = z.object({
   /** The employee who shared the RFQ. */
   contactId: z.string().uuid().optional(),
   rfqId: z.string().uuid().optional(),
-  /** Further employees to send as client contacts, comma-separated. */
+  /** Further employees to send as client contacts, comma-separated. They go as primary contacts. */
   contactIds: z.string().optional(),
+  /** Employees to send as CC contacts (ADR 0136), comma-separated. */
+  ccContactIds: z.string().optional(),
 });
+
+/** The version of the PUT /v1/clients body. 2 adds the whole company dashboard and primary/CC roles (ADR 0136). */
+export const SAMPBIDX_CLIENT_SCHEMA_VERSION = 2;
+/** How a client contact is used in SampBidx: PRIMARY people send RFQs and get the quotes; CC people are copied. */
+export const SAMPBIDX_CONTACT_ROLES = ['PRIMARY', 'CC'] as const;
+export type SampbidxContactRole = (typeof SAMPBIDX_CONTACT_ROLES)[number];
+export const SAMPBIDX_MAX_CONTACTS_PER_ROLE = 20;
 
 export const sampbidxSendCompanySchema = z.object({
   companyId: z.string().uuid(),
-  /** The employee who shared the RFQ, always sent as a client contact. */
+  /** The employee who shared the RFQ, always sent as a primary client contact. */
   contactId: z.string().uuid(),
-  /** Other employees to send as client contacts (only those the person ticked). */
-  extraContactIds: z.array(z.string().uuid()).max(20).default([]),
+  /** Other employees to send as primary client contacts (older callers; same as primaryContactIds). */
+  extraContactIds: z.array(z.string().uuid()).max(SAMPBIDX_MAX_CONTACTS_PER_ROLE).default([]),
+  /** Further primary contacts: people at the client who send RFQs and get the quotes (ADR 0136). */
+  primaryContactIds: z.array(z.string().uuid()).max(SAMPBIDX_MAX_CONTACTS_PER_ROLE).default([]),
+  /** CC contacts: people copied on the client's RFQs and quotes (ADR 0136). Never also primary. */
+  ccContactIds: z.array(z.string().uuid()).max(SAMPBIDX_MAX_CONTACTS_PER_ROLE).default([]),
   /** The RFQ to send with the client; none sends the client only. */
   rfqId: z.string().uuid().nullable().optional(),
   fileIds: z.array(z.string().uuid()).max(SAMPBIDX_MAX_FILES).optional(),
@@ -374,6 +387,13 @@ export const sampbidxSendCompanySchema = z.object({
   resend: z.boolean().optional(),
 });
 export type SampbidxSendCompanyInput = z.input<typeof sampbidxSendCompanySchema>;
+
+/** Primary and CC employees from a send: the sharer first, primary wins over CC, at most 20 of each. */
+export function sampbidxContactRoles(input: { contactId: string; extraContactIds?: string[]; primaryContactIds?: string[]; ccContactIds?: string[] }): { primary: string[]; cc: string[] } {
+  const primary = [...new Set([input.contactId, ...(input.extraContactIds ?? []), ...(input.primaryContactIds ?? [])])];
+  const cc = [...new Set(input.ccContactIds ?? [])].filter((id) => !primary.includes(id));
+  return { primary, cc };
+}
 
 export interface SampbidxPreviewValue {
   /** What will be sent; null when SampForce has nothing. */
@@ -396,6 +416,110 @@ export interface SampbidxPreviewContact {
   marketingConsent: boolean;
   /** SampBidx's id for this person after an earlier send. */
   remoteId: string | null;
+  /** PRIMARY (sends RFQs, gets quotes) or CC (copied). ADR 0136. */
+  role: SampbidxContactRole;
+  /** The employee who shared the chosen RFQ. */
+  sharedRfq: boolean;
+  department: string | null;
+  linkedinUrl: string | null;
+}
+
+/** One office or branch as sent to SampBidx. */
+export interface SampbidxOffice {
+  /** HEAD_OFFICE (the company's own address), OFFICE (a further address on the company) or BRANCH (a branch record). */
+  kind: 'HEAD_OFFICE' | 'OFFICE' | 'BRANCH';
+  /** SampForce's branch id (BRANCH only). */
+  externalId: string | null;
+  label: string;
+  headOffice: boolean;
+  country: string | null;
+  state: string | null;
+  city: string | null;
+  address: string | null;
+  postalCode: string | null;
+  email: string | null;
+  phone: string | null;
+  contactPerson: string | null;
+  website: string | null;
+}
+
+/**
+ * The whole company dashboard as SampBidx gets it (ADR 0136): everything on the company page except internal
+ * remarks, owners' notes, where details came from, call history and money. Only the employees the person picked are
+ * in `contacts`; the rest of the company's people never go.
+ */
+export interface SampbidxClientDashboard {
+  profile: {
+    name: string;
+    legalName: string | null;
+    leadNumber: string | null;
+    status: { name: string; color: string } | null;
+    operatingStatus: string | null;
+    overview: string | null;
+    aiSummary: string | null;
+    industry: string | null;
+    businessCategory: string | null;
+    specialties: string | null;
+    companyType: string | null;
+    companySize: string | null;
+    employeeCount: number | null;
+    foundedYear: number | null;
+    branchCount: number | null;
+    parentCompany: string | null;
+    ownership: string | null;
+    ceo: string | null;
+    founders: string[];
+    leadership: { name: string; title: string | null }[];
+    certifications: string[];
+    wonAt: string | null;
+    createdAt: string;
+  };
+  /** The company logo. `dataBase64` is filled in the request to SampBidx; the preview leaves it out. */
+  logo: { contentType: string; sizeBytes: number; width: number | null; sha256: string; dataBase64?: string } | null;
+  location: {
+    headquarters: string | null;
+    country: string | null;
+    state: string | null;
+    city: string | null;
+    address: string | null;
+    postalCode: string | null;
+    timeZone: string | null;
+    workingHours: { days: number[]; start: string; end: string } | null;
+  };
+  contactDetails: {
+    primaryEmail: string | null;
+    primaryPhone: string | null;
+    emails: { value: string; label: string | null; primary: boolean }[];
+    phones: { value: string; label: string | null; primary: boolean }[];
+    websites: string[];
+    domain: string | null;
+    contactPageUrl: string | null;
+    linkedin: string[];
+  };
+  socialLinks: { platform: string; label: string; url: string }[];
+  business: { services: string[]; products: string[]; industriesServed: string[] };
+  /** The head office, further addresses and every branch. */
+  offices: SampbidxOffice[];
+  moreDetails: { label: string; value: string }[];
+  /** Custom company fields the sender may see, as readable text. */
+  customFields: { key: string; label: string; value: string }[];
+  /** The counts on the company page (no money). */
+  performance: {
+    employees: number;
+    employeesContacted: number;
+    emailsSent: number;
+    responsesReceived: number;
+    calls: number;
+    meetings: number;
+    rfqsReceived: number;
+    rfqsSubmitted: number;
+    rfqsWon: number;
+    rfqsLost: number;
+    opportunities: number;
+    openOpportunities: number;
+    wonOpportunities: number;
+    lostOpportunities: number;
+  };
 }
 
 export interface SampbidxPreviewEmployee {
@@ -403,6 +527,7 @@ export interface SampbidxPreviewEmployee {
   name: string;
   jobTitle: string | null;
   email: string | null;
+  phone: string | null;
   contributor: 'ACTIVE' | 'CONTRIBUTOR' | 'NONE';
   rfqCount: number;
   stage: { name: string; color: string; key: string | null; phase: string } | null;
@@ -430,11 +555,13 @@ export interface SampbidxCompanyPreview {
     logoUrl: string | null;
     office: { label: string; country: SampbidxPreviewValue; city: SampbidxPreviewValue; address: SampbidxPreviewValue };
   };
+  /** The whole company dashboard exactly as it will be sent (ADR 0136), logo bytes left out. */
+  dashboard: SampbidxClientDashboard;
   /** The client in SampBidx after an earlier send. */
   client: { remoteId: string | null; remoteUrl: string | null; lastSyncedAt: string | null } | null;
   /** Every employee to pick from, RFQ contributors first. */
   employees: SampbidxPreviewEmployee[];
-  /** The chosen employee and the ticked extra ones, as they will be sent. */
+  /** The chosen primary and CC employees, as they will be sent (primary first). */
   contacts: SampbidxPreviewContact[];
   /** The company's RFQs, the chosen employee's first. */
   rfqs: SampbidxPreviewRfq[];

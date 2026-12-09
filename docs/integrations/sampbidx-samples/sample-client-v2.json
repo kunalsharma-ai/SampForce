@@ -1,0 +1,373 @@
+{
+  "schemaVersion": 2,
+  "system": "SampForce",
+  "workspace": "Frequent Research Fieldwork Solutions",
+  "transferId": "cbfdcdcb-e498-41cc-88e2-c56a68435308",
+  "externalId": "6ab86ea0-b96d-4f65-a28b-a5c39c2eaa15",
+  "company": {
+    "name": "Northwind Insights",
+    "website": "https://northwind.example",
+    "industry": "Market Research",
+    "leadNumber": "FRFS01",
+    "notes": null,
+    "logoUrl": null
+  },
+  "offices": [
+    {
+      "kind": "HEAD_OFFICE",
+      "externalId": null,
+      "label": "Head office",
+      "headOffice": true,
+      "country": "IN",
+      "state": "MH",
+      "city": "Mumbai",
+      "address": "12 Marine Drive",
+      "postalCode": "400002",
+      "email": "hello@northwind.example",
+      "phone": "+91 22 4000 0000",
+      "contactPerson": null,
+      "website": "https://northwind.example"
+    },
+    {
+      "kind": "OFFICE",
+      "externalId": null,
+      "label": "Delivery centre",
+      "headOffice": false,
+      "country": "IN",
+      "state": null,
+      "city": "Pune",
+      "address": "Hinjewadi Phase 2",
+      "postalCode": null,
+      "email": null,
+      "phone": null,
+      "contactPerson": null,
+      "website": null
+    },
+    {
+      "kind": "BRANCH",
+      "externalId": "653fb24d-f364-40b9-8c9c-aedac859ee25",
+      "label": "London branch",
+      "headOffice": false,
+      "country": "GB",
+      "state": null,
+      "city": "London",
+      "address": null,
+      "postalCode": null,
+      "email": "london@northwind.example",
+      "phone": "+44 20 7000 0000",
+      "contactPerson": "Tom Baker",
+      "website": null
+    },
+    {
+      "kind": "BRANCH",
+      "externalId": "85a0ab4b-2468-40b2-a7b6-3d4f38c04681",
+      "label": "Singapore branch",
+      "headOffice": false,
+      "country": "SG",
+      "state": null,
+      "city": "Singapore",
+      "address": null,
+      "postalCode": null,
+      "email": null,
+      "phone": null,
+      "contactPerson": null,
+      "website": null
+    }
+  ],
+  "contacts": [
+    {
+      "externalId": "0a77a8c4-2585-4b2a-adb7-09f9aab5c212",
+      "id": null,
+      "name": "Priya Nair",
+      "email": "priya@northwind.example",
+      "jobTitle": "Research Manager",
+      "phone": "+91 98000 00000",
+      "country": "IN",
+      "timeZone": "Asia/Kolkata",
+      "mayReceiveQuotes": true,
+      "marketingConsent": false,
+      "role": "PRIMARY",
+      "sharedRfq": true,
+      "department": null,
+      "linkedinUrl": null
+    },
+    {
+      "externalId": "c8d554e5-cdcf-4a9c-871a-97b7dcd355f9",
+      "id": null,
+      "name": "Omar Haddad",
+      "email": "omar@northwind.example",
+      "jobTitle": "Research Manager",
+      "phone": "+91 98000 00001",
+      "country": "IN",
+      "timeZone": "Asia/Kolkata",
+      "mayReceiveQuotes": true,
+      "marketingConsent": false,
+      "role": "PRIMARY",
+      "sharedRfq": false,
+      "department": null,
+      "linkedinUrl": null
+    },
+    {
+      "externalId": "241557c6-fdc7-4137-98c8-a00b40126099",
+      "id": null,
+      "name": "Lena Fischer",
+      "email": "lena@northwind.example",
+      "jobTitle": "Research Manager",
+      "phone": "+91 98000 00002",
+      "country": "IN",
+      "timeZone": "Asia/Kolkata",
+      "mayReceiveQuotes": true,
+      "marketingConsent": false,
+      "role": "CC",
+      "sharedRfq": false,
+      "department": null,
+      "linkedinUrl": null
+    }
+  ],
+  "recipients": {
+    "primary": [
+      {
+        "externalId": "0a77a8c4-2585-4b2a-adb7-09f9aab5c212",
+        "id": null,
+        "name": "Priya Nair",
+        "email": "priya@northwind.example",
+        "jobTitle": "Research Manager",
+        "phone": "+91 98000 00000"
+      },
+      {
+        "externalId": "c8d554e5-cdcf-4a9c-871a-97b7dcd355f9",
+        "id": null,
+        "name": "Omar Haddad",
+        "email": "omar@northwind.example",
+        "jobTitle": "Research Manager",
+        "phone": "+91 98000 00001"
+      }
+    ],
+    "cc": [
+      {
+        "externalId": "241557c6-fdc7-4137-98c8-a00b40126099",
+        "id": null,
+        "name": "Lena Fischer",
+        "email": "lena@northwind.example",
+        "jobTitle": "Research Manager",
+        "phone": "+91 98000 00002"
+      }
+    ]
+  },
+  "dashboard": {
+    "profile": {
+      "name": "Northwind Insights",
+      "legalName": "Northwind Insights Private Limited",
+      "leadNumber": "FRFS01",
+      "status": {
+        "name": "New Company",
+        "color": "#7dd3fc"
+      },
+      "operatingStatus": null,
+      "overview": "Panel and fieldwork company for B2B and healthcare studies.",
+      "aiSummary": null,
+      "industry": "Market Research",
+      "businessCategory": null,
+      "specialties": null,
+      "companyType": "Private company",
+      "companySize": "201-500",
+      "employeeCount": 240,
+      "foundedYear": 2009,
+      "branchCount": 2,
+      "parentCompany": null,
+      "ownership": null,
+      "ceo": "Rhea Kapoor",
+      "founders": [
+        "Rhea Kapoor",
+        "Arjun Mehta"
+      ],
+      "leadership": [
+        {
+          "name": "Arjun Mehta",
+          "title": "COO"
+        }
+      ],
+      "certifications": [
+        "ISO 20252"
+      ],
+      "wonAt": null,
+      "createdAt": "2026-12-09T12:51:14.734Z"
+    },
+    "logo": {
+      "contentType": "image/png",
+      "sizeBytes": 593,
+      "width": 128,
+      "sha256": "37adc7c51b794954b1f65d132a2878120236f5a40a45d5b2323c587612853e92",
+      "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAC…(the whole PNG, base64)"
+    },
+    "location": {
+      "headquarters": "Mumbai, India",
+      "country": "IN",
+      "state": "MH",
+      "city": "Mumbai",
+      "address": "12 Marine Drive",
+      "postalCode": "400002",
+      "timeZone": "Asia/Kolkata",
+      "workingHours": null
+    },
+    "contactDetails": {
+      "primaryEmail": "hello@northwind.example",
+      "primaryPhone": "+91 22 4000 0000",
+      "emails": [
+        {
+          "value": "hello@northwind.example",
+          "label": null,
+          "primary": true
+        },
+        {
+          "value": "rfq@northwind.example",
+          "label": "RFQs",
+          "primary": false
+        }
+      ],
+      "phones": [
+        {
+          "value": "+91 22 4000 0000",
+          "label": null,
+          "primary": true
+        }
+      ],
+      "websites": [
+        "https://northwind.example"
+      ],
+      "domain": "northwind.example",
+      "contactPageUrl": null,
+      "linkedin": [
+        "https://www.linkedin.com/company/northwind-insights"
+      ]
+    },
+    "socialLinks": [
+      {
+        "platform": "linkedin",
+        "label": "LinkedIn",
+        "url": "https://www.linkedin.com/company/northwind-insights"
+      },
+      {
+        "platform": "x",
+        "label": "X (Twitter)",
+        "url": "https://x.com/northwind"
+      }
+    ],
+    "business": {
+      "services": [
+        "Online panels",
+        "CATI"
+      ],
+      "products": [
+        "B2B panel"
+      ],
+      "industriesServed": [
+        "Healthcare",
+        "Technology"
+      ]
+    },
+    "offices": [
+      {
+        "kind": "HEAD_OFFICE",
+        "externalId": null,
+        "label": "Head office",
+        "headOffice": true,
+        "country": "IN",
+        "state": "MH",
+        "city": "Mumbai",
+        "address": "12 Marine Drive",
+        "postalCode": "400002",
+        "email": "hello@northwind.example",
+        "phone": "+91 22 4000 0000",
+        "contactPerson": null,
+        "website": "https://northwind.example"
+      },
+      {
+        "kind": "OFFICE",
+        "externalId": null,
+        "label": "Delivery centre",
+        "headOffice": false,
+        "country": "IN",
+        "state": null,
+        "city": "Pune",
+        "address": "Hinjewadi Phase 2",
+        "postalCode": null,
+        "email": null,
+        "phone": null,
+        "contactPerson": null,
+        "website": null
+      },
+      {
+        "kind": "BRANCH",
+        "externalId": "653fb24d-f364-40b9-8c9c-aedac859ee25",
+        "label": "London branch",
+        "headOffice": false,
+        "country": "GB",
+        "state": null,
+        "city": "London",
+        "address": null,
+        "postalCode": null,
+        "email": "london@northwind.example",
+        "phone": "+44 20 7000 0000",
+        "contactPerson": "Tom Baker",
+        "website": null
+      },
+      {
+        "kind": "BRANCH",
+        "externalId": "85a0ab4b-2468-40b2-a7b6-3d4f38c04681",
+        "label": "Singapore branch",
+        "headOffice": false,
+        "country": "SG",
+        "state": null,
+        "city": "Singapore",
+        "address": null,
+        "postalCode": null,
+        "email": null,
+        "phone": null,
+        "contactPerson": null,
+        "website": null
+      }
+    ],
+    "moreDetails": [
+      {
+        "label": "GSTIN",
+        "value": "27AAACN1234F1Z5"
+      }
+    ],
+    "customFields": [],
+    "performance": {
+      "employees": 6,
+      "employeesContacted": 1,
+      "emailsSent": 0,
+      "responsesReceived": 0,
+      "calls": 0,
+      "meetings": 0,
+      "rfqsReceived": 1,
+      "rfqsSubmitted": 0,
+      "rfqsWon": 0,
+      "rfqsLost": 0,
+      "opportunities": 0,
+      "openOpportunities": 0,
+      "wonOpportunities": 0,
+      "lostOpportunities": 0
+    }
+  },
+  "relationship": null,
+  "sentBy": {
+    "id": "9d04f2d9-8cfd-4f31-ad3a-2da97cf42f6e",
+    "name": "Rahul Verma",
+    "email": "rahul@frequentresearch.example",
+    "designation": null
+  },
+  "clientTeam": {
+    "poc": null,
+    "owner": {
+      "id": "9d04f2d9-8cfd-4f31-ad3a-2da97cf42f6e",
+      "name": "Rahul Verma",
+      "email": "rahul@frequentresearch.example",
+      "designation": null
+    },
+    "manager": null
+  },
+  "note": null
+}

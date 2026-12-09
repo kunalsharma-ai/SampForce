@@ -122,8 +122,9 @@ test('employees get communication stages and RFQ contributor marks, and a compan
   // Send to SampBidx: Bilal is picked as the one who shared the RFQ, not Priya.
   await page.getByRole('button', { name: 'Send to SampBidx' }).first().click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('radio', { name: /^Bilal Khan/ })).toHaveAttribute('aria-checked', 'true');
-  await expect(dialog.getByRole('radio', { name: /^Priya Nair/ })).toHaveAttribute('aria-checked', 'false');
+  await expect(dialog.getByRole('group', { name: 'Role of Bilal Khan' }).getByRole('button', { name: 'Primary' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('button', { name: 'Shared this RFQ' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('group', { name: 'Role of Priya Nair' }).getByRole('button', { name: 'Not sent' })).toHaveAttribute('aria-pressed', 'true');
   await dialog.getByRole('radio', { name: /Multi-country streaming study/ }).click();
   await axe(page);
   await shotDialog(page, dialog, '03-send-choose');
