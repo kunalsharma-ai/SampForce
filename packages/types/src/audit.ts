@@ -65,7 +65,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-01'
 /** A day, or a day and a time to the minute or second, as a date or datetime-local input gives it. */
 const dayOrTime = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/, 'Use a date like 2026-12-01 or 2026-12-01T09:30:00');
 
-/** What kind of thing was done, read from the action's last word (ADR 0126). */
+/** What kind of thing was done, read from the action's last word (ADR 0133). */
 export const AUDIT_VERBS = ['created', 'updated', 'deleted', 'other'] as const;
 export type AuditVerb = (typeof AUDIT_VERBS)[number];
 export const AUDIT_VERB_LABEL = { created: 'Added', updated: 'Changed', deleted: 'Deleted', other: 'Other actions' } as const satisfies Record<AuditVerb, string>;
@@ -111,10 +111,10 @@ export type AuditScope = 'ORGANISATION' | 'TEAM';
 export interface AuditLogRow {
   id: string;
   action: string;
-  /** The action in words, for actions the log recorded on its own (ADR 0126) and any the screen has no label for. */
+  /** The action in words, for actions the log recorded on its own (ADR 0133) and any the screen has no label for. */
   summary: string;
   verb: AuditVerb;
-  /** Recorded on its own for a change whose module wrote no entry (ADR 0126). */
+  /** Recorded on its own for a change whose module wrote no entry (ADR 0133). */
   auto: boolean;
   outcome: AuditOutcome;
   category: AuditCategory | null;

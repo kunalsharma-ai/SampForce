@@ -36,7 +36,7 @@ export class AuditController {
     res.send(`${String.fromCharCode(0xfeff)}${out.csv}`);
   }
 
-  /** One record's history, for anyone who may read the record (ADR 0126). */
+  /** One record's history, for anyone who may read the record (ADR 0133). */
   @Get('record/:type/:id')
   record(
     @Auth() auth: AuthContext,

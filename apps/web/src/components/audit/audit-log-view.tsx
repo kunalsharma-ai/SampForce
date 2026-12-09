@@ -23,7 +23,7 @@ import { exactTimeParts, relativeTime, viewerTimeZone } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 
 /**
- * The time log (audit log) by workspace level (ADR 0071, part 7; ADR 0126): the Super Workspace reads its organisation,
+ * The time log (audit log) by workspace level (ADR 0071, part 7; ADR 0133): the Super Workspace reads its organisation,
  * a manager its own team once the Super Workspace allows it. Each entry says who, what, which record and exactly when,
  * to the second, in the viewer's time zone. The server decides what the caller may read; the filters only narrow it.
  */

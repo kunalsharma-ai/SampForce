@@ -1,5 +1,5 @@
 /**
- * Turns a write route into a time-log entry (ADR 0126): an action name in the log's `<record>.<what>` style, the
+ * Turns a write route into a time-log entry (ADR 0133): an action name in the log's `<record>.<what>` style, the
  * record it touched and the fields the request set. Pure, so the rules can be tested without a server.
  */
 

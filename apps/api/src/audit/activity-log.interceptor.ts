@@ -13,7 +13,7 @@ export const NO_ACTIVITY_LOG = 'dealflow:noActivityLog';
 /**
  * Marks a write route that changes nothing worth a line in the organisation's time log: a POST that only reads
  * (search, preview, a check of an address), or a heartbeat (typing, presence, a notification seen). Everything else
- * a signed-in person does is recorded (ADR 0126).
+ * a signed-in person does is recorded (ADR 0133).
  */
 export const NoActivityLog = () => SetMetadata(NO_ACTIVITY_LOG, true);
 
@@ -30,7 +30,7 @@ type Req = {
 };
 
 /**
- * The organisation's time log covers every change (ADR 0126). Services record their own, richer entries
+ * The organisation's time log covers every change (ADR 0133). Services record their own, richer entries
  * (AuditService.record); when a signed-in person's write succeeds without one, this writes one for it: who, which
  * record, which route, which fields, and the server time to the millisecond. New modules are covered from their first
  * route, with nothing to add. The entry never publishes domain events, so it cannot start a workflow by itself.

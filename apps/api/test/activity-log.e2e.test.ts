@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api, ownerClient, registerUser, startApp, type TestUser } from './helpers';
 
 /*
- * The time log (ADR 0126): every change a signed-in person makes is recorded with who, which record and the time to
+ * The time log (ADR 0133): every change a signed-in person makes is recorded with who, which record and the time to
  * the second, whether or not its module wrote an entry; the log filters by person, record, action and a time frame
  * in the viewer's time zone; it downloads as a spreadsheet; and each record's timeline shows its changes.
  */

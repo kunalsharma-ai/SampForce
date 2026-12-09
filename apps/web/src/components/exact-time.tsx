@@ -3,7 +3,7 @@
 import { exactTime, relativeTime } from '@/lib/format';
 
 /**
- * When something happened, to the second, in the viewer's time zone (ADR 0126). With `relative`, "· 3 minutes ago"
+ * When something happened, to the second, in the viewer's time zone (ADR 0133). With `relative`, "· 3 minutes ago"
  * follows; the other form is always in the tooltip.
  */
 export function ExactTime({ at, relative = false, className }: { at: string; relative?: boolean; className?: string }) {

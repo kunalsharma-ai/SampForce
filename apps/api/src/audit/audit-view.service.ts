@@ -117,7 +117,7 @@ export function changeLines(metadata: unknown, names?: Map<string, string>): str
   }
   const sub = m.sub as { type?: unknown } | undefined;
   if (m.auto && sub && typeof sub.type === 'string' && typeof m.name === 'string') out.push(`${auditRecordTypeLabel(sub.type)}: ${m.name}`);
-  // What a request set, for entries the log wrote on its own (ADR 0126).
+  // What a request set, for entries the log wrote on its own (ADR 0133).
   if (m.set && typeof m.set === 'object' && !Array.isArray(m.set))
     for (const [field, v] of Object.entries(m.set as Record<string, unknown>).slice(0, 25)) out.push(`${auditFieldLabel(field)}: ${typeof v === 'string' && names?.get(v) ? names.get(v) : shown(v)}`);
   const hiddenFields = asStrings(m.fields).filter((f) => !(m.set && typeof m.set === 'object' && f in (m.set as object)));
@@ -171,7 +171,7 @@ export class AuditViewService {
   }
 
   /**
-   * One record's history (ADR 0126): every entry about it, newest first, for anyone who may read the record. CRM
+   * One record's history (ADR 0133): every entry about it, newest first, for anyone who may read the record. CRM
    * records need their read permission and must belong to the organisation; anything else needs the audit log.
    */
   async recordHistory(auth: AuthContext, type: string, id: string, q: { limit: number; cursor?: string }): Promise<AuditLogPage> {

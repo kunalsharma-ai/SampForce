@@ -2,7 +2,7 @@ import type { PhraseTable } from './types';
 
 /** Audit log views by workspace level (ADR 0071, part 7). */
 export const audit = {
-  // Time log (ADR 0126)
+  // Time log (ADR 0133)
   'Time log': ['Registro de actividad', 'Journal d’activité', 'Zeitprotokoll', 'سجل الوقت'],
   'Download as spreadsheet': ['Descargar como hoja de cálculo', 'Télécharger en tableur', 'Als Tabelle herunterladen', 'تنزيل كجدول بيانات'],
   'Times are to the second, in your time zone ({zone}).': ['Las horas se muestran al segundo, en tu zona horaria ({zone}).', 'Les heures sont à la seconde près, dans votre fuseau horaire ({zone}).', 'Zeiten sind sekundengenau, in Ihrer Zeitzone ({zone}).', 'الأوقات بدقة الثانية، حسب منطقتك الزمنية ({zone}).'],

@@ -3,7 +3,7 @@ import { describeAuditAction, auditVerbOf } from '@dealflow/types';
 import { describeRoute, entityOfRoute, isQuietRoute, keepsValues, recordedFields, singular } from './activity-route';
 import { changeLines, timeFrame, zonedTimeToUtc } from './audit-view.service';
 
-describe('time-log entries for routes that record nothing themselves (ADR 0126)', () => {
+describe('time-log entries for routes that record nothing themselves (ADR 0133)', () => {
   it('names the action in the log’s record.what style', () => {
     expect(describeRoute('POST', '/api/v1/companies').action).toBe('company.created');
     expect(describeRoute('PATCH', '/api/v1/companies/:id').action).toBe('company.saved');

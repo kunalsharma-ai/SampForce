@@ -28,7 +28,7 @@ export function relativeTime(iso: string, now = Date.now(), locale = fmtLocale()
 }
 
 /**
- * The exact moment, to the second, in the viewer's own time zone (ADR 0126): "9 Dec 2026, 15:51:38 GMT+5:30" in
+ * The exact moment, to the second, in the viewer's own time zone (ADR 0133): "9 Dec 2026, 15:51:38 GMT+5:30" in
  * the person's format locale. Activity and history views show this so nobody has to guess when something happened.
  */
 export function exactTime(iso: string | Date, locale = fmtLocale(), timeZone?: string): string {

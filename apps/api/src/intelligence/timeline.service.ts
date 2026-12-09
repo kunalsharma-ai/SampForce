@@ -21,7 +21,7 @@ const SOURCE_PERMISSION: Record<TimelineKind, string> = {
   contract: 'contracts:read',
   form: 'marketing:read',
   escalation: 'success:read',
-  // Who changed the record and when (ADR 0126): anyone who may read the record may read its history.
+  // Who changed the record and when (ADR 0133): anyone who may read the record may read its history.
   change: '',
 };
 

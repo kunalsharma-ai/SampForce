@@ -25,7 +25,7 @@ async function send(req: APIRequestContext, method: 'post' | 'patch', path: stri
 const TO_THE_SECOND = /\d{2}:\d{2}:\d{2} GMT\+5:30/;
 
 /*
- * The time log (ADR 0126): every change, by whom and exactly when, to the second in the viewer's time zone; filters
+ * The time log (ADR 0133): every change, by whom and exactly when, to the second in the viewer's time zone; filters
  * by person, record, action and time frame; one record's history on its page.
  */
 test('the time log shows who changed what, to the second, and filters by person, record, action and time', async ({ page }) => {

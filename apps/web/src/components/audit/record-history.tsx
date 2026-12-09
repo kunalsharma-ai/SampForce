@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 
 /**
- * One record's change history (ADR 0126): who added, changed or deleted what on this record, and exactly when, to the
+ * One record's change history (ADR 0133): who added, changed or deleted what on this record, and exactly when, to the
  * second in the viewer's time zone. Anyone who may read the record may read its history.
  */
 export function RecordHistory({ type, id, title }: { type: 'company' | 'contact' | 'lead' | 'deal' | 'task'; id: string; title?: string }) {

@@ -30,7 +30,7 @@ function when(t: ReturnType<typeof useT>, iso: string, time = true): string {
   return new Date(iso).toLocaleString(t.formatLocale, time ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
 }
 
-/** When something was done to the task: to the second, in the viewer's zone (ADR 0126). */
+/** When something was done to the task: to the second, in the viewer's zone (ADR 0133). */
 const done = (t: ReturnType<typeof useT>, iso: string) => exactTime(iso, t.formatLocale);
 
 /** One task, styled by urgency: high priority is bold with a strong edge, overdue is marked in the critical colour. */

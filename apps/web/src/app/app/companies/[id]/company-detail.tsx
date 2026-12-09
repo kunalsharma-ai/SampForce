@@ -217,7 +217,7 @@ export function CompanyDetail({ id }: { id: string }) {
             <SectionTone color="#db2777" second="#9333ea" icon={Mic} name="voice-notes">
               <RecordVoiceNotes record={{ type: 'company', id, name: c.name }} />
             </SectionTone>
-            {/* Who added, changed or deleted what on this company, to the second (ADR 0126). */}
+            {/* Who added, changed or deleted what on this company, to the second (ADR 0133). */}
             {!c.restricted && (
               <SectionTone color="#475569" second="#0891b2" icon={History} name="change-history">
                 <RecordHistory type="company" id={id} />
