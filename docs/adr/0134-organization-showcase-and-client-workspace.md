@@ -94,6 +94,25 @@ their next load (the client pages refetch every 60 seconds and on focus).
   worker sweep reminds the assigned people 24 hours and 1 hour before a confirmed meeting.
 - **Reports**: activity and comments export as CSV; engagement totals per client; storage used by the library.
 
+### 3. Follow-up (2026-12-09): dashboard, team chat, every workspace, Find our details
+
+- **Every workspace creates clients.** Anyone with Client Workspace access can add a client login. The person who
+  created a login owns it: only they (or a manager with Administration rights) edit, reset, end sessions or delete
+  it. Non-managers see only the clients they created or are assigned to. Settings stay with managers.
+- **Client chat lives in Team chat.** Each client account gets one conversation of the new chat kind `CLIENT`
+  (direct key `client:<accountId>`), named after the client's brand or company (for example "Binary Insights").
+  Its members are the login's creator (falling back to the assigned people, then managers), so a client's
+  message reaches only them. Client messages are mirrored into team chat with a "Client" badge and are locked
+  (no edit or reactions); a reply from Team chat or from the Client Workspace page is saved once, shown in both
+  places, and emailed to the client. Links and attachments are refused in the team-chat composer for clients.
+- **Find our details.** My Organization > Company profile has a finder: type the company name and website and
+  SampForce calls the existing company auto-fill engine (`enrichment.preview`, unchanged, ADR 0076/0079) and the
+  logo look-up. Found values are shown as suggestions to tick; ticked ones fill the profile, social cards and
+  Our team, which clients then see. Legal documents, attachments and capabilities stay manual.
+- **Client dashboard.** The portal overview is a dashboard: HUD hero, 3D logo with flag, social icons, counters,
+  a globe, section tiles and flags. Animations run a fixed number of times (idle CPU rule) and stop under
+  prefers-reduced-motion.
+
 ## Build order (built in stages, delivered as one pull request)
 
 1. Organization content: profile fields, showcase items, social channels, team (with Bring in from Companies),

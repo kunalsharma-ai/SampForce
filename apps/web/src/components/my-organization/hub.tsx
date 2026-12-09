@@ -12,6 +12,7 @@ import { type MessageKey, useT } from '@/lib/i18n';
 import { useOrgOverview } from '@/lib/my-organization';
 import { ActivityPanel } from './activity';
 import { CredentialsPanel } from './credentials';
+import { DetailsFinder } from './details-finder';
 import { DocumentsPanel } from './documents';
 import { OverviewPanel } from './overview';
 import { CompletenessRing, TONES, type Tone } from './parts';
@@ -83,7 +84,16 @@ export function OrganizationHub() {
       </nav>
       <div role="tabpanel" id={`org-panel-${tab}`} aria-labelledby={`org-tab-${tab}`}>
         {tab === 'overview' && <OverviewPanel o={o} go={go} onShare={(ids) => setSharing(ids)} />}
-        {tab === 'profile' && (o.access.canEdit ? <ProfileForm profile={o.profile} onSaved={() => go('overview')} /> : <ReadOnlyNote />)}
+        {tab === 'profile' &&
+          (o.access.canEdit ? (
+            <div className="space-y-5">
+              <DetailsFinder profile={o.profile} />
+              {/* A new key after "Find our details" fills the profile, so the form shows what was added. */}
+              <ProfileForm key={o.profile.updatedAt ?? 'new'} profile={o.profile} onSaved={() => go('overview')} />
+            </div>
+          ) : (
+            <ReadOnlyNote />
+          ))}
         {tab === 'showcase' && <ShowcasePanel access={o.access} brandName={o.profile.brandName} />}
         {tab === 'documents' && <DocumentsPanel access={o.access} onShare={(ids) => setSharing(ids)} />}
         {tab === 'credentials' && o.access.canSeeCredentials && <CredentialsPanel access={o.access} />}

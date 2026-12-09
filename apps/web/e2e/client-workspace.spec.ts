@@ -231,7 +231,7 @@ test('a client signs in to the Client Workspace, reacts, comments, books a free 
   await expect(client.getByText('B2B panel feasibility for India')).toBeVisible();
 
   // Chat with the team.
-  await client.getByRole('button', { name: 'Chat with us' }).click();
+  await client.getByRole('banner').getByRole('button', { name: 'Chat with us' }).click();
   await client.getByRole('dialog', { name: 'Chat with us' }).getByLabel('Message').fill('Hello! Looking forward to working together.');
   await client.getByRole('dialog', { name: 'Chat with us' }).getByRole('button', { name: 'Send' }).click();
   await expect(client.getByText('Hello! Looking forward to working together.')).toBeVisible();
@@ -276,12 +276,23 @@ test('a client signs in to the Client Workspace, reacts, comments, books a free 
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
   await shot(page, '16-team-settings');
 
+  // The client's chat is in Team chat too, named after the client, for the person who created the login.
+  await page.goto('/app/chat');
+  await page.locator('[data-conversation="Binary Insights"]').first().click();
+  await expect(page.getByText('Hello! Looking forward to working together.')).toBeVisible();
+  await expect(page.getByText('Client', { exact: true }).first()).toBeVisible();
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Sending the deck from Team chat.');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Sending the deck from Team chat.')).toBeVisible();
+  await shot(page, '18-team-chat-client');
+
   // The client sees the answer, the confirmed meeting with its link, and the reply in the chat.
   await client.reload();
   await client.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Schedule a meeting' }).click();
   await expect(client.getByRole('link', { name: /Join the meeting/ })).toBeVisible();
-  await client.getByRole('button', { name: 'Chat with us' }).click();
+  await client.getByRole('banner').getByRole('button', { name: 'Chat with us' }).click();
   await expect(client.getByText('Welcome, Rahul! Anita will join our call.')).toBeVisible();
+  await expect(client.getByText('Sending the deck from Team chat.')).toBeVisible();
   await shot(client, '17-client-chat');
   await clientCtx.close();
 });

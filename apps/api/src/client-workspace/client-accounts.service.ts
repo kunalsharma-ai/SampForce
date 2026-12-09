@@ -28,7 +28,7 @@ import { names } from '../my-organization/my-organization.service';
 import {
   accountRows,
   accountScope,
-  assertManage,
+  assertOwnsAccount,
   clientWsAccessOf,
   deviceOf,
   generatePassword,
@@ -98,14 +98,14 @@ export class ClientAccountsService {
     return this.prisma.run(auth, async (tx) => {
       const access = await clientWsAccessOf(tx, auth);
       const rows = await tx.clientAccount.findMany({ where: { tenantId: auth.tenantId, deletedAt: null, ...accountScope(access) }, orderBy: { createdAt: 'desc' }, take: 1000 });
-      return accountRows(tx, auth.tenantId, rows);
+      return accountRows(tx, auth.tenantId, rows, access);
     });
   }
 
   get(auth: AuthContext, id: string): Promise<ClientAccountRow> {
     return this.prisma.run(auth, async (tx) => {
       const access = await clientWsAccessOf(tx, auth);
-      return (await accountRows(tx, auth.tenantId, [await visibleAccount(tx, auth, access, id)]))[0]!;
+      return (await accountRows(tx, auth.tenantId, [await visibleAccount(tx, auth, access, id)], access))[0]!;
     });
   }
 
@@ -131,7 +131,6 @@ export class ClientAccountsService {
     const passwordHash = await this.passwords.hash(password);
     const out = await this.prisma.run(auth, async (tx) => {
       const access = await clientWsAccessOf(tx, auth);
-      assertManage(access);
       const assigned = (await this.checkPeople(tx, auth.tenantId, input.assignedUserIds)) ?? [];
       await this.checkCompany(tx, auth.tenantId, input.companyId);
       const row = await tx.clientAccount.create({
@@ -161,7 +160,7 @@ export class ClientAccountsService {
         },
       });
       await this.log(tx, auth, 'client_workspace.account_created', row.id, { client: row.companyName, username }, meta);
-      return (await accountRows(tx, auth.tenantId, [row]))[0]!;
+      return (await accountRows(tx, auth.tenantId, [row], access))[0]!;
     });
     return { account: out, username, password, loginUrl: this.loginUrl() };
   }
@@ -170,8 +169,8 @@ export class ClientAccountsService {
     if (input.username && (await this.usernameTaken(input.username, id))) throw new ConflictException({ code: 'USERNAME_TAKEN', message: 'This username is already used. Pick another one.' });
     return this.prisma.run(auth, async (tx) => {
       const access = await clientWsAccessOf(tx, auth);
-      assertManage(access);
       const a = await visibleAccount(tx, auth, access, id);
+      assertOwnsAccount(access, a);
       const assigned = await this.checkPeople(tx, auth.tenantId, input.assignedUserIds);
       await this.checkCompany(tx, auth.tenantId, input.companyId);
       const data: Prisma.ClientAccountUncheckedUpdateInput = { updatedById: auth.userId };
@@ -189,7 +188,7 @@ export class ClientAccountsService {
       if (ends) await tx.clientSession.updateMany({ where: { tenantId: auth.tenantId, accountId: a.id, endedAt: null }, data: { endedAt: new Date() } });
       const action = input.status && input.status !== a.status ? (input.status === 'DISABLED' ? 'client_workspace.access_disabled' : 'client_workspace.access_enabled') : 'client_workspace.account_updated';
       await this.log(tx, auth, action, a.id, { client: next.companyName, fields: Object.keys(input) }, meta);
-      return (await accountRows(tx, auth.tenantId, [next]))[0]!;
+      return (await accountRows(tx, auth.tenantId, [next], access))[0]!;
     });
   }
 
@@ -205,8 +204,8 @@ export class ClientAccountsService {
     }
     const account = await this.prisma.run(auth, async (tx) => {
       const access = await clientWsAccessOf(tx, auth);
-      assertManage(access);
       const a = await visibleAccount(tx, auth, access, id);
+      assertOwnsAccount(access, a);
       const next = await tx.clientAccount.update({
         where: { id: a.id },
         data: { passwordHash, passwordSetAt: new Date(), failedLogins: 0, lockedUntil: null, resetTokenHash: null, resetExpiresAt: null, updatedById: auth.userId, ...(username ? { username, usernameKey: username } : {}) },
@@ -214,7 +213,7 @@ export class ClientAccountsService {
       await tx.clientSession.updateMany({ where: { tenantId: auth.tenantId, accountId: a.id, endedAt: null }, data: { endedAt: new Date() } });
       await tx.clientPasswordLink.deleteMany({ where: { tenantId: auth.tenantId, accountId: a.id, openedAt: null } });
       await this.log(tx, auth, username ? 'client_workspace.credentials_regenerated' : 'client_workspace.password_reset', a.id, { client: next.companyName, ...(username ? { username } : {}) }, meta);
-      return (await accountRows(tx, auth.tenantId, [next]))[0]!;
+      return (await accountRows(tx, auth.tenantId, [next], access))[0]!;
     });
     return { account, username: account.username, password, loginUrl: this.loginUrl() };
   }
@@ -231,8 +230,8 @@ export class ClientAccountsService {
     const expiresAt = new Date(Date.now() + PASSWORD_LINK_HOURS * 3_600_000);
     const out = await this.prisma.run(auth, async (tx) => {
       const access = await clientWsAccessOf(tx, auth);
-      assertManage(access);
       const a = await visibleAccount(tx, auth, access, id);
+      assertOwnsAccount(access, a);
       const next = await tx.clientAccount.update({ where: { id: a.id }, data: { passwordHash, passwordSetAt: new Date(), failedLogins: 0, lockedUntil: null, updatedById: auth.userId } });
       await tx.clientSession.updateMany({ where: { tenantId: auth.tenantId, accountId: a.id, endedAt: null }, data: { endedAt: new Date() } });
       await tx.clientPasswordLink.deleteMany({ where: { tenantId: auth.tenantId, accountId: a.id, openedAt: null } });
@@ -240,7 +239,7 @@ export class ClientAccountsService {
       await this.log(tx, auth, 'client_workspace.password_link_created', a.id, { client: next.companyName, emailed: email && !!next.email }, meta);
       const org = await tx.orgProfile.findUnique({ where: { tenantId: auth.tenantId }, select: { brandName: true } });
       const tenant = await tx.tenant.findUnique({ where: { id: auth.tenantId }, select: { name: true } });
-      return { account: (await accountRows(tx, auth.tenantId, [next]))[0]!, to: next.email, contact: next.contactName, orgName: org?.brandName ?? tenant?.name ?? 'SampForce' };
+      return { account: (await accountRows(tx, auth.tenantId, [next], access))[0]!, to: next.email, contact: next.contactName, orgName: org?.brandName ?? tenant?.name ?? 'SampForce' };
     });
     const link = `${this.loginUrl()}/password?token=${encodeURIComponent(token)}`;
     let emailed = false;
@@ -261,8 +260,8 @@ export class ClientAccountsService {
   endSessions(auth: AuthContext, id: string, meta: RequestMeta): Promise<{ ended: number }> {
     return this.prisma.run(auth, async (tx) => {
       const access = await clientWsAccessOf(tx, auth);
-      assertManage(access);
       const a = await visibleAccount(tx, auth, access, id);
+      assertOwnsAccount(access, a);
       const { count } = await tx.clientSession.updateMany({ where: { tenantId: auth.tenantId, accountId: a.id, endedAt: null }, data: { endedAt: new Date() } });
       await tx.clientAccount.update({ where: { id: a.id }, data: { lastSeenAt: null, lastSection: null } });
       await this.log(tx, auth, 'client_workspace.sessions_ended', a.id, { client: a.companyName, ended: count }, meta);
@@ -274,9 +273,10 @@ export class ClientAccountsService {
   remove(auth: AuthContext, id: string, meta: RequestMeta): Promise<void> {
     return this.prisma.run(auth, async (tx) => {
       const access = await clientWsAccessOf(tx, auth);
-      assertManage(access);
-      if (!access.canDelete) throw new BadRequestException({ code: 'ACTION_NOT_GRANTED', message: 'Your workspace may not delete in My Organization. Ask the workspace above yours for Delete on Administration.' });
       const a = await visibleAccount(tx, auth, access, id);
+      assertOwnsAccount(access, a);
+      // Managers need Delete on Administration; the person who created the login may always remove it.
+      if (a.createdById !== auth.userId && !access.canDelete) throw new BadRequestException({ code: 'ACTION_NOT_GRANTED', message: 'Your workspace may not delete in My Organization. Ask the workspace above yours for Delete on Administration.' });
       await tx.clientSession.updateMany({ where: { tenantId: auth.tenantId, accountId: a.id, endedAt: null }, data: { endedAt: new Date() } });
       await tx.clientPasswordLink.deleteMany({ where: { tenantId: auth.tenantId, accountId: a.id } });
       await tx.clientAccount.update({ where: { id: a.id }, data: { deletedAt: new Date(), status: 'DISABLED', passwordHash: null, usernameKey: `deleted:${a.id}`, updatedById: auth.userId } });

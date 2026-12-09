@@ -187,6 +187,8 @@ export interface ClientAccountRow {
   stats: ClientEngagement;
   chat: { status: ClientChatStatus; priority: ClientChatPriority; assignee: { id: string; name: string } | null; unread: number; lastAt: string | null };
   createdBy: { id: string; name: string } | null;
+  /** Whether the caller may change this login: managers, and the person who created it (ADR 0134). */
+  canManage: boolean;
   createdAt: string;
   updatedAt: string;
 }

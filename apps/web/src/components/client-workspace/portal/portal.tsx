@@ -4,48 +4,30 @@ import {
   CLIENT_SECTION_LABELS,
   type ClientDocument,
   type ClientItem,
-  type ClientPresentation,
   type ClientSection,
   CLIENT_MESSAGE_FILE_MAX_BYTES,
-  type OrgAddress,
   type OrgSocialPlatform,
   parseVideoUrl,
   SOCIAL_PLATFORM_LABELS,
 } from '@dealflow/types';
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
 import {
-  BadgeCheck,
-  Briefcase,
-  Building2,
-  CalendarClock,
   Download,
   ExternalLink,
   Eye,
   FileText,
-  FolderOpen,
-  Globe2,
   KeyRound,
-  Landmark,
-  Layers,
   Lock,
   LogOut,
   Mail,
-  MapPin,
   Menu,
   MessagesSquare,
   Paperclip,
   Phone,
   Play,
-  Presentation,
   Search,
   Send,
-  Share2,
-  Sparkles,
-  Target,
-  Trophy,
-  Users,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import * as React from 'react';
 import { SocialMark } from '@/components/client-workspace/brand-icon';
@@ -57,21 +39,9 @@ import { Bubble } from '../chat';
 import { Booking } from './booking';
 import { CommentsDialog, ReactionBar, type Subject } from './feedback';
 import { ClientLogin, MonitoringNote } from './login';
+import { Dashboard } from './dashboard';
+import { type Ctx, ExtLink, SECTION_ICON, SECTION_TONE } from './shared';
 
-const SECTION_ICON: Record<ClientSection, LucideIcon> = {
-  overview: Building2,
-  services: Briefcase,
-  case_studies: Trophy,
-  legal: Landmark,
-  credentials: BadgeCheck,
-  presentations: Presentation,
-  platforms: Layers,
-  team: Users,
-  media: Play,
-  additional: FolderOpen,
-  social: Share2,
-  meetings: CalendarClock,
-};
 
 /** /client-workspace: the sign-in when signed out, the organisation's read-only page when signed in. */
 export function ClientPortal() {
@@ -132,6 +102,7 @@ function SignedIn() {
   return (
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur">
+        <div aria-hidden className="h-1 bg-gradient-to-r from-indigo-500 via-fuchsia-500 to-amber-400" />
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
           <button type="button" className="rounded-lg p-2 hover:bg-muted lg:hidden" onClick={() => setMenu((v) => !v)} aria-label={t('Sections')} aria-expanded={menu}>
             <Menu className="size-5" aria-hidden />
@@ -182,9 +153,12 @@ function SignedIn() {
                     type="button"
                     onClick={() => go(s)}
                     aria-current={section === s && !q ? 'page' : undefined}
-                    className={cn('flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-sm font-medium transition', section === s && !q ? 'bg-primary text-primary-foreground shadow' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}
+                    className={cn('flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-start text-sm font-medium transition', section === s && !q ? 'bg-foreground/[0.06] text-foreground shadow-sm ring-1 ring-border' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}
                   >
-                    <Icon className="size-4 shrink-0" aria-hidden /> {t.maybe(CLIENT_SECTION_LABELS[s])}
+                    <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm', SECTION_TONE[s])}>
+                      <Icon className="size-4" aria-hidden />
+                    </span>
+                    {t.maybe(CLIENT_SECTION_LABELS[s])}
                   </button>
                 </li>
               );
@@ -192,13 +166,28 @@ function SignedIn() {
           </ul>
         </nav>
         <main className="min-w-0 space-y-6">
-          {q.trim() ? <SearchResults ctx={ctx} q={q.trim()} /> : <SectionView ctx={ctx} section={section} go={go} />}
+          {q.trim() ? <SearchResults ctx={ctx} q={q.trim()} /> : <SectionView ctx={ctx} section={section} go={go} onChat={() => setChat(true)} />}
           <footer className="pt-6">
             <MonitoringNote />
           </footer>
         </main>
       </div>
 
+      {!chat && (
+        <button
+          type="button"
+          onClick={() => setChat(true)}
+          className="fixed bottom-5 end-5 z-30 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 to-fuchsia-600 px-5 py-3 font-semibold text-white shadow-xl shadow-indigo-600/30 transition hover:-translate-y-0.5 hover:shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          aria-label={unread ? t('Chat with us ({count} new)', { count: unread }) : t('Chat with us')}
+        >
+          <span className="relative inline-flex">
+            {unread > 0 && <span aria-hidden className="cw-pulse-ring absolute inset-0 rounded-full bg-white/60" />}
+            <MessagesSquare className="relative size-5" aria-hidden />
+          </span>
+          <span className="hidden sm:inline">{t('Chat with us')}</span>
+          {unread > 0 && <span className="min-w-5 rounded-full bg-white px-1.5 text-xs font-bold text-fuchsia-700">{unread}</span>}
+        </button>
+      )}
       {chat && <ChatDrawer onClose={() => setChat(false)} onRead={() => setUnread(0)} />}
       {commenting && <CommentsDialog subject={commenting} onClose={() => setCommenting(null)} />}
       {preview && <PreviewDialog ctx={ctx} d={preview} onClose={() => setPreview(null)} />}
@@ -207,30 +196,31 @@ function SignedIn() {
   );
 }
 
-type Ctx = { p: ClientPresentation; onComment: (s: Subject) => void; onPreview: (d: ClientDocument) => void };
-
 function SectionHeading({ section, text }: { section: ClientSection; text?: string | null }) {
   const t = useT();
   const Icon = SECTION_ICON[section];
   return (
-    <div className="flex items-start gap-3">
-      <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-        <Icon className="size-5" aria-hidden />
-      </span>
-      <div>
-        <h2 className="text-2xl font-extrabold tracking-tight">{t.maybe(CLIENT_SECTION_LABELS[section])}</h2>
-        {text && <p className="text-sm text-muted-foreground">{text}</p>}
+    <div className="cw-rise relative overflow-hidden rounded-3xl border border-border bg-surface p-5 shadow-sm">
+      <div aria-hidden className={cn('absolute -end-16 -top-16 size-48 rounded-full bg-gradient-to-br opacity-20 blur-2xl', SECTION_TONE[section])} />
+      <div className="relative flex items-start gap-4">
+        <span className={cn('cw-tilt inline-flex size-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-lg', SECTION_TONE[section])}>
+          <Icon className="size-7" aria-hidden />
+        </span>
+        <div>
+          <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{t.maybe(CLIENT_SECTION_LABELS[section])}</h2>
+          {text && <p className="mt-0.5 text-sm text-muted-foreground">{text}</p>}
+        </div>
       </div>
     </div>
   );
 }
 
-function SectionView({ ctx, section, go }: { ctx: Ctx; section: ClientSection; go: (s: ClientSection) => void }) {
+function SectionView({ ctx, section, go, onChat }: { ctx: Ctx; section: ClientSection; go: (s: ClientSection) => void; onChat: () => void }) {
   const t = useT();
   const { p } = ctx;
   const items = p.items.filter((i) => i.section === section && i.kind !== 'product_family');
   const docs = p.documents.filter((d) => d.section === section);
-  if (section === 'overview') return <Overview ctx={ctx} go={go} />;
+  if (section === 'overview') return <Dashboard ctx={ctx} go={go} onChat={onChat} />;
   if (section === 'meetings')
     return (
       <div className="space-y-5">
@@ -255,168 +245,6 @@ function SectionView({ ctx, section, go }: { ctx: Ctx; section: ClientSection; g
       {docs.length > 0 && <DocumentGrid ctx={ctx} docs={docs} />}
       {!items.length && !docs.length && <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{t('Nothing here yet.')}</p>}
     </div>
-  );
-}
-
-const fmtAddress = (a: OrgAddress | null | undefined) => (a ? [a.address, a.city, a.state, a.postalCode, a.country].filter(Boolean).join(', ') : '');
-
-function Overview({ ctx, go }: { ctx: Ctx; go: (s: ClientSection) => void }) {
-  const t = useT();
-  const { p } = ctx;
-  const o = p.organization;
-  const facts = [
-    o.industry ? [t('Industry'), o.industry] : null,
-    o.specialization ? [t('Specialization'), o.specialization] : null,
-    o.foundedYear ? [t('Established'), String(o.foundedYear)] : null,
-    o.companySize ? [t('Company size'), o.companySize] : o.employeeCount ? [t('Company size'), t('{count} people', { count: o.employeeCount })] : null,
-    o.registrationNumber ? [t('Registration'), o.registrationNumber] : null,
-    o.cinNumber ? [t('CIN'), o.cinNumber] : null,
-    o.gstNumber ? [t('GST number'), o.gstNumber] : null,
-  ].filter((x): x is [string, string] => !!x);
-  const story: [string, string | null | undefined, LucideIcon][] = [
-    [t('Mission'), o.mission, Target],
-    [t('Vision'), o.vision, Eye],
-  ];
-  return (
-    <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-3xl border border-border bg-surface p-6 shadow-sm sm:p-8">
-        <div aria-hidden className="absolute inset-x-0 top-0 h-40 bg-gradient-to-r from-primary/20 via-violet-500/15 to-transparent [mask-image:linear-gradient(to_bottom,black,transparent)]" />
-        <div className="relative space-y-3">
-          {p.welcome && <p className="inline-block rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary">{p.welcome}</p>}
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{o.brandName}</h1>
-          {o.tagline && <p className="text-lg text-muted-foreground">{o.tagline}</p>}
-          {(o.overview || o.description) && <p className="max-w-3xl whitespace-pre-wrap leading-relaxed">{o.overview || o.description}</p>}
-          <div className="flex flex-wrap gap-2 pt-1">
-            {p.sections.includes('services') && (
-              <Button onClick={() => go('services')}>
-                <Briefcase className="size-4" aria-hidden /> {t('Our services')}
-              </Button>
-            )}
-            {p.sections.includes('meetings') && (
-              <Button variant="outline" onClick={() => go('meetings')}>
-                <CalendarClock className="size-4" aria-hidden /> {t('Schedule a meeting')}
-              </Button>
-            )}
-          </div>
-        </div>
-      </section>
-      {facts.length > 0 && (
-        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {facts.map(([label, value]) => (
-            <div key={label} className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="mt-0.5 font-semibold">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {story.some(([, v]) => v) && (
-        <div className="grid gap-4 md:grid-cols-2">
-          {story
-            .filter(([, v]) => v)
-            .map(([label, value, Icon]) => (
-              <section key={label} className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-                <h3 className="flex items-center gap-2 font-semibold">
-                  <Icon className="size-4 text-primary" aria-hidden /> {label}
-                </h3>
-                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{value}</p>
-              </section>
-            ))}
-        </div>
-      )}
-      {((o.coreValues?.length ?? 0) > 0 || (o.highlights?.length ?? 0) > 0) && (
-        <div className="grid gap-4 md:grid-cols-2">
-          {(o.coreValues?.length ?? 0) > 0 && (
-            <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-              <h3 className="flex items-center gap-2 font-semibold">
-                <Sparkles className="size-4 text-primary" aria-hidden /> {t('Core values')}
-              </h3>
-              <ul className="mt-2 flex flex-wrap gap-1.5">
-                {o.coreValues!.map((v) => (
-                  <li key={v} className="rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
-                    {v}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {(o.highlights?.length ?? 0) > 0 && (
-            <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-              <h3 className="flex items-center gap-2 font-semibold">
-                <Trophy className="size-4 text-amber-600" aria-hidden /> {t('Highlights')}
-              </h3>
-              <ul className="mt-2 space-y-1.5 text-sm">
-                {o.highlights!.map((v) => (
-                  <li key={v} className="flex gap-2">
-                    <BadgeCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden /> {v}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </div>
-      )}
-      <section className="grid gap-4 rounded-2xl border border-border bg-surface p-5 shadow-sm md:grid-cols-2">
-        <div className="space-y-2 text-sm">
-          <h3 className="font-semibold">{t('Contact')}</h3>
-          {o.website && (
-            <ExtLink href={o.website} title={o.website} subject={{ subjectType: 'profile' }} className="flex items-center gap-2">
-              <Globe2 className="size-4 text-muted-foreground" aria-hidden /> {o.website.replace(/^https?:\/\//, '')}
-            </ExtLink>
-          )}
-          {o.emails?.map((e) => (
-            <a key={e.value} href={`mailto:${e.value}`} className="flex items-center gap-2 hover:underline">
-              <Mail className="size-4 text-muted-foreground" aria-hidden /> {e.value}
-            </a>
-          ))}
-          {o.phones?.map((ph) => (
-            <a key={ph.value} href={`tel:${ph.value}`} className="flex items-center gap-2 hover:underline">
-              <Phone className="size-4 text-muted-foreground" aria-hidden /> {ph.value}
-            </a>
-          ))}
-        </div>
-        <div className="space-y-2 text-sm">
-          {o.registeredAddress && (
-            <p className="flex gap-2">
-              <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span>
-                <span className="block text-xs text-muted-foreground">{t('Registered address')}</span>
-                {fmtAddress(o.registeredAddress)}
-              </span>
-            </p>
-          )}
-          {o.offices?.map((a, i) => (
-            <p key={i} className="flex gap-2">
-              <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span>
-                <span className="block text-xs text-muted-foreground">{a.label || t('Office')}</span>
-                {fmtAddress(a)}
-              </span>
-            </p>
-          ))}
-          {(o.geographicPresence?.length ?? 0) > 0 && (
-            <p className="flex gap-2">
-              <Globe2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span>
-                <span className="block text-xs text-muted-foreground">{t('Geographic presence')}</span>
-                {o.geographicPresence!.join(', ')}
-              </span>
-            </p>
-          )}
-        </div>
-      </section>
-      {p.teamContacts.length > 0 && <p className="text-sm text-muted-foreground">{t('Your contacts here: {names}', { names: p.teamContacts.join(', ') })}</p>}
-      <ReactionBar p={p} subject={{ type: 'section', id: 'overview', title: t.maybe(CLIENT_SECTION_LABELS.overview) }} onComment={ctx.onComment} />
-    </div>
-  );
-}
-
-/** A link that opens in a new tab and is recorded as "opened a link". */
-function ExtLink({ href, title, subject, className, children }: { href: string; title: string; subject: { subjectType: 'item' | 'document' | 'profile' | 'social'; subjectId?: string }; className?: string; children: React.ReactNode }) {
-  return (
-    <a href={href} target="_blank" rel="noreferrer noopener" className={cn('hover:underline', className)} onClick={() => reportEvent({ type: 'link_click', url: href.slice(0, 1000), title: title.slice(0, 200), ...subject })}>
-      {children}
-    </a>
   );
 }
 

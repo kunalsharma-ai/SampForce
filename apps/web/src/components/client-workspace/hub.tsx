@@ -146,11 +146,9 @@ function Header({ o, onAdd }: { o: ClientWorkspaceOverview; onAdd: () => void })
             </a>
           </div>
         </div>
-        {o.access.manageAll && (
-          <Button onClick={onAdd}>
-            <UserPlus className="size-4" aria-hidden /> {t('Add a client')}
-          </Button>
-        )}
+        <Button onClick={onAdd}>
+          <UserPlus className="size-4" aria-hidden /> {t('Add a client')}
+        </Button>
       </div>
     </section>
   );

@@ -1,3 +1,4 @@
+import { ClientChatLink } from './client-chat-link';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma, TenantTx } from '@dealflow/database';
@@ -70,6 +71,7 @@ export class ClientPortalService {
     private readonly auth: ClientAuthService,
     private readonly notifier: ClientNotifier,
     private readonly calendar: SampConnectCalendar,
+    private readonly chatLink: ClientChatLink,
   ) {}
 
   /** What this client may see right now. */
@@ -401,9 +403,11 @@ export class ClientPortalService {
     });
   }
 
-  sendMessage(ctx: ClientContext, input: z.output<typeof clientMessageSchema>, file: UploadedFile | null): Promise<ClientMessageRow> {
+  async sendMessage(ctx: ClientContext, input: z.output<typeof clientMessageSchema>, file: UploadedFile | null): Promise<ClientMessageRow> {
     const f = file ? checkUpload(file, 10 * 1024 * 1024, 'Attachments can be up to 10 MB.') : null;
-    return this.prisma.run(client(ctx), async (tx) => {
+    const signals: Parameters<ClientChatLink['deliver']>[0] = [];
+    const out = await this.prisma.run(client(ctx), async (tx) => {
+      signals.length = 0;
       let documentId: string | null = null;
       if (input.documentId) {
         const v = await this.view(tx, ctx);
@@ -416,9 +420,13 @@ export class ClientPortalService {
       // A new question opens the conversation again.
       await tx.clientAccount.update({ where: { id: ctx.account.id }, data: { chatLastAt: new Date(), chatStatus: 'OPEN' } });
       await this.auth.record(tx, ctx, 'message', { type: 'message', id: row.id, title: input.body.slice(0, 120) || f?.name || null }, { attachment: f?.name ?? null });
-      await this.notifier.notify(tx, ctx.tenantId, ctx.account, 'message', { title: `New message from ${ctx.account.companyName}`, body: input.body.slice(0, 300) || f?.name || '', link: `/app/client-workspace?tab=chat&client=${ctx.account.id}`, eventId: `client-message:${row.id}` }, [ctx.account.chatAssigneeId]);
+      // Into Team chat, as a conversation named after the client, to the person who created the login (ADR 0134).
+      const to = await this.chatLink.fromClient(tx, ctx.account, { id: row.id, body: input.body, fileName: f?.name ?? null }, signals);
+      await this.notifier.notify(tx, ctx.tenantId, ctx.account, 'message', { title: `New message from ${ctx.account.companyName}`, body: input.body.slice(0, 300) || f?.name || '', link: `/app/client-workspace?tab=chat&client=${ctx.account.id}`, eventId: `client-message:${row.id}` }, [], to);
       return (await messageRows(tx, ctx.tenantId, [row], ctx.account.companyName))[0]!;
     });
+    this.chatLink.deliver(signals);
+    return out;
   }
 
   messageFile(ctx: ClientContext, id: string): Promise<{ name: string; contentType: string; data: Buffer }> {

@@ -14,6 +14,7 @@ import {
   CheckCheck,
   Clock,
   CloudOff,
+  ExternalLink,
   FileSpreadsheet,
   FileText,
   Handshake,
@@ -102,6 +103,12 @@ function Avatar({ name, operator, online, className, userId, photoUrl }: { name:
 
 function GroupAvatar({ c, className }: { c: ChatConversationRow; className?: string }) {
   if (isSampbidx(c)) return <SampbidxAvatar c={c} className={className} />;
+  if (c.kind === 'CLIENT')
+    return (
+      <span aria-hidden className={cn('grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-sky-500 text-xs font-bold text-white shadow-sm ring-2 ring-surface', className)}>
+        {c.title.slice(0, 2).toUpperCase()}
+      </span>
+    );
   return (
     <span aria-hidden className={cn('grid size-10 shrink-0 place-items-center rounded-full shadow-sm ring-2 ring-surface', c.kind === 'SUPPORT' ? 'bg-warning/20 text-warning' : 'bg-primary/15 text-primary', className)}>
       {c.kind === 'SUPPORT' ? <LifeBuoy className="size-5" /> : <Hash className="size-5" />}
@@ -663,6 +670,10 @@ export function Thread({ realm, id, onBack, onGone, details, onToggleDetails, em
       : t('Several people are typing…')
     : isSampbidx(c)
       ? sampbidxSubtitle(c, t)
+      : c.kind === 'CLIENT'
+      ? c.client?.contactName
+        ? t('Client · {name}', { name: c.client.contactName })
+        : t('Client')
       : c.kind === 'SUPPORT'
       ? realm.kind === 'operator'
         ? t('Support line of this workspace')
@@ -687,8 +698,13 @@ export function Thread({ realm, id, onBack, onGone, details, onToggleDetails, em
           </p>
         </div>
         {isSampbidx(c) && <SampbidxHeaderExtras c={c} />}
+        {c.kind === 'CLIENT' && c.client && (
+          <a href={c.client.href} className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-border px-2 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <ExternalLink className="size-3.5" aria-hidden /> <span className="hidden sm:inline">{t('Open in Client Workspace')}</span>
+          </a>
+        )}
         {c.link && !isSampbidx(c) && <span className="hidden md:inline-flex"><LinkChip link={c.link} /></span>}
-        {c.kind !== 'DIRECT' && !isSampbidx(c) && (
+        {c.kind !== 'DIRECT' && c.kind !== 'CLIENT' && !isSampbidx(c) && (
           <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex" title={c.members.map((m) => m.person.name).join(', ')}>
             <Users className="size-3.5" aria-hidden /> {t('{n} people', { n: c.members.length })}
           </span>
@@ -764,7 +780,7 @@ export function Thread({ realm, id, onBack, onGone, details, onToggleDetails, em
                         <span className="h-px flex-1 bg-primary/50" />
                       </li>
                     )}
-                    {m.system ? <SampbidxSystemLine m={m} /> : <MessageItem realm={realm} m={m} mine={mine} grouped={grouped} status={mine && !m.sampbidxDelivery ? statusOf(c, realm.selfId, m.createdAt) : undefined} />}
+                    {m.system ? <SampbidxSystemLine m={m} /> : <MessageItem realm={realm} m={m} mine={mine} locked={c.kind === 'CLIENT'} grouped={grouped} status={mine && !m.sampbidxDelivery ? statusOf(c, realm.selfId, m.createdAt) : undefined} />}
                   </React.Fragment>
                 );
               })}
@@ -859,12 +875,12 @@ function ReadReceipt({ c, last, selfId, others }: { c: ChatConversationRow; last
   );
 }
 
-function MessageItem({ realm, m, mine, grouped, status }: { realm: ChatRealm; m: ChatMessageRow; mine: boolean; grouped: boolean; status?: Status }) {
+function MessageItem({ realm, m, mine, grouped, status, locked = false }: { realm: ChatRealm; m: ChatMessageRow; mine: boolean; grouped: boolean; status?: Status; locked?: boolean }) {
   const t = useT();
   const { edit, remove, react } = useChatMutations(realm);
   const [editing, setEditing] = React.useState(false);
   const [reacting, setReacting] = React.useState(false);
-  const canReact = !m.deleted && !m.system && !m.sampbidxDelivery && !m.external;
+  const canReact = !m.deleted && !m.system && !m.sampbidxDelivery && !m.external && !locked;
   const toggle = (emoji: string, on: boolean) => {
     setReacting(false);
     react.mutate({ message: m, emoji, on });
@@ -874,7 +890,7 @@ function MessageItem({ realm, m, mine, grouped, status }: { realm: ChatRealm; m:
   const onlyEmoji = !!m.body && m.body.length <= 8 && /^(?:\p{Extended_Pictographic}|‍|️|\s)+$/u.test(m.body);
   return (
     <li className={cn('group flex items-end gap-2', mine && 'flex-row-reverse', grouped ? 'pt-0.5' : 'pt-3')} data-message={m.id}>
-      {grouped ? <span className="size-8 shrink-0" /> : m.external ? <SampbidxPersonAvatar name={name} className="size-8 text-[10px]" /> : m.author && !m.author.operator ? (
+      {grouped ? <span className="size-8 shrink-0" /> : m.fromClient ? <Avatar name={name} className="size-8 text-[10px]" /> : m.external ? <SampbidxPersonAvatar name={name} className="size-8 text-[10px]" /> : m.author && !m.author.operator ? (
         <PersonPopover userId={m.author.id} name={name}>
           <button type="button" aria-label={t('View the profile of {name}', { name })} className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Avatar name={name} userId={m.author.id} photoUrl={m.author.photoUrl} className="size-8 text-[10px]" />
@@ -888,7 +904,7 @@ function MessageItem({ realm, m, mine, grouped, status }: { realm: ChatRealm; m:
           <div className={cn('flex flex-wrap items-baseline gap-2 px-1 text-xs text-muted-foreground', mine && 'justify-end')}>
             <span className="font-semibold text-foreground">{mine ? t('You') : name}</span>
             {m.author?.operator && <Badge tone="warning">{t('Super admin')}</Badge>}
-            {m.external && <Badge tone="warning">{m.external.role ? t('SampBidx · {role}', { role: m.external.role }) : t('SampBidx')}</Badge>}
+            {m.external && (m.fromClient ? <Badge tone="primary">{t('Client')}</Badge> : <Badge tone="warning">{m.external.role ? t('SampBidx · {role}', { role: m.external.role }) : t('SampBidx')}</Badge>)}
           </div>
         )}
         {m.deleted ? (
@@ -992,7 +1008,7 @@ function MessageItem({ realm, m, mine, grouped, status }: { realm: ChatRealm; m:
           </>
         )}
       </div>
-      {!editing && (canReact || (mine && !m.deleted && !m.sampbidxDelivery)) && (
+      {!editing && (canReact || (mine && !m.deleted && !m.sampbidxDelivery && !locked)) && (
         <div className="flex shrink-0 gap-0.5 self-center opacity-100 transition-opacity focus-within:opacity-100 group-hover:opacity-100 lg:opacity-0">
           {canReact && (
             <button type="button" className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted" onClick={() => setReacting((v) => !v)} aria-label={t('React')} aria-expanded={reacting}>
@@ -1001,7 +1017,7 @@ function MessageItem({ realm, m, mine, grouped, status }: { realm: ChatRealm; m:
           )}
         </div>
       )}
-      {mine && !m.deleted && !editing && !m.sampbidxDelivery && (
+      {mine && !m.deleted && !editing && !m.sampbidxDelivery && !locked && (
         <div className="flex shrink-0 gap-0.5 self-center opacity-100 transition-opacity focus-within:opacity-100 group-hover:opacity-100 lg:opacity-0">
           {m.body && (
             <button type="button" className="inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-muted" onClick={() => { setText(m.body); setEditing(true); }}>
@@ -1071,7 +1087,7 @@ function Composer({ realm, conv }: { realm: ChatRealm; conv: ChatConversationRow
   const fileRef = React.useRef<HTMLInputElement>(null);
   const area = React.useRef<HTMLTextAreaElement>(null);
   // Team chat (direct messages and channels) is text and emoji only (redesign R9); the support line keeps files.
-  const textOnly = realm.kind === 'user' && (conv.kind === 'DIRECT' || conv.kind === 'CHANNEL');
+  const textOnly = realm.kind === 'user' && (conv.kind === 'DIRECT' || conv.kind === 'CHANNEL' || conv.kind === 'CLIENT');
   // Grow with the text, up to about eight lines.
   React.useLayoutEffect(() => {
     const el = area.current;

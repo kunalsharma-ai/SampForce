@@ -57,10 +57,11 @@ export class ClientNotifier {
     return [...new Set([...(await this.managers(tx, tenantId)), ...account.assignedUserIds, ...also.filter((v): v is string => !!v)])];
   }
 
-  async notify(tx: TenantTx, tenantId: string, account: { id: string; assignedUserIds: string[] }, event: ClientNotifyEvent, n: ClientNotice, also: (string | null | undefined)[] = []): Promise<void> {
+  /** `only`: exactly these people (a client's chat goes to the person who created the login, ADR 0134). */
+  async notify(tx: TenantTx, tenantId: string, account: { id: string; assignedUserIds: string[] }, event: ClientNotifyEvent, n: ClientNotice, also: (string | null | undefined)[] = [], only?: string[]): Promise<void> {
     const prefs = (await settingsOf(tx, tenantId)).notify[event];
     if (!prefs.inApp && !prefs.email) return;
-    const to = await this.recipients(tx, tenantId, account, also);
+    const to = only ? [...new Set(only)] : await this.recipients(tx, tenantId, account, also);
     if (!to.length) return;
     if (prefs.inApp) {
       await this.notifications.send(tx, tenantId, to, {

@@ -5300,6 +5300,9 @@ enum ChatKind {
   /// With the SampBidx bidding team (ADR 0078): directKey "sampbidx" for the general line, "sampbidx:<transfer id>"
   /// for one RFQ sent to SampBidx.
   SAMPBIDX
+  /// A client's chat from the Client Workspace (ADR 0134): directKey "client:<client account id>", named after the
+  /// client, with the person who created the client's login.
+  CLIENT
 }
 
 enum ChatMemberRole {
@@ -7711,9 +7714,12 @@ model ClientMessage {
   fileSize         Int?      @map("file_size")
   fileData         Bytes?    @map("file_data")
   readAt           DateTime? @map("read_at")
+  /// The same message in Team chat (the client's CLIENT conversation, ADR 0134).
+  chatMessageId    String?   @map("chat_message_id")
   createdAt        DateTime  @default(now()) @map("created_at")
 
   @@index([tenantId, accountId, createdAt])
+  @@index([chatMessageId])
   @@map("client_messages")
 }
 

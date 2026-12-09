@@ -35,6 +35,7 @@ import { blockRows, busyTimes, lockBooking } from './client-calendar';
 import { freeSlots, meetingIcs, meetingRows } from './client-meetings';
 import { ClientNotifier } from './client-notifier.service';
 import { commentRow, messageRows, newReply } from './client-portal.service';
+import { ClientChatLink } from './client-chat-link';
 import { accountScope, assertManage, type ClientWsAccess, clientWsAccessOf, settingsOf, visibleAccount } from './client-shared';
 import { SampConnectCalendar } from './sampconnect-calendar.service';
 
@@ -52,6 +53,7 @@ export class ClientEngageService {
     private readonly audit: AuditService,
     private readonly notifier: ClientNotifier,
     private readonly calendar: SampConnectCalendar,
+    private readonly chatLink: ClientChatLink,
   ) {}
 
   private async scopeIds(tx: TenantTx, auth: AuthContext, access: ClientWsAccess): Promise<{ ids: string[]; accounts: Map<string, { id: string; companyName: string; brandName: string | null; contactName: string | null; email: string | null; assignedUserIds: string[]; chatStatus: string; chatPriority: string; chatAssigneeId: string | null; chatLastAt: Date | null }> }> {
@@ -217,9 +219,11 @@ export class ClientEngageService {
     });
   }
 
-  send(auth: AuthContext, accountId: string, input: z.output<typeof clientMessageSchema>, file: UploadedFile | null): Promise<ClientMessageRow> {
+  async send(auth: AuthContext, accountId: string, input: z.output<typeof clientMessageSchema>, file: UploadedFile | null): Promise<ClientMessageRow> {
     const f = file ? checkUpload(file, 10 * 1024 * 1024, 'Attachments can be up to 10 MB.') : null;
-    return this.prisma.run(auth, async (tx) => {
+    const signals: Parameters<ClientChatLink['deliver']>[0] = [];
+    const out = await this.prisma.run(auth, async (tx) => {
+      signals.length = 0;
       const access = await clientWsAccessOf(tx, auth);
       const account = await visibleAccount(tx, auth, access, accountId);
       let documentId: string | null = null;
@@ -233,11 +237,15 @@ export class ClientEngageService {
       });
       // An answer leaves the conversation waiting on the client; whoever answers first takes it when nobody has.
       await tx.clientAccount.update({ where: { id: accountId }, data: { chatLastAt: new Date(), chatStatus: account.chatStatus === 'RESOLVED' ? 'RESOLVED' : 'PENDING', ...(account.chatAssigneeId ? {} : { chatAssigneeId: auth.userId }) } });
+      // The same answer shows in Team chat, in the client's conversation (ADR 0134).
+      await this.chatLink.fromClientWorkspace(tx, account, { id: row.id, body: input.body, fileName: f?.name ?? null }, auth.userId, signals);
       if (account.email) {
         void this.notifier.email(auth.tenantId, [account.email], { title: 'New message in your client workspace', body: (input.body || f?.name || '').slice(0, 600), link: '/client-workspace' });
       }
       return (await messageRows(tx, auth.tenantId, [row], account.companyName))[0]!;
     });
+    this.chatLink.deliver(signals);
+    return out;
   }
 
   updateConversation(auth: AuthContext, accountId: string, input: z.output<typeof clientConversationUpdateSchema>): Promise<ClientConversationRow> {

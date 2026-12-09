@@ -7,8 +7,12 @@ import { z } from 'zod';
  * written while they cannot reach the server and send them, once, when the connection returns (`clientId`).
  */
 
-/** SAMPBIDX: a conversation with the SampBidx bidding team (the general line, or one RFQ sent to SampBidx). */
-export const CHAT_KINDS = ['DIRECT', 'CHANNEL', 'SUPPORT', 'SAMPBIDX'] as const;
+/**
+ * SAMPBIDX: a conversation with the SampBidx bidding team (the general line, or one RFQ sent to SampBidx).
+ * CLIENT: a client's chat from the Client Workspace (ADR 0134), named after the client, with the person who created
+ * the client's login.
+ */
+export const CHAT_KINDS = ['DIRECT', 'CHANNEL', 'SUPPORT', 'SAMPBIDX', 'CLIENT'] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
 
 /** Records a conversation or a message can point at. */
@@ -139,7 +143,19 @@ export interface ChatConversationRow {
   canManage: boolean;
   /** SAMPBIDX conversations only: what it is about and who from SampBidx has written in it. */
   sampbidx?: ChatSampbidxInfo | null;
+  /** CLIENT conversations only: the client of the Client Workspace. */
+  client?: ChatClientInfo | null;
   createdAt: string;
+}
+
+/** The client a CLIENT conversation is with (ADR 0134). */
+export interface ChatClientInfo {
+  accountId: string;
+  companyName: string;
+  brandName: string | null;
+  contactName: string | null;
+  /** The client's page in the Client Workspace. */
+  href: string;
 }
 
 /** Someone from the SampBidx team, as SampBidx names them on their messages. */
@@ -192,8 +208,10 @@ export interface ChatMessageRow {
   writtenAt: string | null;
   editedAt: string | null;
   deleted: boolean;
-  /** Written by someone in SampBidx (author is then null). */
+  /** Written by someone in SampBidx, or by a client in the Client Workspace (author is then null). */
   external?: SampbidxChatPerson | null;
+  /** Written by the client in the Client Workspace (ADR 0134). */
+  fromClient?: boolean;
   /** A line from SampBidx about the RFQ, such as a status change, rather than a person's message. */
   system?: boolean;
   /** Messages written in SampForce in a SampBidx conversation: whether SampBidx has it yet. */

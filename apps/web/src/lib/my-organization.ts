@@ -23,6 +23,10 @@ import type {
   OrgShowcaseItem,
   OrgShowcaseKind,
   OrgShowcaseUpdate,
+  OrgAutofillApply,
+  OrgAutofillApplyResult,
+  OrgAutofillInput,
+  OrgAutofillResult,
 } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PASSWORD_CONFIRMATION_HEADER } from '@dealflow/types';
@@ -105,6 +109,9 @@ export function useOrgMutations() {
     saveProfile: useMutation({ mutationFn: (input: OrgProfileInput) => api<OrgProfile>('/organization/profile', { method: 'PUT', json: input }), ...opts }),
     uploadLogo: useMutation({ mutationFn: (file: File) => sendFile<OrgProfile>('PUT', '/organization/logo', file), ...opts }),
     removeLogo: useMutation({ mutationFn: () => api<OrgProfile>('/organization/logo', { method: 'DELETE' }), ...opts }),
+    /** "Find our details" (ADR 0134): the company auto-fill engine's look-up, and keeping what was ticked. */
+    findDetails: useMutation({ mutationFn: (input: OrgAutofillInput) => api<OrgAutofillResult>('/organization/autofill', { method: 'POST', json: input }) }),
+    applyDetails: useMutation({ mutationFn: (input: OrgAutofillApply) => api<OrgAutofillApplyResult>('/organization/autofill/apply', { method: 'POST', json: input }), ...opts }),
     upload: useMutation({
       mutationFn: ({ file, meta }: { file: File; meta: OrgDocumentMeta }) => sendFile<OrgDocumentDetail>('POST', `/organization/documents?${new URLSearchParams({ name: file.name, meta: JSON.stringify(meta) })}`, file),
       ...opts,

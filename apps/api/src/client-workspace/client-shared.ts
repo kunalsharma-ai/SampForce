@@ -75,13 +75,24 @@ export async function clientWsAccessOf(tx: TenantTx, auth: AuthContext): Promise
   return { manageAll: org.canManageCredentials, canEditContent: org.canEdit, canDelete: org.canDelete, userId: auth.userId };
 }
 
-/** Accounts the caller may see: every one for managers, the assigned ones for everyone else. */
+/**
+ * Accounts the caller may see: every one for managers; for everyone else the clients they created and the ones
+ * assigned to them. Every workspace may create client logins (Kunal, 2026-12-09).
+ */
 export function accountScope(access: ClientWsAccess) {
-  return access.manageAll ? {} : { assignedUserIds: { has: access.userId } };
+  return access.manageAll ? {} : { OR: [{ assignedUserIds: { has: access.userId } }, { createdById: access.userId }] };
 }
 
+/** Client Workspace settings (booking hours, notifications, welcome text) stay with the managers. */
 export function assertManage(access: ClientWsAccess): void {
-  if (!access.manageAll) throw new ForbiddenException({ code: 'ACTION_NOT_GRANTED', message: 'Only the Super Workspace, and Manager Workspaces allowed to manage administration, can manage client logins.' });
+  if (!access.manageAll) throw new ForbiddenException({ code: 'ACTION_NOT_GRANTED', message: 'Only the Super Workspace, and Manager Workspaces allowed to manage administration, can change Client Workspace settings.' });
+}
+
+/** Whether the caller may change this client's login: managers, and the person who created it. */
+export const ownsAccount = (access: ClientWsAccess, a: { createdById: string | null }) => access.manageAll || (!!a.createdById && a.createdById === access.userId);
+
+export function assertOwnsAccount(access: ClientWsAccess, a: { createdById: string | null }): void {
+  if (!ownsAccount(access, a)) throw new ForbiddenException({ code: 'ACTION_NOT_GRANTED', message: 'Only the person who created this client login, the Super Workspace and Managers who manage administration can change it.' });
 }
 
 export type AccountRecord = NonNullable<Awaited<ReturnType<TenantTx['clientAccount']['findFirst']>>>;
@@ -131,7 +142,7 @@ export async function engagementOf(tx: TenantTx, tenantId: string, accountIds: s
   return out;
 }
 
-export async function accountRows(tx: TenantTx, tenantId: string, rows: AccountRecord[]): Promise<ClientAccountRow[]> {
+export async function accountRows(tx: TenantTx, tenantId: string, rows: AccountRecord[], access?: ClientWsAccess): Promise<ClientAccountRow[]> {
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
   const people = await names(tx, rows.flatMap((r) => [...r.assignedUserIds, r.createdById, r.chatAssigneeId]));
@@ -178,6 +189,7 @@ export async function accountRows(tx: TenantTx, tenantId: string, rows: AccountR
         lastAt: r.chatLastAt?.toISOString() ?? null,
       },
       createdBy: r.createdById ? (people.get(r.createdById) ?? null) : null,
+      canManage: access ? ownsAccount(access, r) : true,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
     };

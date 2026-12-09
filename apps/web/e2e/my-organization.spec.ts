@@ -71,14 +71,14 @@ test('sets up My Organization, keeps documents and credentials, and shares appro
 
   // The profile form: identity first.
   await page.getByRole('button', { name: 'Set up profile' }).first().click();
-  await page.getByLabel('Company name').fill('Northwind Fieldwork');
+  await page.getByRole('form', { name: 'Company profile' }).getByLabel('Company name').fill('Northwind Fieldwork');
   await page.getByLabel('Legal name').fill('Northwind Fieldwork Pvt. Ltd.');
   await page.getByLabel('Tagline').fill('Fieldwork you can trust, in 40 countries');
   await page.getByLabel('Founded in').fill('2014');
   await page.getByLabel('Number of employees').fill('180');
   await page.getByLabel('Company description').fill('Market research data collection: online panels, CATI, face-to-face and qualitative fieldwork across Asia, Europe and the Middle East.');
   await page.getByLabel('Registration number').fill('U74999MH2014PTC255001');
-  await page.getByRole('textbox', { name: 'Website', exact: true }).fill('https://northwind-fieldwork.example');
+  await page.getByRole('form', { name: 'Company profile' }).getByRole('textbox', { name: 'Website', exact: true }).fill('https://northwind-fieldwork.example');
   await shot(page, '02-profile-form');
   // The heading already shows the workspace's name, so wait for the save itself before the API call below.
   const savedForm = page.waitForResponse((r) => r.url().endsWith('/api/v1/organization/profile') && r.request().method() === 'PUT');
@@ -283,4 +283,19 @@ test('sets up My Organization, keeps documents and credentials, and shares appro
   }
   await shot(page, '12-activity', true);
   await axe(page);
+
+  // Find our details: the company auto-fill engine reads the website, and what is ticked fills the profile.
+  await page.getByRole('tab', { name: 'Company profile' }).click();
+  const finder = page.locator('section', { has: page.getByRole('heading', { name: 'Find our details automatically' }) });
+  await finder.getByLabel('Website').fill('https://northwind-insights.example');
+  await finder.getByRole('button', { name: 'Find details' }).click();
+  await expect(finder.getByText('Market research').first()).toBeVisible({ timeout: 60_000 });
+  await expect(finder.getByText('Replaces what you have').first()).toBeVisible();
+  await shot(page, '13-find-details');
+  await finder.getByRole('button', { name: /^Add \d+ to my organization$/ }).click();
+  await expect(finder.getByRole('status')).toContainText('Clients see them in the Client Workspace.');
+  const after = (await (await page.request.get('/api/v1/organization')).json()) as { profile: { industry: string | null; foundedYear: number } };
+  expect(after.profile.industry).toBe('Market research');
+  // Values already there are kept unless ticked.
+  expect(after.profile.foundedYear).toBe(2014);
 });

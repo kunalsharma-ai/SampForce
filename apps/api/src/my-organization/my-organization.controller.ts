@@ -26,12 +26,17 @@ import {
   orgShowcaseUpdateSchema,
   type OrgShowcaseKind,
   type z,
+  type OrgAutofillApply,
+  orgAutofillApplySchema,
+  type OrgAutofillInput,
+  orgAutofillSchema,
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, Public, type RequestMeta, RequirePermissions } from '../common/auth-context';
 import { ConfirmPassword, NoPasswordConfirmation } from '../common/password-confirmation';
 import { ZodPipe } from '../common/zod.pipe';
 import { contentDisposition } from '../portal/portal-documents';
 import { MyOrganizationService } from './my-organization.service';
+import { OrgAutofillService } from './org-autofill.service';
 import { sendStored } from './org-files';
 import { OrgSharesService } from './org-shares.service';
 import { OrgShowcaseService } from './org-showcase.service';
@@ -79,6 +84,7 @@ export class MyOrganizationController {
     private readonly org: MyOrganizationService,
     private readonly shares: OrgSharesService,
     private readonly showcase: OrgShowcaseService,
+    private readonly autofill: OrgAutofillService,
   ) {}
 
   @Get()
@@ -233,6 +239,24 @@ export class MyOrganizationController {
   @RequirePermissions('tenant:read')
   reorderShowcase(@Auth() auth: AuthContext, @Body(new ZodPipe(orgShowcaseOrderSchema)) body: z.output<typeof orgShowcaseOrderSchema>, @Meta() meta: RequestMeta) {
     return this.showcase.reorder(auth, body, meta);
+  }
+
+  /**
+   * "Find our details" (ADR 0134): the company auto-fill engine looks the organisation up by name and website. Nothing
+   * is stored; the person picks what to keep and sends it to autofill/apply.
+   */
+  @Post('autofill')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  findDetails(@Auth() auth: AuthContext, @Body(new ZodPipe(orgAutofillSchema)) body: OrgAutofillInput) {
+    return this.autofill.find(auth, body);
+  }
+
+  @Post('autofill/apply')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  applyDetails(@Auth() auth: AuthContext, @Body(new ZodPipe(orgAutofillApplySchema)) body: OrgAutofillApply, @Meta() meta: RequestMeta) {
+    return this.autofill.apply(auth, body, meta);
   }
 
   /** Fills empty profile fields and Our team from a company record of the CRM. Auto-fill itself is not run. */

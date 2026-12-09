@@ -21,6 +21,7 @@ import {
   type ChatSearchHit,
   type ChatStreamEvent,
   type ChatSampbidxInfo,
+  type ChatClientInfo,
   type SampbidxChatPerson,
   type SampbidxChatDelivery,
   chatConversationInputSchema,
@@ -51,8 +52,8 @@ import { SAMPBIDX_GENERAL_KEY, SAMPBIDX_GENERAL_TITLE, sampbidxChatAllowed, samp
 /** A workspace user (in their workspace), or a super admin from the operator console acting in one workspace. */
 export type ChatActor = { kind: 'user'; auth: AuthContext } | { kind: 'operator'; op: OperatorContext };
 
-type ConversationRecord = Prisma.ChatConversationGetPayload<{ include: { members: true } }>;
-type MessageRecord = Prisma.ChatMessageGetPayload<object>;
+export type ConversationRecord = Prisma.ChatConversationGetPayload<{ include: { members: true } }>;
+export type MessageRecord = Prisma.ChatMessageGetPayload<object>;
 type Signal = { audience: ChatAudience; event: ChatStreamEvent };
 
 export const SUPPORT_KEY = 'support';
@@ -94,6 +95,18 @@ export class ChatService {
 
   /** Set by the SampBidx app (ADR 0078): posts a message written in a SampBidx conversation to SampBidx. */
   onSampbidxMessage: ((tenantId: string, messageId: string) => void) | null = null;
+
+  /**
+   * Set by the Client Workspace (ADR 0134): a message written in Team chat in a client's conversation reaches the
+   * client, in the same transaction. Without it (the module is not loaded) such messages are refused.
+   */
+  onClientMessage: ((tx: TenantTx, conv: ConversationRecord, msg: MessageRecord, authorUserId: string) => Promise<void>) | null = null;
+
+  /** Set by the Client Workspace: reading a client's conversation in Team chat reads the client's messages there too. */
+  onClientRead: ((tx: TenantTx, conv: ConversationRecord) => Promise<void>) | null = null;
+
+  /** The client of CLIENT conversations, for their rows. */
+  clientInfo: ((tx: TenantTx, tenantId: string, accountIds: string[]) => Promise<Map<string, ChatClientInfo>>) | null = null;
 
   /** SAMPBIDX conversations are left out for people whose workspace does not have SampBidx chat. */
   private async hiddenKinds(tx: TenantTx, actor: ChatActor): Promise<Prisma.ChatConversationWhereInput> {
@@ -216,7 +229,7 @@ export class ChatService {
   }
 
   private canManage(actor: ChatActor, conv: ConversationRecord): boolean {
-    if (conv.kind === 'DIRECT' || conv.kind === 'SAMPBIDX' || actor.kind === 'operator') return false;
+    if (conv.kind === 'DIRECT' || conv.kind === 'SAMPBIDX' || conv.kind === 'CLIENT' || actor.kind === 'operator') return false;
     if (isAdmin(actor)) return true;
     return conv.kind === 'CHANNEL' && conv.members.some((m) => m.userId === actor.auth.userId && m.role === 'OWNER');
   }
@@ -240,6 +253,8 @@ export class ChatService {
     const names = workspaces ?? new Map((await tx.tenant.findMany({ where: { id: { in: [...new Set(convs.map((c) => c.tenantId))] } }, select: { id: true, name: true } })).map((t) => [t.id, t.name]));
     const unread = await Promise.all(convs.map((c) => this.unread(tx, actor, c)));
     const sbx = await this.sampbidxInfo(tx, convs);
+    const clientConvs = convs.filter((c) => c.kind === 'CLIENT' && c.directKey?.startsWith('client:'));
+    const clients = clientConvs.length && this.clientInfo ? await this.clientInfo(tx, clientConvs[0]!.tenantId, clientConvs.map((c) => c.directKey!.slice(7))) : new Map<string, ChatClientInfo>();
     return convs.map((c, i) => {
       const members = c.members
         .map((m) => ({
@@ -267,6 +282,7 @@ export class ChatService {
         lastMessagePreview: c.lastMessagePreview,
         canManage: this.canManage(actor, c),
         ...(c.kind === 'SAMPBIDX' ? { sampbidx: sbx.get(c.id) ?? null } : {}),
+        ...(c.kind === 'CLIENT' ? { client: (c.directKey ? clients.get(c.directKey.slice(7)) : undefined) ?? null } : {}),
         createdAt: c.createdAt.toISOString(),
       };
     });
@@ -349,6 +365,7 @@ export class ChatService {
         editedAt: r.editedAt?.toISOString() ?? null,
         deleted,
         ...(r.externalAuthor ? { external: r.externalAuthor as unknown as SampbidxChatPerson } : {}),
+        ...(r.externalAuthor && kindOf.get(r.conversationId) === 'CLIENT' ? { fromClient: true } : {}),
         ...(r.system ? { system: true } : {}),
         ...(r.remoteDelivery ? { sampbidxDelivery: { state: r.remoteDelivery as SampbidxChatDelivery, error: r.remoteError, attempts: r.remoteAttempts ?? 0 } } : {}),
       };
@@ -628,6 +645,11 @@ export class ChatService {
       if (isTeamChat(conv.kind) && input.link) throw textOnly('link');
       if (isTeamChat(conv.kind) && input.attachmentIds.length) throw textOnly('attachmentIds');
       if (conv.kind === 'SAMPBIDX' && input.link) throw badRequest('VALIDATION_FAILED', 'SampBidx cannot open SampForce records, so a SampBidx chat takes no record links.', 'link');
+      if (conv.kind === 'CLIENT') {
+        if (input.link) throw badRequest('VALIDATION_FAILED', 'Clients cannot open SampForce records, so a client chat takes no record links.', 'link');
+        if (input.attachmentIds.length) throw badRequest('VALIDATION_FAILED', 'Send files to a client from the Client Workspace chat.', 'attachmentIds');
+        if (actor.kind !== 'user' || !this.onClientMessage) throw forbidden('Client chats are answered from the Client Workspace.');
+      }
       const link = await this.resolveLink(tx, actor, tid, input.link, 'link');
       const files = input.attachmentIds.length
         ? await tx.chatAttachment.findMany({ where: { tenantId: tid, id: { in: input.attachmentIds }, conversationId: id, messageId: null, ...(actor.kind === 'user' ? { uploadedByUserId: actor.auth.userId } : { uploadedByOperatorId: actor.op.id }) }, select: { id: true, name: true } })
@@ -646,6 +668,7 @@ export class ChatService {
         },
       });
       if (files.length) await tx.chatAttachment.updateMany({ where: { tenantId: tid, id: { in: files.map((f) => f.id) } }, data: { messageId: msg.id } });
+      if (conv.kind === 'CLIENT' && actor.kind === 'user') await this.onClientMessage!(tx, conv, msg, actor.auth.userId);
       const preview = (input.body || files.map((f) => f.name).join(', ') || link?.label || '').replace(/\s+/g, ' ').slice(0, PREVIEW_MAX);
       await tx.chatConversation.update({ where: { id }, data: { lastMessageAt: msg.createdAt, lastMessagePreview: preview } });
       // Your own message is read by you.
@@ -670,6 +693,7 @@ export class ChatService {
     const mine = (actor.kind === 'user' ? msg.authorUserId : msg.authorOperatorId) === personId(actor);
     if (!mine && !(allowManager && this.canManage(actor, conv))) throw forbidden('You can only change your own messages.');
     if (conv.kind === 'SAMPBIDX') throw forbidden('Messages in a SampBidx chat cannot be changed, because SampBidx already has them.');
+    if (conv.kind === 'CLIENT') throw forbidden('Messages in a client chat cannot be changed, because the client already has them.');
     if (msg.deletedAt) throw badRequest('MESSAGE_DELETED', 'This message was deleted.');
     return { msg, conv };
   }
@@ -693,6 +717,7 @@ export class ChatService {
       const conv = await this.conversation(tx, actor, tid, msg.conversationId);
       if (msg.deletedAt) throw badRequest('MESSAGE_DELETED', 'This message was deleted.');
       if (conv.kind === 'SAMPBIDX') throw forbidden('Messages in a SampBidx chat cannot take reactions, because SampBidx would not see them.');
+      if (conv.kind === 'CLIENT') throw forbidden('Messages in a client chat cannot take reactions, because the client would not see them.');
       const all = readReactions(msg.reactions);
       const me = reactorKey(actor);
       const list = all[input.emoji] ?? [];
@@ -744,6 +769,7 @@ export class ChatService {
       }
       if (me.lastReadAt && me.lastReadAt >= at) return { lastReadAt: me.lastReadAt.toISOString() };
       await tx.chatMember.update({ where: { id: me.id }, data: { lastReadAt: at, ...(!me.lastDeliveredAt || me.lastDeliveredAt < at ? { lastDeliveredAt: at } : {}) } });
+      if (conv.kind === 'CLIENT') await this.onClientRead?.(tx, conv);
       signals.push(await this.bus.record(tx, this.audience(conv), { type: 'read', conversationId: id, personId: personId(actor), at: at.toISOString() }));
       return { lastReadAt: at.toISOString() };
     });

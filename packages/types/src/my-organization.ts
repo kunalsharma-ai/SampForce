@@ -693,3 +693,83 @@ export function orgClientAccessOf(d: { clientAccess?: string | null; clientShare
 }
 
 export * from './org-showcase';
+
+// ───────────── Find company details (ADR 0134) ─────────────
+
+/**
+ * "Find our details" in My Organization (Kunal, 2026-12-09): the company name and website go to the company auto-fill
+ * engine (ADR 0076, 0079), called as it is and not changed; what it finds is offered as profile changes, a logo and
+ * team members, and the person picks what to keep. What is kept shows to clients like everything else in the profile.
+ */
+export const orgAutofillSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter your company name').max(200),
+    website: z.string().trim().max(500).nullable().optional(),
+  })
+  .strict();
+export type OrgAutofillInput = z.infer<typeof orgAutofillSchema>;
+
+export interface OrgAutofillSuggestion {
+  /** Stable within one result, for the tick boxes. */
+  id: string;
+  /** The profile field it fills. */
+  field: keyof OrgProfileInput;
+  /** What it is, in words ("Industry"). */
+  label: string;
+  /** The value as shown to people. */
+  display: string;
+  /** The change to the profile if it is kept. */
+  patch: OrgProfileInput;
+  /** Where it was found. */
+  source: string;
+  sourceUrl: string | null;
+  /** The profile already has a value here: kept unless the person ticks this one. */
+  filledAlready: boolean;
+}
+
+export interface OrgAutofillPerson {
+  name: string;
+  title: string | null;
+  email: string | null;
+  linkedinUrl: string | null;
+}
+
+export interface OrgAutofillResult {
+  domain: string | null;
+  suggestions: OrgAutofillSuggestion[];
+  people: OrgAutofillPerson[];
+  /** The logo on the website, ready to upload (PNG, JPEG, WebP or SVG). */
+  logo: { contentType: string; dataUrl: string } | null;
+  /** The profile has a logo already. */
+  hasLogo: boolean;
+  sources: { url: string; kind: string }[];
+  /** Why little or nothing was found, or null. */
+  error: string | null;
+}
+
+export const orgAutofillApplySchema = z
+  .object({
+    profile: orgProfileInputSchema,
+    people: z
+      .array(
+        z.object({
+          name: z.string().trim().min(1).max(200),
+          title: z.string().trim().max(200).nullable().optional(),
+          email: z.string().trim().toLowerCase().max(254).email().nullable().optional().or(z.literal('').transform(() => null)),
+          linkedinUrl: z.string().trim().max(500).regex(/^https?:\/\//i).nullable().optional().or(z.literal('').transform(() => null)),
+        }),
+      )
+      .max(200)
+      .default([]),
+  })
+  .strict();
+export type OrgAutofillApply = z.infer<typeof orgAutofillApplySchema>;
+
+export interface OrgAutofillApplyResult {
+  /** Profile fields written. */
+  filled: string[];
+  /** New Our team cards. */
+  added: number;
+  /** People already in Our team, left as they are. */
+  skipped: number;
+}

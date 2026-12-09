@@ -39,7 +39,7 @@ export function ClientsPanel({ access, loginUrl, mailConfigured }: { access: Cli
   const m = useClientWorkspaceMutations();
   const [q, setQ] = React.useState('');
   const [state, setState] = React.useState('');
-  const [editing, setEditing] = React.useState<ClientAccountRow | 'new' | null>(params.get('add') === '1' && access.manageAll ? 'new' : null);
+  const [editing, setEditing] = React.useState<ClientAccountRow | 'new' | null>(params.get('add') === '1' ? 'new' : null);
   const [creds, setCreds] = React.useState<(ClientCredentials & { emailed?: boolean }) | null>(null);
   const [resetting, setResetting] = React.useState<ClientAccountRow | null>(null);
   const [deleting, setDeleting] = React.useState<ClientAccountRow | null>(null);
@@ -69,24 +69,22 @@ export function ClientsPanel({ access, loginUrl, mailConfigured }: { access: Cli
             </option>
           ))}
         </Select>
-        {access.manageAll && (
-          <Button onClick={() => setEditing('new')}>
-            <UserPlus className="size-4" aria-hidden /> {t('Add a client')}
-          </Button>
-        )}
+        <Button onClick={() => setEditing('new')}>
+          <UserPlus className="size-4" aria-hidden /> {t('Add a client')}
+        </Button>
       </div>
       {notice && (
         <p role="status" className="rounded-xl border border-border bg-muted/40 p-3 text-sm">
           {notice}
         </p>
       )}
-      {!access.manageAll && <p className="text-xs text-muted-foreground">{t('You see the clients assigned to you. The Super Workspace, and Managers who manage Administration, add and change clients.')}</p>}
+      {!access.manageAll && <p className="text-xs text-muted-foreground">{t('You see the clients you added and the ones assigned to you. Their chat comes to you in Team chat.')}</p>}
       {rows.length === 0 ? (
         <EmptyState
           icon={Users}
           title={accounts.data.length ? t('No client matches') : t('No clients yet')}
           text={accounts.data.length ? undefined : t('Add a client to make their username and password. They sign in at the Client Workspace page and see only what you allow.')}
-          action={access.manageAll && !accounts.data.length ? <Button onClick={() => setEditing('new')}>{t('Add a client')}</Button> : undefined}
+          action={!accounts.data.length ? <Button onClick={() => setEditing('new')}>{t('Add a client')}</Button> : undefined}
         />
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
@@ -112,7 +110,7 @@ export function ClientsPanel({ access, loginUrl, mailConfigured }: { access: Cli
                     )}
                   </div>
                 </div>
-                {access.manageAll && (
+                {a.canManage && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon" aria-label={t('Actions for {name}', { name: a.companyName })}>
@@ -135,7 +133,7 @@ export function ClientsPanel({ access, loginUrl, mailConfigured }: { access: Cli
                       <DropdownMenuItem onSelect={() => m.endSessions.mutateAsync(a.id).then((r) => setNotice(t('Signed out of {count} sessions.', { count: r.ended })), fail)}>
                         <LogOut className="size-4" aria-hidden /> {t('Sign out everywhere')}
                       </DropdownMenuItem>
-                      {access.canDelete && (
+                      {(access.canDelete || !access.manageAll) && (
                         <DropdownMenuItem onSelect={() => setDeleting(a)} className="text-critical">
                           <Trash2 className="size-4" aria-hidden /> {t('Delete')}
                         </DropdownMenuItem>

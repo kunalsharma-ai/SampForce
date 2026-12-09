@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { ClientAccountRow, ClientCalendarView, ClientCredentials, ClientMeetingRow, ClientPresentation, ClientSlotDay, ClientWorkspaceOverview } from '@dealflow/types';
 import request from 'supertest';
@@ -159,6 +159,27 @@ describe('client workspace', () => {
     expect(msgs.map((m: { body: string }) => m.body)).toEqual(['Hello, can we talk about a B2B study?', 'Of course. Pick a time under Meetings.']);
   });
 
+  it('puts the client chat in Team chat, named after the client, for the person who created the login', async () => {
+    const convs = (await api(owner).get('/chat/conversations').expect(200)).body as { id: string; kind: string; title: string; client?: { accountId: string } }[];
+    const line = convs.find((c) => c.kind === 'CLIENT')!;
+    expect(line).toMatchObject({ title: 'Binary', client: { accountId: binary.account.id } });
+    const thread = (await api(owner).get(`/chat/conversations/${line.id}/messages`).expect(200)).body as { items?: unknown[] } | unknown[];
+    const items = (Array.isArray(thread) ? thread : (thread.items ?? [])) as { body: string; fromClient?: boolean; external?: { role: string } }[];
+    expect(items.map((m) => m.body)).toEqual(['Hello, can we talk about a B2B study?', 'Of course. Pick a time under Meetings.']);
+    expect(items[0]).toMatchObject({ fromClient: true, external: { role: 'Client' } });
+    // An answer written in Team chat reaches the client.
+    await api(owner).post(`/chat/conversations/${line.id}/messages`, { clientId: randomUUID(), body: 'Sending the deck now.' }).expect(201);
+    const after = (await client.get('/messages').expect(200)).body as { body: string; fromClient: boolean }[];
+    expect(after.at(-1)).toMatchObject({ body: 'Sending the deck now.', fromClient: false });
+    // Client chats are not edited or reacted to, since the client already has them.
+    const sent = (await api(owner).get(`/chat/conversations/${line.id}/messages`).expect(200)).body;
+    const last = ((Array.isArray(sent) ? sent : sent.items) as { id: string }[]).at(-1)!;
+    await api(owner).patch(`/chat/messages/${last.id}`, { body: 'changed' }).expect(403);
+    // The executive did not create Binary's login, so the conversation is not theirs.
+    const theirs = (await api(executive).get('/chat/conversations').expect(200)).body as { kind: string }[];
+    expect(theirs.some((c) => c.kind === 'CLIENT')).toBe(false);
+  });
+
   it('refuses executables in chat attachments', async () => {
     const res = await client.agent.post('/api/v1/client-workspace/messages/files').set('origin', ORIGIN).set('content-type', 'application/octet-stream').query({ name: 'setup.exe' }).send(Buffer.from('MZ\x90\x00'));
     expect(res.status).toBe(400);
@@ -169,8 +190,24 @@ describe('client workspace', () => {
     await api(owner).patch(`/client-workspace-admin/accounts/${binary.account.id}`, { assignedUserIds: [executive.userId] }).expect(200);
     const mine = (await api(executive).get('/client-workspace-admin/accounts').expect(200)).body as ClientAccountRow[];
     expect(mine.map((a) => a.companyName)).toEqual(['Binary Research']);
-    // Credentials are the managers' job.
+    // Credentials of a client someone else created are not theirs to change.
     await api(executive).post(`/client-workspace-admin/accounts/${binary.account.id}/password`, {}).expect(403);
+  });
+
+  it('lets every workspace create its own client logins, and the client writes only to that person', async () => {
+    const own = (await api(executive).post('/client-workspace-admin/accounts', { companyName: 'Kite Analytics', brandName: 'Kite', contactName: 'Ravi' }).expect(201)).body as ClientCredentials;
+    expect(own.account).toMatchObject({ canManage: true, createdBy: { name: 'Arun Executive' } });
+    const kite = clientAgent(app);
+    const fresh = (await api(executive).post(`/client-workspace-admin/accounts/${own.account.id}/password`, {}).expect(201)).body as ClientCredentials;
+    await kite.post('/login', { username: fresh.username, password: fresh.password }).expect(204);
+    await kite.post('/messages', { body: 'Hi Arun, quick question.' }).expect(201);
+    const execChats = (await api(executive).get('/chat/conversations').expect(200)).body as { kind: string; title: string }[];
+    expect(execChats.filter((c) => c.kind === 'CLIENT').map((c) => c.title)).toEqual(['Kite']);
+    const ownerChats = (await api(owner).get('/chat/conversations').expect(200)).body as { kind: string; title: string }[];
+    expect(ownerChats.some((c) => c.title === 'Kite')).toBe(false);
+    // The Super Workspace still sees every client in the Client Workspace.
+    const all = (await api(owner).get('/client-workspace-admin/accounts').expect(200)).body as ClientAccountRow[];
+    expect(all.map((a) => a.companyName)).toContain('Kite Analytics');
   });
 
   describe('meetings on the company booking calendar', () => {
