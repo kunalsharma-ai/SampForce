@@ -10,6 +10,8 @@ import {
   FEATURES,
   type FeatureKey,
   PLAN_CATALOG,
+  type UsageHistoryQuery,
+  type BillingUsageHistory,
   subscriptionStateOf,
   type WorkspaceAllocation,
 } from '@dealflow/types';
@@ -62,6 +64,41 @@ export class BillingDashboardService {
       graceDays: this.env.BILLING_GRACE_DAYS,
       canManage: auth.permissions.includes('billing:manage'),
     };
+  }
+
+  /**
+   * Daily use per meter between two UTC days: AI credits and automation runs from their own records, and every meter
+   * of the Console limits engine through the bridge. Days with nothing are zero, so the chart has no gaps.
+   */
+  async usageHistory(auth: AuthContext, q: UsageHistoryQuery): Promise<BillingUsageHistory> {
+    const start = new Date(`${q.from}T00:00:00Z`);
+    const end = new Date(Date.parse(`${q.to}T00:00:00Z`) + DAY);
+    const days: string[] = [];
+    for (let d = start.getTime(); d < end.getTime(); d += DAY) days.push(new Date(d).toISOString().slice(0, 10));
+    const index = new Map(days.map((d, i) => [d, i]));
+    const bucket = (rows: { at: Date; n: number }[]) => {
+      const daily = days.map(() => 0);
+      for (const r of rows) {
+        const i = index.get(r.at.toISOString().slice(0, 10));
+        if (i !== undefined) daily[i]! += r.n;
+      }
+      return daily;
+    };
+    const [ai, runs] = await this.prisma.run(auth, (tx) =>
+      Promise.all([
+        tx.aiUsage.findMany({ where: { tenantId: auth.tenantId, createdAt: { gte: start, lt: end } }, select: { createdAt: true, credits: true } }),
+        tx.workflowExecution.findMany({ where: { tenantId: auth.tenantId, startedAt: { gte: start, lt: end } }, select: { startedAt: true } }),
+      ]),
+    );
+    const engine = await this.usage.history(auth.tenantId, q.from, q.to);
+    const series: BillingUsageHistory['series'] = [
+      ...engine.map((e) => ({ key: e.key, label: e.label, unit: e.unit, daily: days.map((d) => e.daily[d] ?? 0) })),
+      ...[
+        { key: 'ai_credits', label: 'AI credits', unit: 'credits', daily: bucket(ai.map((r) => ({ at: r.createdAt, n: r.credits }))) },
+        { key: 'automation_runs', label: 'Automation runs', unit: 'runs', daily: bucket(runs.map((r) => ({ at: r.startedAt, n: 1 }))) },
+      ].filter((b) => !engine.some((e) => e.key === b.key)),
+    ].map((s) => ({ ...s, total: s.daily.reduce((a, b) => a + b, 0) }));
+    return { from: q.from, to: q.to, days, series };
   }
 
   private async read(tx: TenantTx, auth: AuthContext, now: Date) {

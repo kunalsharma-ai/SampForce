@@ -63,6 +63,8 @@ export const billingText = {
   'Online payment is not available yet.': ['El pago en línea aún no está disponible.', 'Le paiement en ligne n’est pas encore disponible.', 'Online-Zahlung ist noch nicht verfügbar.', 'الدفع عبر الإنترنت غير متاح بعد.'],
   'Use an https link.': ['Usa un enlace https.', 'Utilisez un lien https.', 'Verwenden Sie einen https-Link.', 'استخدم رابط https.'],
   'Online payment is connected separately.': ['El pago en línea se conecta por separado.', 'Le paiement en ligne se connecte séparément.', 'Online-Zahlung wird separat verbunden.', 'يتم ربط الدفع عبر الإنترنت بشكل منفصل.'],
+  'The start date must be on or before the end date.': ['La fecha de inicio debe ser igual o anterior a la fecha de fin.', 'La date de début doit être antérieure ou égale à la date de fin.', 'Das Startdatum muss am oder vor dem Enddatum liegen.', 'يجب أن يكون تاريخ البداية في تاريخ النهاية أو قبله.'],
+  'Choose a range of a year or less.': ['Elige un periodo de un año o menos.', 'Choisissez une période d’un an maximum.', 'Wählen Sie einen Zeitraum von höchstens einem Jahr.', 'اختر فترة لا تزيد على سنة.'],
   'Choose the plan you want.': ['Elige el plan que quieres.', 'Choisissez le forfait souhaité.', 'Wählen Sie den gewünschten Tarif.', 'اختر الخطة التي تريدها.'],
   'Choose at least one feature.': ['Elige al menos una función.', 'Choisissez au moins une fonction.', 'Wählen Sie mindestens eine Funktion.', 'اختر ميزة واحدة على الأقل.'],
   'Choose at least one limit to raise.': ['Elige al menos un límite para ampliar.', 'Choisissez au moins une limite à augmenter.', 'Wählen Sie mindestens ein Limit zum Erhöhen.', 'اختر حدًا واحدًا على الأقل لرفعه.'],

@@ -156,6 +156,8 @@ export const billingChangesSchema = z
     interval: z.enum(['MONTH', 'YEAR']).optional(),
     /** Months the paid period runs from the day the change is applied. */
     periodMonths: z.number().int().min(1).max(120).optional(),
+    /** Seats (people who can sign in), for plans limited by seats. */
+    seats: z.number().int().min(1).max(100_000).optional(),
     maxManagerWorkspaces: z.number().int().min(0).max(100_000).nullable().optional(),
     maxExecutiveWorkspaces: z.number().int().min(0).max(1_000_000).nullable().optional(),
     enableFeatures: z.array(z.enum(FEATURE_KEYS)).max(FEATURE_KEYS.length).optional(),
@@ -497,4 +499,24 @@ export interface BillingDashboard {
   graceDays: number;
   openRequests: number;
   canManage: boolean;
+}
+
+// ───────────── Usage history ─────────────
+
+export const usageHistoryQuerySchema = z
+  .object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .strict()
+  .refine((v) => v.from <= v.to, { message: 'The start date must be on or before the end date.', path: ['from'] })
+  .refine((v) => (Date.parse(`${v.to}T00:00:00Z`) - Date.parse(`${v.from}T00:00:00Z`)) / 86_400_000 <= 366, { message: 'Choose a range of a year or less.', path: ['to'] });
+export type UsageHistoryQuery = z.infer<typeof usageHistoryQuerySchema>;
+
+/** Daily use of each meter over a date range (UTC days), for the usage dashboard's filters and trend chart. */
+export interface BillingUsageHistory {
+  from: string;
+  to: string;
+  days: string[];
+  series: { key: string; label: string; unit: string; total: number; daily: number[] }[];
 }

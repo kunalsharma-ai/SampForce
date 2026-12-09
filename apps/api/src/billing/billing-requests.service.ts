@@ -92,7 +92,7 @@ export class BillingRequestsService {
         const sub = await tx.subscription.findUnique({ where: { tenantId: auth.tenantId }, select: { planCode: true } });
         if (sub?.planCode === input.planCode) throw new BadRequestException({ code: 'SAME_PLAN', message: 'You are already on that plan. Ask to extend limits or add features instead.', details: [{ path: 'planCode', message: 'Current plan' }] });
       }
-      if (input.limits?.length) await this.usage.assertMeters(input.limits.map((l) => l.meter));
+      if (input.limits?.length) await this.usage.assertMeters(input.limits.map((l) => l.meter), { request: true });
       const user = await tx.user.findUniqueOrThrow({ where: { id: auth.userId }, select: { name: true } });
       const n = await nextSequenceValue(tx, 'billing_request_number');
       const row = await tx.billingRequest.create({
@@ -565,6 +565,10 @@ export class BillingRequestsService {
       if (before.provider === 'NONE' || before.provider === 'OFFLINE') data.provider = before.provider;
       lines.push(`Paid period: ${start.toISOString().slice(0, 10)} to ${end.toISOString().slice(0, 10)}`);
     }
+    if (c.seats !== undefined && c.seats !== before.seats) {
+      data.seats = c.seats;
+      lines.push(`Seats: ${before.seats} → ${c.seats}`);
+    }
     if (c.maxManagerWorkspaces !== undefined && c.maxManagerWorkspaces !== before.maxManagerWorkspaces) {
       data.maxManagerWorkspaces = c.maxManagerWorkspaces;
       lines.push(`Manager Workspaces allowed: ${c.maxManagerWorkspaces ?? 'unlimited'}`);
@@ -583,7 +587,7 @@ export class BillingRequestsService {
       lines.push(`Feature added: ${FEATURE_BY_KEY[f].label}`);
     }
     for (const l of c.limits ?? []) lines.push(`Limit: ${await this.usage.meterLabel(l.meter)} ${l.limit ?? 'unlimited'} per ${l.period === 'total' ? 'lifetime' : l.period}`);
-    await recordSubscriptionChange(tx, { tenantId: row.tenantId, before, kind: lines.length ? undefined : 'TERMS_CHANGED', changes: lines.filter((l) => !l.startsWith('Plan:')), reason: `Billing request ${row.number}`, operator: { id: op.id, email: op.email } });
+    await recordSubscriptionChange(tx, { tenantId: row.tenantId, before, kind: lines.length ? undefined : 'TERMS_CHANGED', changes: lines.filter((l) => !l.startsWith('Plan:') && !l.startsWith('Seats:')), reason: `Billing request ${row.number}`, operator: { id: op.id, email: op.email } });
     await this.audit.record(tx, { tenantId: row.tenantId, actorUserId: null, actorType: 'PLATFORM_ADMIN', action: 'billing.request_applied', entityType: 'billing_request', entityId: row.id, metadata: { operator: op.email, number: row.number, changes: lines } });
     return lines;
   }

@@ -654,7 +654,7 @@ export function toInvoiceRow(r: Prisma.InvoiceGetPayload<object>): InvoiceRow {
     id: r.id, provider: r.provider as InvoiceRow['provider'], number: r.number, status: r.status, currency: r.currency,
     totalCents: r.totalCents, amountPaidCents: r.amountPaidCents, taxCents: r.taxCents,
     periodStart: r.periodStart?.toISOString() ?? null, periodEnd: r.periodEnd?.toISOString() ?? null,
-    hostedUrl: r.hostedUrl, pdfUrl: r.pdfUrl, issuedAt: r.issuedAt?.toISOString() ?? null, paidAt: r.paidAt?.toISOString() ?? null,
+    hostedUrl: r.hostedUrl, pdfUrl: r.pdfUrl, issuedAt: r.issuedAt?.toISOString() ?? null, paidAt: r.paidAt?.toISOString() ?? null, dueAt: r.dueAt?.toISOString() ?? null,
     planCode: r.planCode && isPlanCode(r.planCode) ? r.planCode : null, interval: r.billingInterval, seats: r.seats, paymentReference: r.paymentReference,
   };
 }
