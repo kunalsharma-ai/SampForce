@@ -1,6 +1,6 @@
 'use client';
 
-import { CLIENT_MEETING_STATUS_LABELS, CLIENT_MEETING_TYPE_LABELS, type ClientMeetingType } from '@dealflow/types';
+import { CLIENT_MEETING_STATUS_LABELS, CLIENT_MEETING_TYPE_LABELS, type ClientMeetingType, isOpenMeeting } from '@dealflow/types';
 import { Button, cn, Field, Input } from '@dealflow/ui';
 import { CalendarCheck, CalendarClock, CheckCircle2, Clock, ExternalLink, Globe2, Loader2, Video } from 'lucide-react';
 import * as React from 'react';
@@ -32,7 +32,7 @@ export function Booking({ types }: { types: ClientMeetingType[] }) {
   const [error, setError] = React.useState<string | null>(null);
   const [booked, setBooked] = React.useState<string | null>(null);
   const current = days.find((d) => d.day === day) ?? days[0] ?? null;
-  const upcoming = (meetings.data ?? []).filter((x) => (x.status === 'REQUESTED' || x.status === 'CONFIRMED') && new Date(x.endAt).getTime() > Date.now());
+  const upcoming = (meetings.data ?? []).filter((x) => isOpenMeeting(x.status) && new Date(x.endAt).getTime() > Date.now());
   const past = (meetings.data ?? []).filter((x) => !upcoming.includes(x)).slice(0, 10);
 
   const submit = async (e: React.FormEvent) => {
@@ -176,7 +176,7 @@ export function Booking({ types }: { types: ClientMeetingType[] }) {
                 <p className="mt-1 text-sm text-muted-foreground">
                   {formatDayIn(x.startAt, tz, t.formatLocale, { weekday: 'short', day: 'numeric', month: 'short' })}, {formatTimeIn(x.startAt, tz, t.formatLocale)} – {formatTimeIn(x.endAt, tz, t.formatLocale)} · {t.maybe(CLIENT_MEETING_TYPE_LABELS[x.type])}
                 </p>
-                {x.meetingLink && x.status === 'CONFIRMED' && (
+                {x.meetingLink && isOpenMeeting(x.status) && x.status !== 'REQUESTED' && (
                   <a href={x.meetingLink} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
                     <Video className="size-4" aria-hidden /> {t('Join the meeting')} <ExternalLink className="size-3" aria-hidden />
                   </a>

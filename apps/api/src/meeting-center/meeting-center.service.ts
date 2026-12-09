@@ -164,7 +164,8 @@ export class MeetingCenterService {
     });
   }
 
-  overview(auth: AuthContext): Promise<MeetingOverview> {
+  async overview(auth: AuthContext): Promise<MeetingOverview> {
+    const sc = await this.calendar.status(auth.tenantId);
     return this.prisma.run(auth, async (tx) => {
       const v = await visibility(tx, auth);
       const zone = await this.zoneOf(tx, auth.tenantId);
@@ -200,6 +201,7 @@ export class MeetingCenterService {
         counts: { today, tomorrow, thisWeek, thisMonth, upcoming, completed, cancelled, pending, followUps },
         next: await centerRows(tx, auth, v, next),
         today: await centerRows(tx, auth, v, todayRows),
+        sampconnect: { connected: sc.connected, error: sc.error },
       };
     });
   }
@@ -333,29 +335,62 @@ export class MeetingCenterService {
       const companyId = input.companyId !== undefined ? input.companyId : m.companyId;
       if (input.companyId !== undefined || input.accountId !== undefined) {
         const refs = await this.checkRefs(tx, auth, v, { companyId, accountId: input.accountId !== undefined ? input.accountId : m.accountId });
-        if (refs.companyId !== m.companyId) (data.companyId = refs.companyId), changed.push('company');
-        if (refs.accountId !== m.accountId) (data.accountId = refs.accountId), changed.push('client workspace');
+        if (refs.companyId !== m.companyId) {
+        data.companyId = refs.companyId;
+        changed.push('company');
       }
-      if (input.title !== undefined && input.title !== m.subject) (data.subject = input.title), changed.push('title');
+        if (refs.accountId !== m.accountId) {
+        data.accountId = refs.accountId;
+        changed.push('client workspace');
+      }
+      }
+      if (input.title !== undefined && input.title !== m.subject) {
+        data.subject = input.title;
+        changed.push('title');
+      }
       if (input.meetingType !== undefined && input.meetingType !== m.meetingType) {
         data.meetingType = input.meetingType;
         data.type = CLIENT_TYPE_OF_KIND[input.meetingType];
         changed.push('type');
       }
-      if (input.timeZone !== undefined && input.timeZone !== m.clientTimeZone) (data.clientTimeZone = input.timeZone), changed.push('time zone');
-      if (input.agenda !== undefined && input.agenda !== m.agenda) (data.agenda = input.agenda), changed.push('agenda');
-      if (input.description !== undefined && input.description !== m.description) (data.description = input.description), changed.push('description');
-      if (input.internalNotes !== undefined && input.internalNotes !== m.internalNotes) (data.internalNotes = input.internalNotes), changed.push('internal notes');
-      if (input.platform !== undefined && input.platform !== m.platform) (data.platform = input.platform), changed.push('platform');
-      if (input.platformName !== undefined && input.platformName !== m.platformName) (data.platformName = input.platformName), changed.push('platform');
-      if (input.meetingLink !== undefined && input.meetingLink !== m.meetingLink) (data.meetingLink = input.meetingLink), changed.push('meeting link');
+      if (input.timeZone !== undefined && input.timeZone !== m.clientTimeZone) {
+        data.clientTimeZone = input.timeZone;
+        changed.push('time zone');
+      }
+      if (input.agenda !== undefined && input.agenda !== m.agenda) {
+        data.agenda = input.agenda;
+        changed.push('agenda');
+      }
+      if (input.description !== undefined && input.description !== m.description) {
+        data.description = input.description;
+        changed.push('description');
+      }
+      if (input.internalNotes !== undefined && input.internalNotes !== m.internalNotes) {
+        data.internalNotes = input.internalNotes;
+        changed.push('internal notes');
+      }
+      if (input.platform !== undefined && input.platform !== m.platform) {
+        data.platform = input.platform;
+        changed.push('platform');
+      }
+      if (input.platformName !== undefined && input.platformName !== m.platformName) {
+        data.platformName = input.platformName;
+        changed.push('platform');
+      }
+      if (input.meetingLink !== undefined && input.meetingLink !== m.meetingLink) {
+        data.meetingLink = input.meetingLink;
+        changed.push('meeting link');
+      }
       const ownerId = input.ownerId !== undefined ? (input.ownerId ?? m.ownerId ?? auth.userId) : m.ownerId;
       let added: string[] = [];
       if (input.ownerId !== undefined || input.teamUserIds !== undefined) {
         const team = input.teamUserIds ?? m.assignedUserIds;
         const ids = [...new Set([ownerId, ...team].filter((u): u is string => !!u))];
         await this.activeMembers(tx, auth.tenantId, ids);
-        if (ownerId !== m.ownerId) (data.ownerId = ownerId), changed.push('organiser');
+        if (ownerId !== m.ownerId) {
+        data.ownerId = ownerId;
+        changed.push('organiser');
+      }
         if (ids.join() !== m.assignedUserIds.join()) {
           data.assignedUserIds = ids;
           added = ids.filter((u) => !m.assignedUserIds.includes(u));

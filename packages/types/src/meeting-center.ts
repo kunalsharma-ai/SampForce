@@ -343,6 +343,8 @@ export interface MeetingOverview {
   };
   next: MeetingCenterRow[];
   today: MeetingCenterRow[];
+  /** Whether the SampConnect calendar is connected (meetings planned "through SampConnect" get their link there). */
+  sampconnect: { connected: boolean; error: string | null };
 }
 
 export interface MeetingConflict {

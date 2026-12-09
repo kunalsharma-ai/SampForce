@@ -25,6 +25,7 @@ import {
   Users,
   Wand2,
   ChevronDown,
+  CalendarDays,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { CompanyActionsProvider } from '@/components/crm/company-actions';
@@ -63,6 +64,7 @@ import { SendCompanyButton } from '@/components/sampbidx/send-company';
 import { CompanyCommercial } from '@/components/revenue/record-commercial';
 import { RecordVoiceNotes } from '@/components/voice/voice-note';
 import { SectionTone } from '@/components/crm/section-tone';
+import { CompanyMeetings } from '@/components/meeting-center/company-meetings';
 import { useCompanyEmployees } from '@/lib/company-work';
 import { useRecord } from '@/lib/crm';
 import { useHasFeature } from '@/lib/features';
@@ -194,6 +196,9 @@ export function CompanyDetail({ id }: { id: string }) {
                 />
               </SectionTone>
             )}
+            <SectionTone color="#7c3aed" second="#c026d3" icon={CalendarDays} name="meetings">
+              <CompanyMeetings company={{ id, name: c.name, domain: c.domain, industry: c.industry, country: c.country }} />
+            </SectionTone>
             <SectionTone color="#0891b2" second="#2563eb" icon={MessagesSquare} name="interactions">
               <CompanyInteractions company={ref} employees={people} />
             </SectionTone>
