@@ -7,13 +7,16 @@
  * at the next click or key press, within a minute, or is dropped.
  */
 
-export type ChimeKind = 'soft' | 'bright';
+export type ChimeKind = 'soft' | 'bright' | 'reminder';
 
 const NOTES: Record<ChimeKind, number[]> = {
   // E6 then B5: a gentle falling fourth.
   soft: [1318.5, 987.8],
   // G5, C6, E6: a short rising major chord.
   bright: [784, 1046.5, 1318.5],
+  // WorkPulse's daily work status reminder (ADR 0126): a doorbell-like rise and fall, C6 E6 G6 then E6, so it is
+  // told apart from everyday notifications. Same volume setting and per-category switch as every chime.
+  reminder: [1046.5, 1318.5, 1568, 1318.5],
 };
 
 let ctx: AudioContext | null = null;
@@ -63,7 +66,7 @@ function ring(c: AudioContext, kind: ChimeKind, volume: number) {
       osc.start(at);
       osc.stop(at + 0.6);
     }
-    at += 0.11;
+    at += kind === 'reminder' ? 0.16 : 0.11;
   }
 }
 

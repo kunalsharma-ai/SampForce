@@ -40,9 +40,10 @@ async function call(req: APIRequestContext, method: 'post' | 'put', path: string
   return res.json();
 }
 
-async function join(browser: Browser, inviteUrl: string, name: string): Promise<Page> {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: PREVIEW_DIR ? 2 : 1, reducedMotion: 'reduce' });
+async function join(browser: Browser, inviteUrl: string, name: string, { popups = false } = {}): Promise<Page> {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: PREVIEW_DIR ? 2 : 1, reducedMotion: popups ? 'no-preference' : 'reduce' });
   const page = await ctx.newPage();
+  if (popups) await page.addInitScript(() => window.localStorage.setItem('sampforce.onscreen.test', 'on'));
   const token = inviteUrl.split('/invite/')[1]!;
   const res = await page.request.post('/api/v1/auth/invitations/accept', { data: { token, name, password: 'a-long-password-1' }, headers: ORIGIN });
   expect(res.ok(), await res.text()).toBe(true);
@@ -58,18 +59,25 @@ test('WorkPulse: write, submit, review, amend and export a daily work status', a
   const put = await page.request.put(`/api/v1/workspaces/${m.id}/permissions`, { data: { canCreateExecutives: true }, headers: ORIGIN });
   expect(put.ok()).toBe(true);
   const e = await call(manager.request, 'post', '/workspaces', { level: 'EXECUTIVE', name: 'Priya Sharma', designation: 'Business Development Executive', person: { inviteEmail: `priya.${stamp}@example.com` } });
-  const priya = await join(browser, e.inviteUrl, 'Priya Sharma');
+  const priya = await join(browser, e.inviteUrl, 'Priya Sharma', { popups: true });
   const e2 = await call(manager.request, 'post', '/workspaces', { level: 'EXECUTIVE', name: 'Arjun Mehta', designation: 'Research Executive', person: { inviteEmail: `arjun.${stamp}@example.com` } });
   const arjun = await join(browser, e2.inviteUrl, 'Arjun Mehta');
   const settings = await (await page.request.get('/api/v1/workpulse/settings', { headers: ORIGIN })).json();
-  await call(page.request, 'put', '/workpulse/settings/policy', { ...settings.policy, schedule: ALL_DAY });
-
-  // ── The executive's dashboard card leads to today's status ──
+  // One reminder just after midnight, so the minute's reminder run always finds it due.
   await priya.goto('/app');
+  await call(page.request, 'put', '/workpulse/settings/policy', { ...settings.policy, schedule: { ...ALL_DAY, reminders: ['00:01', '23:58'] } });
+
+  // ── The reminder rings in on screen, the top bar shows the title card, the dashboard card leads to today's status ──
+  const popup = priya.locator('[data-onscreen-card="work-status"]');
+  await expect(popup).toBeVisible({ timeout: 90_000 });
+  await expect(popup).toContainText('Daily Work Status Pending');
+  await expect(priya.locator('[data-work-status-pill]')).toBeVisible();
   const card = priya.locator('[data-workpulse-card]');
   await expect(card).toBeVisible();
   await expect(card).toContainText('Daily Work Status Pending');
   await shot(priya, '01-dashboard-card');
+  await popup.getByRole('button', { name: 'Close this notification' }).click();
+  await expect(popup).toHaveCount(0);
   await card.locator('[data-complete-work-status]').click();
   await expect(priya).toHaveURL(/\/app\/workpulse\?tab=my/);
   const view = priya.locator('[data-report-view]');
@@ -128,6 +136,10 @@ test('WorkPulse: write, submit, review, amend and export a daily work status', a
   await expect(view.locator('[data-report-status="SUBMITTED"]').first()).toBeVisible();
   await expect(view.locator('[data-note="workCompleted"]')).toHaveCount(0);
   await expect(view.locator('[data-amend]')).toBeVisible();
+  await priya.goto('/app');
+  await expect(priya.locator('[data-workpulse-card]')).toContainText('Today’s work status is submitted');
+  await expect(priya.locator('[data-work-status-pill]')).toHaveCount(0);
+  await priya.goto('/app/workpulse?tab=my');
 
   // ── The manager sees it on the overview and asks for a clarification ──
   await manager.goto('/app');

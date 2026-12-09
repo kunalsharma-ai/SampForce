@@ -1,5 +1,6 @@
 'use client';
 
+import { WorkStatusPill } from '@/components/workpulse/topbar-pill';
 import { MAX_PINNED, navKindForPath, WORKSPACE_LEVEL_LABEL, type Permission, type WorkspaceLevel } from '@dealflow/types';
 import {
   Button,
@@ -175,6 +176,7 @@ export function Topbar() {
 
       {/* Right: status, bell, account */}
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+        {data && <WorkStatusPill />}
         {data && <StatusControl />}
         {hasNotifications && <NotificationsMenu />}
         <ChatLive />

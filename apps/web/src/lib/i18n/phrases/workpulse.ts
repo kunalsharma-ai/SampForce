@@ -81,6 +81,14 @@ export const workpulse = {
   'Submitted {when}': ['Enviado {when}', 'Envoyé {when}', 'Eingereicht {when}', 'أُرسل {when}'],
   'Updated {when}': ['Actualizado {when}', 'Mis à jour {when}', 'Aktualisiert {when}', 'حُدّث {when}'],
 
+  // ── Reminder title card in the top bar ──
+  'Your daily work status is late. Send it to your manager.': ['Tu estado de trabajo diario va con retraso. Envíalo a tu responsable.', 'Votre statut de travail quotidien est en retard. Envoyez-le à votre responsable.', 'Ihr täglicher Arbeitsstatus ist überfällig. Senden Sie ihn an Ihre Führungskraft.', 'تأخرت حالة عملك اليومية. أرسلها إلى مديرك.'],
+  'Send your daily work status to your manager by {time}.': ['Envía tu estado de trabajo diario a tu responsable antes de las {time}.', 'Envoyez votre statut de travail quotidien à votre responsable avant {time}.', 'Senden Sie Ihren täglichen Arbeitsstatus bis {time} an Ihre Führungskraft.', 'أرسل حالة عملك اليومية إلى مديرك قبل {time}.'],
+  'Work status late': ['Estado de trabajo atrasado', 'Statut de travail en retard', 'Arbeitsstatus überfällig', 'حالة العمل متأخرة'],
+  'Work status due {time}': ['Estado de trabajo antes de las {time}', 'Statut de travail avant {time}', 'Arbeitsstatus bis {time}', 'حالة العمل قبل {time}'],
+  'Work status': ['Estado de trabajo', 'Statut de travail', 'Arbeitsstatus', 'حالة العمل'],
+  'hours left to send': ['horas para enviarlo', 'heures pour l’envoyer', 'Stunden bis zum Senden', 'ساعات متبقية للإرسال'],
+
   // ── Dashboard card ──
   'Daily work status': ['Estado de trabajo diario', 'Statut de travail quotidien', 'Täglicher Arbeitsstatus', 'حالة العمل اليومية'],
   'Today’s work status is submitted': ['El estado de trabajo de hoy está enviado', 'Le statut de travail du jour est envoyé', 'Der heutige Arbeitsstatus ist eingereicht', 'تم إرسال حالة عمل اليوم'],

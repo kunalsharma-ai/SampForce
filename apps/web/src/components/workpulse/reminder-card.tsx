@@ -1,11 +1,12 @@
 'use client';
 
 import { Button, cn } from '@dealflow/ui';
-import { AlarmClock, CheckCircle2, ClipboardList, HelpCircle, NotebookPen } from 'lucide-react';
+import { AlarmClock, BellRing, CheckCircle2, ClipboardList, HelpCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useT } from '@/lib/i18n';
 import { longDay, timeOf, useWorkCard } from '@/lib/workpulse';
 import { StateChip } from './bits';
+import './workpulse.css';
 
 /*
  * WorkPulse on the dashboard (spec 6.3): today's report against the deadline with the "Complete Today's Work Status"
@@ -29,14 +30,17 @@ export function WorkPulseCard() {
         urgent ? 'border-[#f97316]/50 bg-gradient-to-r from-[#f97316]/15 via-[#f59e0b]/10 to-transparent' : done ? 'border-success/40 bg-gradient-to-r from-success/10 to-transparent' : 'border-border bg-gradient-to-r from-[#dc2626]/10 via-[#f59e0b]/5 to-transparent',
       )}
       data-workpulse-card={c.state}
+      data-wp-anim={done || quiet ? undefined : urgent ? 'urgent' : 'calm'}
     >
+      {!done && !quiet && <span className="wp-sheen absolute inset-0" aria-hidden />}
       <div className="flex flex-wrap items-center gap-4">
-        <span className={cn('grid size-12 shrink-0 place-items-center rounded-2xl text-white shadow', done ? 'bg-success' : urgent ? 'bg-[#f97316]' : 'bg-[#dc2626]')}>
-          {done ? <CheckCircle2 className="size-6" aria-hidden /> : urgent ? <AlarmClock className="size-6" aria-hidden /> : <NotebookPen className="size-6" aria-hidden />}
+        <span className={cn('relative grid size-12 shrink-0 place-items-center rounded-2xl text-white shadow-lg', done ? 'bg-success' : urgent ? 'bg-gradient-to-br from-[#dc2626] to-[#f97316]' : 'bg-gradient-to-br from-[#dc2626] to-[#f59e0b]')}>
+          {!done && !quiet && <span className="wp-halo absolute inset-0 rounded-2xl bg-[#f97316]/50" aria-hidden />}
+          {done ? <CheckCircle2 className="size-6" aria-hidden /> : urgent ? <AlarmClock className="wp-bell relative size-6" aria-hidden /> : <BellRing className="wp-bell relative size-6" aria-hidden />}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">WorkPulse</p>
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-lg font-bold tracking-tight sm:text-xl">
             {quiet ? t('Daily work status') : done ? t('Today’s work status is submitted') : t('Daily Work Status Pending')}
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -49,6 +53,12 @@ export function WorkPulseCard() {
                   : t('The deadline has passed. You can still submit; it will show as late.')}
           </p>
         </div>
+        {!quiet && !done && (
+          <span className="hidden flex-col items-end text-end sm:flex" data-time-left>
+            <span className="text-2xl font-bold tabular-nums leading-none">{left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '0:00'}</span>
+            <span className="text-[11px] text-muted-foreground">{t('hours left to send')}</span>
+          </span>
+        )}
         {!quiet && <StateChip state={c.state} />}
         {!quiet && (
           <Button asChild variant={done ? 'outline' : 'default'} data-complete-work-status>

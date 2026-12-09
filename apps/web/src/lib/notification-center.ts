@@ -203,7 +203,7 @@ export function useNotificationLive(enabled: boolean) {
         channel?.postMessage({ kind: 'cards', cards } satisfies Message);
       }
       const ringing = fresh.filter((n) => notificationChimes(p, n.type, notificationCategoryOf));
-      if (ringing.length) playChime(ringing.some((n) => notificationTone(n) !== 'normal') ? 'bright' : 'soft', p.volume);
+      if (ringing.length) playChime(ringing.some((n) => n.type.startsWith('workpulse.reminder')) ? 'reminder' : ringing.some((n) => notificationTone(n) !== 'normal') ? 'bright' : 'soft', p.volume);
       if (p.desktop && typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState === 'hidden') {
         for (const n of fresh.slice(-3)) {
           try {
