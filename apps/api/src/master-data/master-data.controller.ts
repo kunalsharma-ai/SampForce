@@ -14,6 +14,7 @@ import {
   z,
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, type RequestMeta, RequirePermissions } from '../common/auth-context';
+import { NoPasswordConfirmation } from '../common/password-confirmation';
 import { ZodPipe } from '../common/zod.pipe';
 import { MasterDataService } from './master-data.service';
 import { MasterExportService } from './master-export.service';
@@ -61,6 +62,7 @@ export class MasterDataController {
   }
 
   @Delete('values/:id')
+  @NoPasswordConfirmation('Deletes one unused list value; a value records use can only be turned off, and the change is in the list history')
   @HttpCode(204)
   @RequirePermissions('crm:configure')
   remove(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
