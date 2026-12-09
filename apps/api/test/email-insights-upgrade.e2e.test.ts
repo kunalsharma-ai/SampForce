@@ -119,7 +119,7 @@ describe('Email Insights upgrade: root causes, suppression, alerts and reports',
     expect(rahul).toMatchObject({ status: 'replied', delivery: 'DELIVERED', replyCount: 1 });
     const replied = await notes('email_insights.replied');
     expect(replied).toHaveLength(1);
-    expect(replied[0]).toMatchObject({ userId: ownerId, title: 'Rahul Sharma replied to your email', link: `/app/email-insights?view=replies&email=${rahul!.id}` });
+    expect(replied[0]).toMatchObject({ userId: ownerId, title: 'Rahul Sharma replied to your email', link: `/app/email-insights?tab=replies&email=${rahul!.id}` });
 
     const queue = (await http.get('/email-insights/unmatched-replies').expect(200)).body;
     expect(queue).toHaveLength(1);

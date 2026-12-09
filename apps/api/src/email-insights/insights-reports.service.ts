@@ -292,11 +292,11 @@ export class InsightsReportsService {
     const alerts: DeliverabilityAlert[] = [];
     const recommendations = new Set<string>();
     if (totals.sent >= 10 && rates.bounce + rates.rejected >= threshold) {
-      alerts.push({ key: 'bounce_rate', tone: 'bad', title: `Bounce rate ${Math.round((rates.bounce + rates.rejected) * 10) / 10}% is above your ${threshold}% limit`, detail: 'Mailbox providers slow down or block senders whose mail bounces often.', link: '?view=bounces&bounce=any' });
+      alerts.push({ key: 'bounce_rate', tone: 'bad', title: `Bounce rate ${Math.round((rates.bounce + rates.rejected) * 10) / 10}% is above your ${threshold}% limit`, detail: 'Mailbox providers slow down or block senders whose mail bounces often.', link: '?tab=bounces&bounce=any' });
       recommendations.add('Check addresses in the Email Verifier before sending, and remove the ones it marks invalid.');
     }
     if (totals.spamComplaints > 0 && rates.spamComplaint >= 0.1) {
-      alerts.push({ key: 'complaints', tone: 'bad', title: `Spam complaint rate ${rates.spamComplaint}%`, detail: 'Gmail and Yahoo expect complaints below 0.1% (and never above 0.3%).', link: '?view=emails&spam=yes' });
+      alerts.push({ key: 'complaints', tone: 'bad', title: `Spam complaint rate ${rates.spamComplaint}%`, detail: 'Gmail and Yahoo expect complaints below 0.1% (and never above 0.3%).', link: '?tab=emails&spam=yes' });
       recommendations.add('Send only to people who expect your email, and make unsubscribing easy.');
     }
     for (const d of domains) {

@@ -4,6 +4,7 @@ import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, cn, 
 import {
   EMAIL_INSIGHT_STATUS_LABELS,
   EMAIL_INSIGHT_STATUSES,
+  PROBLEM_STOPPED_BY_LABELS,
   TRACKED_EMAIL_SOURCE_LABELS,
   TRACKED_EMAIL_SOURCES,
   type EmailInsightsListQuery,
@@ -16,21 +17,25 @@ import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { num, StatusBadge, useDateTime, useInsightParams, useOpenState } from './parts';
 
+export type EmailsVariant = 'all' | 'bounces' | 'engagement' | 'replies';
+
 type EmailPage = { items: TrackedEmailRow[]; total: number; page: number; pageSize: number; truncated: boolean };
 
 const selectClass = 'h-9 rounded-md border border-input bg-surface px-2 text-sm';
 
 /** Every email, one row per recipient, with the columns of the brief and every filter. */
-export function InsightsEmails() {
+export function InsightsEmails({ variant = 'all', title, description }: { variant?: EmailsVariant; title?: string; description?: string } = {}) {
   const t = useT();
   const dt = useDateTime();
   const openState = useOpenState();
   const { get, set, query } = useInsightParams();
   const sort = (get('sort') || 'sent_desc') as EmailInsightsListQuery['sort'];
   const page = Number(get('page') || 1);
+  // The bounce view always lists emails that did not arrive, unless a narrower bounce filter is picked.
+  const scoped = variant === 'bounces' && !get('bounce') ? { bounce: 'problem' } : {};
   const list = useQuery({
-    queryKey: ['email-insights', 'emails', query({ sort, page })],
-    queryFn: () => api<EmailPage>(`/email-insights/emails?${query({ sort, page, pageSize: 50 })}`),
+    queryKey: ['email-insights', 'emails', query({ sort, page, ...scoped })],
+    queryFn: () => api<EmailPage>(`/email-insights/emails?${query({ sort, page, pageSize: 50, ...scoped })}`),
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   });
@@ -40,13 +45,13 @@ export function InsightsEmails() {
     staleTime: 60_000,
   });
 
-  const active = (['status', 'open', 'clicked', 'replied', 'bounce', 'campaign', 'source', 'subject', 'company'] as const).filter((k) => get(k));
+  const active = (['status', 'open', 'clicked', 'replied', 'bounce', 'delivery', 'reply', 'unsubscribed', 'spam', 'campaign', 'source', 'subject', 'company'] as const).filter((k) => get(k));
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('Every email')}</CardTitle>
-        <CardDescription>{t('One row for each person each email went to. Select a name for the full timeline.')}</CardDescription>
+        <CardTitle>{title ?? t('Every email')}</CardTitle>
+        <CardDescription>{description ?? t('One row for each person each email went to. Select a name for the full timeline.')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('Filters')}>
@@ -81,6 +86,16 @@ export function InsightsEmails() {
             <option value="hard">{t('Hard bounced')}</option>
             <option value="soft">{t('Soft bounced')}</option>
             <option value="rejected">{t('Rejected')}</option>
+            <option value="failed">{t('Failed')}</option>
+            <option value="suppressed">{t('Suppressed')}</option>
+            <option value="problem">{t('Any delivery problem')}</option>
+          </select>
+          <select aria-label={t('Reply state')} className={selectClass} value={get('reply')} onChange={(e) => set({ reply: e.target.value })}>
+            <option value="">{t('Any reply state')}</option>
+            <option value="replied">{t('Replied')}</option>
+            <option value="not_replied">{t('Not replied')}</option>
+            <option value="awaiting">{t('Awaiting reply')}</option>
+            <option value="follow_up">{t('Follow-up required')}</option>
           </select>
           <select aria-label={t('Campaign')} className={cn(selectClass, 'max-w-[14rem]')} value={get('campaign')} onChange={(e) => set({ campaign: e.target.value })}>
             <option value="">{t('Any campaign')}</option>
@@ -134,8 +149,11 @@ export function InsightsEmails() {
                 <caption className="sr-only">{t('Every email')}</caption>
                 <thead className="text-xs text-muted-foreground">
                   <tr className="border-b border-border">
-                    {[t('Employee'), t('Company'), t('Subject'), t('Sent'), t('Status'), t('Open'), t('First opened'), t('Last opened'), t('Opens'), t('Click'), t('Reply'), t('Bounce reason'), t('Campaign')].map((h, i) => (
-                      <th key={h} scope="col" className={cn('py-2 pe-3 font-medium', i === 8 ? 'text-end' : 'text-start')}>
+                    {(variant === 'bounces'
+                      ? [t('Employee'), t('Company'), t('Subject'), t('Sent'), t('Status'), t('Stopped by'), t('Code'), t('Reason'), t('What to do'), t('Campaign')]
+                      : [t('Employee'), t('Company'), t('Subject'), t('Sent'), t('Status'), t('Open'), t('First opened'), t('Last opened'), t('Opens'), t('Click'), t('Reply'), t('Bounce reason'), t('Campaign')]
+                    ).map((h, i) => (
+                      <th key={h} scope="col" className={cn('py-2 pe-3 font-medium', variant !== 'bounces' && i === 8 ? 'text-end' : 'text-start')}>
                         {h}
                       </th>
                     ))}
@@ -165,6 +183,17 @@ export function InsightsEmails() {
                         <td className="py-2.5 pe-3">
                           <StatusBadge status={r.status} />
                         </td>
+                        {variant === 'bounces' ? (
+                          <>
+                            <td className="py-2.5 pe-3 text-xs">{r.problem ? t.maybe(PROBLEM_STOPPED_BY_LABELS[r.problem.stoppedBy]) : '—'}</td>
+                            <td className="py-2.5 pe-3 font-mono text-xs">{r.problem?.code ?? '—'}</td>
+                            <td className="max-w-[16rem] py-2.5 pe-3 text-xs text-muted-foreground">
+                              <span className="line-clamp-3">{r.bounceReason ?? r.failureReason ?? '—'}</span>
+                            </td>
+                            <td className="max-w-[18rem] py-2.5 pe-3 text-xs">{r.problem ? t.maybe(r.problem.recommendation) : '—'}</td>
+                          </>
+                        ) : (
+                          <>
                         <td className={cn('py-2.5 pe-3 text-xs', open.tone === 'success' && 'text-success', open.tone === 'warning' && 'text-warning', open.tone === 'muted' && 'text-muted-foreground')}>{open.label}</td>
                         <td className="whitespace-nowrap py-2.5 pe-3 text-xs text-muted-foreground">{dt.short(r.firstOpenedAt)}</td>
                         <td className="whitespace-nowrap py-2.5 pe-3 text-xs text-muted-foreground">{dt.short(r.lastOpenedAt)}</td>
@@ -174,6 +203,8 @@ export function InsightsEmails() {
                         <td className="max-w-[14rem] py-2.5 pe-3 text-xs text-muted-foreground">
                           <span className="line-clamp-2">{r.bounceReason ?? r.failureReason ?? '—'}</span>
                         </td>
+                          </>
+                        )}
                         <td className="py-2.5 text-xs text-muted-foreground">{r.campaignName ?? r.sequenceName ?? r.templateName ?? t('One-off')}</td>
                       </tr>
                     );

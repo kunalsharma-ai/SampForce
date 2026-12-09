@@ -25,6 +25,7 @@ import {
   Users,
   Wand2,
   ChevronDown,
+  MailOpen,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { CompanyActionsProvider } from '@/components/crm/company-actions';
@@ -64,6 +65,7 @@ import { CompanyCommercial } from '@/components/revenue/record-commercial';
 import { RecordVoiceNotes } from '@/components/voice/voice-note';
 import { SectionTone } from '@/components/crm/section-tone';
 import { useCompanyEmployees } from '@/lib/company-work';
+import { CompanyEmailHistory } from '@/components/email-insights/company-history';
 import { useRecord } from '@/lib/crm';
 import { useHasFeature } from '@/lib/features';
 import { useT } from '@/lib/i18n';
@@ -194,6 +196,9 @@ export function CompanyDetail({ id }: { id: string }) {
                 />
               </SectionTone>
             )}
+            <SectionTone color="#7c3aed" second="#0891b2" icon={MailOpen} name="email-history">
+              <CompanyEmailHistory companyId={id} />
+            </SectionTone>
             <SectionTone color="#0891b2" second="#2563eb" icon={MessagesSquare} name="interactions">
               <CompanyInteractions company={ref} employees={people} />
             </SectionTone>

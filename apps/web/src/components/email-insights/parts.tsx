@@ -15,7 +15,7 @@ import { useT } from '@/lib/i18n';
 import { fmtLocale } from '@/lib/i18n/locale';
 
 /** Every filter Email Insights keeps in the address bar, so a view can be bookmarked and shared. */
-export const FILTER_KEYS = ['from', 'to', 'sender', 'company', 'campaign', 'source', 'status', 'open', 'clicked', 'replied', 'bounce', 'q', 'subject'] as const;
+export const FILTER_KEYS = ['from', 'to', 'sender', 'company', 'campaign', 'source', 'status', 'open', 'clicked', 'replied', 'bounce', 'delivery', 'reply', 'unsubscribed', 'spam', 'q', 'subject'] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 export function useInsightParams() {
@@ -89,6 +89,7 @@ export function useOpenState() {
   return (r: TrackedEmailRow): { label: string; tone: 'success' | 'neutral' | 'warning' | 'muted' } => {
     if (r.openCount > 0 || r.clickCount > 0 || r.repliedAt) return { label: t('Opened'), tone: 'success' };
     if (r.delivery !== 'SENT' && r.delivery !== 'DELIVERED') return { label: '—', tone: 'muted' };
+    if (r.untrackable) return { label: t('Not trackable'), tone: 'muted' };
     if (r.uncertainOpenCount > 0 || r.uncertainClickCount > 0) return { label: t('Uncertain'), tone: 'warning' };
     if (!r.trackOpens) return { label: t('Unknown'), tone: 'muted' };
     return { label: t('Not opened'), tone: 'neutral' };
@@ -137,6 +138,7 @@ export const COLORS = {
   rejected: 'hsl(351 60% 32%)',
   failed: 'hsl(var(--muted-foreground))',
   pending: 'hsl(var(--border))',
+  suppressed: 'hsl(271 60% 55%)',
   opened: 'hsl(var(--chart-1))',
   uncertain: 'hsl(var(--chart-4))',
   notOpened: 'hsl(var(--chart-6) / 0.35)',
@@ -156,6 +158,7 @@ export function useDeliveryParts() {
     { key: 'hard', label: t('Hard bounced'), value: x.hardBounced, color: COLORS.hard },
     { key: 'rejected', label: t('Rejected'), value: x.rejected, color: COLORS.rejected },
     { key: 'failed', label: t('Failed'), value: x.failed, color: COLORS.failed },
+    { key: 'suppressed', label: t('Suppressed'), value: x.suppressed, color: COLORS.suppressed },
     { key: 'pending', label: t('Pending'), value: x.pending, color: COLORS.pending },
   ];
 }
@@ -169,4 +172,29 @@ export function useOpenParts() {
     { key: 'not', label: t('Not opened'), value: x.notOpened, color: COLORS.notOpened },
     { key: 'unknown', label: t('Not tracked'), value: x.openUnknown, color: COLORS.unknown },
   ];
+}
+
+/** Quick filters as pill buttons, each with its count; picking the selected one again clears it. */
+export function FilterChips({ param, options, label }: { param: string; label: string; options: { value: string; label: string; count?: number }[] }) {
+  const { get, set } = useInsightParams();
+  const current = get(param);
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+      {options.map((o) => {
+        const on = current === o.value;
+        return (
+          <button
+            key={o.value || 'all'}
+            type="button"
+            aria-pressed={on}
+            onClick={() => set({ [param]: on ? null : o.value || null })}
+            className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors', on ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-surface text-muted-foreground hover:text-foreground')}
+          >
+            {o.label}
+            {o.count !== undefined && <span className="tabular-nums text-foreground">{num(o.count)}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
