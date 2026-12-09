@@ -28,7 +28,7 @@ const DAY = 86_400_000;
 const OPEN_REQUEST = ['SUBMITTED', 'UNDER_REVIEW', 'QUOTATION_SHARED', 'AWAITING_CUSTOMER_APPROVAL', 'PAYMENT_PENDING', 'PAYMENT_RECEIVED', 'APPROVED'];
 
 /**
- * Everything the Super Workspace's Billing page shows (ADR 0143), read live from what the Console configured: the
+ * Everything the Super Workspace's Billing page shows (ADR 0147), read live from what the Console configured: the
  * subscription and its terms, every feature with its access, every limit with its use, workspace allocation, the
  * plans it could move to, the Console's policies and payment methods, money owed and the subscription history.
  * Nothing here is typed into the page; a Console change shows on the next load.

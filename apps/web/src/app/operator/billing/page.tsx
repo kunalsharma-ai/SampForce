@@ -65,7 +65,7 @@ function StatusPill({ status }: { status: BillingRequestStatus }) {
 }
 
 /**
- * The Sampledge billing desk (ADR 0143): clients' requests for upgrades, limits, workspaces and features, the
+ * The Sampledge billing desk (ADR 0147): clients' requests for upgrades, limits, workspaces and features, the
  * quotation sent back, payments reported by clients to verify, approving and applying the change, and the billing
  * policies and payment methods clients see on their Billing page.
  */

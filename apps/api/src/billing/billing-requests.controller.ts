@@ -32,7 +32,7 @@ import { BillingSettingsService } from './billing-settings.service';
 const ip = (req: Request) => req.ip ?? null;
 const uuid = new ParseUUIDPipe();
 
-/** The Super Workspace's billing dashboard and its requests to the Sampledge billing team (ADR 0143). */
+/** The Super Workspace's billing dashboard and its requests to the Sampledge billing team (ADR 0147). */
 @Controller('billing')
 export class BillingRequestsController {
   constructor(
@@ -127,7 +127,7 @@ export class BillingRequestsController {
 const listQuery = z.object({ status: z.union([z.enum(BILLING_REQUEST_STATUSES), z.enum(['open', 'closed'])]).optional(), search: z.string().trim().max(100).optional() }).strict();
 const noteSchema = z.object({ body: z.string().trim().min(1).max(4000), internal: z.boolean().default(false) }).strict();
 
-/** The Sampledge billing team's queue in the Console (ADR 0143). */
+/** The Sampledge billing team's queue in the Console (ADR 0147). */
 @Controller('operator/billing')
 @Public()
 @UseGuards(OperatorGuard)

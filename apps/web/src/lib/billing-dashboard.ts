@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import { fmtLocale } from '@/lib/i18n/locale';
 
-/** Data hooks for the Super Workspace billing dashboard and its requests to Sampledge (ADR 0143). */
+/** Data hooks for the Super Workspace billing dashboard and its requests to Sampledge (ADR 0147). */
 
 export function useBillingDashboard() {
   return useQuery({ queryKey: ['billing', 'dashboard'], queryFn: () => api<BillingDashboard>('/billing/dashboard') });

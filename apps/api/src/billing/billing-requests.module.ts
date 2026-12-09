@@ -9,7 +9,7 @@ import { BillingRequestsService } from './billing-requests.service';
 import { BillingSettingsService } from './billing-settings.service';
 import { UsageLimitsBridge } from './usage-bridge';
 
-/** Billing dashboard, billing requests, quotations and verified payments (ADR 0143). */
+/** Billing dashboard, billing requests, quotations and verified payments (ADR 0147). */
 @Module({
   imports: [BillingModule, ConsoleNotificationsModule, OperatorModule],
   controllers: [BillingRequestsController, ConsoleBillingController],

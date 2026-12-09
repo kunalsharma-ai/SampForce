@@ -1,4 +1,4 @@
-# ADR 0143: Billing page, requests to Sampledge and verified payments
+# ADR 0147: Billing page, requests to Sampledge and verified payments
 
 Status: accepted (2026-12-09)
 

@@ -196,7 +196,7 @@ export interface InvoiceRow {
   pdfUrl: string | null;
   issuedAt: string | null;
   paidAt: string | null;
-  /** When payment is due (invoices from billing requests, ADR 0143); null when not set. */
+  /** When payment is due (invoices from billing requests, ADR 0147); null when not set. */
   dueAt: string | null;
   /** Offline invoices: what paying it buys. */
   planCode: PlanCode | null;

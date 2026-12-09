@@ -107,7 +107,7 @@ export class BillingService {
         seats: sub.seats,
         seatLimit: ent.seatLimit,
         restricted: ent.restricted,
-        // A subscription is never QUOTATION; that value is for invoices from billing requests (ADR 0143).
+        // A subscription is never QUOTATION; that value is for invoices from billing requests (ADR 0147).
         provider: sub.provider as BillingOverview['provider'],
         currentPeriodEnd: sub.currentPeriodEnd?.toISOString() ?? null,
         trialEndsAt: sub.status === 'TRIALING' ? (sub.trialEndsAt?.toISOString() ?? null) : null,

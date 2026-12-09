@@ -12,7 +12,7 @@ import { ErrorText } from '@/components/revenue/tabs';
 import { api } from '@/lib/api';
 import { can, useOperator } from '../../../../operator-shell';
 
-/** A client's invoice as the client sees it, for the billing team to check or print (ADR 0143). */
+/** A client's invoice as the client sees it, for the billing team to check or print (ADR 0147). */
 export default function ConsoleInvoicePage() {
   const { tenantId, id } = useParams<{ tenantId: string; id: string }>();
   const me = useOperator();

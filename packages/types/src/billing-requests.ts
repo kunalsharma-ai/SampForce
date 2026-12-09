@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { FEATURE_KEYS, type FeatureKey } from './features';
 
 /**
- * Billing requests (ADR 0143): a Super Workspace asks the Sampledge billing team for a higher plan, more of a limit,
+ * Billing requests (ADR 0147): a Super Workspace asks the Sampledge billing team for a higher plan, more of a limit,
  * extra features or more workspaces; the team answers with a quotation, the client accepts it, pays against the
  * invoice it creates, the team verifies the payment and applies the change. No payment gateway yet: payments are
  * recorded by the client and verified by a person, and the gateway slot is kept open (BillingPayment.gateway).

@@ -11,7 +11,7 @@ import { ErrorText } from '@/components/revenue/tabs';
 import { useInvoiceDocument } from '@/lib/billing-dashboard';
 import { useT } from '@/lib/i18n';
 
-/** One invoice or receipt from Sampledge, ready to print or save as PDF (ADR 0143). */
+/** One invoice or receipt from Sampledge, ready to print or save as PDF (ADR 0147). */
 export default function InvoicePage() {
   const { id } = useParams<{ id: string }>();
   const t = useT();

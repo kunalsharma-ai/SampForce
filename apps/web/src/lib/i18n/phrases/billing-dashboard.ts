@@ -1,6 +1,6 @@
 import type { PhraseTable } from './types';
 
-/** The Super Workspace's Billing page (ADR 0143): subscription, features, limits, usage, requests, payments, terms. */
+/** The Super Workspace's Billing page (ADR 0147): subscription, features, limits, usage, requests, payments, terms. */
 export const billingDashboard = {
   'Features and limits': ['Funciones y límites', 'Fonctions et limites', 'Funktionen und Limits', 'الميزات والحدود'],
   Usage: ['Uso', 'Utilisation', 'Nutzung', 'الاستخدام'],

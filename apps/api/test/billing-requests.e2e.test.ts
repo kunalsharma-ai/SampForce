@@ -10,7 +10,7 @@ const DAY = 86_400_000;
 const day = (offset = 0) => new Date(Date.now() + offset * DAY).toISOString().slice(0, 10);
 
 /**
- * Billing requests (ADR 0143): a Super Workspace asks Sampledge for more, gets a quotation, accepts it, reports its
+ * Billing requests (ADR 0147): a Super Workspace asks Sampledge for more, gets a quotation, accepts it, reports its
  * payment, the billing team verifies it and applies the change; the Billing dashboard shows the result.
  */
 describe('billing requests and the billing dashboard', () => {

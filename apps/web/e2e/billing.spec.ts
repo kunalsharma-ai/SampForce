@@ -33,7 +33,7 @@ test('billing page, trial and onboarding checklist', async ({ page }) => {
 
   await page.goto('/app/billing');
   await expect(page.getByRole('heading', { level: 1, name: 'Billing' })).toBeVisible();
-  // The self-serve plans and checkout sit under "Manage your subscription yourself" (ADR 0143).
+  // The self-serve plans and checkout sit under "Manage your subscription yourself" (ADR 0147).
   await page.getByText('Manage your subscription yourself').click();
   await expect(page.getByText('Plans are paid by bank transfer.')).toBeVisible();
   await expect(page.getByText('Proposed launch pricing')).toBeVisible();
