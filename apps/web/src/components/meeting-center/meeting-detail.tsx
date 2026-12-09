@@ -5,6 +5,7 @@ import { Button, cn, Skeleton } from '@dealflow/ui';
 import { AlertTriangle, ArrowLeft, Building2, CalendarClock, CalendarX, CheckCircle2, CircleDot, ClipboardList, Clock, ExternalLink, History, Link2, ListChecks, Lock, Mail, Pencil, RefreshCw, Users, Video } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
+import { PageHelp } from '@/components/page-help';
 import { useMeeting, useMeetingSyncLog } from '@/lib/meeting-center';
 import { useT } from '@/lib/i18n';
 import { formatDayIn } from '@/lib/zoned-time';
@@ -48,7 +49,10 @@ export function MeetingDetailView({ id }: { id: string }) {
               {m.referenceNo && <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs">{m.referenceNo}</span>}
               <span className="text-xs text-muted-foreground">{t('Made in {place}', { place: t.maybe(MEETING_ORIGIN_LABELS[m.origin]) })}</span>
             </div>
-            <h1 className="mt-1 text-2xl font-bold">{m.title}</h1>
+            <div className="mt-1 flex items-center gap-2">
+              <h1 className="text-2xl font-bold">{m.title}</h1>
+              <PageHelp />
+            </div>
             {m.company && (
               <Link href={`/app/companies/${m.company.id}`} className="text-sm font-medium text-primary hover:underline">
                 {m.company.name}
