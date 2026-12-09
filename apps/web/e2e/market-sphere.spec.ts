@@ -55,7 +55,8 @@ test('drills from industry to people, downloads, saves a segment and hands eligi
   await expect(page).toHaveURL(/\/app\/market-sphere$/);
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: /MarketSphere/ })).toBeVisible();
-  await expect(main.getByRole('link', { name: /Total contacts\s*6/ })).toBeVisible();
+  // The first visit of a new workspace seeds its Master Data lists (~8,000 designations) before counting: allow for a slow CI machine.
+  await expect(main.getByRole('link', { name: /Total contacts\s*6/ })).toBeVisible({ timeout: 30_000 });
   await expect(main.getByRole('link', { name: /Total companies\s*3/ })).toBeVisible();
   await expect(main.getByRole('link', { name: /Contacts missing email\s*1/ })).toBeVisible();
   await expectCleanLayout(page, 'main');
@@ -160,7 +161,7 @@ test('the other screens load cleanly and the contact form picks a department for
   ] as const) {
     await page.goto(path);
     await expect(main.getByRole('heading', { level: 1, name: /MarketSphere/ })).toBeVisible();
-    if (heading) await expect(main.getByRole('heading', { level: 2, name: heading })).toBeVisible();
+    if (heading) await expect(main.getByRole('heading', { level: 2, name: heading })).toBeVisible({ timeout: 30_000 });
     await page.waitForLoadState('networkidle');
     await expectCleanLayout(page, 'main');
     await axe(page);
