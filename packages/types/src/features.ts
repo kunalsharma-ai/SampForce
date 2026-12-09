@@ -113,6 +113,24 @@ export const FEATURE_KEYS = [
   'accounts_section',
   // ADR 0097: Learning & Development.
   'learning',
+  // ADR 0140: every menu section is a Console feature. Sections that worked for everyone before they joined the
+  // catalogue (everyPlan) and modules added on 2026-12-09.
+  'email_verifier',
+  'email_insights',
+  'team_approvals',
+  'recognition',
+  'achievements',
+  'team_status',
+  'my_organization',
+  'communication_settings',
+  'certificates',
+  'workpulse',
+  'master_data',
+  'market_sphere',
+  'client_workspace',
+  'campaign_batches',
+  'menu_section_controls',
+  'meetings',
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
@@ -144,6 +162,21 @@ export interface FeatureDef {
    * switches on deliberately (SampBidx chat).
    */
   optIn?: boolean;
+  /**
+   * API path prefixes that belong to the feature (ADR 0140), for modules whose routes carry no @RequireFeature or
+   * permission of the feature: HierarchyGuard refuses them while the caller's workspace lacks it, so switching a
+   * feature off in the Console closes its API as well as its page.
+   */
+  api?: string[];
+  /** Other pages read the feature's API (pickers, badges): only its writes are refused without it. */
+  apiReadsElsewhere?: boolean;
+  /**
+   * A section that worked for every organisation before it joined the catalogue (ADR 0140). Every plan includes it
+   * until the Console Admin takes it out, Console-made plans included, and it is not one of the features a workspace
+   * hands down one by one: a Manager or Executive Workspace has it while the workspace above does. The Console still
+   * withholds it per plan, client, level and workspace, and the Super Workspace hides or locks it with the menu grid.
+   */
+  everyPlan?: boolean;
 }
 
 export const FEATURES: FeatureDef[] = [
@@ -244,10 +277,49 @@ export const FEATURES: FeatureDef[] = [
   { key: 'accounts_section', group: 'CRM', label: 'Accounts page', description: 'The separate Accounts page. Hidden unless the Console Admin switches it on; Companies is the account list otherwise.', defaultFrom: 'free', paths: ['/app/accounts'], parent: 'account_management', since: 4, optIn: true },
   // ADR 0097: learning modules, assessments and certificates, for every workspace level.
   { key: 'learning', group: 'Communication', label: 'Learning & Development', description: 'Learning modules with videos, documents and written lessons, assessments with marks, progress dashboards and certificates.', defaultFrom: 'free', paths: ['/app/learning'], since: 6 },
+
+  // ADR 0140: every section the menu shows is a feature the Console controls. All are in every plan until it takes
+  // them out, so nobody loses a section the day this ships.
+  { key: 'email_verifier', group: 'Engage', label: 'Email verifier', description: 'Check whether email addresses can receive mail, one at a time or in bulk, with the pattern builder.', defaultFrom: 'free', paths: ['/app/email-verifier'], api: ['/email-verifier'], apiReadsElsewhere: true, since: 8, everyPlan: true },
+  { key: 'email_insights', group: 'Engage', label: 'Email insights', description: 'Who opened and clicked the emails your team sent, per recipient, company and employee.', defaultFrom: 'free', paths: ['/app/email-insights'], api: ['/email-insights'], since: 8, everyPlan: true },
+  { key: 'team_approvals', group: 'Communication', label: 'Approvals', description: 'Requests to delete records and other changes that wait for a manager’s approval.', defaultFrom: 'free', paths: ['/app/approvals'], api: ['/team-approvals'], since: 8, everyPlan: true },
+  { key: 'recognition', group: 'Communication', label: 'Recognition', description: 'Employee of the Month and performance improvement plans.', defaultFrom: 'free', paths: ['/app/recognition'], api: ['/recognition', '/pips'], since: 8, everyPlan: true },
+  { key: 'achievements', group: 'Communication', label: 'My achievements', description: 'Achievement celebrations and each person’s record of what they reached.', defaultFrom: 'free', paths: ['/app/achievements'], api: ['/achievements'], apiReadsElsewhere: true, since: 8, everyPlan: true },
+  { key: 'team_status', group: 'Communication', label: 'Team status', description: 'Who in the team is available, busy, on leave or away right now.', defaultFrom: 'free', paths: ['/app/team-status'], api: ['/availability/team'], since: 8, everyPlan: true },
+  { key: 'my_organization', group: 'Administration', label: 'My Organization', description: 'The organisation’s own profile, showcase and the people in it.', defaultFrom: 'free', paths: ['/app/my-organization'], api: ['/organization', '/organization-shares'], apiReadsElsewhere: true, since: 8, everyPlan: true },
+  { key: 'communication_settings', group: 'Administration', label: 'Communication settings', description: 'Central email sending settings and shared mail accounts with per-person permissions.', defaultFrom: 'free', paths: ['/app/communication-settings'], api: ['/communication-settings'], apiReadsElsewhere: true, since: 8, everyPlan: true },
+  { key: 'certificates', group: 'Communication', label: 'Certificates', description: 'Certificate templates, signatures, and giving certificates to the people who completed a course.', defaultFrom: 'free', paths: ['/app/learning/certificates'], api: ['/learning/certificate-templates', '/learning/certificates', '/learning/signatures'], apiReadsElsewhere: true, parent: 'learning', since: 8, everyPlan: true },
+  { key: 'workpulse', group: 'Communication', label: 'WorkPulse', description: 'Each person’s daily work status with activities, notes and files, and the team overview for managers.', defaultFrom: 'free', paths: ['/app/workpulse'], api: ['/workpulse'], since: 8, everyPlan: true },
+  { key: 'master_data', group: 'CRM', label: 'Master Data', description: 'The shared lists every form picks from: industries, services, places, departments and more.', defaultFrom: 'free', paths: ['/app/master-data'], api: ['/master-data'], apiReadsElsewhere: true, since: 8, everyPlan: true },
+  { key: 'market_sphere', group: 'Intelligence', label: 'MarketSphere', description: 'Industry and contact intelligence: segments, departments, titles, targeting and reports over your companies and employees.', defaultFrom: 'free', paths: ['/app/market-sphere'], api: ['/market-sphere'], since: 8, everyPlan: true },
+  { key: 'client_workspace', group: 'Revenue', label: 'Client Workspace', description: 'Sign-ins for your clients’ own people, with what they may see, and the shared SampConnect calendar.', defaultFrom: 'free', paths: ['/app/client-workspace'], api: ['/client-workspace-admin'], since: 8, everyPlan: true },
+  { key: 'campaign_batches', group: 'Engage', label: 'Email campaigns in batches', description: 'Send a campaign email to many people in batches through your mail server or Outlook, with each send tracked.', defaultFrom: 'launch', paths: [], api: ['/email-campaigns'], parent: 'campaigns', since: 8, everyPlan: true },
+  { key: 'menu_section_controls', group: 'Administration', label: 'Menu sections for workspaces', description: 'Show, lock, hide, remove and rename menu sections for every Manager and Executive Workspace on one screen.', defaultFrom: 'free', paths: [], api: ['/workspaces/sections', '/workspaces/menu-labels'], apiReadsElsewhere: true, parent: 'permission_management', since: 8, everyPlan: true },
+  { key: 'meetings', group: 'Engage', label: 'Meetings', description: 'The Meetings page: upcoming and past meetings with their attendees and notes.', defaultFrom: 'free', paths: ['/app/meetings'], since: 8, everyPlan: true },
 ];
 
 /** The catalogue version this release writes with every plan list it saves (see FeatureDef.since). */
-export const FEATURE_CATALOG_VERSION = 7;
+export const FEATURE_CATALOG_VERSION = 8;
+
+/**
+ * The feature an API request belongs to by its path (ADR 0140), or null. `path` is the route path without the
+ * /api/v1 prefix. Reads of a feature whose API other pages read too (apiReadsElsewhere) belong to none.
+ */
+export function featureForApiPath(path: string, method: string): FeatureKey | null {
+  const read = method === 'GET' || method === 'HEAD';
+  let best: { key: FeatureKey; len: number } | null = null;
+  for (const f of FEATURES) {
+    if (!f.api || (read && f.apiReadsElsewhere)) continue;
+    for (const p of f.api) if ((path === p || path.startsWith(`${p}/`)) && (!best || p.length > best.len)) best = { key: f.key, len: p.length };
+  }
+  return best?.key ?? null;
+}
+
+/**
+ * Features a workspace below the Super Workspace has whenever the workspace above has them (FeatureDef.everyPlan):
+ * the Super Workspace does not tick them one by one, it hides or locks them with the menu sections grid.
+ */
+export const PASSED_DOWN_FEATURES: FeatureKey[] = FEATURES.filter((f) => f.everyPlan).map((f) => f.key);
 
 /** Subfeatures of a feature, in catalogue order. */
 export function subfeaturesOf(feature: FeatureKey): FeatureKey[] {

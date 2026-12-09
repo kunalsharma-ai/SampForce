@@ -10,6 +10,7 @@ import {
   type FeatureKey,
   intersectActions,
   NO_FIELD_LIMITS,
+  PASSED_DOWN_FEATURES,
   intersectFeatures,
   parseActionGrants,
   type WorkspaceLevel,
@@ -128,7 +129,8 @@ export async function resolveOrganisation(tx: Reader, tenantId: string): Promise
       const live = !n.archivedAt && !parent.node.archivedAt;
       const level = levelOf(n.level);
       // The Console's rules for the level (W3) cap what the workspace above granted: withheld modules and Delete.
-      const granted = { features: intersectFeatures(parent.features, n.features), actions: intersectActions(parent.actions, parseActionGrants(n.actions)) };
+      // Sections every organisation had before they joined the catalogue pass down without a grant (ADR 0140).
+      const granted = { features: intersectFeatures(parent.features, [...n.features, ...PASSED_DOWN_FEATURES]), actions: intersectActions(parent.actions, parseActionGrants(n.actions)) };
       const capped = !live ? { features: [], actions: {} } : level === 'SUPER' ? granted : capByRules(level, rules, granted.features, granted.actions);
       const access: NodeAccess = {
         node: live ? n : { ...n, archivedAt: n.archivedAt ?? parent.node.archivedAt },

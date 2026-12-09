@@ -33,7 +33,8 @@ import { useT } from '@/lib/i18n';
 
 /** Features of the catalogue the parent has, by module: each top-level feature followed by its subfeatures. */
 function grantable(parent: readonly FeatureKey[]): { group: FeatureGroup; items: { key: FeatureKey; sub: boolean }[] }[] {
-  const has = new Set(parent);
+  // Sections that pass down by themselves (ADR 0140) are not ticked one by one: the menu sections grid hides or locks them.
+  const has = new Set(parent.filter((k) => !FEATURE_BY_KEY[k].everyPlan));
   return FEATURE_GROUPS.map((group) => {
     const items: { key: FeatureKey; sub: boolean }[] = [];
     for (const f of FEATURES) {

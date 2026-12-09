@@ -1,0 +1,35 @@
+# ADR 0140: The Console controls every section and usage limit
+
+Status: accepted (2026-12-09)
+
+## Context
+
+Kunal asked that every feature, including the modules added on 2026-12-09 (WorkPulse, certificates, Master Data,
+MarketSphere, batched campaigns, time log, Client Workspace, menu sections grid, Email Verifier), be controlled by the
+Console Admin per plan, per client and per workspace, with usage limits (company auto-fill, Company Discovery,
+campaigns, automation, workspaces) set per plan, overridden per client and workspace, and that no future feature can
+skip this. The Console already edits plans (ADR 0057, 0071), grants or withholds a feature for one client, withholds
+sections per level (ADR 0092) and caps Manager and Executive workspaces (ADR 0074 W3).
+
+Several menu sections belonged to no plan feature, so none of that reached them: Email Verifier, Email Insights,
+Approvals, Recognition, My achievements, Team status, My Organization, Communication settings, Meetings, and the
+modules of the open PRs.
+
+## Decision (part 1: every section is a feature)
+
+- 16 feature keys (catalogue version 8): `email_verifier`, `email_insights`, `team_approvals`, `recognition`,
+  `achievements`, `team_status`, `my_organization`, `communication_settings`, `meetings`, `certificates` (under
+  Learning), `workpulse`, `master_data`, `market_sphere`, `client_workspace`, `campaign_batches` (under Campaigns) and
+  `menu_section_controls` (under Permission management).
+- `everyPlan`: these sections worked for every organisation before, so every plan keeps them until the Console takes
+  them out (Console-made plans too), and they pass down to Manager and Executive Workspaces without a grant. The Super
+  Workspace hides or locks them with the menu sections grid; the Console withholds them per plan, client, level and
+  workspace.
+- `api` path prefixes: the modules' routes carry no feature, so `HierarchyGuard` refuses a request whose path belongs to
+  a feature the caller's workspace lacks (`FEATURE_NOT_GRANTED`). `apiReadsElsewhere` keeps the reads other pages
+  need (Master Data pickers, verifier badges). Only presence is checked; actions stay with the routes' permissions.
+- The time log (ADR 0133) records every change whatever the plan; reading it is the existing `audit_log` feature.
+  Outlook Sent Items sync is part of `email_sync`. Built connections are not changed (standing rule).
+- Guarantee for future work: `apps/web/src/lib/console-control.test.ts` fails when a menu section maps to no
+  feature. The few sections every organisation needs (dashboard, settings, billing, administration, integrations) are
+  listed there with the reason.
