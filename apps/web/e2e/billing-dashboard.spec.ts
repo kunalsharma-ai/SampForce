@@ -5,7 +5,7 @@ import { E2E_DATABASE_URL, setUsageLimits, signUp } from './helpers';
 import { expectCleanLayout } from './layout-check';
 
 /**
- * Billing (ADR 0141): the Super Workspace sees its whole subscription, every feature and limit the Console gave it,
+ * Billing (ADR 0147): the Super Workspace sees its whole subscription, every feature and limit the Console gave it,
  * its usage and workspace slots; it asks Sampledge for more, the billing team quotes, the client accepts and reports
  * the payment, the billing team verifies it by hand, approves and applies; the change shows on the client's page.
  */

@@ -99,6 +99,8 @@ test('German records a contract signature and shows it with its translated metho
 });
 
 test('Arabic shows billing and approvals right to left, starts a trial and passes the accessibility check', async ({ page }) => {
+  // The Billing page is long now (ADR 0147) and is checked with axe twice, so this needs more than 30 s on a busy runner.
+  test.setTimeout(90_000);
   await signUp(page, 'فوترة', { plan: 'free' });
   await chooseLanguage(page, 'ar');
 
