@@ -72,7 +72,7 @@ const COLUMN_LABELS: Record<MsExportColumn, string> = {
 const SKIP_LABELS: Record<MsSkipReason, string> = { missing: 'No email', invalid: 'Invalid email', suppressed: 'Suppressed', opted_out: 'Opted out', duplicate: 'Duplicate' };
 
 /**
- * MarketSphere (ADR 0134): Industry → Department → Job title → contacts over the CRM's own records, with exports,
+ * MarketSphere (ADR 0136): Industry → Department → Job title → contacts over the CRM's own records, with exports,
  * saved segments and the hand-off to Campaigns. Read access follows contacts:read and the caller's record scope;
  * exports need data:export too and are audited. It never sends email.
  */

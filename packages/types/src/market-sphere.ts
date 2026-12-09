@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /*
- * MarketSphere (ADR 0134): the CRM's own companies and contacts seen through Master Data, three levels deep:
+ * MarketSphere (ADR 0136): the CRM's own companies and contacts seen through Master Data, three levels deep:
  * Industry → Department → Job title → the people. Nothing is copied: every count, list, export and campaign audience
  * is read from the contact and company records the caller may see, classified by the Master Data lists.
  *
@@ -186,7 +186,7 @@ export interface MsOverview {
   unclassified: { industry: number; department: number; title: number };
 }
 
-/** The contacts and counts a campaign would get, checked before the hand-off (ADR 0134). */
+/** The contacts and counts a campaign would get, checked before the hand-off (ADR 0136). */
 export interface MsAudience extends MsEligibility {
   eligibleIds: string[];
   /** Capped: campaigns take at most this many people. */

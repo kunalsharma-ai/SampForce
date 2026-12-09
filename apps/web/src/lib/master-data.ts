@@ -11,6 +11,8 @@ export interface MasterListOptions {
   countryCode?: string;
   regionCode?: string;
   parentId?: string;
+  /** Only values whose name contains this text (long lists such as designations). */
+  q?: string;
   withUsage?: boolean;
   withUnlisted?: boolean;
   enabled?: boolean;
@@ -21,6 +23,7 @@ function query(kind: MasterKind, o: MasterListOptions): string {
   if (o.countryCode) q.set('countryCode', o.countryCode);
   if (o.regionCode) q.set('regionCode', o.regionCode);
   if (o.parentId) q.set('parentId', o.parentId);
+  if (o.q) q.set('q', o.q);
   if (o.withUsage) q.set('withUsage', 'true');
   if (o.withUnlisted) q.set('withUnlisted', 'true');
   return q.toString();

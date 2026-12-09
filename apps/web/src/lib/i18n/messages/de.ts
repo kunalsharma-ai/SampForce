@@ -59,6 +59,7 @@ export const de: Messages = {
   'module.email-verifier': 'E-Mail-Prüfung',
   'module.company-discovery': 'Firmensuche',
   'module.master-data': 'Stammdaten',
+  'module.market-sphere': 'MarketSphere',
   'count.discoveryAdded_one': '{count} neue Firma zu Ihrer Warteliste hinzugefügt.',
   'count.discoveryAdded_other': '{count} neue Firmen zu Ihrer Warteliste hinzugefügt.',
   'count.discoveryDismissed_one': '{count} Firma als nicht relevant markiert. Sie wird nicht wieder vorgeschlagen.',

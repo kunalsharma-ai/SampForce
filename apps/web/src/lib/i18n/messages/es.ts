@@ -59,6 +59,7 @@ export const es: Messages = {
   'module.email-verifier': 'Verificador de correos',
   'module.company-discovery': 'Descubrimiento de empresas',
   'module.master-data': 'Datos maestros',
+  'module.market-sphere': 'MarketSphere',
   'count.discoveryAdded_one': 'Se añadió {count} empresa nueva a tu lista de espera.',
   'count.discoveryAdded_other': 'Se añadieron {count} empresas nuevas a tu lista de espera.',
   'count.discoveryAdded_many': 'Se añadieron {count} de empresas nuevas a tu lista de espera.',

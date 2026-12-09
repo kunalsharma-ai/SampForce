@@ -5301,7 +5301,7 @@ model MasterValue {
   @@map("master_values")
 }
 
-/// A saved MarketSphere contact segment (ADR 0134): a filter over the CRM's contacts. LIVE segments are read through
+/// A saved MarketSphere contact segment (ADR 0136): a filter over the CRM's contacts. LIVE segments are read through
 /// the filter every time; SNAPSHOT segments keep the people that matched when saved (or last refreshed).
 model MarketSegment {
   id          String    @id @default(uuid()) @map("_id")

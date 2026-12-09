@@ -23,7 +23,7 @@ const uuid = new ParseUUIDPipe();
 const segmentsQuery = z.object({ archived: z.preprocess((v) => v === 'true', z.boolean()).optional() });
 
 /**
- * MarketSphere (ADR 0134): reads follow contacts:read and the caller's record scope; exports need data:export too.
+ * MarketSphere (ADR 0136): reads follow contacts:read and the caller's record scope; exports need data:export too.
  * Segments are the caller's workspace's, shared like saved views. Campaign sending stays in Campaigns.
  */
 @Controller('market-sphere')

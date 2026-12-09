@@ -119,3 +119,62 @@ export function useEmailPatterns() {
     loading: list.isLoading,
   };
 }
+
+/**
+ * Department, then designation (ADR 0136): a chosen department narrows the designations to its own; with none chosen
+ * the designations are searched as the person types. Picking a designation with no department fills the department
+ * the list links it to. Both stay free text, so a title the list does not know is kept as typed.
+ */
+export function useDepartmentDesignation(department: string) {
+  const departments = useMasterValues('DEPARTMENT');
+  const dept = (departments.data?.rows ?? []).find((r) => same(r.name, department)) ?? null;
+  const [text, setText] = React.useState('');
+  const search = text.trim().length >= 2 ? text.trim() : '';
+  const designations = useMasterValues('DESIGNATION', dept ? { parentId: dept.id } : { q: search, enabled: !!search });
+  const rows = designations.data?.rows ?? [];
+  const departmentOf = (designation: string) => {
+    const row = rows.find((r) => same(r.name, designation));
+    const parent = row?.parentIds.map((id) => departments.data?.rows.find((d) => d.id === id)).find(Boolean);
+    return parent?.name ?? null;
+  };
+  return { dept, rows, canAdd: !!designations.data?.canAdd || !!departments.data?.canAdd, setText, departmentOf };
+}
+
+export function DesignationSelect({
+  department,
+  value,
+  onChange,
+  onDepartment,
+  ...aria
+}: AriaProps & {
+  department: string;
+  value: string;
+  onChange: (name: string) => void;
+  /** Called with the department a picked designation belongs to, when no department is chosen yet. */
+  onDepartment?: (name: string) => void;
+}) {
+  const t = useT();
+  const dd = useDepartmentDesignation(department);
+  const m = useMasterMutations();
+  const options = React.useMemo<ComboOption[]>(() => dd.rows.map((r) => ({ value: r.name, label: r.name })), [dd.rows]);
+  const pick = (name: string) => onChange(options.find((o) => same(o.value, name))?.value ?? name);
+  // With no department yet, a designation the list knows brings its department (also once a search answers).
+  const parent = !department.trim() && value.trim() ? dd.departmentOf(value) : null;
+  React.useEffect(() => {
+    if (parent && onDepartment) onDepartment(parent);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parent]);
+  return (
+    <Combobox
+      {...aria}
+      options={options}
+      value={value}
+      onChange={pick}
+      onTextChange={dd.setText}
+      freeText
+      placeholder={dd.dept ? t('Search or choose') : t('Type to search designations')}
+      onCreate={dd.canAdd && dd.dept ? (name) => m.add.mutate({ kind: 'DESIGNATION', name, parentIds: [dd.dept!.id] }, { onSettled: () => onChange(name) }) : undefined}
+      createLabel={t('Add “{value}” to the list')}
+    />
+  );
+}

@@ -120,3 +120,61 @@
   from { transform: scaleY(0.2); transform-origin: bottom; opacity: 0; }
   to { transform: scaleY(1); transform-origin: bottom; opacity: 1; }
 }
+
+/*
+ * MarketSphere (ADR 0134): a HUD-style hero (static grid lines, orbit rings that turn once into place) and cards that
+ * tilt in 3D on hover. Nothing loops (idle CPU, see sampforce idle-cpu notes); reduced motion turns the movement off.
+ */
+.ms-hero {
+  background:
+    radial-gradient(120% 140% at 100% 0%, hsl(var(--primary) / 0.22), transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, hsl(var(--accent) / 0.16), transparent 60%),
+    hsl(var(--surface));
+}
+.ms-grid {
+  background-image:
+    linear-gradient(hsl(var(--primary) / 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--primary) / 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(90deg, transparent, black 40%, black 70%, transparent);
+}
+.ms-orbit {
+  border-radius: 9999px;
+  border: 1px solid hsl(var(--primary) / 0.35);
+  box-shadow: inset 0 0 0 18px hsl(var(--primary) / 0.04), inset 0 0 0 19px hsl(var(--primary) / 0.25), inset 0 0 0 46px hsl(var(--accent) / 0.03), inset 0 0 0 47px hsl(var(--accent) / 0.22);
+  animation: ms-orbit-in 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes ms-orbit-in {
+  from { transform: rotate(-120deg) scale(0.7); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.ms-tilt {
+  transform-style: preserve-3d;
+  transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+.ms-tilt:hover,
+.ms-tilt:focus-within {
+  transform: perspective(900px) rotateX(4deg) rotateY(-5deg) translateY(-3px);
+  box-shadow: 0 18px 40px -18px hsl(var(--primary) / 0.55), 0 0 0 1px hsl(var(--primary) / 0.45);
+}
+.ms-bar > span {
+  transform-origin: left;
+  animation: ms-bar-in 700ms ease-out both;
+}
+[dir='rtl'] .ms-bar > span {
+  transform-origin: right;
+}
+@keyframes ms-bar-in {
+  from { transform: scaleX(0); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-orbit,
+  .ms-bar > span {
+    animation: none;
+  }
+  .ms-tilt:hover,
+  .ms-tilt:focus-within {
+    transform: none;
+  }
+}

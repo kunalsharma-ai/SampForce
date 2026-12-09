@@ -105,8 +105,8 @@ test('deletes unwanted details only from Edit, and deletes employees', async ({ 
   // An employee's details: designation, one email and the remark deleted in the same Edit window.
   await employees.getByRole('button', { name: 'Edit Asha Rao' }).click();
   person = page.getByRole('dialog', { name: 'Edit employee / POC' });
-  await expect(person.getByRole('textbox', { name: 'Designation' })).toHaveValue('Old designation');
-  await person.getByRole('textbox', { name: 'Designation' }).fill('');
+  await expect(person.getByRole('combobox', { name: 'Designation' })).toHaveValue('Old designation');
+  await person.getByRole('combobox', { name: 'Designation' }).fill('');
   await person.getByRole('button', { name: 'Remove asha.old@northwind.example' }).click();
   await person.getByRole('textbox', { name: 'Employee remarks' }).fill('');
   await shot(page, '06-employee-edit-details', person.getByRole('group', { name: 'Email IDs' }).or(person.locator('fieldset').filter({ hasText: 'Email IDs' })).first());

@@ -4,7 +4,7 @@ import { DEPARTMENT_ALIASES } from '../master-data/profile-lists';
 import { canSeeDetails, contactScope, companyScope, type Visibility } from '../crm/visibility';
 
 /*
- * The MarketSphere index (ADR 0134): every contact the caller may see, with the industry, department and job title
+ * The MarketSphere index (ADR 0136): every contact the caller may see, with the industry, department and job title
  * Master Data gives it. Built from the records on demand and kept while nothing changes (a cheap signature of the
  * contact, company, list and suppression collections is checked on every request), so filters, counts and paging
  * run in memory on the server without copying the CRM into another store.

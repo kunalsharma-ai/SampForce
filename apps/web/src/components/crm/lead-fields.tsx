@@ -16,6 +16,7 @@ import { useT } from '@/lib/i18n';
 import { CountryFlag } from './status-chip';
 import { Select, Textarea } from './select';
 import { DuplicateNotice, useDuplicateCheck } from './duplicate-notice';
+import { DesignationSelect, MasterSelect } from '@/components/master-data/master-pickers';
 
 /*
  * Building blocks of the lead form and the employee and branch dialogs: lists of emails or phones with one primary,
@@ -391,11 +392,11 @@ export function EmployeeFields({ idPrefix, value, onChange, errors = {}, exclude
           }}
         />
       </Field>
-      <Field id={id('jobTitle')} label={t('Designation')} error={errors.jobTitle}>
-        <Input value={value.jobTitle} onChange={(e) => onChange({ jobTitle: e.target.value })} />
-      </Field>
       <Field id={id('department')} label={t('Department')} error={errors.department}>
-        <Input value={value.department} onChange={(e) => onChange({ department: e.target.value })} />
+        <MasterSelect kind="DEPARTMENT" value={value.department} onChange={(department) => onChange({ department })} />
+      </Field>
+      <Field id={id('jobTitle')} label={t('Designation')} error={errors.jobTitle}>
+        <DesignationSelect department={value.department} value={value.jobTitle} onChange={(jobTitle) => onChange({ jobTitle })} onDepartment={(department) => onChange({ department })} />
       </Field>
       <Field id={id('linkedinUrl')} label={t('LinkedIn URL')} error={errors.linkedinUrl}>
         <Input type="url" inputMode="url" value={value.linkedinUrl} onChange={(e) => onChange({ linkedinUrl: e.target.value })} />
