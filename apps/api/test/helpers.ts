@@ -67,6 +67,16 @@ export async function setPlan(tenantId: string, planCode: PlanCode, seats = 10):
   await asTenant(tenantId, (tx) => tx.subscription.update({ where: { tenantId }, data: { planCode, seats, status: 'ACTIVE' } }));
 }
 
+/**
+ * The Console gives integrations to a company (ADR 0137): only SampBidx, SampConnect, its calendar and Email (SMTP)
+ * are offered without it. Same row the Console's "Give to companies" writes.
+ */
+export async function giveIntegrations(tenantId: string, ...keys: string[]): Promise<void> {
+  await asTenant(tenantId, async (tx) => {
+    for (const key of keys) await tx.tenantIntegrationAccess.upsert({ where: { tenantId_key: { tenantId, key } }, create: { tenantId, key, mode: 'allow', updatedBy: 'test' }, update: { mode: 'allow' } });
+  });
+}
+
 /** Thin wrapper that adds the Origin header (CSRF guard) to every unsafe request. */
 export function api(user: TestUser) {
   const a = user.agent;

@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'API & Integrations' };
 export default function IntegrationsPage() {
   return (
     <div className="max-w-5xl space-y-6">
-      <PageHeader title="API & Integrations" description="Connect the tools your organisation uses. SampForce decides which integrations your plan includes; your Super Workspace admin connects them here." />
+      <PageHeader title="API & Integrations" description="Connect the tools SampForce has given your organisation. Your Super Workspace admin connects them here; ask SampForce for anything else." />
       <Suspense>
         <IntegrationsTabs />
       </Suspense>

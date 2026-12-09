@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildTestRequest,
+  consolePermission,
+  OFFERED_BY_DEFAULT,
+  plansIncluding,
   DEFAULT_INTEGRATION_SETTINGS,
   fillUrl,
   INTEGRATION_BY_KEY,
@@ -96,7 +99,8 @@ describe('filling addresses', () => {
 });
 
 describe('availability', () => {
-  const entry = { status: 'connect' as const, tier: 'growth' as const };
+  // A key offered to every client, so the tier still decides until the Console picks plans.
+  const entry = { key: 'sampconnect', status: 'connect' as const, tier: 'growth' as const };
   const s = DEFAULT_INTEGRATION_SETTINGS;
   it('follows the tier until the Console picks plans, and its own plans always include it', () => {
     expect(tierIncludes('growth', 'launch')).toBe(false);
@@ -111,7 +115,27 @@ describe('availability', () => {
     expect(integrationAvailability(entry, s, { mode: 'block', addOn: false, maxConnections: null, monthlyCalls: null, note: null }, 'growth').state).toBe('blocked');
     expect(integrationAvailability(entry, { ...s, addOn: true }, null, 'growth').state).toBe('add_on');
     expect(integrationAvailability(entry, { ...s, addOn: true }, { mode: 'default', addOn: true, maxConnections: 2, monthlyCalls: null, note: null }, 'growth')).toMatchObject({ state: 'available', via: 'add_on', maxConnections: 2 });
-    expect(integrationAvailability({ status: 'coming_soon', tier: 'all' }, s, { mode: 'allow', addOn: false, maxConnections: null, monthlyCalls: null, note: null }, 'growth').state).toBe('coming_soon');
-    expect(integrationAvailability({ status: 'built_in', tier: 'all' }, s, null, 'growth', false).state).toBe('not_in_plan');
+    expect(integrationAvailability({ key: 'x', status: 'coming_soon', tier: 'all' }, s, { mode: 'allow', addOn: false, maxConnections: null, monthlyCalls: null, note: null }, 'growth').state).toBe('coming_soon');
+    expect(integrationAvailability({ key: 'sampbidx', status: 'built_in', tier: 'all' }, s, null, 'growth', false).state).toBe('not_in_plan');
+  });
+
+  it('offers only SampBidx, SampConnect, its calendar and Email (SMTP) until the Console gives more (ADR 0137)', () => {
+    const allow = { mode: 'allow' as const, addOn: false, maxConnections: null, monthlyCalls: null, note: null };
+    for (const key of OFFERED_BY_DEFAULT) {
+      const e = INTEGRATION_CATALOGUE.find((x) => x.key === key);
+      if (e) expect(integrationAvailability(e, s, null, 'launch')).toMatchObject({ state: 'available', via: 'plan' });
+    }
+    const hubspot = INTEGRATION_CATALOGUE.find((x) => x.key === 'hubspot')!;
+    expect(integrationAvailability(hubspot, s, null, 'enterprise').state).toBe('not_offered');
+    expect(integrationAvailability(hubspot, s, allow, 'launch')).toMatchObject({ state: 'available', via: 'client' });
+    expect(integrationAvailability(hubspot, { ...s, plans: ['growth'] }, null, 'growth')).toMatchObject({ state: 'available', via: 'plan' });
+    expect(integrationAvailability(hubspot, { ...s, plans: ['growth'] }, null, 'launch').state).toBe('not_in_plan');
+    // Connected before: keeps working; an explicit Disabled or block still wins.
+    expect(integrationAvailability(hubspot, s, null, 'launch', true, true)).toMatchObject({ state: 'available', via: 'kept' });
+    expect(integrationAvailability(hubspot, { ...s, enabled: false }, null, 'launch', true, true).state).toBe('off');
+    expect(integrationAvailability(hubspot, s, { ...allow, mode: 'block' }, 'launch', true, true).state).toBe('blocked');
+    expect(consolePermission(hubspot, s, ['launch', 'growth'])).toBe('chosen_companies');
+    expect(plansIncluding(hubspot, s, ['launch', 'growth'])).toEqual([]);
+    expect(INTEGRATION_CATALOGUE.find((x) => x.key === 'sampconnect')?.status).toBe('connect');
   });
 });

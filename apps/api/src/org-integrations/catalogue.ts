@@ -2,6 +2,7 @@ import type { PlatformIntegration, TenantIntegrationAccess, TenantTx } from '@de
 import {
   type IntegrationAvailability,
   integrationAvailability,
+  LIVE_ORG_INTEGRATION_STATUSES,
   type ClientIntegrationAccess,
   type ConsoleIntegrationTypeInput,
   DEFAULT_INTEGRATION_SETTINGS,
@@ -63,13 +64,50 @@ export async function availabilityFor(tx: TenantTx, tenantId: string, key: strin
   const cat = await loadCatalogue(tx);
   const entry = cat.byKey.get(key);
   if (!entry) return null;
-  const [sub, access, overrides] = await Promise.all([
+  const [sub, access, overrides, live] = await Promise.all([
     tx.subscription.findUnique({ where: { tenantId }, select: { planCode: true } }),
     tx.tenantIntegrationAccess.findUnique({ where: { tenantId_key: { tenantId, key } } }),
     entry.builtIn?.feature ? tx.tenantFeatureOverride.findUnique({ where: { tenantId_feature: { tenantId, feature: entry.builtIn.feature } } }) : Promise.resolve(null),
+    connectedKeys(tx, tenantId),
   ]);
   const featureOk = entry.builtIn?.feature ? overrides?.enabled !== false : true;
-  return integrationAvailability(entry, cat.settings(key), accessOf(access), sub?.planCode ?? null, featureOk);
+  return integrationAvailability(entry, cat.settings(key), accessOf(access), sub?.planCode ?? null, featureOk, live.has(key));
+}
+
+/**
+ * Catalogue keys an organisation already uses: a live catalogue connection, a company dialer or a built-in app it
+ * set up. Integrations connected before the Console gave them one by one keep working and stay visible (ADR 0137).
+ */
+export async function connectedKeys(tx: Pick<TenantTx, 'orgIntegration' | 'dialer' | 'appConnection'>, tenantId: string): Promise<Set<string>> {
+  const [orgs, dialers, apps] = await Promise.all([
+    tx.orgIntegration.findMany({ where: { tenantId, status: { in: [...LIVE_ORG_INTEGRATION_STATUSES] } }, select: { key: true }, distinct: ['key'] }),
+    tx.dialer.count({ where: { tenantId, company: true, deletedAt: null } }),
+    tx.appConnection.findMany({ where: { tenantId, status: { not: 'DISCONNECTED' } }, select: { provider: true, settings: true } }),
+  ]);
+  const keys = new Set(orgs.map((o) => o.key));
+  if (dialers) keys.add('cloud_dialer');
+  for (const a of apps) for (const k of APP_KEYS(a.provider, (a.settings ?? {}) as Record<string, unknown>)) keys.add(k);
+  return keys;
+}
+
+/** The catalogue keys a built-in app connection stands for. */
+function APP_KEYS(provider: string, settings: Record<string, unknown>): string[] {
+  switch (provider) {
+    case 'WHATSAPP':
+      return ['whatsapp'];
+    case 'TWILIO':
+      return ['twilio_sms'];
+    case 'PAYMENTS':
+      return [settings.provider === 'razorpay' ? 'razorpay_payments' : 'stripe_payments'];
+    case 'DOCUSIGN':
+      return ['docusign'];
+    case 'SAMPBIDX':
+      return ['sampbidx'];
+    case 'SMTP':
+      return ['smtp'];
+    default:
+      return [];
+  }
 }
 
 export async function loadCatalogue(tx: Pick<TenantTx, 'platformIntegration'>): Promise<LiveCatalogue> {

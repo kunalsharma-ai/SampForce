@@ -175,7 +175,7 @@ const GENERIC_SETUP = (where: string) => [`Sign in to your account and open ${wh
 
 export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   // ───── Communication ─────
-  builtIn('smtp', 'Email server (SMTP)', 'communication', 'Send your organisation’s email (portal invitations, replies) from your own address through your own mail server.', '/app/integrations?tab=apps#own-servers'),
+  builtIn('smtp', 'Email (SMTP)', 'communication', 'Your company email accounts: send from your own addresses through your own mail server. Added, tested and shared in Communication Settings.', '/app/communication-settings'),
   // Microsoft 365 and Google Workspace are connected once by the Super Workspace with the company's own account
   // (OAuth sign-in), then each person links their own mailbox under My mailbox (Kunal, 2026-11-30).
   {
@@ -725,7 +725,24 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
     webhook: '/api/v1/hooks/website-enquiries/{id}',
     limitation: 'Each company connects its own website. Enquiries go to your organisation only.',
   }),
-  soon('sampconnect', 'SampConnect', 'sampledge', 'Chat, calls and meetings for the Sampledge suite, linked to your companies and deals.', 'all', 'Arrives in the next update.'),
+  // SampConnect (Sampledge-Connect): its module API answers GET /v1/integration/me for a SampForce module key
+  // (sk_sampforce_...), which is the connection test (ADR 0137).
+  connect({
+    key: 'sampconnect', name: 'SampConnect', category: 'sampledge', tier: 'all',
+    description: 'Chat, calls and meetings for the Sampledge suite. Connect your SampConnect account with its SampForce key.',
+    baseUrl: '{base_url}', auth: { type: 'bearer', token: '{api_key}' },
+    fields: [
+      f('base_url', 'SampConnect API address', 'url', { placeholder: 'https://connect.example.com/api', help: 'Your SampConnect address followed by /api.' }),
+      f('api_key', 'SampForce module key (sk_sampforce_...)', 'secret', { help: 'From SampConnect > Settings > Integrations > SampForce.' }),
+    ],
+    test: { method: 'GET', path: '/v1/integration/me', accountPath: 'tenantName' },
+    setup: [
+      'In SampConnect open Settings > Integrations, choose SampForce and create a module key.',
+      'Paste your SampConnect API address and the key below and press Test & save.',
+      'SampForce checks the key with SampConnect and shows the SampConnect account it belongs to.',
+    ],
+    limitation: 'SampForce checks the key with SampConnect and keeps it sealed. Sending companies, deals and follow-ups to SampConnect automatically is not built yet.',
+  }),
 
   // ───── Webhooks & developer ─────
   builtIn('outgoing_webhooks', 'Outgoing webhooks', 'developer', 'SampForce calls your address when records change, signed so you can check them.', '/app/integrations?tab=developer#webhooks'),
@@ -793,24 +810,29 @@ export interface IntegrationLimits {
 
 export const DEFAULT_INTEGRATION_SETTINGS: PlatformIntegrationSettings = { enabled: true, plans: null, addOn: false, addOnNote: null, maxConnections: null, monthlyCalls: null, shareDown: true, planLimits: {} };
 
-/** The Console's word for an entry's permission: Enabled (every plan), Available for selected plans, Restricted, Disabled. */
-export type ConsoleIntegrationPermission = 'enabled' | 'selected_plans' | 'restricted' | 'disabled';
+/**
+ * The Console's word for an entry's permission: Enabled (every plan), Available for selected plans, Given to chosen
+ * companies only (the default for everything outside OFFERED_BY_DEFAULT, ADR 0137), Restricted, Disabled.
+ */
+export type ConsoleIntegrationPermission = 'enabled' | 'selected_plans' | 'chosen_companies' | 'restricted' | 'disabled';
 
 export const CONSOLE_INTEGRATION_PERMISSION_LABELS: Record<ConsoleIntegrationPermission, string> = {
   enabled: 'Enabled',
+  chosen_companies: 'Chosen companies only',
   selected_plans: 'Available for selected plans',
   restricted: 'Restricted',
   disabled: 'Disabled',
 };
 
 /** Which plans include an entry, given the Console's settings and every plan code. */
-export function plansIncluding(entry: Pick<IntegrationEntry, 'tier' | 'status'>, settings: PlatformIntegrationSettings, planCodes: readonly string[]): string[] {
+export function plansIncluding(entry: Pick<IntegrationEntry, 'key' | 'tier' | 'status'>, settings: PlatformIntegrationSettings, planCodes: readonly string[]): string[] {
   if (entry.status === 'coming_soon' || !settings.enabled) return [];
   return planCodes.filter((p) => planIncludes(entry, settings, p));
 }
 
-export function consolePermission(entry: Pick<IntegrationEntry, 'tier' | 'status'>, settings: PlatformIntegrationSettings, planCodes: readonly string[]): ConsoleIntegrationPermission {
+export function consolePermission(entry: Pick<IntegrationEntry, 'key' | 'tier' | 'status'>, settings: PlatformIntegrationSettings, planCodes: readonly string[]): ConsoleIntegrationPermission {
   if (entry.status === 'coming_soon' || !settings.enabled) return 'disabled';
+  if (!settings.plans && !offeredByDefault(entry.key)) return 'chosen_companies';
   const n = plansIncluding(entry, settings, planCodes).length;
   if (n === 0) return 'restricted';
   return n >= planCodes.length ? 'enabled' : 'selected_plans';
@@ -827,12 +849,27 @@ export interface ClientIntegrationAccess {
   note: string | null;
 }
 
-export type IntegrationAvailabilityState = 'available' | 'add_on' | 'not_in_plan' | 'blocked' | 'off' | 'coming_soon';
+export type IntegrationAvailabilityState = 'available' | 'add_on' | 'not_in_plan' | 'not_offered' | 'blocked' | 'off' | 'coming_soon';
+
+/**
+ * The only integrations every client is offered without the Console choosing (ADR 0137, Kunal 2026-12-09): SampBidx,
+ * SampConnect, the SampConnect calendar and Email (SMTP). Everything else in the catalogue, shipped or added in the
+ * Console, reaches a client only when the Console gives it to that client (Enabled on the client's page) or ticks it
+ * for a plan. The company dialer stays offered too: it is part of Calls and is set up there, not on this page.
+ */
+export const OFFERED_BY_DEFAULT = ['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp'] as const;
+/** Offered by default, but set up in its own module, so the Integrations page does not list it to add. */
+export const OFFERED_ELSEWHERE = ['cloud_dialer'] as const;
+
+export function offeredByDefault(key: string): boolean {
+  return (OFFERED_BY_DEFAULT as readonly string[]).includes(key) || (OFFERED_ELSEWHERE as readonly string[]).includes(key);
+}
 
 export const INTEGRATION_AVAILABILITY_LABELS: Record<IntegrationAvailabilityState, string> = {
   available: 'Available',
   add_on: 'Not in your plan',
   not_in_plan: 'Not in your plan',
+  not_offered: 'Not given to your organisation',
   blocked: 'Not available for your organisation',
   off: 'Switched off by SampForce',
   coming_soon: 'Coming soon',
@@ -843,8 +880,11 @@ export const UNAVAILABLE_INTEGRATION_MESSAGE = 'This integration is not included
 
 export interface IntegrationAvailability {
   state: IntegrationAvailabilityState;
-  /** Why it is available: the plan, an add-on, or the Console's allow for this client. */
-  via: 'plan' | 'add_on' | 'client' | null;
+  /**
+   * Why it is available: the plan, an add-on, the Console's allow for this client, or 'kept': connected before the
+   * Console started giving integrations one by one (ADR 0137), so it keeps working and stays visible.
+   */
+  via: 'plan' | 'add_on' | 'client' | 'kept' | null;
   maxConnections: number | null;
   monthlyCalls: number | null;
   shareDown: boolean;
@@ -858,22 +898,29 @@ export function tierIncludes(tier: IntegrationTier, planCode: string): boolean {
   return i >= (PLAN_CODES as readonly string[]).indexOf(tier === 'growth' ? 'growth' : 'business');
 }
 
-export function planIncludes(entry: Pick<IntegrationEntry, 'tier'>, settings: PlatformIntegrationSettings, planCode: string | null): boolean {
+/**
+ * Whether a plan includes an entry: the plans the Console ticked, or, when it never chose, the entry's tier, but only
+ * for the few entries offered to everyone (ADR 0137). Anything else is in no plan until the Console says so.
+ */
+export function planIncludes(entry: Pick<IntegrationEntry, 'key' | 'tier'>, settings: PlatformIntegrationSettings, planCode: string | null): boolean {
   if (!planCode) return false;
-  return settings.plans ? settings.plans.includes(planCode) : tierIncludes(entry.tier, planCode);
+  if (settings.plans) return settings.plans.includes(planCode);
+  return offeredByDefault(entry.key) && tierIncludes(entry.tier, planCode);
 }
 
 /**
  * The one rule for what an organisation may use. Order matters: coming soon and SampForce's switch first, then the
  * Console's block for this client, then its allow or add-on, then the plan. A built-in entry also needs its plan
- * feature (featureOk false = the plan leaves the feature out).
+ * feature (featureOk false = the plan leaves the feature out). An entry the Console never gave this organisation is
+ * 'not_offered' (ADR 0137), unless the organisation already had it connected (`connected`): then it keeps working.
  */
 export function integrationAvailability(
-  entry: Pick<IntegrationEntry, 'status' | 'tier'>,
+  entry: Pick<IntegrationEntry, 'key' | 'status' | 'tier'>,
   settings: PlatformIntegrationSettings,
   access: ClientIntegrationAccess | null,
   planCode: string | null,
   featureOk = true,
+  connected = false,
 ): IntegrationAvailability {
   const plan = planCode ? settings.planLimits?.[planCode] : undefined;
   const limits = {
@@ -889,7 +936,9 @@ export function integrationAvailability(
   if (access?.addOn) return out('available', 'add_on');
   if (!featureOk) return out('not_in_plan');
   if (planIncludes(entry, settings, planCode) && !settings.addOn) return out('available', 'plan');
-  return out(settings.addOn ? 'add_on' : 'not_in_plan');
+  if (settings.addOn) return out('add_on');
+  if (settings.plans || offeredByDefault(entry.key)) return out('not_in_plan');
+  return connected ? out('available', 'kept') : out('not_offered');
 }
 
 // ───── Building the provider request (shared by the API and its tests) ─────
@@ -1322,6 +1371,19 @@ export interface ConsoleIntegrationRow extends IntegrationEntry {
   /** Companies with their own Enabled / Disabled choice for it. */
   overrides: { allowed: number; blocked: number };
   updatedAt: string | null;
+  /** One of the few offered to every client without a choice (ADR 0137). */
+  offeredByDefault: boolean;
+}
+
+/** One client and one integration, for the Console's "Give to companies" list (ADR 0137). */
+export interface ConsoleIntegrationClientRow {
+  tenantId: string;
+  client: string;
+  planCode: string | null;
+  mode: ClientIntegrationMode;
+  state: IntegrationAvailabilityState;
+  /** Live connections the client has of it. */
+  connections: number;
 }
 
 /** One client's connection as the Console sees it: metadata and state only, never keys or settings. */
@@ -1365,6 +1427,7 @@ export interface ConsoleClientIntegrationRow {
   status: IntegrationStatus;
   availability: IntegrationAvailability;
   access: ClientIntegrationAccess | null;
+  offeredByDefault: boolean;
   /** Status only: the Console never sees a client's keys or settings. */
   connections: { id: string; label: string; state: OrgIntegrationState; account: string | null; connectedBy: string | null; lastTestedAt: string | null; createdAt: string; updatedAt: string }[];
 }

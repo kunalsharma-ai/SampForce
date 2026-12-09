@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ConnectionsOverview, ConnectionSummary } from '@dealflow/types';
-import { api, asTenant, registerUser, setPlan, startApp, type TestUser, workspacePerson } from './helpers';
+import { api, asTenant, giveIntegrations, registerUser, setPlan, startApp, type TestUser, workspacePerson } from './helpers';
 
 /**
  * "Your connections" (ADR 0110): every connection an organisation has, in one list, wherever it was set up. Kunal
@@ -36,6 +36,7 @@ describe('Your connections (ADR 0110)', () => {
     owner = await registerUser(app, 'Overview Co');
     other = await registerUser(app, 'Someone Else');
     await setPlan(owner.tenantId, 'enterprise_plus');
+    await giveIntegrations(owner.tenantId, 'custom_rest');
     userId = ((await h().get('/auth/me').expect(200)).body as { user: { id: string } }).user.id;
   });
 

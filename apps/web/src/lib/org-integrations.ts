@@ -1,4 +1,4 @@
-import type { ConnectionPanel, IntegrationAvailabilityState, IntegrationCategory, IntegrationStatus, OrgIntegrationState } from '@dealflow/types';
+import { type ConnectionPanel, type IntegrationAvailabilityState, type IntegrationCatalogueRow, type IntegrationCategory, type IntegrationStatus, OFFERED_ELSEWHERE, type OrgIntegrationState } from '@dealflow/types';
 
 /** API & Integrations (ADR 0104): shared look of catalogue cards and connection states. */
 
@@ -36,19 +36,19 @@ export function initials(name: string): string {
 
 export const STATUS_TONE: Record<IntegrationStatus, Tone> = { built_in: 'primary', connect: 'success', custom: 'accent', coming_soon: 'neutral' };
 
-export const AVAILABILITY_TONE: Record<IntegrationAvailabilityState, Tone> = { available: 'success', add_on: 'warning', not_in_plan: 'neutral', blocked: 'critical', off: 'neutral', coming_soon: 'neutral' };
+export const AVAILABILITY_TONE: Record<IntegrationAvailabilityState, Tone> = { available: 'success', add_on: 'warning', not_in_plan: 'neutral', not_offered: 'neutral', blocked: 'critical', off: 'neutral', coming_soon: 'neutral' };
 
 export const STATE_TONE: Record<OrgIntegrationState, Tone> = { connected: 'success', error: 'critical', prepared: 'warning', connecting: 'primary', untested: 'warning', reauth: 'warning', disconnected: 'neutral' };
 
-/** The integrations a company connects first, shown at the top of Available (Kunal, 2026-11-30). */
-export const FEATURED_INTEGRATIONS = ['microsoft_365', 'google_workspace', 'cloud_dialer', 'website_enquiries'] as const;
+/** Shown first when adding a connection: the ones offered to every client (ADR 0137). */
+export const FEATURED_INTEGRATIONS = ['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp'] as const;
 
 /**
  * Built-in connections set up in a panel on the Integrations page (ADR 0110), by catalogue key. Opening one keeps the
  * person on the page instead of jumping to another tab.
  */
 export const BUILT_IN_PANELS: Record<string, ConnectionPanel> = {
-  smtp: 'smtp',
+  // smtp has no panel here: email accounts are added and tested in Communication Settings (ADR 0116).
   whatsapp: 'whatsapp',
   twilio_sms: 'twilio',
   stripe_payments: 'payments',
@@ -71,4 +71,19 @@ export function connectHref(e: { key: string; status: string; builtIn?: { href: 
   if (e.status !== 'built_in' || !e.builtIn) return `/app/integrations/connect/${e.key}`;
   const panel = BUILT_IN_PANELS[e.key];
   return panel ? `/app/integrations?open=${panel}` : e.builtIn.href;
+}
+
+/**
+ * What the Super Workspace may add on the Integrations page (ADR 0137): only what SampForce gave the organisation
+ * (offered to everyone, Enabled for it in the Console, or in its plan by the Console's choice). Entries it may keep
+ * only because they were connected before are managed from Your connections, not offered again; the company dialer is
+ * set up in Calls.
+ */
+export function addable(e: Pick<IntegrationCatalogueRow, 'key' | 'status' | 'availability'>): boolean {
+  return e.availability.state === 'available' && e.availability.via !== 'kept' && e.status !== 'coming_soon' && e.status !== 'custom' && !(OFFERED_ELSEWHERE as readonly string[]).includes(e.key);
+}
+
+/** Whether the organisation may describe its own API: only when SampForce gave it the custom integration. */
+export function customAllowed(rows: Pick<IntegrationCatalogueRow, 'key' | 'availability'>[] | undefined): boolean {
+  return !!rows?.some((e) => e.key === 'custom_rest' && e.availability.state === 'available' && e.availability.via !== 'kept');
 }

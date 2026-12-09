@@ -73,18 +73,35 @@ describe('API & Integrations (ADR 0104)', () => {
     await new Promise<void>((r) => fx.server.close(() => r()));
   });
 
-  it('lists the whole catalogue with what this organisation may use', async () => {
-    const rows = (await h().get('/org-integrations/catalogue').expect(200)).body as { key: string; status: string; availability: { state: string } }[];
+  it('offers only SampBidx, SampConnect and Email (SMTP) until the Console gives more (ADR 0137)', async () => {
+    const rows = (await h().get('/org-integrations/catalogue').expect(200)).body as { key: string; status: string; availability: { state: string; via: string | null } }[];
     expect(rows.length).toBeGreaterThanOrEqual(100);
-    expect(rows.find((r) => r.key === 'hubspot')?.availability.state).toBe('available');
+    const available = rows.filter((r) => r.availability.state === 'available').map((r) => r.key).sort();
+    expect(available).toEqual(expect.arrayContaining(['sampbidx', 'sampconnect', 'smtp']));
+    // Everything else is not given; the company dialer stays offered because it is set up in Calls.
+    expect(available.filter((k) => !['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp', 'cloud_dialer'].includes(k))).toEqual([]);
+    expect(rows.find((r) => r.key === 'hubspot')?.availability.state).toBe('not_offered');
+    expect(rows.find((r) => r.key === 'microsoft_365')?.availability.state).toBe('not_offered');
+    expect(rows.find((r) => r.key === 'sampconnect')).toMatchObject({ status: 'connect', availability: { state: 'available', via: 'plan' } });
+    const refused = await h().post('/org-integrations/check', { key: 'custom_rest', values: custom('x') }).expect(403);
+    expect(refused.body.error.message).toContain('has not been given to your organisation');
+
+    // The Console gives custom APIs to this company only.
+    const given = (await op.put(`/clients/${owner.tenantId}/integrations/custom_rest`, { mode: 'allow' }).expect(200)).body;
+    expect(given).toMatchObject({ offeredByDefault: false, availability: { state: 'available', via: 'client' } });
+    const list = (await op.get('/integrations/custom_rest/clients').expect(200)).body as { tenantId: string; mode: string; state: string }[];
+    expect(list.find((c) => c.tenantId === owner.tenantId)).toMatchObject({ mode: 'allow', state: 'available' });
+    expect(list.find((c) => c.tenantId === other.tenantId)).toMatchObject({ mode: 'default', state: 'not_offered' });
+    expect(((await api(other).get('/org-integrations/catalogue').expect(200)).body as typeof rows).find((r) => r.key === 'custom_rest')?.availability.state).toBe('not_offered');
     expect(rows.find((r) => r.key === 'quickbooks')?.availability.state).toBe('coming_soon');
     expect(rows.find((r) => r.key === 'website_enquiries')).toMatchObject({ status: 'connect', category: 'leads' });
     expect(rows.find((r) => r.key === 'microsoft_365')).toMatchObject({ status: 'connect', auth: { type: 'oauth2', provider: 'microsoft' } });
     expect(rows.find((r) => r.key === 'cloud_dialer')).toMatchObject({ status: 'built_in', name: 'Dialer' });
     await setPlan(owner.tenantId, 'launch');
     const launch = (await h().get('/org-integrations/catalogue').expect(200)).body as { key: string; availability: { state: string } }[];
-    expect(launch.find((r) => r.key === 'hubspot')?.availability.state).toBe('not_in_plan');
+    expect(launch.find((r) => r.key === 'hubspot')?.availability.state).toBe('not_offered');
     expect(launch.find((r) => r.key === 'custom_rest')?.availability.state).toBe('available');
+    expect(launch.find((r) => r.key === 'sampbidx')?.availability.state).toBe('available');
     await setPlan(owner.tenantId, 'enterprise_plus');
   });
 
@@ -185,7 +202,11 @@ describe('API & Integrations (ADR 0104)', () => {
     await op.put('/integrations/quickbooks/permission', { enabled: true, plans: null }).expect(400);
 
     const cat = (await op.get('/integrations').expect(200)).body as { key: string; clients: number; connections: number; permission: string; overrides: { allowed: number; blocked: number } }[];
-    expect(cat.find((r) => r.key === 'custom_rest')).toMatchObject({ clients: 1, connections: 1, permission: 'enabled' });
+    expect(cat.find((r) => r.key === 'custom_rest')).toMatchObject({ clients: 1, connections: 1, permission: 'chosen_companies', offeredByDefault: false });
+    expect(cat.find((r) => r.key === 'sampbidx')).toMatchObject({ permission: 'enabled', offeredByDefault: true });
+    // Back to the default after the block: the company had already connected it, so it keeps working.
+    const kept = ((await h().get('/org-integrations/catalogue').expect(200)).body as { key: string; availability: { state: string; via: string | null } }[]).find((r) => r.key === 'custom_rest')!;
+    expect(kept.availability).toMatchObject({ state: 'available', via: 'kept' });
     expect(cat.find((r) => r.key === 'hubspot')).toMatchObject({ permission: 'selected_plans', overrides: { allowed: 1, blocked: 0 } });
   });
 
@@ -216,8 +237,14 @@ describe('API & Integrations (ADR 0104)', () => {
     };
     await op.post('/integrations/types', { ...type, baseUrl: `${base}/{missing}` }).expect(400);
     const made = (await op.post('/integrations/types', type).expect(201)).body;
-    expect(made.key).toBe('console_acme_panel');
-    expect(((await h().get('/org-integrations/catalogue').expect(200)).body as { key: string; consoleMade?: boolean }[]).find((r) => r.key === made.key)?.consoleMade).toBe(true);
+    expect(made).toMatchObject({ key: 'console_acme_panel', permission: 'chosen_companies' });
+    // Nobody sees a new tool until the Console gives it to them.
+    type Row = { key: string; consoleMade?: boolean; availability: { state: string } };
+    expect(((await h().get('/org-integrations/catalogue').expect(200)).body as Row[]).find((r) => r.key === made.key)).toMatchObject({ consoleMade: true, availability: { state: 'not_offered' } });
+    await h().post('/org-integrations', { key: made.key, label: 'Too early', values: { region: 'eu', api_key: fx.state.token } }).expect(403);
+    await op.put(`/clients/${owner.tenantId}/integrations/${made.key}`, { mode: 'allow' }).expect(200);
+    expect(((await h().get('/org-integrations/catalogue').expect(200)).body as Row[]).find((r) => r.key === made.key)?.availability.state).toBe('available');
+    expect(((await api(other).get('/org-integrations/catalogue').expect(200)).body as Row[]).find((r) => r.key === made.key)?.availability.state).toBe('not_offered');
 
     const on = (await h().post('/org-integrations', { key: made.key, label: 'Acme Panel EU', values: { region: 'eu', api_key: fx.state.token } }).expect(201)).body;
     expect(on).toMatchObject({ state: 'connected', account: 'Acme Ops', label: 'Acme Panel EU' });
@@ -228,6 +255,14 @@ describe('API & Integrations (ADR 0104)', () => {
     expect(Object.keys(seen.connections[0]!)).not.toContain('values');
     expect(JSON.stringify(seen)).not.toContain(fx.state.token);
     expect((await op.del(`/integrations/types/${made.key}`).expect(409)).body.error.code).toBe('IN_USE');
+
+    // Taking it away to the default keeps the company's connection working; a block stops it.
+    await op.put(`/clients/${owner.tenantId}/integrations/${made.key}`, { mode: 'default' }).expect(200);
+    expect((await h().post(`/org-integrations/${on.id}/test`).expect(200)).body.ok).toBe(true);
+    await op.put(`/clients/${owner.tenantId}/integrations/${made.key}`, { mode: 'block' }).expect(200);
+    expect((await h().post(`/org-integrations/${on.id}/test`).expect(403)).body.error.code).toBe('INTEGRATION_NOT_AVAILABLE');
+    const log = (await op.get(`/integrations/activity?client=${owner.tenantId}`).expect(200)).body as { summary: string }[];
+    expect(log.some((e) => e.summary === 'Acme Panel: Given to this company')).toBe(true);
   });
 
   it('has no Console route that adds keys, prepares or switches a client connection on', async () => {

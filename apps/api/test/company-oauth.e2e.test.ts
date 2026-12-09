@@ -1,7 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { providerEnv, type ProviderFixture, startProviderFixture } from './fixtures/provider-fixture';
-import { api, asTenant, registerUser, startApp, type TestUser, workspacePerson } from './helpers';
+import { api, asTenant, giveIntegrations, registerUser, startApp, type TestUser, workspacePerson } from './helpers';
 
 /**
  * Microsoft 365 and Google Workspace as company connections (ADR 0105): SampForce's Console grants the integration;
@@ -24,6 +24,8 @@ describe('company sign-in connections (Microsoft 365, Google Workspace)', () => 
     }
     app = await startApp();
     owner = await registerUser(app, 'Frequent Research');
+    // ADR 0137: Microsoft 365 and Google Workspace reach a company only when the Console gives them.
+    await giveIntegrations(owner.tenantId, 'microsoft_365', 'google_workspace');
   });
 
   afterAll(async () => {
@@ -124,13 +126,13 @@ describe('company sign-in connections (Microsoft 365, Google Workspace)', () => 
   });
 
   it('is refused when SampForce has not granted Microsoft 365 to the company', async () => {
-    await asTenant(owner.tenantId, (tx) => tx.tenantIntegrationAccess.create({ data: { tenantId: owner.tenantId, key: 'microsoft_365', mode: 'block', updatedBy: 'test' } }));
+    await asTenant(owner.tenantId, (tx) => tx.tenantIntegrationAccess.update({ where: { tenantId_key: { tenantId: owner.tenantId, key: 'microsoft_365' } }, data: { mode: 'block' } }));
     try {
       const res = await h().post('/org-integrations/oauth/start', { key: 'microsoft_365', label: 'Microsoft 365' }).expect(403);
       expect(res.body.error.code).toBe('INTEGRATION_NOT_AVAILABLE');
       expect(res.body.error.message).toContain('Contact your administrator');
     } finally {
-      await asTenant(owner.tenantId, (tx) => tx.tenantIntegrationAccess.deleteMany({ where: { tenantId: owner.tenantId, key: 'microsoft_365' } }));
+      await giveIntegrations(owner.tenantId, 'microsoft_365');
     }
   });
 });

@@ -24,13 +24,17 @@ test('a connected email server shows in Your connections, set up and managed wit
   await expect(hub.getByRole('heading', { name: 'Nothing connected yet' })).toBeVisible();
   await shot(page, '01-empty');
 
-  // Add a connection > Email server (SMTP): its form opens in the panel; the address stays on the Integrations page.
+  // Add a connection lists only what SampForce gives every company (ADR 0137); Email (SMTP) goes to Communication
+  // Settings. The older panel form (?open=smtp) still works for links made before.
   await hub.getByRole('button', { name: 'Add a connection' }).first().click();
   const panel = page.getByRole('dialog');
-  await panel.getByRole('searchbox', { name: 'Search integrations' }).fill('smtp');
+  await expect(panel.locator('[data-add-connection] [data-integration]')).toHaveCount(3);
+  for (const key of ['sampbidx', 'sampconnect', 'smtp']) await expect(panel.locator(`[data-integration="${key}"]`)).toBeVisible();
+  await expect(panel.getByRole('searchbox', { name: 'Search integrations' })).toHaveCount(0);
   await shot(page, '02-add-a-connection');
-  await panel.getByRole('button', { name: 'Connect Email server (SMTP)' }).click();
-  await expect(page).toHaveURL(/\/app\/integrations\?open=smtp$/);
+  await panel.getByRole('link', { name: 'Connect Email (SMTP)' }).click();
+  await expect(page).toHaveURL(/\/app\/communication-settings/);
+  await page.goto('/app/integrations?open=smtp');
   const mail = panel.getByRole('region', { name: 'Your own email server' });
   await mail.getByLabel('SMTP server').fill('127.0.0.1');
   await mail.getByLabel('Encryption').selectOption('none');
@@ -73,9 +77,10 @@ test('a connected email server shows in Your connections, set up and managed wit
 
   // Links from elsewhere still work: the catalogue's Connect opens the panel, and the old Apps & servers tab opens.
   await page.goto('/app/integrations/catalogue');
-  await page.getByRole('main').getByRole('searchbox', { name: 'Search integrations' }).fill('Email server');
-  await page.getByRole('main').getByRole('link', { name: 'Connect Email server (SMTP)' }).click();
-  await expect(page).toHaveURL(/\/app\/integrations\?open=smtp$/);
+  await page.getByRole('main').getByRole('searchbox', { name: 'Search integrations' }).fill('Email');
+  await page.getByRole('main').getByRole('link', { name: 'Connect Email (SMTP)' }).click();
+  await expect(page).toHaveURL(/\/app\/communication-settings/);
+  await page.goto('/app/integrations?open=smtp');
   await expect(panel.getByRole('region', { name: 'Your own email server' })).toBeVisible();
   await page.goto('/app/integrations?tab=apps');
   await expect(page.getByRole('heading', { level: 2, name: 'Your own servers' })).toBeVisible();

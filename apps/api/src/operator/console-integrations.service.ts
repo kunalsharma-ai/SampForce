@@ -5,6 +5,7 @@ import {
   type ClientIntegrationAccess,
   clientIntegrationAccessSchema,
   type ConsoleClientIntegrationRow,
+  type ConsoleIntegrationClientRow,
   type ConsoleConnectionRow,
   type ConsoleIntegrationActivityRow,
   type ConsoleIntegrationRow,
@@ -15,13 +16,14 @@ import {
   type IntegrationPermissionInput,
   IntegrationTemplateError,
   LIVE_ORG_INTEGRATION_STATUSES,
+  offeredByDefault,
   ORG_INTEGRATION_STATUS_TO_STATE,
   plansIncluding,
   type z,
 } from '@dealflow/types';
 import { entitlementsFor, planDefinitions } from '../billing/entitlements';
 import { PrismaService } from '../common/prisma.service';
-import { accessOf, CONSOLE_KEY_PREFIX, consoleEntry, loadCatalogue } from '../org-integrations/catalogue';
+import { accessOf, CONSOLE_KEY_PREFIX, connectedKeys, consoleEntry, loadCatalogue } from '../org-integrations/catalogue';
 import type { OperatorContext } from './operator-auth';
 import { writePlatformAudit } from './platform-audit';
 import { recordSubscriptionChange } from './subscription-events';
@@ -48,7 +50,7 @@ const CONSOLE_ACTION: Record<string, string> = {
   'integration.type_created': 'Integration added to the catalogue',
   'integration.type_changed': 'Integration changed',
   'integration.type_deleted': 'Integration removed from the catalogue',
-  'integration.client_access_changed': 'Company override changed',
+  'integration.client_access_changed': 'Company choice changed',
 };
 
 const slug = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'connection';
@@ -92,6 +94,7 @@ export class ConsoleIntegrationsService {
         connections: mine.length,
         overrides: { allowed: over.filter((a) => a.mode === 'allow').length, blocked: over.filter((a) => a.mode === 'block').length },
         updatedAt: stored.find((r) => r.key === e.key)?.updatedAt.toISOString() ?? null,
+        offeredByDefault: offeredByDefault(e.key),
       };
     });
   }
@@ -213,13 +216,14 @@ export class ConsoleIntegrationsService {
   async clientIntegrations(tenantId: string): Promise<ConsoleClientIntegrationRow[]> {
     await this.client(tenantId);
     return this.prisma.run({ tenantId }, async (tx) => {
-      const [cat, sub, ent, access, conns] = await Promise.all([
+      const [cat, sub, ent, access, conns, live] = await Promise.all([
         loadCatalogue(tx),
         tx.subscription.findUnique({ where: { tenantId }, select: { planCode: true } }),
         entitlementsFor(tx, tenantId),
         tx.tenantIntegrationAccess.findMany({ where: { tenantId } }),
         // Status and metadata only: never credentials or a client's own settings.
         tx.orgIntegration.findMany({ where: { tenantId }, select: { id: true, key: true, label: true, status: true, account: true, createdById: true, lastTestedAt: true, createdAt: true, updatedAt: true }, orderBy: { createdAt: 'asc' } }),
+        connectedKeys(tx, tenantId),
       ]);
       const people = await tx.user.findMany({ where: { id: { in: [...new Set(conns.map((c) => c.createdById).filter((x): x is string => !!x))] } }, select: { id: true, name: true } });
       const features = new Set(ent.features);
@@ -230,8 +234,9 @@ export class ConsoleIntegrationsService {
           name: e.name,
           category: e.category,
           status: e.status,
-          availability: integrationAvailability(e, cat.settings(e.key), a, sub?.planCode ?? null, e.builtIn?.feature ? features.has(e.builtIn.feature) : true),
+          availability: integrationAvailability(e, cat.settings(e.key), a, sub?.planCode ?? null, e.builtIn?.feature ? features.has(e.builtIn.feature) : true, live.has(e.key)),
           access: a,
+          offeredByDefault: offeredByDefault(e.key),
           connections: conns.filter((c) => c.key === e.key).map((c) => ({
             id: c.id,
             label: c.label,
@@ -244,6 +249,26 @@ export class ConsoleIntegrationsService {
           })),
         };
       });
+    });
+  }
+
+  /**
+   * Every client and whether it has this integration: given (Enabled), taken away (Disabled), by its plan, or not given.
+   * Backs the Console's "Give to companies" list, so a new tool can be passed to chosen Super Workspaces (ADR 0137).
+   */
+  async integrationClients(key: string): Promise<ConsoleIntegrationClientRow[]> {
+    const { cat, entry } = await this.entryOrThrow(key);
+    const [tenants, subs, access, conns] = await Promise.all([
+      this.prisma.run({ operatorScan: true }, (tx) => tx.tenant.findMany({ where: { deletedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } })),
+      this.prisma.run({ operatorScan: true }, (tx) => tx.subscription.findMany({ select: { tenantId: true, planCode: true } })),
+      this.prisma.run({ operatorScan: true }, (tx) => tx.tenantIntegrationAccess.findMany({ where: { key } })),
+      this.prisma.run({ operatorScan: true }, (tx) => tx.orgIntegration.findMany({ where: { key, status: { in: ACTIVE } }, select: { tenantId: true } })),
+    ]);
+    return tenants.map((t) => {
+      const a = accessOf(access.find((x) => x.tenantId === t.id));
+      const planCode = subs.find((x) => x.tenantId === t.id)?.planCode ?? null;
+      const connections = conns.filter((c) => c.tenantId === t.id).length;
+      return { tenantId: t.id, client: t.name, planCode, mode: a?.mode ?? 'default', state: integrationAvailability(entry, cat.settings(key), a, planCode, true, connections > 0).state, connections };
     });
   }
 
@@ -317,7 +342,7 @@ export class ConsoleIntegrationsService {
         connectedAt: r.createdAt.toISOString(),
         lastTestedAt: r.lastTestedAt?.toISOString() ?? null,
         updatedAt: r.updatedAt.toISOString(),
-        permission: e ? integrationAvailability(e, cat.settings(e.key), a, planCode).state : 'off',
+        permission: e ? integrationAvailability(e, cat.settings(e.key), a, planCode, true, (ACTIVE as string[]).includes(r.status)).state : 'off',
       };
     });
   }
@@ -359,7 +384,7 @@ export class ConsoleIntegrationsService {
           r.action === 'integration.permission_changed' || r.action === 'integration.catalogue_changed'
             ? after.enabled === false ? 'Disabled' : after.plans ? (after.plans.length ? `Plans: ${after.plans.join(', ')}` : 'No plans (companies with an override only)') : 'Every plan'
             : r.action === 'integration.client_access_changed'
-              ? { allow: 'Enabled for this company', block: 'Disabled for this company', default: 'Follows the plan' }[after.mode ?? 'default'] ?? ''
+              ? { allow: 'Given to this company', block: 'Taken away from this company', default: 'Back to the default' }[after.mode ?? 'default'] ?? ''
               : '';
         return {
           id: `c-${r.id}`,
