@@ -1,19 +1,22 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { EmailCampaignsWorkspace } from '@/components/email-campaigns/workspace';
 import { PageHeader } from '@/components/page-header';
 import { RequirePermission } from '@/components/require-permission';
-import { CampaignsWorkspace } from './campaigns-workspace';
 
 export const metadata: Metadata = { title: 'Campaigns' };
 
 export default function CampaignsPage() {
   return (
-    <div className="max-w-6xl">
+    <div className="max-w-7xl">
       <PageHeader
         title="Campaigns"
-        description="Track campaigns and the contacts, deals and revenue they brought in. Attribution is first touch: an inbound contact counts for the campaign whose form captured it, that it was linked to, or whose UTM value it carries."
+        description="Email campaigns in batches: pick companies or people, split them into batches, set the gap between emails and between batches, and SampForce sends them one by one through SMTP or your Outlook. Attribution of contacts, deals and revenue is under Attribution."
       />
       <RequirePermission permission="marketing:read">
-        <CampaignsWorkspace />
+        <Suspense>
+          <EmailCampaignsWorkspace />
+        </Suspense>
       </RequirePermission>
     </div>
   );

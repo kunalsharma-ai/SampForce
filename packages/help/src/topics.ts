@@ -70,6 +70,7 @@ export const PAGE_HELP: Readonly<Record<string, HelpId>> = {
   '/app/meetings/records/[id]': 'page.meetingRecord',
   '/app/marketing': 'page.marketing',
   '/app/campaigns': 'page.campaigns',
+  '/app/campaigns/[id]': 'page.campaigns',
   '/app/agents': 'page.agents',
   '/app/automation': 'page.automation',
   '/app/automation/[id]': 'page.workflowEditor',
