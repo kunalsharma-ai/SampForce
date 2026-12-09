@@ -1,0 +1,47 @@
+# 0126: Master Data: shared lists for every company and contact picker
+
+Date: 2026-12-09. Status: accepted. Part 1 of the Create New Company redesign + Master Data programme.
+
+## Context
+
+Kunal (2026-12-09) asked for a redesigned Create New Company form whose every dropdown (industries, business
+categories, company types and sizes, departments, designations, job titles, email patterns, countries, states, cities)
+can grow with "+ Add", and for a new Master Data menu that manages those lists and segments the CRM's companies and
+contacts by them. Every list, count and filter must come from the database; Company and Contact stay the single
+source of truth (no copies of records). The company auto-fill / extraction ("Find details", ADR 0076/0079) is not
+changed.
+
+## Decision
+
+- **One model for every list:** `MasterValue` (`master_values`), keyed by workspace, `kind`, `scope` and a folded name
+  `key` (case, accents and `&`/`and` ignored), so "Health Care" and "health care" are one value. `scope` is empty for
+  flat lists, the country code for states, and `CC:regionKey` for cities. Values carry `parentIds` (designation →
+  departments, job title → designation), optional code, pattern, min/max (company sizes), description, colour, order,
+  on/off, `builtIn` and `source`.
+- **Seeds:** each workspace gets the shipped lists on first use (`MasterDataState.seedVersion`): 130 industries
+  (Kunal's 40 plus more), 26 business categories, company types, Kunal's 12 size ranges, 37 departments with their
+  designations, job-title aliases (BDM → Business Development Manager) and 18 email patterns. Countries, states and
+  cities keep using the shipped geo data (248 countries); the lists hold only places a workspace adds itself.
+- **Records keep names, not ids.** Companies store `industries[]` / `businessCategories[]` (the first mirrored in the
+  old `industry` / `businessCategory` fields), `companyType`, `size`, `emailPattern`; contacts store `department`,
+  `designation` (new) and `jobTitle` as typed. Usage counts are computed live from the records with `aggregateRaw`
+  (one query per list), and values on records that the list does not know are shown so they can be added.
+- **Rules:** anyone who can write companies or contacts can add a value from a picker; `crm:configure` edits, turns
+  on/off, reorders, deletes, imports and reads history. A value in use cannot be deleted, only turned off (records keep
+  it; pickers stop offering it). A rename can rename the records that use it. Every change is in the audit log.
+- **Custom email patterns** accept `{first} {last} {middle} {f} {l} {m} {fullname}` and the long forms
+  (`{firstinitial}`, `{FirstName}`...), drop any `@domain`, and are previewed with sample names. Generated addresses are
+  never marked verified.
+- **Import** (xlsx/CSV, up to 20,000 rows) always previews first: new, change, same, duplicate in the file, problem,
+  with a downloadable problem report; existing values change only when "Update existing values" is ticked.
+- **Department and designation from a job title** is rule-based (`classifyTitle`: exact designation, alias, longest
+  whole-word match, department words); no AI.
+
+## Consequences
+
+- Master Data → Manage lists (`/app/master-data/manage`) is the admin panel. Company statuses, owners and custom
+  fields keep their existing screens (CRM configuration, Workspaces) and are linked from it.
+- Later parts: country/state/city/postal/phone/time zone pickers with flags and a dual clock; the 7-step Create New
+  Company; department → designation on employees; the Master Data dashboard with drill-down, saved segments and
+  export.
+- The old internal `Department` / `Designation` models (a workspace's own staff) are unrelated and unchanged.

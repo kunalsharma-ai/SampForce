@@ -107,3 +107,5 @@ export * from './integration-catalogue';
 export * from './mail';
 export * from './email-insights';
 export * from './communication-settings';
+export * from './master-data';
+export * from './master-data-seed';

@@ -58,6 +58,7 @@ export const fr: Messages = {
   'module.finder': 'Recherche d’e-mails',
   'module.email-verifier': 'Vérificateur d’e-mails',
   'module.company-discovery': 'Découverte d’entreprises',
+  'module.master-data': 'Données de référence',
   'count.discoveryAdded_one': '{count} nouvelle entreprise ajoutée à votre liste d’attente.',
   'count.discoveryAdded_other': '{count} nouvelles entreprises ajoutées à votre liste d’attente.',
   'count.discoveryAdded_many': '{count} de nouvelles entreprises ajoutées à votre liste d’attente.',

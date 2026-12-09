@@ -8,6 +8,7 @@ import { errorsRecords } from './text/errors-records';
 import { errorsWork } from './text/errors-work';
 import { learningNotifications, learningText } from './text/learning';
 import { communicationText } from './text/communication';
+import { masterDataText } from './text/master-data';
 import { features } from './text/features';
 import { integrationsText } from './text/integrations';
 import { mobile } from './text/mobile';
@@ -22,9 +23,9 @@ import { workspaces } from './text/workspaces';
 export { pickLanguage, placeholdersOf, TextCatalogue, type TextRow, type TextTable, type TextVars } from './catalogue';
 
 /** Every table of text the server writes, by area. A phrase lives in one table (i18n.test.ts checks for repeats). */
-export const SERVER_TEXT_TABLES = { validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, notifications, composed, crmAdmin, crmAdminNotifications, workspaces, mobile, consoleAdmin, recognition, recognitionNotifications, myOrganization, myOrganizationNotifications, learningText, learningNotifications, integrationsText, communicationText } as const;
+export const SERVER_TEXT_TABLES = { validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, notifications, composed, crmAdmin, crmAdminNotifications, workspaces, mobile, consoleAdmin, recognition, recognitionNotifications, myOrganization, myOrganizationNotifications, learningText, learningNotifications, integrationsText, communicationText, masterDataText } as const;
 
-const broad = [validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, crmAdmin, workspaces, mobile, consoleAdmin, recognition, myOrganization, learningText, integrationsText, communicationText];
+const broad = [validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, crmAdmin, workspaces, mobile, consoleAdmin, recognition, myOrganization, learningText, integrationsText, communicationText, masterDataText];
 
 /**
  * The server's text in Spanish, French, German and Arabic, for translating finished English text: the API's error and

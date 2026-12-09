@@ -64,6 +64,7 @@ export const en = {
   'module.finder': 'Email Finder',
   'module.email-verifier': 'Email Verifier',
   'module.company-discovery': 'Company Discovery',
+  'module.master-data': 'Master Data',
   'count.discoveryAdded_one': 'Added {count} new company to your backlog.',
   'count.discoveryAdded_other': 'Added {count} new companies to your backlog.',
   'count.discoveryDismissed_one': 'Marked {count} company not relevant. It will not be suggested again.',

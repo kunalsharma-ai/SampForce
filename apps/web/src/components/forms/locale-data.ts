@@ -40,7 +40,7 @@ export function currencyOptions(): ComboOption[] {
 }
 
 let zoneCache: ComboOption[] | null = null;
-const RENAMED_ZONES: Record<string, string> = {
+export const RENAMED_ZONES: Record<string, string> = {
   'Asia/Calcutta': 'Asia/Kolkata',
   'Asia/Saigon': 'Asia/Ho_Chi_Minh',
   'Asia/Katmandu': 'Asia/Kathmandu',
