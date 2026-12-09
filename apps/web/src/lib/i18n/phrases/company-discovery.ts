@@ -67,6 +67,22 @@ export const companyDiscovery = {
     'تم تنفيذ كل عمليات البحث التي تسمح بها عوامل التصفية هذه. وسّعها (خدمات أو أماكن أو كلمات أكثر) للعثور على المزيد.',
   ],
 
+  // Deleting a profile
+  'Delete profile {name}': ['Eliminar el perfil {name}', 'Supprimer le profil {name}', 'Profil {name} löschen', 'حذف الملف {name}'],
+  'Delete “{name}”?': ['¿Eliminar «{name}»?', 'Supprimer « {name} » ?', '„{name}“ löschen?', 'حذف «{name}»؟'],
+  'The profile and its waiting list go away. Companies you converted stay in Companies, and companies it found are never suggested again.': [
+    'El perfil y su lista de espera desaparecen. Las empresas que convertiste se quedan en Empresas, y las que encontró nunca se vuelven a sugerir.',
+    'Le profil et sa liste d’attente disparaissent. Les entreprises converties restent dans Entreprises, et celles qu’il a trouvées ne sont plus jamais proposées.',
+    'Das Profil und seine Warteliste verschwinden. Umgewandelte Firmen bleiben unter Firmen, und gefundene Firmen werden nie wieder vorgeschlagen.',
+    'يختفي الملف وقائمة انتظاره. تبقى الشركات التي حوّلتها في الشركات، ولن تُقترح الشركات التي وجدها مرة أخرى.',
+  ],
+  'Every company of “{name}” is done, so the profile was removed. Its companies stay in Companies.': [
+    'Todas las empresas de «{name}» están resueltas, así que el perfil se eliminó. Sus empresas siguen en Empresas.',
+    'Toutes les entreprises de « {name} » sont traitées, le profil a donc été supprimé. Ses entreprises restent dans Entreprises.',
+    'Alle Firmen von „{name}“ sind erledigt, daher wurde das Profil entfernt. Seine Firmen bleiben unter Firmen.',
+    'تمت معالجة كل شركات «{name}»، لذلك أُزيل الملف. تبقى شركاته في الشركات.',
+  ],
+
   // Search report
   'No new companies this time.': ['Esta vez no hay empresas nuevas.', 'Aucune nouvelle entreprise cette fois.', 'Diesmal keine neuen Firmen.', 'لا توجد شركات جديدة هذه المرة.'],
   '{count} skipped because they are already in your CRM or were found before.': [
