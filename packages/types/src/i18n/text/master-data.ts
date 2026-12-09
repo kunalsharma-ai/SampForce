@@ -14,6 +14,7 @@ export const masterDataText = {
   ],
   'That country is already in the list.': ['Ese país ya está en la lista.', 'Ce pays est déjà dans la liste.', 'Dieses Land ist schon in der Liste.', 'هذه الدولة موجودة في القائمة بالفعل.'],
   'Choose departments from the list.': ['Elige departamentos de la lista.', 'Choisissez des services dans la liste.', 'Wählen Sie Abteilungen aus der Liste.', 'اختر الأقسام من القائمة.'],
+  'Choose industries from the list.': ['Elige sectores de la lista.', 'Choisissez des secteurs dans la liste.', 'Wählen Sie Branchen aus der Liste.', 'اختر القطاعات من القائمة.'],
   'Choose a designation from the list.': ['Elige un cargo de la lista.', 'Choisissez un poste dans la liste.', 'Wählen Sie eine Position aus der Liste.', 'اختر مسمى وظيفيًا من القائمة.'],
   'Only administrators can add countries.': ['Solo los administradores pueden añadir países.', 'Seuls les administrateurs peuvent ajouter des pays.', 'Nur Administratoren können Länder hinzufügen.', 'يمكن للمسؤولين فقط إضافة الدول.'],
   'That value is already in the list.': ['Ese valor ya está en la lista.', 'Cette valeur est déjà dans la liste.', 'Dieser Wert ist schon in der Liste.', 'هذه القيمة موجودة في القائمة بالفعل.'],

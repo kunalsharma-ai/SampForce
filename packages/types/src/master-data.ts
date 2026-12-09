@@ -319,9 +319,25 @@ export interface Classification {
  * A designation in several departments gives the department only when the title names one of them, or the
  * contact already has one of them; else the first.
  */
+const DEPARTMENT_FILLER = new Set(['department', 'departments', 'services', 'service', 'sector', 'other', 'and']);
+
 export function classifyTitle(title: string | null | undefined, data: ClassifierData, currentDepartment?: string | null): Classification {
   const t = masterKey(title ?? '');
   if (!t) return { designation: null, department: null, how: null };
+  // Departments named in the title by their own words ("Marketing Wizard" → Marketing & Proposals Department);
+  // generic words (department, services, and) and short ones do not count. Most shared words wins, then the shorter name.
+  const exactWords = new Set(t.split(' '));
+  const titleWords = new Set(t.split(' ').flatMap((w) => [w, w.replace(/(ing|er|s)$/, '')]));
+  const closestDepartment = (names: readonly string[]): string | null => {
+    let best: { name: string; score: number } | null = null;
+    for (const name of names) {
+      const words = masterKey(name).split(' ').filter((w) => w.length > 3 && !DEPARTMENT_FILLER.has(w));
+      // A whole word counts twice a shared stem, so "Marketing" prefers Marketing over Market Research.
+      const score = words.reduce((n, w) => n + (exactWords.has(w) ? 2 : titleWords.has(w) || titleWords.has(w.replace(/(ing|er|ment|s)$/, '')) ? 1 : 0), 0);
+      if (score > 0 && (!best || score > best.score || (score === best.score && name.length < best.name.length))) best = { name, score };
+    }
+    return best?.name ?? null;
+  };
   const deptOf = (name: string): string | null => {
     const d = data.designations.find((x) => x.name === name);
     if (!d || !d.departments.length) return null;
@@ -330,7 +346,7 @@ export function classifyTitle(title: string | null | undefined, data: Classifier
       if (cur) return cur;
     }
     const named = d.departments.find((x) => ` ${t} `.includes(` ${masterKey(x)} `));
-    return named ?? d.departments[0]!;
+    return named ?? closestDepartment(d.departments) ?? d.departments[0]!;
   };
   const exact = data.designations.find((d) => masterKey(d.name) === t);
   if (exact) return { designation: exact.name, department: deptOf(exact.name), how: 'exact' };
@@ -347,9 +363,10 @@ export function classifyTitle(title: string | null | undefined, data: Classifier
     if (k.length > 3 && padded.includes(` ${k} `) && (!best || k.length > best.len) && data.designations.some((d) => d.name === j.designation)) best = { name: j.designation, len: k.length };
   }
   if (best) return { designation: best.name, department: deptOf(best.name), how: 'contains' };
-  const dept = [...data.departments].sort((a, b) => b.length - a.length).find((d) => {
-    const k = masterKey(d);
-    return k.length > 1 && k !== 'other' && padded.includes(` ${k} `);
-  });
+  const dept =
+    [...data.departments].sort((a, b) => b.length - a.length).find((d) => {
+      const k = masterKey(d);
+      return k.length > 1 && k !== 'other' && padded.includes(` ${k} `);
+    }) ?? closestDepartment(data.departments);
   return { designation: null, department: dept ?? null, how: dept ? 'words' : null };
 }

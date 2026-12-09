@@ -18,6 +18,7 @@ import { MASTER_PANEL_LINKS, type ManageSection, sectionBySlug } from './manage-
 import { TimeZonesSection } from './time-zones-section';
 import { ValueDialog } from './value-dialog';
 
+const PAGE = 100;
 const SOURCE_LABEL = { seed: 'Ready-made', user: 'Added', import: 'Imported', record: 'From records' } as const;
 
 /** Master Data > Manage lists (ADR 0128): every dropdown's values, with usage, on/off, import, export and history. */
@@ -97,7 +98,7 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
   const [parent, setParent] = React.useState('');
   const geo = kind === 'STATE' || kind === 'CITY';
   const list = useMasterValues(kind, { active: 'all', withUsage: true, withUnlisted: !geo && kind !== 'COUNTRY', countryCode: geo ? country || undefined : undefined });
-  const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'JOB_TITLE' ? 'DESIGNATION' : null;
+  const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'JOB_TITLE' ? 'DESIGNATION' : kind === 'DEPARTMENT' ? 'INDUSTRY' : null;
   const parents = useMasterValues(parentKind ?? 'DEPARTMENT', { active: 'all', enabled: !!parentKind });
   const parentName = React.useMemo(() => new Map((parents.data?.rows ?? []).map((r) => [r.id, r.name])), [parents.data]);
   const m = useMasterMutations();
@@ -114,6 +115,9 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
     const s = q.trim().toLowerCase();
     return !s || r.name.toLowerCase().includes(s) || (r.pattern ?? '').includes(s) || (r.code ?? '').toLowerCase().includes(s);
   });
+  // Long lists (8,000+ designations) show in pages of 100; search narrows them.
+  const [limit, setLimit] = React.useState(PAGE);
+  React.useEffect(() => setLimit(PAGE), [q, status, parent]);
   const canManage = !!list.data?.canManage;
   const canAdd = !!list.data?.canAdd;
   const active = (list.data?.rows ?? []).filter((r) => r.active).length;
@@ -142,14 +146,15 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
     if (parentKind)
       return (
         <span className="flex flex-wrap gap-1">
-          {r.parentIds.map((id) => (
+          {r.parentIds.slice(0, 3).map((id) => (
             <Badge key={id}>{parentName.get(id) ?? '…'}</Badge>
           ))}
+          {r.parentIds.length > 3 && <Badge tone="neutral">{t('+{count} more', { count: r.parentIds.length - 3 })}</Badge>}
         </span>
       );
     return null;
   };
-  const detailHeading = kind === 'EMAIL_PATTERN' ? t('Pattern and example') : kind === 'COMPANY_SIZE' ? t('Employees') : kind === 'DESIGNATION' ? t('Departments') : kind === 'JOB_TITLE' ? t('Means') : kind === 'CITY' ? t('State / province') : kind === 'COUNTRY' || kind === 'STATE' ? t('Code') : null;
+  const detailHeading = kind === 'EMAIL_PATTERN' ? t('Pattern and example') : kind === 'COMPANY_SIZE' ? t('Employees') : kind === 'DESIGNATION' ? t('Departments') : kind === 'DEPARTMENT' ? t('Industries') : kind === 'JOB_TITLE' ? t('Means') : kind === 'CITY' ? t('State / province') : kind === 'COUNTRY' || kind === 'STATE' ? t('Code') : null;
 
   return (
     <section aria-labelledby="md-heading" className="space-y-4">
@@ -208,8 +213,8 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
           </div>
         )}
         {parentKind && (
-          <Select aria-label={kind === 'DESIGNATION' ? t('Department') : t('Designation')} value={parent} onChange={(e) => setParent(e.target.value)} className="w-64">
-            <option value="">{kind === 'DESIGNATION' ? t('Every department') : t('Every designation')}</option>
+          <Select aria-label={kind === 'DESIGNATION' ? t('Department') : kind === 'DEPARTMENT' ? t('Industry') : t('Designation')} value={parent} onChange={(e) => setParent(e.target.value)} className="w-64">
+            <option value="">{kind === 'DESIGNATION' ? t('Every department') : kind === 'DEPARTMENT' ? t('Every industry') : t('Every designation')}</option>
             {(parents.data?.rows ?? []).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -272,7 +277,7 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
                   </td>
                 </tr>
               )}
-              {rows.map((r) => (
+              {rows.slice(0, limit).map((r) => (
                 <tr key={r.id} className={cn('transition-colors hover:bg-muted/30', !r.active && 'text-muted-foreground')}>
                   <td className="px-4 py-2.5">
                     <span className="flex items-center gap-2">
@@ -315,6 +320,14 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
               ))}
             </tbody>
           </table>
+          {rows.length > limit && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 text-sm text-muted-foreground">
+              <span>{t('Showing {shown} of {total}. Search to find one quickly.', { shown: limit.toLocaleString(), total: rows.length.toLocaleString() })}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => setLimit((n) => n + PAGE)}>
+                {t('Show 100 more')}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

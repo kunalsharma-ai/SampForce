@@ -25,9 +25,7 @@ import {
   SEED_BUSINESS_CATEGORIES,
   SEED_COMPANY_SIZES,
   SEED_COMPANY_TYPES,
-  SEED_DEPARTMENTS,
   SEED_EMAIL_PATTERNS,
-  SEED_INDUSTRIES,
   SEED_JOB_TITLES,
 } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
@@ -35,6 +33,7 @@ import type { AuthContext, RequestMeta } from '../common/auth-context';
 import { PrismaService } from '../common/prisma.service';
 import { notFound } from '../crm/crm-helpers';
 import { personRefs } from '../crm/visibility';
+import { mergedSeed } from './profile-lists';
 
 /** Raise when the ready-made lists grow: workspaces get the new values (never the removed or renamed ones back). */
 export const MASTER_SEED_VERSION = 1;
@@ -104,23 +103,37 @@ export class MasterDataService {
       rows.push({ id, tenantId, kind, name, key: masterKey(name), scope: '', position, builtIn: true, source: 'seed', active: true, parentIds: [], ...extra });
       return id;
     };
-    SEED_INDUSTRIES.forEach((n, i) => add('INDUSTRY', n, {}, i));
+    const seed = mergedSeed();
+    const industryIds = new Map<string, string>();
+    seed.industries.forEach((n, i) => industryIds.set(n, add('INDUSTRY', n, {}, i)));
     SEED_BUSINESS_CATEGORIES.forEach((n, i) => add('BUSINESS_CATEGORY', n, {}, i));
     SEED_COMPANY_TYPES.forEach((n, i) => add('COMPANY_TYPE', n, {}, i));
     SEED_COMPANY_SIZES.forEach((s, i) => add('COMPANY_SIZE', s.name, { minValue: s.min, maxValue: s.max }, i));
     SEED_EMAIL_PATTERNS.forEach((p, i) => add('EMAIL_PATTERN', p.name, { pattern: p.pattern }, i));
+    // Departments belong to industries; a department of personal status (Veteran...) is kept but turned off.
     const deptIds = new Map<string, string>();
-    SEED_DEPARTMENTS.forEach((d, i) => deptIds.set(d.name, add('DEPARTMENT', d.name, {}, i)));
-    // A designation in several departments is one value with several parents.
-    const desigParents = new Map<string, string[]>();
-    for (const d of SEED_DEPARTMENTS) for (const n of d.designations) desigParents.set(n, [...(desigParents.get(n) ?? []), deptIds.get(d.name)!]);
+    const deptActive = new Map<string, boolean>();
+    seed.departments.forEach((d, i) => {
+      const id = add('DEPARTMENT', d.name, { active: d.active, parentIds: d.industries.map((n) => industryIds.get(n)!).filter(Boolean) }, i);
+      deptIds.set(d.name, id);
+      deptActive.set(id, d.active);
+    });
+    // A designation in several departments is one value with several parents; it is on when any of them is.
+    const desigParents = new Map<string, { name: string; parents: string[] }>();
+    for (const d of seed.departments)
+      for (const n of d.designations) {
+        const k = masterKey(n);
+        const e = desigParents.get(k) ?? { name: n, parents: [] };
+        e.parents.push(deptIds.get(d.name)!);
+        desigParents.set(k, e);
+      }
     const desigIds = new Map<string, string>();
-    [...desigParents.entries()].forEach(([n, parents], i) => desigIds.set(n, add('DESIGNATION', n, { parentIds: parents }, i)));
+    [...desigParents.values()].forEach(({ name, parents }, i) => desigIds.set(masterKey(name), add('DESIGNATION', name, { parentIds: parents, active: parents.some((p) => deptActive.get(p) !== false) }, i)));
     SEED_JOB_TITLES.forEach((j, i) => {
-      const parent = desigIds.get(j.designation);
+      const parent = desigIds.get(masterKey(j.designation));
       if (parent) add('JOB_TITLE', j.name, { parentIds: [parent] }, i);
     });
-    if (rows.length) await tx.masterValue.createMany({ data: rows });
+    for (let i = 0; i < rows.length; i += 2000) await tx.masterValue.createMany({ data: rows.slice(i, i + 2000) });
     if (state) await tx.masterDataState.update({ where: { id: state.id }, data: { seedVersion: MASTER_SEED_VERSION } });
     else await tx.masterDataState.create({ data: { tenantId, seedVersion: MASTER_SEED_VERSION } });
   }
@@ -278,11 +291,13 @@ export class MasterDataService {
       out.code = input.code?.trim() || null;
       if (kind === 'CITY') out.regionCode = input.regionCode?.trim() || null;
     }
-    if (kind === 'DESIGNATION' || kind === 'JOB_TITLE') {
+    if (kind === 'DESIGNATION' || kind === 'JOB_TITLE' || (kind === 'DEPARTMENT' && input.parentIds !== undefined)) {
       const ids = [...new Set(input.parentIds ?? [])];
+      const parentKind = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'JOB_TITLE' ? 'DESIGNATION' : 'INDUSTRY';
       if (ids.length) {
-        const parents = await tx.masterValue.findMany({ where: { tenantId: auth.tenantId, id: { in: ids }, kind: kind === 'DESIGNATION' ? 'DEPARTMENT' : 'DESIGNATION' }, select: { id: true } });
-        if (parents.length !== ids.length) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: kind === 'DESIGNATION' ? 'Choose departments from the list.' : 'Choose a designation from the list.' });
+        const parents = await tx.masterValue.findMany({ where: { tenantId: auth.tenantId, id: { in: ids }, kind: parentKind }, select: { id: true } });
+        if (parents.length !== ids.length)
+          throw new BadRequestException({ code: 'VALIDATION_FAILED', message: kind === 'DESIGNATION' ? 'Choose departments from the list.' : kind === 'JOB_TITLE' ? 'Choose a designation from the list.' : 'Choose industries from the list.' });
       }
       if (kind === 'JOB_TITLE' && ids.length > 1) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Choose a designation from the list.' });
       out.parentIds = ids;
@@ -421,7 +436,12 @@ export class MasterDataService {
       if (!row) throw notFound('Value');
       const used = (await this.usage(tx, row.kind as MasterKind)).get(this.usageKey(row)) ?? 0;
       if (used) throw new ConflictException({ code: 'VALUE_IN_USE', message: `${used} records use this value. Turn it off instead, or change them first.` });
-      const children = await tx.masterValue.count({ where: { tenantId: auth.tenantId, parentIds: { has: id } } });
+      // An industry only groups departments: deleting it unlinks them. Departments and designations hold their children.
+      if (row.kind === 'INDUSTRY') {
+        const linked = await tx.masterValue.findMany({ where: { tenantId: auth.tenantId, kind: 'DEPARTMENT', parentIds: { has: id } }, select: { id: true, parentIds: true } });
+        for (const d of linked) await tx.masterValue.update({ where: { id: d.id }, data: { parentIds: d.parentIds.filter((p) => p !== id) } });
+      }
+      const children = row.kind === 'INDUSTRY' ? 0 : await tx.masterValue.count({ where: { tenantId: auth.tenantId, parentIds: { has: id } } });
       if (children) throw new ConflictException({ code: 'VALUE_IN_USE', message: `${children} other values belong to this one. Move or delete them first, or turn it off.` });
       await tx.masterValue.delete({ where: { id } });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'master_value.deleted', entityType: 'master_value', entityId: id, metadata: { kind: row.kind, name: row.name }, meta });

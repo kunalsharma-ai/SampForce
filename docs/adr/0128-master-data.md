@@ -22,6 +22,12 @@ changed.
   (Kunal's 40 plus more), 26 business categories, company types, Kunal's 12 size ranges, 37 departments with their
   designations, job-title aliases (BDM → Business Development Manager) and 18 email patterns. Countries, states and
   cities keep using the shipped geo data (248 countries); the lists hold only places a workspace adds itself.
+- **Kunal's lists (2026-12-09):** the industries, departments, job titles, states and cities of SampLedge's panel
+  profile apps are built into assets by `scripts/master-data/build-profile-lists.mjs` (see its README): 62 sectors,
+  58 departments (15 personal statuses kept but off), 8,158 job titles as designations under their departments, and
+  1,518 states / 25,104 cities added to the geo data. Our earlier departments that his list names differently are
+  folded into his names ("Sales" → "Sales & Business Development Department"). Departments now belong to industries
+  (`parentIds`), which the drill-down and the department picker use. Long lists show 100 rows at a time.
 - **Records keep names, not ids.** Companies store `industries[]` / `businessCategories[]` (the first mirrored in the
   old `industry` / `businessCategory` fields), `companyType`, `size`, `emailPattern`; contacts store `department`,
   `designation` (new) and `jobTitle` as typed. Usage counts are computed live from the records with `aggregateRaw`

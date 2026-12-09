@@ -144,4 +144,10 @@ export const masterData = {
   "Postcode": ["Código postal", "Code postal", "Postleitzahl", "الرمز البريدي"],
   "Eircode": ["Eircode", "Eircode", "Eircode", "Eircode"],
   "CEP": ["CEP", "CEP", "CEP", "CEP"],
+  "Showing {shown} of {total}. Search to find one quickly.": ["Se muestran {shown} de {total}. Busca para encontrar uno rápido.", "{shown} sur {total} affichés. Recherchez pour trouver plus vite.", "{shown} von {total} angezeigt. Suchen Sie, um schneller zu finden.", "عرض {shown} من {total}. ابحث للعثور بسرعة."],
+  "Show 100 more": ["Mostrar 100 más", "Afficher 100 de plus", "100 weitere anzeigen", "عرض 100 أخرى"],
+  "Industries where companies have this department. Used to suggest departments and in the Master Data drill-down.": ["Sectores en los que las empresas tienen este departamento. Sirve para sugerir departamentos y en el desglose de Datos maestros.", "Secteurs où les entreprises ont ce service. Sert à suggérer des services et dans l’exploration des Données de référence.", "Branchen, in denen Unternehmen diese Abteilung haben. Dient für Vorschläge und für die Aufschlüsselung in den Stammdaten.", "القطاعات التي تضم شركاتها هذا القسم. يُستخدم لاقتراح الأقسام وفي التفصيل ضمن البيانات الرئيسية."],
+  "Search industries": ["Buscar sectores", "Rechercher des secteurs", "Branchen suchen", "ابحث في القطاعات"],
+  "Every industry": ["Todos los sectores", "Tous les secteurs", "Alle Branchen", "كل القطاعات"],
+  "Choose industries from the list.": ["Elige sectores de la lista.", "Choisissez des secteurs dans la liste.", "Wählen Sie Branchen aus der Liste.", "اختر القطاعات من القائمة."],
 } satisfies PhraseTable;

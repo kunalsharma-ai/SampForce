@@ -52,6 +52,9 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
   await expect(dialog.getByLabel('Name')).toHaveValue('Space Tourism');
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog).toBeHidden();
+  // The list has 160+ industries, shown 100 at a time: search finds the new one.
+  await expect(main.getByText(/Showing 100 of 1\d\d/)).toBeVisible();
+  await main.getByLabel('Search this list').fill('Space');
   const row = main.getByRole('row', { name: /Space Tourism/ });
   await expect(row).toBeVisible();
   await expect(row).toContainText('1');
@@ -76,6 +79,7 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
   await dialog.getByLabel('Name').fill('Quantum Widgets');
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog).toBeHidden();
+  await main.getByLabel('Search this list').fill('Quantum');
   page.once('dialog', (d) => void d.accept());
   await main.getByRole('row', { name: /Quantum Widgets/ }).getByRole('button', { name: 'Delete Quantum Widgets' }).click();
   await expect(main.getByText('Quantum Widgets deleted.')).toBeVisible();
@@ -93,8 +97,14 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
   await expect(dialog).toBeHidden();
   await expect(main.getByRole('row', { name: /Initials then last/ })).toContainText('{f}{l}_{last}');
 
+  // Kunal's lists: departments belong to industries, 8,000+ designations belong to departments.
+  await open(page, 'Departments');
+  await expect(main.getByRole('row', { name: /Sales & Business Development Department/ })).toBeVisible();
+  await shot(page, '07-departments');
   // Import designations from CSV: preview first, nothing saved until Import.
   await open(page, 'Designations');
+  await expect(main.getByText(/Showing 100 of 8,\d\d\d/)).toBeVisible();
+  await shot(page, '08-designations');
   await main.getByRole('button', { name: 'Import' }).click();
   await dialog.getByLabel('Choose a file').setInputFiles({
     name: 'designations.csv',

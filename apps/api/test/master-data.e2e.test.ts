@@ -1,7 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { classifyTitle, SEED_DEPARTMENTS, SEED_INDUSTRIES } from '@dealflow/types';
+import { classifyTitle } from '@dealflow/types';
+import { mergedSeed } from '../src/master-data/profile-lists';
 import { api, inviteMember, registerUser, startApp, type TestUser } from './helpers';
 
 /*
@@ -31,21 +32,29 @@ describe('master data lists', () => {
 
   it('starts every workspace with the ready-made lists, departments linked to their designations', async () => {
     const industries = await list('INDUSTRY');
-    expect(industries.rows).toHaveLength(new Set(SEED_INDUSTRIES).size);
-    expect(industries.rows.map((r: { name: string }) => r.name)).toEqual(expect.arrayContaining(['Market Research', 'BPO & KPO', 'Other Industries']));
+    const seed = mergedSeed();
+    expect(industries.rows).toHaveLength(seed.industries.length);
+    // Kunal's 40, our extra ones, and the sectors from his profile lists (same industry under another name folded).
+    expect(industries.rows.map((r: { name: string }) => r.name)).toEqual(expect.arrayContaining(['Market Research', 'BPO & KPO', 'Other Industries', 'Semiconductor Sector', 'Fertilizers & Pesticides']));
+    expect(industries.rows.map((r: { name: string }) => r.name)).not.toContain('Mining Sector');
     expect(industries.canManage).toBe(true);
 
     const departments = await list('DEPARTMENT');
-    expect(departments.rows).toHaveLength(SEED_DEPARTMENTS.length);
-    const bd = departments.rows.find((r: { name: string }) => r.name === 'Business Development');
+    expect(departments.rows).toHaveLength(seed.departments.length);
+    // Our earlier "Business Development" is Kunal's "Sales & Business Development Department".
+    expect(departments.rows.map((r: { name: string }) => r.name)).not.toContain('Business Development');
+    const bd = departments.rows.find((r: { name: string }) => r.name === 'Sales & Business Development Department');
     const bdDesignations = (await http.get(`/master-data/values?kind=DESIGNATION&parentId=${bd.id}`).expect(200)).body.rows.map((r: { name: string }) => r.name);
     expect(bdDesignations).toEqual(expect.arrayContaining(['Business Development Executive', 'Business Development Manager', 'Head of Business Development']));
-    expect(bdDesignations).not.toContain('Project Manager');
+    expect(bdDesignations.length).toBeGreaterThan(100);
+    // Departments belong to industries; personal statuses from the panel lists are kept but turned off.
+    expect(bd.parentIds.length).toBeGreaterThan(10);
+    expect(departments.rows.find((r: { name: string }) => r.name === 'Veteran')).toMatchObject({ active: false });
 
-    // A designation in two departments is one value with two parents.
+    // A designation in several departments is one value with several parents.
     const designations = await list('DESIGNATION');
-    const headOfSales = designations.rows.find((r: { name: string }) => r.name === 'Head of Sales');
-    expect(headOfSales.parentIds).toHaveLength(2);
+    expect(designations.rows.length).toBeGreaterThan(8000);
+    expect(designations.rows.find((r: { name: string }) => r.name === 'Procurement Specialist').parentIds.length).toBeGreaterThan(1);
 
     const sizes = await list('COMPANY_SIZE');
     expect(sizes.rows[0]).toMatchObject({ name: '1 Employee', minValue: 1, maxValue: 1 });
@@ -66,7 +75,7 @@ describe('master data lists', () => {
 
     // Same name in other case or with "and" for "&": refused as a duplicate.
     await member.post('/master-data/values', { kind: 'DEPARTMENT', name: 'strategic  partnerships' }).expect(409);
-    await member.post('/master-data/values', { kind: 'DEPARTMENT', name: 'Finance and Accounts' }).expect(409);
+    await member.post('/master-data/values', { kind: 'DEPARTMENT', name: 'Accounts department' }).expect(409);
 
     // A designation added inline with a department that does not exist yet makes the department too.
     const d = (await member.post('/master-data/values', { kind: 'DESIGNATION', name: 'Alliances Lead', parentNames: ['Ecosystem Alliances'] }).expect(201)).body;
@@ -134,10 +143,10 @@ describe('master data lists', () => {
 
   it('imports a file: preview first, duplicates and errors reported, new departments made, nothing overwritten unasked', async () => {
     const rows = [
-      { name: 'Growth Marketing Lead', parent: 'Marketing; Growth' },
-      { name: 'growth marketing lead', parent: 'Marketing' },
-      { name: '', parent: 'Marketing' },
-      { name: 'Project Manager', parent: 'Project Management; Operations' },
+      { name: 'Growth Marketing Lead', parent: 'Marketing & Proposals Department; Growth' },
+      { name: 'growth marketing lead', parent: 'Marketing & Proposals Department' },
+      { name: '', parent: 'Marketing & Proposals Department' },
+      { name: 'Project Manager', parent: 'Project & Program Management; Panel Management' },
       { name: 'Research Analyst', parent: 'Market Research' },
     ];
     const preview = (await http.post('/master-data/import', { kind: 'DESIGNATION', rows, fileName: 'designations.xlsx' }).expect(200)).body;
@@ -157,7 +166,7 @@ describe('master data lists', () => {
     const designations = (await list('DESIGNATION')).rows;
     expect(designations.find((r: { name: string }) => r.name === 'Growth Marketing Lead').parentIds).toContain(growth.id);
     const pm = designations.find((r: { name: string }) => r.name === 'Project Manager');
-    expect(pm.parentIds).toContain(depts.find((r: { name: string }) => r.name === 'Operations').id);
+    expect(pm.parentIds).toContain(depts.find((r: { name: string }) => r.name === 'Panel Management').id);
 
     // Cities by country name; unknown countries refused.
     const cities = (await http.post('/master-data/import', { kind: 'CITY', commit: true, rows: [{ name: 'Gurugram Sector 99', country: 'India', state: 'Haryana' }, { name: 'X', country: 'Narnia' }] }).expect(200)).body;
@@ -165,6 +174,16 @@ describe('master data lists', () => {
     expect(cities.rows[1].message).toBe('Unknown country.');
 
     await member.post('/master-data/import', { kind: 'INDUSTRY', rows: [{ name: 'A' }] }).expect(403);
+  });
+
+  it('offers the states and cities from Kunal\'s profile lists that the shipped places lack', async () => {
+    const regions = (await http.get('/geo/countries/FI/regions').expect(200)).body as { name: string }[];
+    expect(regions.map((r) => r.name)).toEqual(expect.arrayContaining(['Uusimaa', 'Oulu Province']));
+    const cities = (await http.get('/geo/countries/IN/cities?region=GJ&q=akrund').expect(200)).body as { name: string }[];
+    expect(cities.map((c) => c.name)).toContain('Akrund');
+    // Shipped cities still come first, largest first.
+    const gujarat = (await http.get('/geo/countries/IN/cities?region=GJ&limit=1').expect(200)).body as { name: string }[];
+    expect(gujarat[0]!.name).toBe('Ahmedabad');
   });
 
   it('exports a list to Excel and CSV in the columns the import reads', async () => {
@@ -193,10 +212,10 @@ describe('master data lists', () => {
       designations: designations.map((d) => ({ name: d.name, departments: d.parentIds.map((id) => dn.get(id)!).filter(Boolean) })),
       jobTitles: jobTitles.map((j) => ({ name: j.name, designation: dsById.get(j.parentIds[0]!) ?? '' })),
     };
-    expect(classifyTitle('Senior Project Manager - APAC', data)).toMatchObject({ designation: 'Senior Project Manager', department: 'Project Management', how: 'contains' });
-    expect(classifyTitle('business development manager', data)).toMatchObject({ designation: 'Business Development Manager', department: 'Business Development', how: 'exact' });
-    expect(classifyTitle('Head of Sales', data, 'Sales')).toMatchObject({ department: 'Sales' });
-    expect(classifyTitle('Marketing Wizard', data)).toMatchObject({ designation: null, department: 'Marketing', how: 'words' });
+    expect(classifyTitle('Senior Project Manager - APAC', data)).toMatchObject({ designation: 'Senior Project Manager', how: 'contains' });
+    expect(classifyTitle('business development manager', data)).toMatchObject({ designation: 'Business Development Manager', department: 'Sales & Business Development Department', how: 'exact' });
+    expect(classifyTitle('Head of Sales', data, 'Sales & Business Development Department')).toMatchObject({ department: 'Sales & Business Development Department' });
+    expect(classifyTitle('Marketing Wizard', data)).toMatchObject({ designation: null, how: 'words' });
     expect(classifyTitle('', data).how).toBeNull();
   });
 });

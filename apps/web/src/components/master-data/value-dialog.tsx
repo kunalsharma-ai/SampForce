@@ -55,7 +55,7 @@ export function ValueDialog({ kind, value, prefill = '', countryCode, onClose }:
   const [updateRecords, setUpdateRecords] = React.useState(true);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [formError, setFormError] = React.useState<string | null>(null);
-  const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'JOB_TITLE' ? 'DESIGNATION' : null;
+  const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'JOB_TITLE' ? 'DESIGNATION' : kind === 'DEPARTMENT' ? 'INDUSTRY' : null;
   const parents = useMasterValues(parentKind ?? 'DEPARTMENT', { active: 'all', enabled: !!parentKind });
   const parentOptions = (parents.data?.rows ?? []).map((p) => ({ value: p.id, label: p.name }));
   const renaming = !!value && name.trim() !== value.name && value.usage > 0;
@@ -144,6 +144,11 @@ export function ValueDialog({ kind, value, prefill = '', countryCode, onClose }:
             {kind === 'DESIGNATION' && (
               <Field id="mv-parents" label={t('Departments')} error={errors.parentIds} hint={t('Picking this designation on a contact fills in the department. With several, the contact’s own department is kept when it is one of them.')}>
                 <MultiCombobox options={parentOptions} value={parentIds} onChange={setParentIds} itemLabel={t('department')} placeholder={t('Search departments')} />
+              </Field>
+            )}
+            {kind === 'DEPARTMENT' && (
+              <Field id="mv-parents" label={t('Industries')} error={errors.parentIds} hint={t('Industries where companies have this department. Used to suggest departments and in the Master Data drill-down.')}>
+                <MultiCombobox options={parentOptions} value={parentIds} onChange={setParentIds} itemLabel={t('industry')} placeholder={t('Search industries')} maxShown={12} />
               </Field>
             )}
             {kind === 'JOB_TITLE' && (
