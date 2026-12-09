@@ -69,7 +69,7 @@ export const masterData = {
   "{name} deleted.": ["{name} eliminado.", "{name} supprimé.", "{name} gelöscht.", "تم حذف {name}."],
   "Pattern and example": ["Patrón y ejemplo", "Modèle et exemple", "Muster und Beispiel", "النمط ومثال"],
   "Means": ["Significa", "Signifie", "Bedeutet", "يعني"],
-  "{active} on of {total}": ["{active} activos de {total}", "{active} actifs sur {total}", "{active} von {total} aktiv", "{active} مفعّل من {total}"],
+  "{active} of {total} on": ["{active} activos de {total}", "{active} actifs sur {total}", "{active} von {total} aktiv", "{active} مفعّل من {total}"],
   "Add {item}": ["Añadir {item}", "Ajouter {item}", "{item} hinzufügen", "إضافة {item}"],
   "Every department": ["Todos los departamentos", "Tous les services", "Alle Abteilungen", "كل الأقسام"],
   "Every designation": ["Todos los cargos", "Tous les postes", "Alle Positionen", "كل المسميات"],

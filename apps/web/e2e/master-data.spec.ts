@@ -48,13 +48,16 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
   await expectCleanLayout(page, 'main');
   await shot(page, '01-industries');
   await unlisted.getByRole('button', { name: 'Add Space Tourism to the list' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Name')).toHaveValue('Space Tourism');
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(dialog).toBeHidden();
   const row = main.getByRole('row', { name: /Space Tourism/ });
   await expect(row).toBeVisible();
   await expect(row).toContainText('1');
 
   // Rename reaches the company.
   await row.getByRole('button', { name: 'Edit Space Tourism' }).click();
-  const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Space Travel');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
@@ -80,7 +83,7 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
 
   // Email patterns: a custom one is cleaned up and previewed with sample names.
   await open(page, 'Email patterns');
-  await expect(main.getByRole('row', { name: /first\.last/ })).toBeVisible();
+  await expect(main.getByRole('row', { name: /^first\.last \{first\}/ })).toBeVisible();
   await main.getByRole('button', { name: 'Add email pattern' }).click();
   await dialog.getByLabel('Name').fill('Initials then last');
   await dialog.getByLabel('Pattern').fill('{FirstInitial}{LastInitial}_{LastName}@company.com');
@@ -96,7 +99,7 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
   await dialog.getByLabel('Choose a file').setInputFiles({
     name: 'designations.csv',
     mimeType: 'text/csv',
-    buffer: Buffer.from('Designation,Department\nHead of Panels,Research\nPanel Recruiter,Field Operations Plus\n'),
+    buffer: Buffer.from('Designation,Department\nHead of Panels,Market Research\nPanel Recruiter,Field Operations Plus\n'),
   });
   await dialog.getByLabel('Create departments the file names that are not in the list').check();
   await dialog.getByRole('button', { name: 'Check the file' }).click();
@@ -105,7 +108,7 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
   await dialog.getByRole('button', { name: 'Import 2 rows' }).click();
   await expect(dialog.getByText(/Imported: 2 new, 0 changed/)).toBeVisible();
   await expect(dialog.getByText('New departments: Field Operations Plus')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).first().click();
   await main.getByLabel('Search this list').fill('Panel');
   await expect(main.getByRole('row', { name: /Head of Panels/ })).toBeVisible();
   await expect(main.getByRole('row', { name: /Panel Recruiter/ })).toContainText('Field Operations Plus');
@@ -118,6 +121,9 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
   expect(axe.violations).toEqual([]);
   await setMode(page, 'dark');
   await page.setViewportSize({ width: 390, height: 844 });
-  await open(page, 'Industries');
+  // On a phone the lists are one dropdown instead of the side list.
+  await main.getByLabel('List', { exact: true }).selectOption({ label: 'Industries' });
+  await expect(main.getByRole('heading', { level: 2, name: 'Industries' })).toBeVisible();
+  await shot(page, '04-phone-dark');
   await expectCleanLayout(page, 'main');
 });

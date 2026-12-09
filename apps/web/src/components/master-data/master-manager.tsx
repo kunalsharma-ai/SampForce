@@ -31,7 +31,28 @@ export function MasterManager() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
-      <nav aria-label={t('Master data lists')} className="lg:sticky lg:top-4 lg:self-start">
+      <div className="lg:hidden">
+        <Select
+          aria-label={t('List')}
+          value={section.slug}
+          onChange={(e) => {
+            const next = MASTER_PANEL_LINKS.find((s) => s.slug === e.target.value);
+            if (next && 'href' in next && next.slug !== 'time-zones') router.push(next.href);
+            else go(e.target.value);
+          }}
+        >
+          {groups.map((g) => (
+            <optgroup key={g} label={t(g)}>
+              {MASTER_PANEL_LINKS.filter((s) => s.group === g).map((s) => (
+                <option key={s.slug} value={s.slug}>
+                  {t(s.label)}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>
+      </div>
+      <nav aria-label={t('Master data lists')} className="hidden lg:sticky lg:top-4 lg:block lg:self-start">
         {groups.map((g) => (
           <div key={g} className="mb-4">
             <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t(g)}</p>
@@ -136,7 +157,7 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
         <div className="min-w-0 space-y-1">
           <h2 id="md-heading" className="flex items-center gap-2 text-xl font-semibold tracking-tight">
             <section.icon aria-hidden className="size-5 text-primary" /> {t(section.label)}
-            {list.data && <Badge tone="primary">{t('{active} on of {total}', { active, total: list.data.rows.length })}</Badge>}
+            {list.data && <Badge tone="primary">{t('{active} of {total} on', { active, total: list.data.rows.length })}</Badge>}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">{t(section.description)}</p>
         </div>
@@ -216,7 +237,7 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
           {list.error.message}
         </p>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border bg-surface">
+        <div className="relative overflow-x-auto rounded-xl border border-border bg-surface">
           <table className="w-full text-sm">
             <caption className="sr-only">{t(section.label)}</caption>
             <thead className="bg-muted/50 text-start text-xs uppercase tracking-wide text-muted-foreground">
@@ -266,7 +287,7 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
                   {detailHeading && <td className="px-4 py-2.5">{detail(r)}</td>}
                   <td className="px-4 py-2.5 text-end tabular-nums">{r.usage.toLocaleString()}</td>
                   <td className="hidden px-4 py-2.5 md:table-cell">
-                    <Badge tone={r.source === 'seed' ? 'neutral' : r.source === 'import' ? 'accent' : 'primary'}>{t(SOURCE_LABEL[r.source])}</Badge>
+                    <Badge className="whitespace-nowrap" tone={r.source === 'seed' ? 'neutral' : r.source === 'import' ? 'accent' : 'primary'}>{t(SOURCE_LABEL[r.source])}</Badge>
                   </td>
                   <td className="hidden px-4 py-2.5 text-xs text-muted-foreground xl:table-cell">
                     {r.updatedBy ?? r.createdBy ? `${r.updatedBy ?? r.createdBy} · ` : ''}
@@ -274,7 +295,7 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
                   </td>
                   <td className="px-2 py-1.5">
                     {canManage && (
-                      <span className="flex justify-end gap-0.5">
+                      <span className="grid grid-cols-2 justify-items-end gap-0.5 sm:flex sm:justify-end">
                         <Button type="button" variant="ghost" size="icon" onClick={() => setEditing(r)} aria-label={t('Edit {name}', { name: r.name })}>
                           <Pencil aria-hidden />
                         </Button>
