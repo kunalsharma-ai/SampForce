@@ -89,12 +89,16 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   // A change went through: tell the celebration host, which asks the API whether it earned an achievement (ADR 0090).
   const method = (init.method ?? 'GET').toUpperCase();
   if (method !== 'GET' && typeof window !== 'undefined' && !QUIET_CHANGES.test(path)) window.dispatchEvent(new Event(CHANGE_EVENT));
+  // A counted action went through (ADR 0140): what is left changed, so the usage notes read it again.
+  if (method !== 'GET' && typeof window !== 'undefined' && COUNTED.test(path)) window.dispatchEvent(new Event('sampforce:usage'));
   return body as T;
 }
 
 /** Fired on window after every successful change (POST, PUT, PATCH, DELETE) made through api(). */
 export const CHANGE_EVENT = 'sampforce:changed';
 /** Calls that change nothing a person would celebrate (presence beats, reading notifications, the claim itself). */
+/** The counted actions' paths (apps/api/src/usage/usage-routes.ts). */
+const COUNTED = /^\/(companies\/[^/]+\/(enrich|find-people)|companies\/autofill-preview|company-discovery\/profiles\/[^/]+\/(search|convert)|email-verifier\/(check|verify)|email-campaigns\/[^/]+\/launch)(\?|$)/;
 const QUIET_CHANGES = /^\/(achievements\/claim|availability\/beat|notifications\/|chat\/|auth\/)/;
 
 /** Downloads a CSV export through the same refresh-aware path as JSON calls. */
