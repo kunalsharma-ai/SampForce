@@ -62,7 +62,7 @@ export function useMeetingConflicts(q: { startAt: string; endAt: string; exclude
   return useQuery({
     enabled: !!q && new Date(q.endAt).getTime() > new Date(q.startAt).getTime(),
     queryKey: ['meeting-center', 'conflicts', q],
-    queryFn: () => api<MeetingConflict[]>(`${B}/conflicts`, { method: 'POST', body: JSON.stringify(q) }),
+    queryFn: () => api<MeetingConflict[]>(`${B}/conflicts`, { method: 'POST', json: q }),
     staleTime: 15_000,
   });
 }
@@ -91,9 +91,9 @@ export function useMeetingMutations() {
     await Promise.all([qc.invalidateQueries({ queryKey: ['meeting-center'] }), qc.invalidateQueries({ queryKey: ['cw'] })]);
   };
   return {
-    create: useMutation({ mutationFn: (body: MeetingCreateInput) => api<MeetingDetail>(B, { method: 'POST', body: JSON.stringify(body) }), onSuccess: done }),
-    update: useMutation({ mutationFn: ({ id, ...body }: MeetingUpdateInput & { id: string }) => api<MeetingDetail>(`${B}/${id}`, { method: 'PATCH', body: JSON.stringify(body) }), onSuccess: done }),
-    reschedule: useMutation({ mutationFn: ({ id, ...body }: MeetingRescheduleInput & { id: string }) => api<MeetingDetail>(`${B}/${id}/reschedule`, { method: 'POST', body: JSON.stringify(body) }), onSuccess: done }),
-    status: useMutation({ mutationFn: ({ id, ...body }: MeetingStatusInput & { id: string }) => api<MeetingDetail>(`${B}/${id}/status`, { method: 'POST', body: JSON.stringify(body) }), onSuccess: done }),
+    create: useMutation({ mutationFn: (body: MeetingCreateInput) => api<MeetingDetail>(B, { method: 'POST', json: body }), onSuccess: done }),
+    update: useMutation({ mutationFn: ({ id, ...body }: MeetingUpdateInput & { id: string }) => api<MeetingDetail>(`${B}/${id}`, { method: 'PATCH', json: body }), onSuccess: done }),
+    reschedule: useMutation({ mutationFn: ({ id, ...body }: MeetingRescheduleInput & { id: string }) => api<MeetingDetail>(`${B}/${id}/reschedule`, { method: 'POST', json: body }), onSuccess: done }),
+    status: useMutation({ mutationFn: ({ id, ...body }: MeetingStatusInput & { id: string }) => api<MeetingDetail>(`${B}/${id}/status`, { method: 'POST', json: body }), onSuccess: done }),
   };
 }
