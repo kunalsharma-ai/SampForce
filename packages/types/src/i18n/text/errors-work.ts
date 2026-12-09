@@ -484,4 +484,6 @@ export const errorsWork = {
   'No emails to this company yet.': ['Aún no hay correos a esta empresa.', 'Aucun e-mail à cette entreprise pour l’instant.', 'Noch keine E-Mails an diese Firma.', 'لا رسائل إلى هذه الشركة بعد.'],
   'No emails to this address yet.': ['Aún no hay correos a esta dirección.', 'Aucun e-mail à cette adresse pour l’instant.', 'Noch keine E-Mails an diese Adresse.', 'لا رسائل إلى هذا العنوان بعد.'],
   'Only people who manage marketing can change tracking for the workspace.': ['Solo quienes gestionan marketing pueden cambiar el seguimiento del espacio de trabajo.', 'Seuls les responsables marketing peuvent modifier le suivi de l’espace de travail.', 'Nur wer das Marketing verwaltet, kann das Tracking des Workspace ändern.', 'يمكن لمن يديرون التسويق فقط تغيير التتبع في مساحة العمل.'],
+  'This address is not in your CRM.': ['Esta dirección no está en tu CRM.', 'Cette adresse n’est pas dans votre CRM.', 'Diese Adresse ist nicht in Ihrem CRM.', 'هذا العنوان غير موجود في نظامك.'],
+  'The new address is the same as the old one': ['La nueva dirección es igual a la anterior', 'La nouvelle adresse est identique à l’ancienne', 'Die neue Adresse ist dieselbe wie die alte', 'العنوان الجديد مطابق للقديم'],
 } as const satisfies TextTable;
