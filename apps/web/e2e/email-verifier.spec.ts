@@ -87,6 +87,10 @@ test('builds missing addresses from a company’s pattern and verifies every add
   await expect(page.locator('[data-email-row="info@acme.test"]').getByText('Invalid', { exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Addresses by status' }).getByRole('button', { name: /Valid\s*2/ })).toBeVisible();
   await shot(page, '04-email-verifier');
+
+  // Each status card downloads its addresses as an Excel file.
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download Valid emails as Excel' }).click()]);
+  expect(file.suggestedFilename()).toMatch(/^sampforce-emails-valid-\d{4}-\d{2}-\d{2}\.xlsx$/);
   expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
 
   // A wrong address is corrected in place and checked again at once: Tomás's real address exists.
@@ -99,7 +103,7 @@ test('builds missing addresses from a company’s pattern and verifies every add
   await expect(page.locator('[data-email-row="tomas.herrera@acme.test"]')).toHaveCount(0);
 
   // A status tile filters the list.
-  await page.getByRole('group', { name: 'Addresses by status' }).getByRole('button', { name: /Invalid/ }).click();
+  await page.getByRole('group', { name: 'Addresses by status' }).getByRole('button', { name: /^Invalid/ }).click();
   await expect(table.getByRole('link', { name: 'info@acme.test' })).toBeVisible();
   await expect(table.getByRole('link', { name: 'jane.doe@acme.test' })).toHaveCount(0);
 

@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { Workbook } from 'exceljs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { API_ENV, type ApiEnv } from '../src/common/env';
 import { EmailChecker } from '../src/email-verifier/email-checker';
@@ -270,6 +271,30 @@ describe('email verifier and pattern builder', () => {
     } finally {
       env.EMAIL_VERIFIER_AUTO = false;
     }
+  });
+
+  it('downloads each status as an Excel file with the person’s name, designation, company and phone', async () => {
+    const res = await http.get('/email-verifier/export?status=valid').buffer(true).parse((r, cb) => {
+      const chunks: Buffer[] = [];
+      r.on('data', (c: Buffer) => chunks.push(c));
+      r.on('end', () => cb(null, Buffer.concat(chunks)));
+    }).expect(200);
+    expect(res.headers['content-type']).toContain('spreadsheetml');
+    expect(res.headers['content-disposition']).toMatch(/sampforce-emails-valid-\d{4}-\d{2}-\d{2}\.xlsx/);
+    const wb = new Workbook();
+    await wb.xlsx.load(res.body as unknown as ArrayBuffer);
+    const sheet = wb.getWorksheet('Valid emails')!;
+    const header = (sheet.getRow(1).values as unknown[]).slice(1);
+    expect(header.slice(0, 8)).toEqual(['Email', 'Status', 'What it means', 'Name', 'Kept on', 'Designation', 'Company', 'Phone']);
+    const rows = sheet.getSheetValues().slice(2).map((r) => (r as unknown[]).slice(1));
+    expect(rows.every((r) => r[1] === 'Valid')).toBe(true);
+    expect(rows).toContainEqual(expect.arrayContaining(['ravi.kumar@acme.test', 'Valid', 'Ravi Kumar', 'Employee', 'Acme Panels']));
+    const summary = wb.getWorksheet('Summary')!;
+    const valid = summary.getSheetValues().find((r) => (r as unknown[] | undefined)?.[1] === 'Valid') as unknown[];
+    expect(valid[2]).toBe(rows.length);
+    // Every status can be downloaded; a filter nobody matches gives an empty sheet, not an error.
+    await http.get('/email-verifier/export?status=bounced').expect(200);
+    await http.get('/email-verifier/export?status=nonsense').expect(400);
   });
 
   it('checks a big list of one domain in parallel conversations, asking the made-up address once', async () => {

@@ -76,6 +76,9 @@ export interface EmailHolder {
   /** The employee's company, for contacts. */
   companyId: string | null;
   companyName: string | null;
+  /** Designation (employees and inbound contacts) and phone, for the Excel download (ADR 0125). */
+  jobTitle?: string | null;
+  phone?: string | null;
 }
 
 /** The last known state of one address, as every page shows it. `status` null = not checked yet. */
@@ -140,6 +143,16 @@ export const emailVerifierQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(10).max(200).default(50),
 });
 export type EmailVerifierQuery = z.infer<typeof emailVerifierQuerySchema>;
+
+/** The Excel download of the verifier list: the same filters, every page (ADR 0125). */
+export const emailVerifierExportSchema = emailVerifierQuerySchema.omit({ page: true, pageSize: true });
+export type EmailVerifierExportQuery = z.infer<typeof emailVerifierExportSchema>;
+
+/** How each status is named in the Excel download and on the page. */
+export const EMAIL_STATE_NAMES: Record<EmailVerifierFilter | 'queued', string> = {
+  valid: 'Valid', invalid: 'Invalid', catch_all: 'Accepts all', unknown: 'Unknown', risky: 'Risky', bounced: 'Bounced',
+  needs_verification: 'Check before emailing', unchecked: 'Not checked', domain_ok: 'Domain OK', queued: 'Checking',
+};
 
 const address = z.string().trim().toLowerCase().max(254);
 

@@ -11,13 +11,13 @@ import {
   type EmailVerifyQueued,
 } from '@dealflow/types';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Building2, ChevronLeft, ChevronRight, Info, Mail, Pencil, RotateCcw, Search, Sparkles, UserRound, Users } from 'lucide-react';
+import { BadgeCheck, Building2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Loader2, Mail, Pencil, RotateCcw, Search, Sparkles, UserRound, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { EditAddress, EMAIL_STATE_LOOK, EmailStateChip, EmailStatusIcon } from '@/components/email/email-status-icon';
 import { ServerCheckPanel } from '@/components/email/server-check-panel';
-import { api } from '@/lib/api';
+import { api, downloadFile } from '@/lib/api';
 import { primeEmailStatuses, refreshEmailStatuses } from '@/lib/email-status';
 import { relativeTime } from '@/lib/format';
 import { type MessageKey, useT } from '@/lib/i18n';
@@ -59,6 +59,8 @@ export function EmailVerifierWorkspace() {
   const [single, setSingle] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   // Search as the person types, a moment after they stop.
   useEffect(() => {
@@ -95,6 +97,26 @@ export function EmailVerifierWorkspace() {
     setWasQueued(queued);
   }, [queued, wasQueued, qc]);
 
+  // The Excel file of one status (a card's download button) or of what the list shows now, with every page.
+  const download = async (which: string, withFilters = false) => {
+    const q = new URLSearchParams();
+    if (which) q.set('status', which);
+    if (withFilters) {
+      if (source) q.set('source', source);
+      if (guessedOnly) q.set('guessed', 'true');
+      if (search) q.set('search', search);
+    }
+    setDownloading(which);
+    setDownloadError(null);
+    try {
+      await downloadFile(`/email-verifier/export?${q.toString()}`, 'sampforce-emails.xlsx');
+    } catch (e) {
+      setDownloadError(e instanceof Error ? e.message : t('Could not download the file.'));
+    } finally {
+      setDownloading(null);
+    }
+  };
+
   const done = () => {
     void qc.invalidateQueries({ queryKey: ['email-verifier'] });
     void refreshEmailStatuses(qc);
@@ -122,8 +144,8 @@ export function EmailVerifierWorkspace() {
           const count = data ? data.counts[tile.key] : null;
           const active = (status || 'all') === tile.key;
           return (
+            <div key={tile.key} className="relative">
             <button
-              key={tile.key}
               type="button"
               aria-pressed={active}
               onClick={() => {
@@ -144,6 +166,17 @@ export function EmailVerifierWorkspace() {
               </span>
               <span className="text-2xl font-bold tabular-nums">{count ?? '–'}</span>
             </button>
+            <button
+              type="button"
+              title={t('Download as Excel')}
+              aria-label={t('Download {status} emails as Excel', { status: t(tile.label) })}
+              disabled={!count || downloading !== null}
+              onClick={() => void download(tile.key === 'all' ? '' : tile.key)}
+              className="absolute bottom-2 end-2 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+            >
+              {downloading === (tile.key === 'all' ? '' : tile.key) ? <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> : <FileSpreadsheet aria-hidden className="size-4" />}
+            </button>
+            </div>
           );
         })}
       </div>
@@ -247,6 +280,15 @@ export function EmailVerifierWorkspace() {
           <Sparkles aria-hidden className="size-3.5 text-accent" />
           {t('Built from a pattern ({count})', { count: data?.counts.guessed ?? 0 })}
         </label>
+        <Button variant="outline" className="h-9 sm:ms-auto" disabled={!data?.total || downloading !== null} onClick={() => void download(status, true)}>
+          {downloading === status ? <Loader2 aria-hidden className="motion-safe:animate-spin" /> : <Download aria-hidden />}
+          {t('Download Excel ({count})', { count: data?.total ?? 0 })}
+        </Button>
+        {downloadError && (
+          <p role="alert" className="w-full text-sm text-critical">
+            {t.maybe(downloadError)}
+          </p>
+        )}
       </div>
 
       {/* The list */}

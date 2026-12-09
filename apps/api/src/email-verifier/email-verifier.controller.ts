@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Res, StreamableFile } from '@nestjs/common';
+import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import {
   type EmailChangeInput,
@@ -11,6 +12,8 @@ import {
   emailPatternApplySchema,
   type EmailPatternPreviewInput,
   emailPatternPreviewSchema,
+  type EmailVerifierExportQuery,
+  emailVerifierExportSchema,
   type EmailVerifierQuery,
   emailVerifierQuerySchema,
   type EmailVerifyInput,
@@ -34,6 +37,19 @@ export class EmailVerifierController {
     private readonly verifier: EmailVerifierService,
     private readonly edits: EmailEditService,
   ) {}
+
+  /** The list as an Excel file, with the same filters (a status card, source, search). */
+  @Get('export')
+  @RequirePermissions('contacts:read')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async export(@Auth() auth: AuthContext, @Query(new ZodPipe(emailVerifierExportSchema)) q: EmailVerifierExportQuery, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    const file = await this.verifier.exportXlsx(auth, q, meta);
+    res.setHeader('content-type', file.contentType);
+    res.setHeader('content-disposition', `attachment; filename="${file.filename.replace(/[^\w.-]/g, '_')}"`);
+    res.setHeader('x-row-count', String(file.rows));
+    res.setHeader('cache-control', 'no-store');
+    return new StreamableFile(file.data as Buffer);
+  }
 
   /** Whether this server can check mailboxes (outgoing port 25). `fresh=true` tests again now. */
   @Get('server-check')
