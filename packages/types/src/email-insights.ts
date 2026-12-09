@@ -14,7 +14,7 @@ import { z } from 'zod';
  *  - Deleting an email without reading it cannot be seen by any sender, so there is no "deleted" figure.
  */
 
-export const TRACKED_EMAIL_SOURCES = ['DIRECT', 'SEQUENCE', 'AUTOMATION', 'MAIL'] as const;
+export const TRACKED_EMAIL_SOURCES = ['DIRECT', 'SEQUENCE', 'AUTOMATION', 'MAIL', 'CAMPAIGN'] as const;
 export type TrackedEmailSource = (typeof TRACKED_EMAIL_SOURCES)[number];
 export const TRACKED_EMAIL_SOURCE_LABELS: Record<TrackedEmailSource, string> = {
   DIRECT: 'One-off email',
@@ -22,6 +22,7 @@ export const TRACKED_EMAIL_SOURCE_LABELS: Record<TrackedEmailSource, string> = {
   AUTOMATION: 'Automation',
   /** Sent from the Mail inbox, which was removed (ADR 0124); older rows keep it. */
   MAIL: 'Mail',
+  CAMPAIGN: 'Campaign',
 };
 
 export const TRACKED_DELIVERY_STATES = ['PENDING', 'SENT', 'DELIVERED', 'SOFT_BOUNCED', 'HARD_BOUNCED', 'REJECTED', 'FAILED'] as const;

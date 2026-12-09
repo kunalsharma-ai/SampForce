@@ -16,7 +16,7 @@ import { EmailTracker, type TrackRequest } from '../email-insights/email-tracker
 import { buildTrackedBody } from '../email-insights/tracked-body';
 
 /** How Email Insights tracks a send (ADR 0115); `false` for emails that are not to a recipient (test sends). */
-export type TrackOptions = Pick<TrackRequest, 'source' | 'templateId' | 'campaignId' | 'sequence' | 'tracking'> | false;
+export type TrackOptions = Pick<TrackRequest, 'source' | 'templateId' | 'campaignId' | 'campaignName' | 'sequence' | 'tracking'> | false;
 
 export interface EmailQuery {
   contactId?: string;

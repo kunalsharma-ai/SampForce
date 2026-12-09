@@ -107,3 +107,5 @@ export * from './integration-catalogue';
 export * from './mail';
 export * from './email-insights';
 export * from './communication-settings';
+export * from './email-campaign-plan';
+export * from './email-campaigns';

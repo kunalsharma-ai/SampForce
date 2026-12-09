@@ -1,3 +1,4 @@
+import { CampaignSender } from '../email-campaigns/campaign-sender.service';
 import { SampbidxChatService } from '../apps/sampbidx-chat.service';
 import { TaskPlansService } from '../task-plans/task-plans.service';
 import { PipsService } from '../recognition/pips.service';
@@ -98,6 +99,8 @@ export interface WorkerTick {
   recognition: number;
   /** Expiry reminders for My Organization documents (ADR 0100). */
   orgDocuments: number;
+  /** Campaign emails sent in batches (ADR 0132). */
+  campaignEmails: number;
 }
 
 /**
@@ -148,6 +151,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     private readonly orgDocuments: OrgExpiryRemindersService,
     private readonly learningReminders: LearningRemindersService,
     private readonly system: ConsoleSystemService,
+    private readonly campaignSender: CampaignSender,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
@@ -209,6 +213,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const health = (await this.success.sweep()) + (await this.dealHealth.sweep());
     const billing = await this.billing.runDue();
     const sequences = await this.sequences.runDue();
+    const campaignEmails = await this.campaignSender.runDue();
     const badges = await this.gamification.sweep();
     const websiteEnquiries = await this.websiteEnquiries.sweep();
     const prospectImports = await this.prospects.sweep();
@@ -243,7 +248,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       // The Overview's KPI values for today (C5b), once a day.
       await this.overview.snapshot();
     }
-    return { teamApprovals, deletedItemsPurged, events, executions, deliveries, approvalsExpired, syncs, aiRuns, contracts, health, billing, sequences, badges, websiteEnquiries, prospectImports, reminders, cadenceMoves, logos, autofills, emailChecks, discoveryRefills, pushes, erasures, consoleNotifications, clientHealth, sampbidxChat, taskPlans, recognition, orgDocuments, learningReminders };
+    return { teamApprovals, deletedItemsPurged, events, executions, deliveries, approvalsExpired, syncs, aiRuns, contracts, health, billing, sequences, badges, websiteEnquiries, prospectImports, reminders, cadenceMoves, logos, autofills, emailChecks, discoveryRefills, pushes, erasures, consoleNotifications, clientHealth, sampbidxChat, taskPlans, recognition, orgDocuments, learningReminders, campaignEmails };
   }
 
   /** Runs ticks until the queues are idle (tests and the "run now" paths use this). */

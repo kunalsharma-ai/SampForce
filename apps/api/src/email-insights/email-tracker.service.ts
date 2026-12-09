@@ -39,6 +39,8 @@ export interface TrackRequest {
   leadId?: string | null;
   templateId?: string | null;
   campaignId?: string | null;
+  /** An email campaign's name (ADR 0132), shown in reports when there is no marketing campaign to read it from. */
+  campaignName?: string | null;
   sequence?: { id: string; name: string; messageId: string; stepLabel?: string | null } | null;
   /** Sequences decide tracking themselves; everything else follows the workspace settings. */
   tracking?: { opens: boolean; clicks: boolean };
@@ -139,7 +141,7 @@ export class EmailTracker implements OnModuleInit {
       templateName = t?.name ?? null;
       campaignId ??= t?.campaignId ?? null;
     }
-    const campaignName = campaignId ? ((await tx.campaign.findFirst({ where: { id: campaignId, tenantId }, select: { name: true } }))?.name ?? null) : null;
+    const campaignName = req.campaignName ?? (campaignId ? ((await tx.campaign.findFirst({ where: { id: campaignId, tenantId }, select: { name: true } }))?.name ?? null) : null);
 
     const trackOpens = req.tracking ? req.tracking.opens : (settings?.trackOpens ?? true);
     const trackClicks = req.tracking ? req.tracking.clicks : (settings?.trackClicks ?? true);
