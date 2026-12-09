@@ -2686,6 +2686,9 @@ model IntegrationConnection {
   credentialsEncrypted String              @map("credentials_encrypted")
   status               ConnectionStatus    @default(CONNECTED)
   mailCursor           String?             @map("mail_cursor")
+  /// Outlook only: how far the Sent Items folder has been read (epoch ms), apart from the inbox cursor, so emails sent
+  /// by hand from Outlook are matched to their contacts (First Email Pending, campaigns).
+  sentCursor           String?             @map("sent_cursor")
   calendarCursor       String?             @map("calendar_cursor")
   lastSyncAt           DateTime?           @map("last_sync_at")
   nextSyncAt           DateTime            @default(now()) @map("next_sync_at")

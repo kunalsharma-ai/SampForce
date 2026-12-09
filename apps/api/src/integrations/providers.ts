@@ -21,7 +21,12 @@ export interface ProviderEmail {
   sentAt: Date;
   /** True when the mailbox owner sent it. */
   outbound: boolean;
+  /** The X-SampForce-Ref header SampForce puts on what it sends through the provider, when the provider returns it. */
+  sampforceRef?: string | null;
 }
+
+/** Header SampForce adds to every email it sends through a mailbox, so the copy in Sent Items is recognised later. */
+export const SAMPFORCE_REF_HEADER = 'X-SampForce-Ref';
 
 export interface ProviderEvent {
   providerEventId: string;
@@ -81,6 +86,11 @@ export interface ProviderAdapter {
   accountEmail(accessToken: string): Promise<string>;
   /** Messages received or sent after `since`, oldest first, capped per call (later syncs continue from the newest). */
   listMessages(accessToken: string, since: Date, account: string): Promise<ProviderEmail[]>;
+  /**
+   * Messages the owner sent after `since` (oldest first, capped per call), for providers whose listMessages leaves the
+   * sent folder out. Gmail's listMessages already includes sent mail, so it has none.
+   */
+  listSent?(accessToken: string, since: Date, account: string): Promise<ProviderEmail[]>;
   listEvents(accessToken: string, from: Date, to: Date): Promise<ProviderEvent[]>;
   sendMail(accessToken: string, mail: OutgoingEmail): Promise<{ providerMessageId: string | null; threadId: string | null }>;
 }
@@ -332,6 +342,39 @@ export function microsoftAdapter(env: ApiEnv): ProviderAdapter {
   const graph = `${env.MICROSOFT_GRAPH_BASE_URL}/v1.0`;
   const creds = () => ({ client_id: env.MICROSOFT_CLIENT_ID ?? '', client_secret: env.MICROSOFT_CLIENT_SECRET ?? '' });
   const addr = (a: GraphAddress | undefined) => lower(a?.emailAddress?.address);
+  /** One page of a mail folder, oldest first, received (or sent) after `since`. */
+  const graphFolder = async (token: string, folder: 'inbox' | 'sentitems', since: Date, account: string, sent: boolean): Promise<ProviderEmail[]> => {
+    const field = sent ? 'sentDateTime' : 'receivedDateTime';
+    const q = new URLSearchParams({
+      $top: String(MAX_MESSAGES),
+      $orderby: `${field} asc`,
+      $filter: `${field} gt ${since.toISOString()}`,
+      $select: `id,conversationId,subject,bodyPreview,body,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime${sent ? ',internetMessageHeaders' : ''}`,
+    });
+    const r = await http<{
+      value?: {
+        id: string; conversationId?: string; subject?: string; bodyPreview?: string; body?: { content?: string }; from?: GraphAddress; toRecipients?: GraphAddress[]; ccRecipients?: GraphAddress[];
+        receivedDateTime?: string; sentDateTime?: string; internetMessageHeaders?: { name?: string; value?: string }[];
+      }[];
+    }>(`${graph}/me/mailFolders/${folder}/messages?${q}`, { token, headers: { Prefer: 'outlook.body-content-type="text"' } });
+    return (r.value ?? [])
+      .map((m) => ({
+        providerMessageId: m.id,
+        threadId: m.conversationId ?? null,
+        from: addr(m.from) || (sent ? account : ''),
+        to: (m.toRecipients ?? []).map(addr).filter(Boolean),
+        cc: (m.ccRecipients ?? []).map(addr).filter(Boolean),
+        subject: m.subject || '(no subject)',
+        snippet: m.bodyPreview ?? null,
+        bodyText: m.body?.content ?? null,
+        sentAt: new Date((sent ? (m.sentDateTime ?? m.receivedDateTime) : (m.receivedDateTime ?? m.sentDateTime))!),
+        // Sent Items can hold mail sent on behalf of a shared mailbox; it was still sent from this account.
+        outbound: sent || addr(m.from) === account,
+        sampforceRef: m.internetMessageHeaders?.find((h) => (h.name ?? '').toLowerCase() === SAMPFORCE_REF_HEADER.toLowerCase())?.value?.trim() || null,
+      }))
+      .filter((m) => !Number.isNaN(m.sentAt.getTime()))
+      .sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime());
+  };
   return {
     key: 'MICROSOFT',
     name: 'Microsoft 365 (Outlook mail and calendar)',
@@ -363,30 +406,13 @@ export function microsoftAdapter(env: ApiEnv): ProviderAdapter {
       return lower(email);
     },
     async listMessages(token, since, account) {
-      // Inbox only: messages sent from SampForce are recorded when sent, so the Sent folder is not re-imported.
-      const q = new URLSearchParams({
-        $top: String(MAX_MESSAGES),
-        $orderby: 'receivedDateTime asc',
-        $filter: `receivedDateTime gt ${since.toISOString()}`,
-        $select: 'id,conversationId,subject,bodyPreview,body,from,toRecipients,ccRecipients,receivedDateTime',
-      });
-      const r = await http<{
-        value?: { id: string; conversationId?: string; subject?: string; bodyPreview?: string; body?: { content?: string }; from?: GraphAddress; toRecipients?: GraphAddress[]; ccRecipients?: GraphAddress[]; receivedDateTime: string }[];
-      }>(`${graph}/me/mailFolders/inbox/messages?${q}`, { token, headers: { Prefer: 'outlook.body-content-type="text"' } });
-      return (r.value ?? [])
-        .map((m) => ({
-          providerMessageId: m.id,
-          threadId: m.conversationId ?? null,
-          from: addr(m.from),
-          to: (m.toRecipients ?? []).map(addr).filter(Boolean),
-          cc: (m.ccRecipients ?? []).map(addr).filter(Boolean),
-          subject: m.subject || '(no subject)',
-          snippet: m.bodyPreview ?? null,
-          bodyText: m.body?.content ?? null,
-          sentAt: new Date(m.receivedDateTime),
-          outbound: addr(m.from) === account,
-        }))
-        .sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime());
+      // The inbox. Sent Items are read apart by listSent, with their own cursor.
+      return graphFolder(token, 'inbox', since, account, false);
+    },
+    async listSent(token, since, account) {
+      // Emails sent by hand from Outlook are only in Sent Items: without them a contact emailed from Outlook stayed in
+      // First Email Pending (2026-12-09). Drafts are never in this folder.
+      return graphFolder(token, 'sentitems', since, account, true);
     },
     async listEvents(token, from, to) {
       const q = new URLSearchParams({

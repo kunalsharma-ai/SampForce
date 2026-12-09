@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { signUp } from './helpers';
+import { seedOutlookSent, signUp } from './helpers';
 
 /*
  * First Email Pending (ADR 0096) in the browser: every new contact waits on the Follow-ups page until their first
@@ -148,4 +148,32 @@ test('new contacts wait in First email pending until their first email goes out,
   await page.getByRole('radio', { name: 'Everyone' }).click();
   await expect(item('Lena Ortiz')).toContainText('3 days after the first email');
   await expect(item('Omar Haddad')).toContainText('5 days after the first email');
+});
+
+test('an email sent by hand from Outlook takes the contact out of pending and shows Sent via Outlook', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signUp(page, 'Outlook Fieldwork Ltd');
+  await page.evaluate(() => localStorage.setItem('dealflow:preferences', JSON.stringify({ state: { theme: 'light', motion: 'off' }, version: 0 })));
+  const binary = await call(page, 'post', '/companies', { name: 'Binary Insights' });
+  const asha = await call(page, 'post', '/contacts', { firstName: 'Asha', lastName: 'Rao', jobTitle: 'Head of Research', email: 'asha@binary.example', companyId: binary.id });
+  await call(page, 'post', '/contacts', { firstName: 'Ben', lastName: 'Cole', jobTitle: 'Panel Manager', email: 'ben@binary.example', companyId: binary.id });
+
+  await page.goto('/app/follow-ups?view=first-email');
+  const panel = page.locator('[data-first-email]');
+  const tile = (st: string) => panel.locator(`[data-status="${st}"]`);
+  await expect(tile('PENDING')).toContainText('2');
+
+  // The Outlook Sent Items sync found Asha's email: she leaves the pending list at once.
+  await seedOutlookSent(page, { contactId: asha.id, to: 'asha@binary.example', subject: 'Introduction from Outlook Fieldwork' });
+  await page.reload();
+  await expect(tile('PENDING')).toContainText('1');
+  await expect(tile('SENT')).toContainText('1');
+  await expect(panel.locator(`[data-contact="${asha.id}"]`)).toHaveCount(0);
+  await tile('SENT').click();
+  const row = panel.locator(`[data-contact="${asha.id}"]`);
+  await expect(row.locator('[data-sent-via="OUTLOOK"]')).toHaveText('Sent via Outlook');
+  await expect(row).toContainText('Sent via Outlook');
+  await expect(row).not.toContainText('Sent, waiting');
+  await axe(page);
+  await shot(page, '06-sent-via-outlook', panel);
 });

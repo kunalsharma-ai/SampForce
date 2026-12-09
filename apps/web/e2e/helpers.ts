@@ -119,6 +119,15 @@ export async function seedTrackedEmails(page: Page, subject: string, emails: { t
   await fixture({ action: 'trackedEmails', tenantId: me.tenant.id, userId: me.user.id, subject, emails });
 }
 
+/**
+ * An email the signed-in person sent by hand from Outlook, as the Outlook Sent Items sync records it (first email "Sent
+ * via Outlook"). The real Microsoft Graph path is tested in the API suite.
+ */
+export async function seedOutlookSent(page: Page, e: { contactId: string; to: string; subject: string; minutesAgo?: number }) {
+  const me = await (await page.request.get('/api/v1/auth/me')).json();
+  await fixture({ action: 'outlookSent', tenantId: me.tenant.id, userId: me.user.id, minutesAgo: 5, ...e });
+}
+
 /** Inserts a calendar meeting as if it had been synced from Google Calendar. */
 export async function seedMeeting(page: Page, m: { title: string; hoursFromNow: number; contactId: string; attendee: string; joinUrl?: string }) {
   const me = await (await page.request.get('/api/v1/auth/me')).json();

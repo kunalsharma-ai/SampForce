@@ -14,6 +14,9 @@
  *   { "action": "trackedEmails", "tenantId": "...", "userId": "...", "subject": "...", "emails": [{ "to": "...", "opened"?: true, "clicked"?: "https://...", "replied"?: true, "bounce"?: { "code": "5.1.1", "reason": "..." } }] }
  *     one-off emails as Email Insights (ADR 0115) records them once Gmail accepted them, with what happened next. The
  *     real tracking path (pixel, link, reply and bounce from the synced mailbox) is tested in the API suite.
+ *   { "action": "outlookSent", "tenantId": "...", "userId": "...", "contactId": "...", "to": "...", "subject": "...", "minutesAgo": 5 }
+ *     an email the person sent by hand from Outlook, as the Sent Items sync stores it and marks the contact's first
+ *     email "Sent via Outlook". The real Graph path is tested in the API suite (outlook-sent-sync.e2e.test.ts).
  *   { "action": "legacyInvite", "tenantId": "...", "invitedById": "...", "email": "...", "roleKey": "member" }
  *     prints {"token":"..."}: an invitation into the Super Workspace as companies had before ADR 0112 made it one
  *     person's. The app no longer creates these, but existing ones still join; suites that need a second person at
@@ -33,6 +36,7 @@ type Fixture =
   | { action: 'featureOverrides'; tenantId: string; features: Record<string, boolean> }
   | { action: 'backdateWorkSession'; tenantId: string; userId: string; hours: number; breakMinutes: number }
   | { action: 'workspaceRules'; tenantId: string; override: Record<string, unknown> | null }
+  | { action: 'outlookSent'; tenantId: string; userId: string; contactId: string; to: string; subject: string; minutesAgo: number }
   | { action: 'legacyInvite'; tenantId: string; invitedById: string; email: string; roleKey: string }
   | { action: 'trackedEmails'; tenantId: string; userId: string; subject: string; emails: { to: string; opened?: boolean; clicked?: string; replied?: boolean; bounce?: { code: string; reason: string } }[] };
 
@@ -65,6 +69,21 @@ async function main(): Promise<void> {
           tenantId: f.tenantId, connectionId, providerMessageId: randomUUID(), direction: 'INBOUND', fromAddress: f.from, toAddresses: [MAILBOX], ccAddresses: [],
           subject: f.subject, snippet: f.body.slice(0, 80), bodyText: f.body, sentAt: new Date(), contactId: f.contactId ?? null,
         });
+      });
+    } else if (f.action === 'outlookSent') {
+      await withDbContext(prisma, { tenantId: f.tenantId, userId: f.userId }, async (tx) => {
+        const c = await tx.integrationConnection.upsert({
+          where: { tenantId_userId_provider: { tenantId: f.tenantId, userId: f.userId, provider: 'MICROSOFT' } },
+          create: { tenantId: f.tenantId, userId: f.userId, provider: 'MICROSOFT', accountEmail: MAILBOX, scopes: [], credentialsEncrypted: 'v1.x.y.z' },
+          update: {},
+          select: { id: true },
+        });
+        const at = new Date(Date.now() - f.minutesAgo * 60_000);
+        await storeEmail(tx, {
+          tenantId: f.tenantId, connectionId: c.id, providerMessageId: randomUUID(), direction: 'OUTBOUND', fromAddress: MAILBOX, toAddresses: [f.to], ccAddresses: [],
+          subject: f.subject, snippet: null, bodyText: null, sentAt: at, contactId: f.contactId,
+        });
+        await tx.contact.update({ where: { id: f.contactId }, data: { initialEmailAt: at, initialEmailSource: 'OUTLOOK', cadenceMovesAt: new Date(at.getTime() + 7 * 86_400_000) } });
       });
     } else if (f.action === 'meeting') {
       await withDbContext(prisma, { tenantId: f.tenantId, userId: f.userId }, async (tx) => {

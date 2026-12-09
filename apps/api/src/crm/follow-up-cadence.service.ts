@@ -40,7 +40,7 @@ const CADENCE_PHASES = new Set(['NEW', 'FOLLOW_UP']);
 
 const unset = (field: string) => [{ [field]: null }, { [field]: { isSet: false } }];
 const DAY = 86_400_000;
-const STAGE_SOURCE: Record<InitialEmailSource, Exclude<StageChangeSource, 'MANUAL'>> = { SENT: 'EMAIL', MAILBOX: 'EMAIL', LOGGED: 'INTERACTION', MANUAL: 'CADENCE' };
+const STAGE_SOURCE: Record<InitialEmailSource, Exclude<StageChangeSource, 'MANUAL'>> = { SENT: 'EMAIL', MAILBOX: 'EMAIL', OUTLOOK: 'EMAIL', GMAIL: 'EMAIL', CAMPAIGN: 'EMAIL', LOGGED: 'INTERACTION', MANUAL: 'CADENCE' };
 /** What the follow-up asks the owner to do, by how it is made. */
 const NEXT_ACTION: Record<CadenceChannel, (step: number) => string> = {
   EMAIL: (n) => (n === 1 ? 'Send the first follow-up email.' : `Send follow-up email ${n}.`),
@@ -285,7 +285,7 @@ export class FollowUpCadenceService {
   }
 
   /** An email was stored (sent from SampForce or synced from a mailbox) for an employee. */
-  async emailStored(tx: TenantTx, actor: Actor, email: { contactId: string | null; direction: string; sentAt: Date | string }, source: 'SENT' | 'MAILBOX' = 'MAILBOX'): Promise<void> {
+  async emailStored(tx: TenantTx, actor: Actor, email: { contactId: string | null; direction: string; sentAt: Date | string }, source: 'SENT' | 'MAILBOX' | 'OUTLOOK' | 'GMAIL' = 'MAILBOX'): Promise<void> {
     if (!email.contactId) return;
     if (email.direction === 'OUTBOUND') {
       await this.initialEmailSent(tx, actor, email.contactId, new Date(email.sentAt), source);

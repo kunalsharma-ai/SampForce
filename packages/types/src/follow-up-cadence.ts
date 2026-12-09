@@ -149,7 +149,8 @@ export interface ContactCadence {
  * MAILBOX: mailbox sync saw it in the sender's Sent mail. LOGGED: someone logged it as an interaction. MANUAL: someone
  * marked it as sent (an email sent outside SampForce). A send that fails records nothing, so the contact stays pending.
  */
-export const INITIAL_EMAIL_SOURCES = ['SENT', 'MAILBOX', 'LOGGED', 'MANUAL'] as const;
+/** OUTLOOK and GMAIL: found in that mailbox's sent mail by the sync (MAILBOX is the older, provider-less value). */
+export const INITIAL_EMAIL_SOURCES = ['SENT', 'MAILBOX', 'OUTLOOK', 'GMAIL', 'CAMPAIGN', 'LOGGED', 'MANUAL'] as const;
 export type InitialEmailSource = (typeof INITIAL_EMAIL_SOURCES)[number];
 
 // ───────────── First Email Pending (ADR 0096) ─────────────
