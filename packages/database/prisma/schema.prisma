@@ -653,6 +653,10 @@ model Tenant {
   trackedEmails            TrackedEmail[]
   trackedEmailEvents       TrackedEmailEvent[]
   emailTrackingSettings    EmailTrackingSettings?
+  emailCampaigns           EmailCampaign[]
+  emailCampaignRecipients  EmailCampaignRecipient[]
+  emailCampaignEvents      EmailCampaignEvent[]
+  emailCampaignSettings    EmailCampaignSettings?
   companyEnrichments       CompanyEnrichment[]
   leadDrafts               LeadDraft[]
   sampbidxTransfers        SampbidxTransfer[]
@@ -2712,6 +2716,9 @@ model IntegrationConnection {
   credentialsEncrypted String              @map("credentials_encrypted")
   status               ConnectionStatus    @default(CONNECTED)
   mailCursor           String?             @map("mail_cursor")
+  /// Outlook only: how far the Sent Items folder has been read (epoch ms), apart from the inbox cursor, so emails sent
+  /// by hand from Outlook are matched to their contacts (First Email Pending, campaigns).
+  sentCursor           String?             @map("sent_cursor")
   calendarCursor       String?             @map("calendar_cursor")
   lastSyncAt           DateTime?           @map("last_sync_at")
   nextSyncAt           DateTime            @default(now()) @map("next_sync_at")
@@ -7846,4 +7853,143 @@ model WorkPulseNotice {
 
   @@unique([tenantId, userId, day, kind])
   @@map("workpulse_notices")
+}
+
+// ───────────── Email campaigns: batched, paced sending (ADR 0132) ─────────────
+
+/**
+ * One email campaign: who it goes to (EmailCampaignRecipient), what it says, how it is sent (an SMTP account from
+ * Communication Settings, or the owner's Outlook / Gmail connection) and the batch plan. Every email's time is worked
+ * out before launch (planCampaign in @dealflow/types) and sent by the worker from the recipients collection.
+ */
+model EmailCampaign {
+  id              String    @id @default(uuid()) @map("_id")
+  tenantId        String    @map("tenant_id")
+  name            String
+  description     String?
+  objective       String?
+  category        String?
+  /// LOW, NORMAL or HIGH.
+  priority        String    @default("NORMAL")
+  ownerId         String    @map("owner_id")
+  /// DRAFT, SCHEDULED, RUNNING, PAUSED, COMPLETED or CANCELLED (EMAIL_CAMPAIGN_STATUSES).
+  status          String    @default("DRAFT")
+  /// SMTP (a Communication Settings account) or MAILBOX (the owner's connected Outlook or Gmail).
+  method          String    @default("SMTP")
+  emailAccountId  String?   @map("email_account_id")
+  /// The owner's IntegrationConnection when method is MAILBOX.
+  connectionId    String?   @map("connection_id")
+  /// Copied when launched, for display: the address and the provider (microsoft365, gmail…).
+  senderAddress   String?   @map("sender_address")
+  senderProvider  String?   @map("sender_provider")
+  replyTo         String?   @map("reply_to")
+  subject         String
+  body            String
+  templateId      String?   @map("template_id")
+  /// The batch plan (PlanInput without count): mode, sizes, gaps, start, zone, window, days, limits, end date.
+  plan            Json
+  /// Safety: maxRetries, retryDelayMin, bounceThresholdPct, failureThresholdPct, allowRepeat.
+  safety          Json
+  /// Batches paused one by one (numbers).
+  pausedBatches   Int[]     @map("paused_batches")
+  /// The marketing campaign (attribution, Campaign) it counts towards, when chosen.
+  marketingCampaignId String? @map("marketing_campaign_id")
+  launchedAt      DateTime? @map("launched_at")
+  pausedAt        DateTime? @map("paused_at")
+  pauseReason     String?   @map("pause_reason")
+  completedAt     DateTime? @map("completed_at")
+  /// The worker's pacing guard: no two emails of a campaign closer than the email gap, even after a pause or restart.
+  lastSentAt      DateTime? @map("last_sent_at")
+  createdById     String?   @map("created_by_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  tenant     Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  recipients EmailCampaignRecipient[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("email_campaigns")
+}
+
+/** One person of a campaign and the one email to them: the sending job, its batch, its time and its outcome. */
+model EmailCampaignRecipient {
+  id             String    @id @default(uuid()) @map("_id")
+  tenantId       String    @map("tenant_id")
+  campaignId     String    @map("campaign_id")
+  contactId      String    @map("contact_id")
+  companyId      String?   @map("company_id")
+  /// Lower case.
+  email          String
+  name           String
+  companyName    String?   @map("company_name")
+  designation    String?
+  department     String?
+  batchNo        Int       @default(1) @map("batch_no")
+  position       Int       @default(0)
+  /// DRAFT, SCHEDULED, PROCESSING, SENT, RETRY, FAILED, PAUSED, CANCELLED, SKIPPED or REVIEW (EMAIL_CAMPAIGN_EMAIL_STATUSES).
+  status         String    @default("DRAFT")
+  /// Why a person was left out (SKIPPED): no address, invalid, bounced, unsubscribed, already emailed…
+  skipReason     String?   @map("skip_reason")
+  scheduledAt    DateTime? @map("scheduled_at")
+  /// While PROCESSING: when the claim lapses. A lapsed claim goes to REVIEW, never re-sent (no duplicates).
+  leaseUntil     DateTime? @map("lease_until")
+  attempts       Int       @default(0)
+  lastError      String?   @map("last_error")
+  /// SMTP or OUTLOOK / GMAIL: how it actually went.
+  sentVia        String?   @map("sent_via")
+  sentAt         DateTime? @map("sent_at")
+  /// The Message-ID SampForce gave the email (SMTP) or the mailbox's message id.
+  messageId      String?   @map("message_id")
+  smtpResponse   String?   @map("smtp_response")
+  trackedEmailId String?   @map("tracked_email_id")
+  repliedAt      DateTime? @map("replied_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  campaign EmailCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([campaignId, contactId])
+  @@index([status, scheduledAt])
+  @@index([tenantId, campaignId, batchNo, position])
+  @@index([tenantId, contactId])
+  @@index([tenantId, status, scheduledAt])
+  @@index([trackedEmailId])
+  @@index([campaignId])
+  @@map("email_campaign_recipients")
+}
+
+/** The permanent history of a campaign and of each email in it (never overwritten). */
+model EmailCampaignEvent {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @map("tenant_id")
+  campaignId  String   @map("campaign_id")
+  recipientId String?  @map("recipient_id")
+  /// EMAIL_CAMPAIGN_EVENT_TYPES.
+  type        String
+  at          DateTime @default(now())
+  actorId     String?  @map("actor_id")
+  batchNo     Int?     @map("batch_no")
+  detail      String?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenantId, campaignId, at])
+  @@index([recipientId, at])
+  @@map("email_campaign_events")
+}
+
+/** The organisation's campaign defaults and limits (Campaign Settings). No document means the defaults. */
+model EmailCampaignSettings {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @unique @map("tenant_id")
+  /// EmailCampaignDefaults (see @dealflow/types).
+  defaults  Json
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("email_campaign_settings")
 }

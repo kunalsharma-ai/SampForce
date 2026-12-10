@@ -10,6 +10,7 @@ import { cn, Skeleton } from '@dealflow/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
+  RefreshCw,
   CalendarDays,
   Clock3,
   Hourglass,
@@ -29,7 +30,8 @@ import * as React from 'react';
 import { ComposeDialog } from '@/app/app/communication/mailbox';
 import { InfoTip } from '@/components/info-tip';
 import { formatDate, useMembers } from '@/lib/crm';
-import { useFirstEmails, useMarkInitialEmail } from '@/lib/follow-up-cadence';
+import { useIntegrations } from '@/lib/automation';
+import { useCheckOutlook, useFirstEmails, useMarkInitialEmail } from '@/lib/follow-up-cadence';
 import { relativeTime } from '@/lib/format';
 import { type MessageKey, useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
@@ -77,6 +79,9 @@ const PERIODS: { value: FirstEmailPeriod; label: MessageKey }[] = [
 const SOURCE: Record<InitialEmailSource, MessageKey> = {
   SENT: 'Sent from SampForce',
   MAILBOX: 'Seen in the mailbox',
+  OUTLOOK: 'Sent via Outlook',
+  GMAIL: 'Sent via Gmail',
+  CAMPAIGN: 'Sent in a campaign',
   LOGGED: 'Logged by hand',
   MANUAL: 'Marked as sent',
 };
@@ -172,6 +177,7 @@ export function FirstEmailPending({ scope }: { scope: Scope }) {
                 {t('{n} new today', { n: counts.createdToday })}
               </span>
             )}
+            <CheckOutlook />
           </div>
         </div>
         <div
@@ -397,7 +403,8 @@ function FirstEmailItem({
   const [compose, setCompose] = React.useState(false);
   const [confirmMark, setConfirmMark] = React.useState(false);
   const mark = useMarkInitialEmail(r.contactId, r.company?.id);
-  const meta = STATUS[r.status];
+  const viaMailbox = r.status === 'SENT' && (r.sentSource === 'OUTLOOK' || r.sentSource === 'GMAIL' || r.sentSource === 'SENT' || r.sentSource === 'CAMPAIGN');
+  const meta = viaMailbox ? { label: SOURCE[r.sentSource!], icon: MailCheck, tone: 'green' } : STATUS[r.status];
   const Icon = meta.icon;
   const today = new Date().toDateString() === new Date(r.createdAt).toDateString();
   return (
@@ -452,7 +459,11 @@ function FirstEmailItem({
         </div>
 
         <div className="min-w-0 space-y-1.5">
-          <span className="fe-chip inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold">
+          <span
+            className="fe-chip inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
+            data-sent-via={viaMailbox ? r.sentSource : undefined}
+            title={viaMailbox && r.sentSource === 'OUTLOOK' ? t('Found in your Outlook Sent Items and matched to this contact by email address.') : undefined}
+          >
             <Icon aria-hidden className="size-3.5 shrink-0" />
             <span className="truncate">{t(meta.label)}</span>
           </span>
@@ -582,5 +593,53 @@ function FirstEmailItem({
         />
       )}
     </li>
+  );
+}
+
+/**
+ * "Check Outlook now": reads the person's Outlook Sent Items at once, so contacts emailed by hand from Outlook leave the
+ * pending list. Shown only when this person's Microsoft 365 mailbox is connected; otherwise a link to connect it.
+ */
+function CheckOutlook() {
+  const t = useT();
+  const integrations = useIntegrations();
+  const check = useCheckOutlook();
+  const ms = integrations.data?.find((p) => p.provider === 'MICROSOFT');
+  if (!ms?.configured) return null;
+  if (!ms.connection || ms.connection.status === 'DISCONNECTED') {
+    return (
+      <Link
+        href="/app/integrations?tab=mailbox"
+        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-semibold text-primary hover:bg-primary/10"
+        data-connect-outlook
+      >
+        <MailCheck aria-hidden className="size-3.5" />
+        {t('Connect Outlook to detect emails you send from it')}
+      </Link>
+    );
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() => check.mutate()}
+        disabled={check.isPending}
+        className="fe-outlook inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-white disabled:opacity-60"
+        data-check-outlook
+      >
+        <RefreshCw aria-hidden className={cn('size-3.5', check.isPending && 'animate-spin')} />
+        {t(check.isPending ? 'Checking Outlook…' : 'Check Outlook now')}
+      </button>
+      {check.isSuccess && (
+        <span className="text-xs text-muted-foreground" role="status">
+          {t('Outlook checked: {n} new emails matched', { n: check.data.emails })}
+        </span>
+      )}
+      {check.error && (
+        <span className="text-xs text-critical" role="alert">
+          {check.error.message}
+        </span>
+      )}
+    </span>
   );
 }

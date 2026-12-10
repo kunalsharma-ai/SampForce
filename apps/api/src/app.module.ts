@@ -46,6 +46,7 @@ import { CompanyDiscoveryModule } from './company-discovery/company-discovery.mo
 import { MasterDataModule } from './master-data/master-data.module';
 import { MarketSphereModule } from './market-sphere/market-sphere.module';
 import { EmailInsightsModule } from './email-insights/email-insights.module';
+import { EmailCampaignsModule } from './email-campaigns/email-campaigns.module';
 import { GamificationModule } from './gamification/gamification.module';
 import { ProspectsModule } from './prospects/prospects.module';
 import { IntelligenceModule } from './intelligence/intelligence.module';
@@ -138,6 +139,7 @@ import { ActivityLogInterceptor } from './audit/activity-log.interceptor';
     MasterDataModule,
     MarketSphereModule,
     EmailInsightsModule,
+    EmailCampaignsModule,
     GamificationModule,
     WebsiteEnquiriesModule,
     ProspectsModule,

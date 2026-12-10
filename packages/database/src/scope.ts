@@ -112,6 +112,10 @@ const WORKER_ALL = new Set([
   'CompanyEnrichment',
   // Email Verifier checks (ADR 0110): the worker claims queued addresses across workspaces.
   'EmailCheck',
+  // Email campaigns (ADR 0132): the worker sends due campaign emails and finishes campaigns across workspaces.
+  'EmailCampaign',
+  'EmailCampaignRecipient',
+  'EmailCampaignEvent',
   'ApprovalRequest',
   'DomainEvent',
   'GamificationSettings',

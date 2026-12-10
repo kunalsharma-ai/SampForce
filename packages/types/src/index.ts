@@ -115,3 +115,5 @@ export * from './master-data';
 export * from './master-data-seed';
 export * from './market-sphere';
 export * from './postal-codes';
+export * from './email-campaign-plan';
+export * from './email-campaigns';

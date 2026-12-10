@@ -13,6 +13,8 @@ export interface FixtureState {
   gmailMessages: GmailFixtureMessage[];
   googleEvents: unknown[];
   graphMessages: unknown[];
+  /** Outlook's Sent Items. A send through Graph adds its copy here, with the headers SampForce set, as Outlook does. */
+  graphSent: GraphSentMessage[];
   graphEvents: unknown[];
   sent: { provider: 'google' | 'microsoft'; body: string }[];
 }
@@ -26,6 +28,20 @@ export interface GmailFixtureMessage {
   internalDate: number;
   labels?: string[];
   threadId?: string;
+}
+
+export interface GraphSentMessage {
+  id: string;
+  conversationId?: string;
+  subject: string;
+  bodyPreview?: string;
+  body?: { content?: string };
+  from?: { emailAddress: { address: string } };
+  toRecipients: { emailAddress: { address: string } }[];
+  ccRecipients?: { emailAddress: { address: string } }[];
+  sentDateTime: string;
+  receivedDateTime?: string;
+  internetMessageHeaders?: { name: string; value: string }[];
 }
 
 export interface ProviderFixture {
@@ -42,7 +58,7 @@ const read = (req: IncomingMessage) =>
   });
 
 export async function startProviderFixture(): Promise<ProviderFixture> {
-  const state: FixtureState = { revoked: false, requests: [], gmailMessages: [], googleEvents: [], graphMessages: [], graphEvents: [], sent: [] };
+  const state: FixtureState = { revoked: false, requests: [], gmailMessages: [], googleEvents: [], graphMessages: [], graphSent: [], graphEvents: [], sent: [] };
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://fixture');
     const body = await read(req);
@@ -111,10 +127,30 @@ export async function startProviderFixture(): Promise<ProviderFixture> {
     if (p === '/v1.0/me') return authed() && json(200, { mail: null, userPrincipalName: 'rep@seller.test' });
     if (p === '/v1.0/organization') return authed() && json(200, { value: [{ displayName: 'Frequent Research' }] });
     if (p === '/v1.0/me/mailFolders/inbox/messages') return authed() && json(200, { value: state.graphMessages });
+    if (p === '/v1.0/me/mailFolders/sentitems/messages') {
+      if (!authed()) return;
+      // Honours `sentDateTime gt <iso>` and the page size, like Graph, so the Sent Items cursor is exercised.
+      const since = (url.searchParams.get('$filter') ?? '').match(/sentDateTime gt (\S+)/)?.[1];
+      const top = Number(url.searchParams.get('$top') ?? 10);
+      const rows = state.graphSent
+        .filter((m) => !since || new Date(m.sentDateTime).getTime() > new Date(since).getTime())
+        .sort((a, b) => new Date(a.sentDateTime).getTime() - new Date(b.sentDateTime).getTime())
+        .slice(0, top);
+      return json(200, { value: rows });
+    }
     if (p === '/v1.0/me/calendarView') return authed() && json(200, { value: state.graphEvents });
     if (p === '/v1.0/me/sendMail' && req.method === 'POST') {
       if (!authed()) return;
       state.sent.push({ provider: 'microsoft', body });
+      const msg = (JSON.parse(body) as { message: { subject: string; toRecipients: { emailAddress: { address: string } }[]; internetMessageHeaders?: { name: string; value: string }[] } }).message;
+      state.graphSent.push({
+        id: `graph-sent-${state.graphSent.length + 1}`,
+        subject: msg.subject,
+        from: { emailAddress: { address: 'rep@seller.test' } },
+        toRecipients: msg.toRecipients,
+        sentDateTime: new Date().toISOString(),
+        internetMessageHeaders: msg.internetMessageHeaders ?? [],
+      });
       return json(202, null);
     }
     json(404, { error: { message: `fixture has no route for ${req.method} ${p}` } });
