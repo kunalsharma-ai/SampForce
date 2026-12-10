@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import type { TenantTx } from '@dealflow/database';
 import {
   type CenterNotification,
+  completeSoundChoices,
   DEFAULT_NOTIFICATION_PREFERENCES,
   MOBILE_PUSH_TYPE_OF,
   mobileRouteFor,
@@ -154,11 +155,20 @@ export class NotificationsService {
       popups: row.popups ?? d.popups,
       popupSeconds: row.popupSeconds ?? d.popupSeconds,
       mutedPopups: (row.mutedPopups ?? []).filter((k) => known.has(k)) as NotificationPreferences['mutedPopups'],
+      // Rows saved before sound effects existed have neither field: every event gets its default sound.
+      soundChoices: completeSoundChoices(row.soundChoices),
+      ownActionSounds: row.ownActionSounds ?? d.ownActionSounds,
     };
   }
 
   /** Saves the person's choices. Fields left out (an older app that does not know pop-ups) keep what is stored. */
   async savePreferences(auth: AuthContext, prefs: NotificationPreferencesInput): Promise<NotificationPreferences> {
+    // Sound choices merge into what is stored, so a screen that sends one event's choice keeps the others.
+    let soundChoices: Prisma.InputJsonValue | undefined;
+    if (prefs.soundChoices) {
+      const stored = await this.prisma.notificationPreference.findUnique({ where: { userId: auth.userId }, select: { soundChoices: true } });
+      soundChoices = { ...completeSoundChoices(stored?.soundChoices), ...prefs.soundChoices } as Prisma.InputJsonValue;
+    }
     const data = {
       sound: prefs.sound,
       volume: prefs.volume,
@@ -167,6 +177,8 @@ export class NotificationsService {
       ...(prefs.popups === undefined ? {} : { popups: prefs.popups }),
       ...(prefs.popupSeconds === undefined ? {} : { popupSeconds: prefs.popupSeconds }),
       ...(prefs.mutedPopups === undefined ? {} : { mutedPopups: [...new Set(prefs.mutedPopups)] }),
+      ...(soundChoices === undefined ? {} : { soundChoices }),
+      ...(prefs.ownActionSounds === undefined ? {} : { ownActionSounds: prefs.ownActionSounds }),
     };
     await this.prisma.notificationPreference.upsert({ where: { userId: auth.userId }, create: { userId: auth.userId, ...data }, update: data });
     return this.preferences(auth);

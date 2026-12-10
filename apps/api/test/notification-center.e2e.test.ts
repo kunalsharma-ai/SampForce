@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { DEFAULT_SOUND_CHOICES } from '@dealflow/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api, ownerClient, registerUser, startApp, type TestUser, workspacePerson } from './helpers';
 
@@ -120,9 +121,9 @@ describe('notification center', () => {
   });
 
   it('keeps each person’s sound preferences, with safe defaults', async () => {
-    expect((await api(manager).get('/notifications/preferences').expect(200)).body).toEqual({ sound: true, volume: 40, mutedSound: [], desktop: false, popups: true, popupSeconds: 6, mutedPopups: [] });
+    expect((await api(manager).get('/notifications/preferences').expect(200)).body).toEqual({ sound: true, volume: 40, mutedSound: [], desktop: false, popups: true, popupSeconds: 6, mutedPopups: [], soundChoices: DEFAULT_SOUND_CHOICES, ownActionSounds: true });
     const saved = (await api(manager).put('/notifications/preferences', { sound: true, volume: 25, mutedSound: ['deal_won', 'other', 'deal_won'], desktop: true }).expect(200)).body;
-    expect(saved).toEqual({ sound: true, volume: 25, mutedSound: ['deal_won', 'other'], desktop: true, popups: true, popupSeconds: 6, mutedPopups: [] });
+    expect(saved).toEqual({ sound: true, volume: 25, mutedSound: ['deal_won', 'other'], desktop: true, popups: true, popupSeconds: 6, mutedPopups: [], soundChoices: DEFAULT_SOUND_CHOICES, ownActionSounds: true });
     // Personal: the executive keeps the defaults.
     expect((await api(executive).get('/notifications/preferences').expect(200)).body.volume).toBe(40);
     await api(manager).put('/notifications/preferences', { sound: true, volume: 250, mutedSound: [], desktop: false }).expect(400);

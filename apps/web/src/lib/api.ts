@@ -1,6 +1,7 @@
 import { type ApiErrorBody, type DuplicateMatch, APPROVAL_REQUIRED, PASSWORD_CONFIRMATION_HEADER, PASSWORD_CONFIRMATION_REQUIRED } from '@dealflow/types';
 import { approvalAsker, approvalAskOf } from './approval-asker';
 import { passwordConfirmationAsker } from './password-confirmation';
+import { soundForOwnRequest } from './sound-effects';
 import { useRegional } from '@/stores/regional';
 
 /**
@@ -57,7 +58,10 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   if (res.status === 401 && retry && !NO_REFRESH.test(path)) {
     if (await refreshSession()) return api<T>(path, init, false);
   }
-  if (res.status === 204) return undefined as T;
+  if (res.status === 204) {
+    soundForOwnRequest(init.method ?? 'GET', path, json);
+    return undefined as T;
+  }
 
   const body = (await res.json().catch(() => null)) as unknown;
   if (!res.ok) {
@@ -87,6 +91,8 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   // A change went through: tell the celebration host, which asks the API whether it earned an achievement (ADR 0090).
   const method = (init.method ?? 'GET').toUpperCase();
   if (method !== 'GET' && typeof window !== 'undefined' && !QUIET_CHANGES.test(path)) window.dispatchEvent(new Event(CHANGE_EVENT));
+  // The person's own finished actions (a task completed, a work status submitted...) make their sound (ADR 0143).
+  if (method !== 'GET') soundForOwnRequest(method, path, json);
   return body as T;
 }
 

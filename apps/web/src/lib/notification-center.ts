@@ -12,13 +12,15 @@ import {
   type NotificationSectionKey,
   type NotificationSummary,
   notificationTone,
+  type SoundEvent,
+  soundEventOf,
 } from '@dealflow/types';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { api } from './api';
-import { playChime } from './notification-sound';
+import { playSoundEvents, setSoundPreferences } from './sound-effects';
 import { BURST, type OnScreenCard, onScreenKindOf, onScreenTestsOptedOut, useOnScreen } from './on-screen';
 
 /*
@@ -150,6 +152,15 @@ export function cardsFor(fresh: CenterNotification[], prefs: NotificationPrefere
   return [{ id: `burst:${rest.map((c) => c.id).join(',').slice(0, 200)}`, kind: 'summary', title: '', count: rest.length, href: '/app/notifications' }, ...cards.slice(-(BURST - 1))];
 }
 
+/**
+ * The kind of event a notification sounds like (ADR 0143). An urgent or action-required notice that no rule knows
+ * sounds like a warning rather than the quiet "everything else" sound.
+ */
+export function notificationSoundEvent(n: Pick<CenterNotification, 'type' | 'priority' | 'actionRequired'>): SoundEvent {
+  const event = soundEventOf(n.type);
+  return event === 'general' && notificationTone(n) !== 'normal' ? 'warning' : event;
+}
+
 /** Shows cards in this tab, when the tab is the one on screen (a hidden tab shows nothing, and never later). */
 function showCards(cards: OnScreenCard[]) {
   if (!cards.length || document.visibilityState !== 'visible' || onScreenTestsOptedOut()) return;
@@ -168,6 +179,8 @@ export function useNotificationLive(enabled: boolean) {
   const prefs = useNotificationPreferences(enabled).data;
   const prefsRef = useRef<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   prefsRef.current = prefs ?? DEFAULT_NOTIFICATION_PREFERENCES;
+  // Every sound in the workspace (chat, own actions) plays by these preferences.
+  setSoundPreferences(prefs);
   const routerRef = useRef(router);
   routerRef.current = router;
 
@@ -203,7 +216,8 @@ export function useNotificationLive(enabled: boolean) {
         channel?.postMessage({ kind: 'cards', cards } satisfies Message);
       }
       const ringing = fresh.filter((n) => notificationChimes(p, n.type, notificationCategoryOf));
-      if (ringing.length) playChime(ringing.some((n) => notificationTone(n) !== 'normal') ? 'bright' : 'soft', p.volume);
+      // One sound for the batch: the most important kind of event among them (ADR 0143).
+      if (ringing.length) playSoundEvents(ringing.map(notificationSoundEvent), 'notification');
       if (p.desktop && typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState === 'hidden') {
         for (const n of fresh.slice(-3)) {
           try {

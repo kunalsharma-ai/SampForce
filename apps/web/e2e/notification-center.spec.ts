@@ -28,8 +28,9 @@ async function post(req: APIRequestContext, path: string, data: object) {
 }
 
 /**
- * A stand-in for the browser's audio, so the test can count chimes: every chime starts oscillators, and the stand-in
- * counts them in `window.__chimes`. Real browsers block audio until a click; the stand-in is always allowed.
+ * A stand-in for the browser's audio, so the test can count sounds: every sound effect (ADR 0143) starts a buffer
+ * source, and the stand-in counts them in `window.__chimes`. Real browsers block audio until a click; the stand-in is
+ * always allowed.
  */
 const FAKE_AUDIO = () => {
   (window as unknown as { __chimes: number }).__chimes = 0;
@@ -54,9 +55,17 @@ const FAKE_AUDIO = () => {
     createGain() {
       return Object.assign(new Node(), { gain: new Param() });
     }
-    createOscillator() {
-      (window as unknown as { __chimes: number }).__chimes += 1;
-      return Object.assign(new Node(), { type: 'sine', frequency: new Param(), start() {}, stop() {} });
+    decodeAudioData() {
+      return Promise.resolve({ duration: 0.5 });
+    }
+    createBufferSource() {
+      return Object.assign(new Node(), {
+        buffer: null,
+        start() {
+          (window as unknown as { __chimes: number }).__chimes += 1;
+        },
+        stop() {},
+      });
     }
   }
   (window as unknown as { AudioContext: unknown }).AudioContext = FakeContext;

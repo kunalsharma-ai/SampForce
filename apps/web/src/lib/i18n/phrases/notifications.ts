@@ -63,12 +63,6 @@ export const notifications = {
     'إعداداتك الخاصة. ترافقك في كل مساحة عمل ومتصفح وهاتف تسجّل الدخول إليه.',
   ],
   'Play a sound when a notification arrives': ['Reproducir un sonido al llegar una notificación', 'Jouer un son à l’arrivée d’une notification', 'Ton abspielen, wenn eine Benachrichtigung eintrifft', 'تشغيل صوت عند وصول إشعار'],
-  'A short, soft chime, once per notification. Urgent and action-required ones sound a little brighter. Never when you first open SampForce.': [
-    'Un tono breve y suave, una vez por notificación. Las urgentes y las que requieren acción suenan algo más brillantes. Nunca al abrir SampForce.',
-    'Un carillon court et doux, une fois par notification. Les urgentes et celles qui demandent une action sonnent un peu plus clair. Jamais à l’ouverture de SampForce.',
-    'Ein kurzer, sanfter Klang, einmal pro Benachrichtigung. Dringende und solche, die Handeln erfordern, klingen etwas heller. Nie beim Öffnen von SampForce.',
-    'نغمة قصيرة وهادئة، مرة واحدة لكل إشعار. الإشعارات العاجلة وتلك التي تتطلب إجراءً أعلى قليلًا. لا تُشغَّل أبدًا عند فتح SampForce.',
-  ],
   Volume: ['Volumen', 'Volume', 'Lautstärke', 'مستوى الصوت'],
   'Play a test sound': ['Reproducir un sonido de prueba', 'Jouer un son d’essai', 'Testton abspielen', 'تشغيل صوت تجريبي'],
   'Play the sound for': ['Reproducir el sonido para', 'Jouer le son pour', 'Ton abspielen für', 'تشغيل الصوت لـ'],
