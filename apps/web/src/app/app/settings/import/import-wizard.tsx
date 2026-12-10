@@ -9,13 +9,17 @@ import {
   IMPORT_FIELD_ALIASES,
   type ImportEntity,
   type ImportFileResult,
+  type ImportMasterCheck,
+  type ImportMasterChoice,
   type ImportResult,
+  MASTER_KIND_ONE,
+  MATCH_HOW_LABELS,
   type ImportTarget,
   parseCsv,
   suggestMapping,
 } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, FileUp, Sparkles, Wand2 } from 'lucide-react';
+import { CheckCircle2, FileUp, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -29,7 +33,7 @@ import { useCan } from '@/lib/session';
 const MAX_BYTES = 2_000_000;
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const LABELS: Record<string, MessageKey> = {
-  fullName: 'Full name', companyName: 'Company', jobTitle: 'Job title', industry: 'Industry', email: 'Email', phone: 'Phone', country: 'Country',
+  fullName: 'Full name', companyName: 'Company', jobTitle: 'Designation', industry: 'Industry', email: 'Email', phone: 'Phone', country: 'Country',
   city: 'City', state: 'State', timezone: 'Time zone', website: 'Website', source: 'Source', campaignSource: 'Campaign', estimatedValue: 'Estimated value', currency: 'Currency',
   status: 'Status', tags: 'Tags', firstName: 'First name', lastName: 'Last name', name: 'Name', domain: 'Domain', linkedinUrl: 'LinkedIn URL', department: 'Department',
   address: 'Address', postalCode: 'Postal code', primaryEmail: 'Company email', primaryPhone: 'Company phone', companySize: 'Company size', companyType: 'Company type',
@@ -61,6 +65,8 @@ export function ImportWizard() {
   const [duplicateStrategy, setDuplicateStrategy] = useState<'skip' | 'create'>('skip');
   const [checked, setChecked] = useState<ImportResult | null>(null);
   const [done, setDone] = useState<ImportResult | null>(null);
+  // What to do with each industry, department or designation Master Data does not have (ADR 0151).
+  const [choices, setChoices] = useState<Record<string, ImportMasterChoice>>({});
   const canAddFields = useCan('crm:configure');
 
   const fields = useQuery({ queryKey: ['import-fields'], queryFn: () => api<Record<ImportEntity, string[]>>('/imports/fields'), staleTime: Infinity });
@@ -142,7 +148,8 @@ export function ImportWizard() {
   }, [fieldsReady, csv, entity]);
 
   const run = useMutation({
-    mutationFn: (dryRun: boolean) => api<ImportResult>('/imports', { method: 'POST', json: { entity, csv, mapping, duplicateStrategy, dryRun } }),
+    mutationFn: (dryRun: boolean) =>
+      api<ImportResult>('/imports', { method: 'POST', json: { entity, csv, mapping, duplicateStrategy, dryRun, masterChoices: Object.values(choices), ...(fileName ? { fileName: fileName.slice(0, 200) } : {}) } }),
     onSuccess: (r) => {
       if (r.dryRun) setChecked(r);
       else {
@@ -331,6 +338,7 @@ export function ImportWizard() {
         </Card>
       )}
 
+      {checked && !done && !!checked.masterChecks?.length && <MasterCheckCard checks={checked.masterChecks} choices={choices} onChoose={(c) => setChoices((prev) => ({ ...prev, [`${c.kind}|${c.value}`]: c }))} />}
       {(checked || done) && <ResultCard result={(done ?? checked)!} entity={entity} />}
     </div>
   );
@@ -398,11 +406,103 @@ function ResultCard({ result, entity }: { result: ImportResult; entity: ImportEn
             </table>
           </div>
         )}
+        {!result.dryRun && !!result.masterHeld && (
+          <p className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning/5 p-3">
+            <ShieldCheck aria-hidden className="size-4 text-warning" />
+            {t('{count} new industries, departments or designations are waiting for approval. The records get them once an administrator decides.', { count: result.masterHeld })}
+            <Link className="font-medium text-primary underline-offset-4 hover:underline" href="/app/master-data/manage?section=approvals">
+              {t('Review them')}
+            </Link>
+          </p>
+        )}
+        {!result.dryRun && !!result.masterAdded && <p>{t('{count} new values added to Master Data.', { count: result.masterAdded })}</p>}
         {!result.dryRun && (
           <Button asChild variant="outline" size="sm">
             <Link href={`/app/${combined ? 'companies' : entity}`}>{t(VIEW[entity])}</Link>
           </Button>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * "Check against Master Data" (ADR 0151): every industry, department and designation of the file that the lists do
+ * not have, with the closest listed values. Each one can use a listed value, be added now (administrators), or wait
+ * for approval; nothing new joins Master Data unasked.
+ */
+function MasterCheckCard({ checks, choices, onChoose }: { checks: ImportMasterCheck[]; choices: Record<string, ImportMasterChoice>; onChoose: (c: ImportMasterChoice) => void }) {
+  const t = useT();
+  const canAdd = useCan('crm:configure');
+  const current = (c: ImportMasterCheck): string => {
+    const ch = choices[`${c.kind}|${c.value}`];
+    const action = ch?.action ?? c.choice;
+    const target = ch?.target ?? c.target;
+    return action === 'map' && target ? `map:${target}` : action;
+  };
+  const set = (c: ImportMasterCheck, v: string) => onChoose(v.startsWith('map:') ? { kind: c.kind, value: c.value, action: 'map', target: v.slice(4) } : { kind: c.kind, value: c.value, action: v as 'add' | 'hold' });
+  const useBest = () => {
+    for (const c of checks) {
+      const best = c.resolution.suggestions[0] ?? c.resolution.parts[0];
+      if (best) onChoose({ kind: c.kind, value: c.value, action: 'map', target: best.name });
+    }
+  };
+  return (
+    <Card className="border-warning/50" data-testid="master-check">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
+        <div className="space-y-1">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="size-4 text-warning" aria-hidden /> {t('Check against Master Data')}
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">{t('These values are not in Master Data. Use a listed value, or keep them for approval: rows import now and get the value once an administrator decides.')}</p>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={useBest} disabled={!checks.some((c) => c.resolution.suggestions.length || c.resolution.parts.length)}>
+          <Wand2 aria-hidden /> {t('Use the closest listed values')}
+        </Button>
+      </CardHeader>
+      <CardContent>
+        <div className="max-h-[28rem] overflow-auto rounded-md border border-border">
+          <table className="w-full text-sm">
+            <caption className="sr-only">{t('Check against Master Data')}</caption>
+            <thead className="sticky top-0 bg-muted text-xs uppercase tracking-wide text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-3 py-2 text-start font-medium">{t('In the file')}</th>
+                <th scope="col" className="px-3 py-2 text-start font-medium">{t('List')}</th>
+                <th scope="col" className="px-3 py-2 text-end font-medium">{t('Rows')}</th>
+                <th scope="col" className="px-3 py-2 text-start font-medium">{t('What to do')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {checks.map((c) => {
+                const options = [...c.resolution.suggestions, ...c.resolution.parts.filter((p) => !c.resolution.suggestions.some((s) => s.id === p.id))];
+                return (
+                  <tr key={`${c.kind}|${c.value}`}>
+                    <td className="px-3 py-2">
+                      <span className="font-medium">{c.value}</span>
+                      {c.resolution.long && <Badge tone="warning" className="ms-2">{t('Very long')}</Badge>}
+                      {c.resolution.parts.length > 1 && <Badge tone="warning" className="ms-2">{t('Several in one')}</Badge>}
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge tone="accent">{t.maybe(MASTER_KIND_ONE[c.kind])}</Badge>
+                    </td>
+                    <td className="px-3 py-2 text-end tabular-nums">{c.rows}</td>
+                    <td className="px-3 py-2">
+                      <Select aria-label={t('What to do with {value}', { value: c.value })} value={current(c)} onChange={(e) => set(c, e.target.value)} className="min-w-64">
+                        <option value="hold">{t('Keep for approval')}</option>
+                        {options.map((o) => (
+                          <option key={o.id} value={`map:${o.name}`}>
+                            {t('Use “{name}”', { name: o.name })} · {t.maybe(MATCH_HOW_LABELS[o.how])} {Math.round(o.score * 100)}%
+                          </option>
+                        ))}
+                        {canAdd && <option value="add">{t('Approve and add to the list')}</option>}
+                      </Select>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </CardContent>
     </Card>
   );

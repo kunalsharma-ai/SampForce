@@ -255,7 +255,12 @@ export class MasterDataService {
       if (q.countryCode) where.countryCode = q.countryCode.toUpperCase();
       if (q.regionCode) where.scope = masterScope(q.kind, q.countryCode, q.regionCode);
       if (q.parentId) where.parentIds = { has: q.parentId };
-      if (q.q) where.key = { contains: masterKey(q.q) };
+      if (q.q) {
+        // Short forms find the long name ("ceo" → Chief Executive Officer), and other names find their value.
+        const long = canonicalWords(q.q);
+        const keys = [...new Set([masterKey(q.q), ...(long.expanded ? [long.words.join(' ')] : [])])].filter(Boolean);
+        where.OR = [...keys.map((k) => ({ key: { contains: k } })), { aliases: { has: q.q.trim() } }];
+      }
       const rows = await tx.masterValue.findMany({ where, orderBy: [{ position: 'asc' }, { name: 'asc' }] });
       const counted = q.withUsage === 'true' || q.withUnlisted === 'true' ? await this.recordValues(tx, q.kind) : null;
       const usage = counted?.counts ?? null;

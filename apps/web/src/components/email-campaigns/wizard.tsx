@@ -1,13 +1,15 @@
 'use client';
 
 import { Button, Card, CardContent, cn, Input } from '@dealflow/ui';
-import type { EmailCampaignAudienceQuery, EmailCampaignDefaults, EmailCampaignDetail, EmailCampaignInput, EmailCampaignPlanInput, EmailCampaignSender, Page, Plan } from '@dealflow/types';
-import { useQuery } from '@tanstack/react-query';
+import type { MasterListResponse, EmailCampaignAudienceQuery, EmailCampaignDefaults, EmailCampaignDetail, EmailCampaignInput, EmailCampaignPlanInput, EmailCampaignSender, Page, Plan } from '@dealflow/types';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, Clock, Layers, Mail, Rocket, Save, Search, Send, Users, X, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { MultiCombobox } from '@/components/forms/combobox';
+import { useMasterValues } from '@/lib/master-data';
 import { useCampaignActions, useCampaignAudience, useCampaignSenders, useCampaignSettings, usePlanPreview } from '@/lib/email-campaigns';
 import { useT } from '@/lib/i18n';
 import { useDuration, useSkipLabel, useWhen } from './parts';
@@ -34,7 +36,7 @@ interface Draft {
   companyIds: { id: string; name: string }[];
   /** People handed over from another screen (MarketSphere), with its label. */
   handoff: { label: string; contactIds: string[] } | null;
-  filters: Pick<EmailCampaignAudienceQuery, 'departments' | 'designations' | 'countries'>;
+  filters: Pick<EmailCampaignAudienceQuery, 'industries' | 'departments' | 'designations' | 'countries'>;
   removed: Set<string>;
   allowRepeat: boolean;
   senderId: string;
@@ -127,7 +129,9 @@ function WizardForm({ defaults }: { defaults: EmailCampaignDefaults }) {
   }, [senders.data, d.senderId]);
 
   const audienceQuery: EmailCampaignAudienceQuery = { companyIds: d.companyIds.map((c) => c.id), ...(d.handoff ? { contactIds: d.handoff.contactIds } : {}), ...d.filters, allowRepeat: d.allowRepeat, ...(saved ? { campaignId: saved.id } : {}) };
-  const audience = useCampaignAudience(audienceQuery, d.companyIds.length > 0 || !!d.handoff);
+  // Industry → Department → Designation from Master Data can target people on their own, without companies (ADR 0151).
+  const byRole = !!(d.filters.industries?.length || d.filters.departments?.length || d.filters.designations?.length);
+  const audience = useCampaignAudience(audienceQuery, d.companyIds.length > 0 || !!d.handoff || byRole);
   const chosen = (audience.data?.rows ?? []).filter((r) => !d.removed.has(r.contactId));
   const eligible = chosen.filter((r) => !r.skipReason);
   const sender = senders.data?.find((s) => s.id === d.senderId) ?? null;
@@ -390,8 +394,7 @@ function AudienceStep({ d, set, audience, loading }: { d: Draft; set: (p: Partia
               ))}
             </div>
           )}
-          {facet('departments', t('Department'))}
-          {facet('designations', t('Designation'))}
+          <RoleTargeting d={d} set={set} />
           {facet('countries', t('Location'))}
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1" checked={d.allowRepeat} onChange={(e) => set({ allowRepeat: e.target.checked })} />
@@ -796,5 +799,56 @@ function ReviewStep({
       </div>
       <PlanPreview plan={plan} count={count} />
     </div>
+  );
+}
+
+/**
+ * Target by Master Data (ADR 0151): industries, then the departments of those industries, then the designations of
+ * those departments. Each level narrows the next; other names of a designation (CEO, Sr. Manager) count as it.
+ */
+function RoleTargeting({ d, set }: { d: Draft; set: (p: Partial<Draft>) => void }) {
+  const t = useT();
+  const industries = useMasterValues('INDUSTRY');
+  const departments = useMasterValues('DEPARTMENT');
+  const chosenIndustries = d.filters.industries ?? [];
+  const chosenDepartments = d.filters.departments ?? [];
+  const industryIds = new Set((industries.data?.rows ?? []).filter((r) => chosenIndustries.includes(r.name)).map((r) => r.id));
+  const deptRows = (departments.data?.rows ?? []).filter((r) => !industryIds.size || r.parentIds.some((p) => industryIds.has(p)));
+  const deptIds = (departments.data?.rows ?? []).filter((r) => chosenDepartments.includes(r.name)).map((r) => r.id);
+  const designationLists = useQueries({
+    queries: deptIds.slice(0, 10).map((id) => ({
+      queryKey: ['master-data', 'DESIGNATION', `kind=DESIGNATION&active=true&parentId=${id}`],
+      queryFn: () => api<MasterListResponse>(`/master-data/values?kind=DESIGNATION&active=true&parentId=${id}`),
+      staleTime: 60_000,
+    })),
+  });
+  const designationOptions = useMemo(() => {
+    const seen = new Map<string, { value: string; label: string; keywords?: string }>();
+    for (const q of designationLists) for (const r of q.data?.rows ?? []) if (!seen.has(r.name)) seen.set(r.name, { value: r.name, label: r.name, keywords: (r.aliases ?? []).join(' ') });
+    return [...seen.values()];
+  }, [designationLists]);
+  const setLevel = (key: 'industries' | 'departments' | 'designations', values: string[]) => {
+    const next = { ...d.filters, [key]: values.length ? values : undefined };
+    // A narrower level only keeps choices that still belong to the chosen wider one.
+    if (key === 'industries') next.departments = undefined;
+    if (key !== 'designations') next.designations = undefined;
+    set({ filters: next });
+  };
+  return (
+    <fieldset className="space-y-2 rounded-lg border border-border p-3" data-testid="role-targeting">
+      <legend className="px-1 text-xs font-medium text-muted-foreground">{t('Industry → Department → Designation')}</legend>
+      <MultiCombobox aria-label={t('Industries')} options={(industries.data?.rows ?? []).map((r) => ({ value: r.name, label: r.name }))} value={chosenIndustries} onChange={(v) => setLevel('industries', v)} itemLabel={t('industry')} placeholder={t('Search industries')} maxShown={60} />
+      <MultiCombobox aria-label={t('Departments')} options={deptRows.map((r) => ({ value: r.name, label: r.name }))} value={chosenDepartments} onChange={(v) => setLevel('departments', v)} itemLabel={t('department')} placeholder={t('Search departments')} maxShown={60} />
+      <MultiCombobox
+        aria-label={t('Designations')}
+        options={designationOptions}
+        value={d.filters.designations ?? []}
+        onChange={(v) => setLevel('designations', v)}
+        itemLabel={t('designation')}
+        placeholder={chosenDepartments.length ? t('Search designations') : t('Choose a department first')}
+        maxShown={80}
+      />
+      <p className="text-xs text-muted-foreground">{t('People at companies of these industries, in these departments, with these designations. Other names of a designation count as it.')}</p>
+    </fieldset>
   );
 }

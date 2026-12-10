@@ -1,4 +1,23 @@
-import type { MasterImportInput, MasterImportResult, MasterKind, MasterListResponse, MasterValueInput, MasterValueRow, MasterValueUpdate } from '@dealflow/types';
+import type {
+  GeoCityRow,
+  GeoCountryRow,
+  GeoPage,
+  GeoStateRow,
+  GuardedKind,
+  MasterDecideResult,
+  MasterDecision,
+  MasterDuplicatePair,
+  MasterImportInput,
+  MasterImportResult,
+  MasterKind,
+  MasterListResponse,
+  MasterPendingList,
+  MasterPendingRow,
+  MasterResolution,
+  MasterValueInput,
+  MasterValueRow,
+  MasterValueUpdate,
+} from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, downloadFile } from './api';
 
@@ -57,7 +76,8 @@ export function useMasterMutations() {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: KEY });
   return {
-    add: useMutation({ mutationFn: (input: MasterValueInput) => api<MasterValueRow>('/master-data/values', { method: 'POST', json: input }), onSuccess: refresh }),
+    /** A new industry, department or designation from someone who is not an administrator comes back as { pending } (ADR 0151). */
+    add: useMutation({ mutationFn: (input: MasterValueInput) => api<MasterValueRow | { pending: MasterPendingRow }>('/master-data/values', { method: 'POST', json: input }), onSuccess: refresh }),
     update: useMutation({
       mutationFn: ({ id, input }: { id: string; input: MasterValueUpdate }) => api<MasterValueRow & { recordsUpdated: number }>(`/master-data/values/${id}`, { method: 'PUT', json: input }),
       onSuccess: refresh,
@@ -74,3 +94,53 @@ export function useMasterMutations() {
 }
 
 export const downloadMasterList = (kind: MasterKind, format: 'csv' | 'xlsx') => downloadFile(`/master-data/export?kind=${kind}&format=${format}`, `master-data.${format}`);
+
+/** True when an add went to the approval queue instead of the list (ADR 0151). */
+export const isPendingAdd = (r: MasterValueRow | { pending: MasterPendingRow }): r is { pending: MasterPendingRow } => 'pending' in r;
+
+// ───────────── Approvals, duplicates and geography (ADR 0151) ─────────────
+
+export type PendingFilter = 'open' | 'LATER' | 'APPROVED' | 'MAPPED' | 'REJECTED' | 'all';
+
+export function useMasterPending(status: PendingFilter, kind?: GuardedKind, enabled = true) {
+  const q = new URLSearchParams({ status, ...(kind ? { kind } : {}) }).toString();
+  return useQuery({ enabled, queryKey: [...KEY, 'pending', q], queryFn: () => api<MasterPendingList>(`/master-data/pending?${q}`) });
+}
+
+/** Values waiting for an administrator, for the badge on the Approvals section. */
+export function useMasterPendingCount(enabled = true) {
+  return useQuery({ enabled, queryKey: [...KEY, 'pending-count'], queryFn: () => api<{ pending: number }>('/master-data/pending/count'), staleTime: 30_000 });
+}
+
+export function useMasterDuplicates(kind: GuardedKind, enabled = true) {
+  return useQuery({ enabled, queryKey: [...KEY, 'duplicates', kind], queryFn: () => api<MasterDuplicatePair[]>(`/master-data/duplicates?kind=${kind}`) });
+}
+
+export function useApprovalMutations() {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: KEY });
+  return {
+    decide: useMutation({ mutationFn: (decisions: MasterDecision[]) => api<MasterDecideResult>('/master-data/pending/decide', { method: 'POST', json: { decisions } }), onSuccess: refresh }),
+    scan: useMutation({ mutationFn: () => api<MasterPendingList>('/master-data/pending/scan?status=open', { method: 'POST' }), onSuccess: refresh }),
+    merge: useMutation({ mutationFn: ({ id, targetId }: { id: string; targetId: string }) => api<{ recordsUpdated: number }>(`/master-data/values/${id}/merge`, { method: 'POST', json: { targetId } }), onSuccess: refresh }),
+  };
+}
+
+export const resolveMasterValues = (kind: GuardedKind, values: string[]) => api<MasterResolution[]>('/master-data/resolve', { method: 'POST', json: { kind, values } });
+
+export interface GeoQuery {
+  q?: string;
+  country?: string;
+  state?: string;
+  offset?: number;
+  limit?: number;
+}
+
+function useGeo<T>(what: 'countries' | 'states' | 'cities', o: GeoQuery, enabled = true) {
+  const q = new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
+  return useQuery({ enabled, queryKey: [...KEY, 'geo', what, q], queryFn: () => api<GeoPage<T>>(`/master-data/geo/${what}?${q}`), placeholderData: (prev) => prev });
+}
+
+export const useGeoCountries = (o: GeoQuery) => useGeo<GeoCountryRow>('countries', o);
+export const useGeoStates = (o: GeoQuery, enabled = true) => useGeo<GeoStateRow>('states', o, enabled);
+export const useGeoCities = (o: GeoQuery, enabled = true) => useGeo<GeoCityRow>('cities', o, enabled);

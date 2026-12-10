@@ -58,7 +58,7 @@ export const FIELDS: Record<CrmEntity, FieldSpec[]> = {
     { name: 'email', label: 'Email', type: 'email' },
     { name: 'phone', label: 'Phone', type: 'tel' },
     { name: 'companyName', label: 'Company', type: 'text' },
-    { name: 'jobTitle', label: 'Job title', type: 'text' },
+    { name: 'jobTitle', label: 'Designation', type: 'text' },
     {
       name: 'status',
       label: 'Status',
@@ -82,7 +82,7 @@ export const FIELDS: Record<CrmEntity, FieldSpec[]> = {
     { name: 'email', label: 'Email', type: 'email' },
     { name: 'phone', label: 'Phone', type: 'tel' },
     { name: 'department', label: 'Department', type: 'department' },
-    { name: 'jobTitle', label: 'Job title', type: 'designation' },
+    { name: 'jobTitle', label: 'Designation', type: 'designation' },
     { name: 'companyId', label: 'Company', type: 'company' },
     country,
     { name: 'timezone', label: 'Time zone', type: 'timezone' },

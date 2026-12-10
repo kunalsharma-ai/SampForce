@@ -922,8 +922,8 @@ function ReviewStep({
                 <FieldRow label={t('Email')} v={contactValue(pc, 'email')} required done={!!contactValue(pc, 'email')}>
                   {!pc.email.value ? <Input aria-label={t('Email of {name}', { name: String(pc.name.value ?? '') })} type="email" className="h-8" value={contactValue(pc, 'email') ?? ''} onChange={(e) => setFixContact(pc.id, { email: e.target.value })} /> : undefined}
                 </FieldRow>
-                <FieldRow label={t('Job title')} v={contactValue(pc, 'jobTitle')}>
-                  {!pc.jobTitle.value ? <Input aria-label={t('Job title of {name}', { name: String(pc.name.value ?? '') })} className="h-8" value={contactValue(pc, 'jobTitle') ?? ''} onChange={(e) => setFixContact(pc.id, { jobTitle: e.target.value })} /> : undefined}
+                <FieldRow label={t('Designation')} v={contactValue(pc, 'jobTitle')}>
+                  {!pc.jobTitle.value ? <Input aria-label={t('Designation of {name}', { name: String(pc.name.value ?? '') })} className="h-8" value={contactValue(pc, 'jobTitle') ?? ''} onChange={(e) => setFixContact(pc.id, { jobTitle: e.target.value })} /> : undefined}
                 </FieldRow>
                 <FieldRow label={t('Phone')} v={contactValue(pc, 'phone')}>
                   {!pc.phone.value ? <Input aria-label={t('Phone of {name}', { name: String(pc.name.value ?? '') })} className="h-8" value={contactValue(pc, 'phone') ?? ''} onChange={(e) => setFixContact(pc.id, { phone: e.target.value })} /> : undefined}

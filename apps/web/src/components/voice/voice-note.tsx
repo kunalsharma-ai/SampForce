@@ -529,7 +529,7 @@ function ActionFields({ id, action, onChange }: { id: string; action: VoiceActio
         <div className="grid gap-2 sm:grid-cols-2">
           {text('firstName', 'First name')}
           {text('lastName', 'Last name')}
-          {text('jobTitle', 'Job title')}
+          {text('jobTitle', 'Designation')}
           {text('email', 'Email', { type: 'email' })}
           {text('phone', 'Phone')}
         </div>

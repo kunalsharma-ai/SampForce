@@ -3,7 +3,7 @@
 import type { MasterKind } from '@dealflow/types';
 import * as React from 'react';
 import { Combobox, type ComboOption, MultiCombobox } from '@/components/forms/combobox';
-import { useMasterMutations, useMasterValues } from '@/lib/master-data';
+import { isPendingAdd, useMasterMutations, useMasterValues } from '@/lib/master-data';
 import { useT } from '@/lib/i18n';
 
 /**
@@ -20,6 +20,22 @@ interface AriaProps {
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * A new industry, department or designation from someone who is not an administrator goes for approval (ADR 0151):
+ * the record keeps what was typed, and this line says so.
+ */
+function usePendingNote() {
+  const t = useT();
+  const [name, setName] = React.useState<string | null>(null);
+  const note = name ? (
+    <span role="status" className="mt-1 block text-xs text-muted-foreground">
+      {t('“{name}” is sent to an administrator for approval. It stays on this record meanwhile.', { name })}
+    </span>
+  ) : null;
+  const onAdded = (r: Parameters<typeof isPendingAdd>[0]) => setName(isPendingAdd(r) ? r.pending.name : null);
+  return { note, onAdded };
+}
 
 function useMasterOptions(kind: MasterKind) {
   const list = useMasterValues(kind);
@@ -53,18 +69,22 @@ export function MasterSelect({
   const t = useT();
   const { options, canAdd } = useMasterOptions(kind);
   const m = useMasterMutations();
+  const pending = usePendingNote();
   return (
-    <Combobox
-      {...aria}
-      disabled={disabled}
-      options={options}
-      value={value}
-      onChange={onChange}
-      freeText
-      placeholder={placeholder ?? t('Search or choose')}
-      onCreate={canAdd ? (name) => m.add.mutate({ kind, name }, { onSettled: () => onChange(name) }) : undefined}
-      createLabel={t('Add “{value}” to the list')}
-    />
+    <>
+      <Combobox
+        {...aria}
+        disabled={disabled}
+        options={options}
+        value={value}
+        onChange={onChange}
+        freeText
+        placeholder={placeholder ?? t('Search or choose')}
+        onCreate={canAdd ? (name) => m.add.mutate({ kind, name }, { onSuccess: pending.onAdded, onSettled: () => onChange(name) }) : undefined}
+        createLabel={t('Add “{value}” to the list')}
+      />
+      {pending.note}
+    </>
   );
 }
 
@@ -88,25 +108,29 @@ export function MasterMultiPicker({
   const t = useT();
   const { options, canAdd } = useMasterOptions(kind);
   const m = useMasterMutations();
+  const pending = usePendingNote();
   const change = (next: string[]) => {
-    // A typed value the list does not have goes into the list, spelled as typed.
-    for (const v of next) if (!value.some((x) => same(x, v)) && !options.some((o) => same(o.value, v))) m.add.mutate({ kind, name: v });
+    // A typed value the list does not have goes into the list (or for approval), spelled as typed.
+    for (const v of next) if (!value.some((x) => same(x, v)) && !options.some((o) => same(o.value, v))) m.add.mutate({ kind, name: v }, { onSuccess: pending.onAdded });
     // A typed value that only differs in case from a listed one takes the list's spelling.
     onChange(next.map((v) => options.find((o) => same(o.value, v))?.value ?? v));
   };
   return (
-    <MultiCombobox
-      {...aria}
-      options={options}
-      value={value}
-      onChange={change}
-      creatable={canAdd}
-      itemLabel={itemLabel}
-      maxLength={120}
-      max={max}
-      maxShown={80}
-      placeholder={placeholder ?? t('Search or choose')}
-    />
+    <>
+      <MultiCombobox
+        {...aria}
+        options={options}
+        value={value}
+        onChange={change}
+        creatable={canAdd}
+        itemLabel={itemLabel}
+        maxLength={120}
+        max={max}
+        maxShown={80}
+        placeholder={placeholder ?? t('Search or choose')}
+      />
+      {pending.note}
+    </>
   );
 }
 
@@ -156,6 +180,7 @@ export function DesignationSelect({
   const t = useT();
   const dd = useDepartmentDesignation(department);
   const m = useMasterMutations();
+  const pending = usePendingNote();
   const options = React.useMemo<ComboOption[]>(() => dd.rows.map((r) => ({ value: r.name, label: r.name })), [dd.rows]);
   const pick = (name: string) => onChange(options.find((o) => same(o.value, name))?.value ?? name);
   // With no department yet, a designation the list knows brings its department (also once a search answers).
@@ -165,16 +190,19 @@ export function DesignationSelect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parent]);
   return (
-    <Combobox
-      {...aria}
-      options={options}
-      value={value}
-      onChange={pick}
-      onTextChange={dd.setText}
-      freeText
-      placeholder={dd.dept ? t('Search or choose') : t('Type to search designations')}
-      onCreate={dd.canAdd && dd.dept ? (name) => m.add.mutate({ kind: 'DESIGNATION', name, parentIds: [dd.dept!.id] }, { onSettled: () => onChange(name) }) : undefined}
-      createLabel={t('Add “{value}” to the list')}
-    />
+    <>
+      <Combobox
+        {...aria}
+        options={options}
+        value={value}
+        onChange={pick}
+        onTextChange={dd.setText}
+        freeText
+        placeholder={dd.dept ? t('Search or choose') : t('Type to search designations')}
+        onCreate={dd.canAdd && dd.dept ? (name) => m.add.mutate({ kind: 'DESIGNATION', name, parentIds: [dd.dept!.id] }, { onSuccess: pending.onAdded, onSettled: () => onChange(name) }) : undefined}
+        createLabel={t('Add “{value}” to the list')}
+      />
+      {pending.note}
+    </>
   );
 }
