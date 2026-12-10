@@ -151,13 +151,16 @@ describe('meetings', () => {
       .expect(201)).body as MeetingDetail;
     await app.get(SampConnectCalendar).send(owner.tenantId, made.id);
     const evt = sc.events.get(made.id)!;
-    expect(evt.body).toMatchObject({ title: 'Requirement gathering (Binary Research)', status: 'confirmed', source: { app: 'sampforce', type: 'meeting', id: made.id } });
+    // The handover guide's shape: organizer / team / client roles, CRM link, MTG reference, company, kind, room media.
+    expect(evt.body).toMatchObject({ title: 'Requirement gathering', status: 'confirmed', mtgRef: made.referenceNo, company: { name: 'Binary Research', domain: 'binary.example' }, media: 'video', link: expect.stringContaining(`/app/meetings/${made.id}`) });
+    expect((evt.body.attendees as { email: string; role: string }[]).find((a) => a.role === 'organizer')?.email).toBe(owner.email.toLowerCase());
+    expect((evt.body.attendees as { email: string; role: string }[]).find((a) => a.email === 'priya@binary.example')?.role).toBe('client');
     expect((evt.body.attendees as { email: string; role: string }[]).map((a) => a.email)).toContain('priya@binary.example');
     expect(JSON.stringify(evt.body)).not.toContain('Secret pricing floor');
     const after = (await api(owner).get(`/meeting-center/${made.id}`).expect(200)).body as MeetingDetail;
     expect(after.sync.state).toBe('SYNCED');
     // The SampConnect room link comes back as the meeting link.
-    expect(after.meetingLink).toBe('https://connect.example.com/room/abc');
+    expect(after.meetingLink).toBe(`https://connect.example.com/join/${evt.id}`);
     // Cancelling removes it there.
     await api(owner).post(`/meeting-center/${made.id}/status`, { status: 'CANCELLED', reason: 'Postponed' }).expect(200);
     await app.get(SampConnectCalendar).send(owner.tenantId, made.id);

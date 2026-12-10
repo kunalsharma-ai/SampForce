@@ -8514,6 +8514,12 @@ model ClientMeeting {
   /// SAMPCONNECT or EXTERNAL, and for EXTERNAL the platform's name (Zoom, Teams, Phone, In person...).
   platform        String?
   platformName    String?   @map("platform_name")
+  /// SampConnect room: "audio" for audio only; null = video (the default).
+  media           String?
+  /// SampForce's own invitation to client attendees (handover guide 6.1, ADR 0148): what the last one said (a hash of
+  /// title, times, join link and recipients; "cancelled" after a cancellation) and its .ics SEQUENCE.
+  inviteHash      String?   @map("invite_hash")
+  inviteSequence  Int       @default(0) @map("invite_sequence")
   /// Contact ids of the participants that are CRM employees, for company and person timelines.
   contactIds      String[]  @map("contact_ids")
   /// The meeting this one follows up (ADR 0146), booked from it.
@@ -8624,6 +8630,36 @@ model CalendarSyncLog {
   @@index([tenantId, meetingId, createdAt])
   @@index([tenantId, deliveryId])
   @@map("calendar_sync_logs")
+}
+
+/// Blocked time sent to SampConnect (SampConnect handover guide, 2026-12-10; ADR 0148): one row per block SampForce
+/// holds there, keyed by the id used in PUT /v1/calendar/blocks/{blockId}: blk_<ClientCalendarBlock id> for marked
+/// busy time, day_<YYYY-MM-DD> for a blocked date of the booking settings. The row stays after a DELETE is queued, so
+/// the removal is retried like any change.
+model CalendarBlockPush {
+  id         String    @id @default(uuid()) @map("_id")
+  tenantId   String    @map("tenant_id")
+  blockId    String    @map("block_id")
+  /// PUT (SampConnect should hold it) or DELETE (SampConnect should drop it).
+  action     String
+  /// The PUT body: { start, end, title, allDay, person }.
+  payload    Json      @default("{}")
+  /// What was last asked for, so an unchanged block is not sent again.
+  hash       String
+  /// PENDING, SYNCED or FAILED
+  state      String    @default("PENDING")
+  attempts   Int       @default(0)
+  error      String?
+  /// SampConnect's own id for the block.
+  externalId String?   @map("external_id")
+  endAt      DateTime  @map("end_at")
+  syncedAt   DateTime? @map("synced_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@unique([tenantId, blockId])
+  @@index([state, updatedAt])
+  @@map("calendar_block_pushes")
 }
 
 /// A busy time on the company booking calendar (ADR 0134): marked by the team (MANUAL) or read from the connected

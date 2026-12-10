@@ -80,6 +80,27 @@ export class ClientNotifier {
     }
   }
 
+  /**
+   * A calendar invitation (or its cancellation) to people outside SampForce: no app link, the .ics carries the meeting.
+   * Returns the addresses the mail server took; an address it refused is left out, so nothing is counted as sent
+   * that was not (SampConnect handover guide 6.1, ADR 0148).
+   */
+  async invite(tenantId: string, to: string[], mail: { subject: string; text: string; ics: string; cancel: boolean }): Promise<{ sent: string[]; error: string | null }> {
+    if (!to.length) return { sent: [], error: null };
+    if (!(await this.mailer.configuredFor(tenantId))) return { sent: [], error: 'SampForce email is not set up, so no invitation could be sent.' };
+    const sent: string[] = [];
+    let error: string | null = null;
+    for (const address of to) {
+      try {
+        await this.mailer.send({ to: address, subject: mail.subject, text: mail.text, attachments: [{ filename: mail.cancel ? 'cancel.ics' : 'invite.ics', content: mail.ics, contentType: `text/calendar; method=${mail.cancel ? 'CANCEL' : 'REQUEST'}` }] }, tenantId);
+        sent.push(address);
+      } catch (err) {
+        error = (err as Error).message?.slice(0, 200) || 'The mail server refused the invitation.';
+      }
+    }
+    return { sent, error };
+  }
+
   /** Sends after the transaction, never failing the request: email is a convenience next to the bell. */
   async email(tenantId: string, to: string[], n: ClientNotice): Promise<void> {
     if (!to.length) return;

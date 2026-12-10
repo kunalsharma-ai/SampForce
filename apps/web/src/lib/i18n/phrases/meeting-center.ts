@@ -2,7 +2,10 @@ import type { PhraseTable } from './types';
 
 /** Meetings (ADR 0146): the meeting calendar, Add Meeting, the meeting page and a company's meetings. */
 export const meetingCenter = {
-  'A meeting can last at most 24 hours': ['Una reunión puede durar como máximo 24 horas', 'Une réunion peut durer au maximum 24 heures', 'Ein Meeting darf höchstens 24 Stunden dauern', 'يمكن أن يستمر الاجتماع 24 ساعة كحد أقصى'],
+  'Audio only': ['Solo audio', 'Audio uniquement', 'Nur Audio', 'صوت فقط'],
+  'SampConnect room': ['Sala de SampConnect', 'Salle SampConnect', 'SampConnect-Raum', 'غرفة SampConnect'],
+  'Video call': ['Videollamada', 'Appel vidéo', 'Videoanruf', 'مكالمة فيديو'],
+  'A meeting can last at most 12 hours': ['Una reunión puede durar como máximo 12 horas', 'Une réunion peut durer au maximum 12 heures', 'Ein Meeting darf höchstens 12 Stunden dauern', 'يمكن أن يستمر الاجتماع 12 ساعة كحد أقصى'],
   'Add a meeting': ['Añadir una reunión', 'Ajouter une réunion', 'Meeting hinzufügen', 'إضافة اجتماع'],
   'Add a meeting on this day': ['Añadir una reunión este día', 'Ajouter une réunion ce jour-là', 'An diesem Tag ein Meeting hinzufügen', 'إضافة اجتماع في هذا اليوم'],
   'Add a meeting on {day}': ['Añadir una reunión el {day}', 'Ajouter une réunion le {day}', 'Meeting am {day} hinzufügen', 'إضافة اجتماع في {day}'],

@@ -413,7 +413,14 @@ export class ClientEngageService {
     });
   }
 
-  addBlock(auth: AuthContext, input: z.output<typeof clientCalendarBlockSchema>): Promise<ClientCalendarBlockRow> {
+  async addBlock(auth: AuthContext, input: z.output<typeof clientCalendarBlockSchema>): Promise<ClientCalendarBlockRow> {
+    // Blocked time shows in SampConnect too (handover guide 5.3), sent after the transaction.
+    const row = await this.addBlockRow(auth, input);
+    this.calendar.blocksSoon(auth.tenantId);
+    return row;
+  }
+
+  private addBlockRow(auth: AuthContext, input: z.output<typeof clientCalendarBlockSchema>): Promise<ClientCalendarBlockRow> {
     return this.prisma.run(auth, async (tx) => {
       const access = await clientWsAccessOf(tx, auth);
       // Everyone may mark their own busy time; managers may mark anyone's, or the company's.
@@ -431,7 +438,12 @@ export class ClientEngageService {
     });
   }
 
-  removeBlock(auth: AuthContext, id: string): Promise<void> {
+  async removeBlock(auth: AuthContext, id: string): Promise<void> {
+    await this.removeBlockRow(auth, id);
+    this.calendar.blocksSoon(auth.tenantId);
+  }
+
+  private removeBlockRow(auth: AuthContext, id: string): Promise<void> {
     return this.prisma.run(auth, async (tx) => {
       const access = await clientWsAccessOf(tx, auth);
       const row = await tx.clientCalendarBlock.findFirst({ where: { tenantId: auth.tenantId, id } });
@@ -448,6 +460,7 @@ export class ClientEngageService {
     const status = await this.calendar.status(auth.tenantId);
     if (!status.connected) throw new ConflictException({ code: 'NOT_CONNECTED', message: 'Connect SampConnect calendar under API & Integrations first.' });
     await this.calendar.refresh(auth.tenantId, { force: true });
+    await this.calendar.syncBlocksNow(auth.tenantId);
     const waiting = await this.prisma.run(auth, (tx) => tx.clientMeeting.findMany({ where: { tenantId: auth.tenantId, syncState: { in: ['PENDING', 'FAILED'] } }, select: { id: true }, take: 100 }));
     let sent = 0;
     for (const m of waiting) if (await this.calendar.send(auth.tenantId, m.id)) sent++;
@@ -461,7 +474,14 @@ export class ClientEngageService {
     return this.prisma.run(auth, (tx) => settingsOf(tx, auth.tenantId));
   }
 
-  saveSettings(auth: AuthContext, input: z.output<typeof clientWorkspaceSettingsSchema>, meta: RequestMeta): Promise<ClientWorkspaceSettings> {
+  async saveSettings(auth: AuthContext, input: z.output<typeof clientWorkspaceSettingsSchema>, meta: RequestMeta): Promise<ClientWorkspaceSettings> {
+    const saved = await this.saveSettingsRow(auth, input, meta);
+    // Blocked dates are company-wide blocks in SampConnect (handover guide 5.3).
+    if (input.availability) this.calendar.blocksSoon(auth.tenantId);
+    return saved;
+  }
+
+  private saveSettingsRow(auth: AuthContext, input: z.output<typeof clientWorkspaceSettingsSchema>, meta: RequestMeta): Promise<ClientWorkspaceSettings> {
     return this.prisma.run(auth, async (tx) => {
       assertManage(await clientWsAccessOf(tx, auth));
       const current = await settingsOf(tx, auth.tenantId);

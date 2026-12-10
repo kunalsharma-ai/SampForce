@@ -11,6 +11,7 @@ import {
   type MeetingDetail,
   type MeetingHost,
   type MeetingKind,
+  type MeetingMedia,
   type MeetingParticipantRole,
 } from '@dealflow/types';
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
@@ -104,6 +105,7 @@ export function MeetingFormDialog({
   const [notes, setNotes] = React.useState(existing?.internalNotes ?? '');
   const [host, setHost] = React.useState<MeetingHost>(base?.platform ?? 'SAMPCONNECT');
   const [platformName, setPlatformName] = React.useState(base?.platformName ?? '');
+  const [media, setMedia] = React.useState<MeetingMedia>(base?.media ?? 'video');
   const [link, setLink] = React.useState(existing?.meetingLink ?? '');
   const [reason, setReason] = React.useState('');
   const [errors, setErrors] = React.useState<Record<string, string>>({});
@@ -148,6 +150,7 @@ export function MeetingFormDialog({
       internalNotes: notes.trim() || null,
       platform: host,
       platformName: host === 'EXTERNAL' ? platformName.trim() || null : null,
+      media,
       meetingLink: host === 'EXTERNAL' ? link.trim() || null : (existing?.meetingLink ?? null),
       ownerId: ownerId || null,
       teamUserIds: team,
@@ -328,6 +331,16 @@ export function MeetingFormDialog({
               <HostCard active={host === 'SAMPCONNECT'} onClick={() => setHost('SAMPCONNECT')} title={t('Schedule through SampConnect')} body={overview.data?.sampconnect.connected ? t('The meeting goes to your SampConnect calendar and its meeting link comes back here.') : t('SampConnect is not connected yet. The meeting is saved here and sent to SampConnect once it is connected under Integrations.')} warn={!overview.data?.sampconnect.connected} />
               <HostCard active={host === 'EXTERNAL'} onClick={() => setHost('EXTERNAL')} title={t('Meeting scheduled elsewhere')} body={t('Zoom, Teams, a phone call or in person: add its link yourself.')} />
             </div>
+            {host === 'SAMPCONNECT' && (
+              <div role="radiogroup" aria-label={t('SampConnect room')} className="flex flex-wrap items-center gap-2" data-meeting-media>
+                <span className="text-xs text-muted-foreground">{t('SampConnect room')}</span>
+                {(['video', 'audio'] as const).map((v) => (
+                  <button key={v} type="button" role="radio" aria-checked={media === v} onClick={() => setMedia(v)} className={cn('rounded-full px-3 py-1 text-xs ring-1 transition', media === v ? 'bg-primary text-primary-foreground ring-primary' : 'ring-border hover:bg-muted')}>
+                    {v === 'video' ? t('Video call') : t('Audio only')}
+                  </button>
+                ))}
+              </div>
+            )}
             {host === 'EXTERNAL' && (
               <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
                 <Field id="mf-platform" label={t('Platform')}>

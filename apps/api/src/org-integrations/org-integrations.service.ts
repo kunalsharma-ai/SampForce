@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { CommStore } from '../communication-settings/comm-store';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { type OrgIntegration, Prisma, type TenantTx } from '@dealflow/database';
@@ -63,7 +64,9 @@ export function splitValues(entry: IntegrationEntry, values: Record<string, stri
     const typed = typeof given === 'string' ? given.trim() : '';
     const before = f.kind === 'secret' ? saved?.secrets[f.key] : saved?.config[f.key];
     // A secret left empty keeps the saved one; other fields keep theirs only when not sent.
-    const v = f.kind === 'secret' ? typed || before || '' : given === undefined ? before ?? f.defaultValue ?? '' : typed || f.defaultValue || '';
+    // A signing secret SampForce makes itself (field `generated`) when none is typed or saved (ADR 0148).
+    const made = f.kind === 'secret' && f.generated && !typed && !before ? `whsec_${randomBytes(24).toString('base64url')}` : '';
+    const v = f.kind === 'secret' ? typed || before || made : given === undefined ? before ?? f.defaultValue ?? '' : typed || f.defaultValue || '';
     if (!v) {
       if (f.required && requireAll) throw bad(`Enter ${f.label}.`);
       continue;
@@ -292,8 +295,11 @@ export class OrgIntegrationsService {
       const events = await tx.orgIntegrationEvent.findMany({ where: { tenantId: auth.tenantId, integrationId: id }, orderBy: { createdAt: 'desc' }, take: 100 });
       const actors = await tx.user.findMany({ where: { id: { in: [...new Set(events.map((e) => e.actorUserId).filter((x): x is string => !!x))] } }, select: { id: true, name: true } });
       const usage = await tx.orgIntegrationUsage.findMany({ where: { tenantId: auth.tenantId, integrationId: id }, orderBy: { month: 'desc' }, take: 12 });
+      const generated = ctx.catalogue.byKey.get(row.key)?.fields?.find((f) => f.generated);
+      const secret = generated && row.status !== 'DISCONNECTED' && row.credentialsEncrypted ? this.open(row).secrets[generated.key] : undefined;
       return {
         ...base!,
+        sharedSecret: generated && secret ? { label: generated.label, value: secret } : null,
         events: events.map((e) => ({ id: e.id, kind: e.kind, ok: e.ok, summary: e.summary, actor: e.actorLabel ?? actors.find((a) => a.id === e.actorUserId)?.name ?? null, createdAt: e.createdAt.toISOString() })),
         usage: usage.map((u) => ({ month: u.month, calls: u.calls, failures: u.failures })),
       };

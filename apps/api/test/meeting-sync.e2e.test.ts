@@ -155,7 +155,7 @@ describe('meetings: SampConnect two-way sync', () => {
 
     const res = (await api(owner).post('/meeting-center/sync', {}).expect(200)).body as MeetingSyncResult;
     expect(res).toMatchObject({ connected: true, sent: 1, failed: 0 });
-    expect(sc.events.get(taken.id)!.body.title).toBe('Panel review (final) (Binary Research)');
+    expect(sc.events.get(taken.id)!.body.title).toBe('Panel review (final)');
 
     // The executive is not in this meeting, so its log rows are not theirs to see.
     const theirs = (await api(executive).get('/meeting-center/sync-log').expect(200)).body as MeetingSyncLogRow[];
