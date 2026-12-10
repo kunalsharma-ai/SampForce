@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { type AvailabilityAction, minutesSince, useAvailability, useAvailabilityActions, useNow } from '@/lib/availability';
 import { type MessageKey, useT } from '@/lib/i18n';
+import './status.css';
 
 /** The colour of each status: a dot and a soft ring; text always stays the normal foreground colour for contrast. */
 export const STATUS_TONE: Record<AvailabilityStatus, { dot: string; ring: string; glow: string }> = {
@@ -17,12 +18,54 @@ export const STATUS_TONE: Record<AvailabilityStatus, { dot: string; ring: string
   CHECKED_OUT: { dot: 'bg-muted-foreground', ring: 'ring-border', glow: 'from-muted/40' },
 };
 
+/**
+ * The header capsule's colours for each status (Kunal, 2026-12-09: the working status shown attractively). Deep
+ * enough that white text keeps 4.5:1 on every stop of the gradient.
+ */
+export const STATUS_CAPSULE: Record<AvailabilityStatus, { from: string; to: string }> = {
+  WORKING: { from: '#047857', to: '#0f766e' },
+  AVAILABLE: { from: '#0369a1', to: '#1d4ed8' },
+  ON_BREAK: { from: '#b45309', to: '#c2410c' },
+  AWAY: { from: '#6d28d9', to: '#7e22ce' },
+  CHECKED_OUT: { from: '#475569', to: '#334155' },
+};
+
+/** A working day for the ring around the status dot: it fills as the day's worked time reaches 8 hours. */
+export const WORKDAY_MINUTES = 8 * 60;
+
+/** A ring that fills with the share of the working day already worked. */
+function DayRing({ worked, status }: { worked: number; status: AvailabilityStatus }) {
+  const share = Math.max(0, Math.min(1, worked / WORKDAY_MINUTES));
+  const c = 2 * Math.PI * 11;
+  return (
+    <span className="relative grid size-7 shrink-0 place-items-center" data-day-ring={Math.round(share * 100)}>
+      <svg viewBox="0 0 28 28" className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle cx="14" cy="14" r="11" fill="none" stroke="rgb(255 255 255 / 0.25)" strokeWidth="3" />
+        <circle
+          cx="14"
+          cy="14"
+          r="11"
+          fill="none"
+          stroke="#fff"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - share)}
+          className="transition-[stroke-dashoffset] duration-700"
+        />
+      </svg>
+      <span aria-hidden className={cn('relative inline-flex size-2.5 rounded-full bg-white', (status === 'WORKING' || status === 'ON_BREAK') && 'sf-status-beat')} />
+    </span>
+  );
+}
+
 /** A status dot; it pulses gently while the person is working or on a break. */
 export function StatusDot({ status, className }: { status: AvailabilityStatus; className?: string }) {
   const live = status === 'WORKING' || status === 'ON_BREAK';
   return (
     <span aria-hidden className={cn('relative inline-flex size-2.5 shrink-0', className)}>
-      {live && <span className={cn('absolute inset-0 rounded-full opacity-60 motion-safe:animate-ping', STATUS_TONE[status].dot)} />}
+      {/* Pings three times and stops, so an open tab stays idle (PR #190). */}
+      {live && <span className={cn('absolute inset-0 rounded-full opacity-60 sf-status-ping', STATUS_TONE[status].dot)} />}
       <span className={cn('relative inline-flex size-2.5 rounded-full', STATUS_TONE[status].dot)} />
     </span>
   );
@@ -70,7 +113,7 @@ export function StatusControl() {
   const [open, setOpen] = useState(false);
   const time = (iso: string) => new Date(iso).toLocaleTimeString(t.formatLocale, { hour: '2-digit', minute: '2-digit' });
 
-  if (!me) return <span className="hidden h-control w-44 animate-pulse rounded-full bg-muted md:inline-block" aria-hidden />;
+  if (!me) return <span className="hidden h-9 w-36 rounded-full bg-muted md:inline-block" aria-hidden />;
 
   const status = me.status;
   const since = sinceText(me, now, time, minutes);
@@ -81,29 +124,32 @@ export function StatusControl() {
   const run = (a: AvailabilityAction) => act.mutate(a);
 
   return (
-    <div className="flex items-center gap-1.5" data-availability={status}>
+    <div className="flex items-center gap-1" data-availability={status}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
             aria-label={since ? t('Your status: {status}, {since}', { status: label, since }) : t('Your status: {status}', { status: label })}
-            className={cn(
-              'group relative flex h-control min-w-0 items-center gap-2 overflow-hidden rounded-full border border-border bg-gradient-to-r to-transparent px-3 text-sm ring-1 transition-[box-shadow,transform] duration-300 hover:shadow-md motion-safe:active:scale-[0.98]',
-              STATUS_TONE[status].glow,
-              STATUS_TONE[status].ring,
-            )}
+            className="sf-status-capsule group relative flex h-9 min-w-0 items-center gap-1.5 overflow-hidden rounded-full ps-1 pe-2.5 text-sm text-white shadow-md transition-[box-shadow,transform] duration-300 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-safe:active:scale-[0.98]"
+            style={{ background: `linear-gradient(120deg, ${STATUS_CAPSULE[status].from}, ${STATUS_CAPSULE[status].to})` }}
+            data-status-capsule={status}
           >
-            <StatusDot status={status} />
-            <span key={status} className="whitespace-nowrap font-semibold motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1">
+            <span className="sf-status-sheen pointer-events-none absolute inset-0" aria-hidden />
+            <DayRing worked={mins.workedMinutes} status={status} />
+            <span key={status} className="relative whitespace-nowrap font-semibold motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1">
               {label}
             </span>
             {since && (
-              <span className="hidden whitespace-nowrap text-muted-foreground tabular-nums xl:inline" data-status-since="">
-                <span aria-hidden>— </span>
+              <span className="relative hidden whitespace-nowrap rounded-full bg-black/20 px-1.5 py-0.5 text-xs font-medium tabular-nums xl:inline" data-status-since="">
                 {since}
               </span>
             )}
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+            {status !== 'CHECKED_OUT' && mins.workedMinutes > 0 && (
+              <span className="relative hidden whitespace-nowrap text-xs font-medium tabular-nums 2xl:inline" data-status-worked="">
+                · {minutes(mins.workedMinutes)}
+              </span>
+            )}
+            <ChevronDown className="relative size-3.5 shrink-0 opacity-80 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
           </button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-80 p-0">
@@ -171,20 +217,29 @@ export function StatusControl() {
           </Link>
         </PopoverContent>
       </Popover>
-      <div className="hidden items-center gap-1.5 md:flex">
+      <div className="hidden items-center gap-1 md:flex">
         {actions.map((a, i) => {
           const Icon = ACTION_ICON[a];
-          return (
+          const name = t(ACTION_LABEL[a]);
+          // Check in is the one call to action with its word; Break, Resume and Check out are round icon buttons
+          // with their names as tooltips, which keeps the header short.
+          return a === 'check-in' ? (
+            <Button key={a} size="sm" disabled={busy} onClick={() => run(a)} className="h-9 whitespace-nowrap rounded-full" data-availability-action={a}>
+              <Icon aria-hidden /> {name}
+            </Button>
+          ) : (
             <Button
               key={a}
-              size="sm"
-              variant={i === 0 ? (a === 'break' ? 'outline' : 'default') : 'ghost'}
+              size="icon"
+              variant={i === 0 ? 'outline' : 'ghost'}
               disabled={busy}
               onClick={() => run(a)}
-              className={cn('whitespace-nowrap', a === 'check-out' && 'hidden lg:inline-flex')}
+              aria-label={name}
+              title={name}
+              className="size-9 rounded-full"
               data-availability-action={a}
             >
-              <Icon aria-hidden /> {t(ACTION_LABEL[a])}
+              <Icon aria-hidden />
             </Button>
           );
         })}

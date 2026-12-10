@@ -106,6 +106,9 @@ test('employees get communication stages and RFQ contributor marks, and a compan
   await expect(section).toContainText('2 of 3 employees');
   await section.getByRole('button', { name: 'Clear filters' }).click();
   await expect(section).toContainText('3 of 3 employees');
+  // Back to the top first: wherever the last click left the page, a link can sit half under the sticky header, which
+  // axe then reports as an obscured target although scrolling reveals it.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await axe(page);
   await shotOf(page, section, '01-employee-rfq-activity');
 

@@ -27,6 +27,7 @@ export function WorkStatusPill() {
     <Link
       href="/app/workpulse?tab=my"
       className={cn(
+        'wp-enter relative hidden h-9 shrink-0 items-center gap-2 overflow-hidden rounded-full border ps-1.5 pe-1.5 text-xs xl:pe-3 font-semibold shadow-sm transition hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex',
         'wp-enter relative hidden h-9 shrink-0 items-center gap-2 overflow-hidden rounded-full border text-xs font-semibold shadow-sm transition hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ps-1.5 pe-3 xl:inline-flex',
         urgent ? 'border-[#f97316]/60 bg-gradient-to-r from-[#dc2626] to-[#f97316] text-white' : 'border-[#f59e0b]/50 bg-[#fff7ed] text-[#9a3412] dark:bg-[#431407] dark:text-[#fed7aa]',
       )}
@@ -39,6 +40,10 @@ export function WorkStatusPill() {
         <span className={cn('wp-halo absolute inset-0 rounded-full', urgent ? 'bg-white/40' : 'bg-[#f97316]/50')} aria-hidden />
         <BellRing className="wp-bell relative size-3.5" aria-hidden />
       </span>
+      {/* Short in the compact header (2026-12-09): the bell alone on tablets and small laptops, the time on laptops, the
+          full words on very wide screens; the link's name always says it in full. */}
+      <span className="relative hidden 2xl:inline">{late ? t('Work status late') : t('Work status due {time}', { time: when })}</span>
+      <span className="relative hidden tabular-nums xl:inline 2xl:hidden">{late ? t('Late') : when}</span>
       <span className="relative">{late ? t('Work status late') : t('Work status due {time}', { time: when })}</span>
     </Link>
   );

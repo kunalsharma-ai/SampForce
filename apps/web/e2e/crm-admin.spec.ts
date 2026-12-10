@@ -52,6 +52,9 @@ test('custom fields are set up in CRM configuration and used on records and in f
   // Reorder: the new field moves up one place.
   await fields.getByRole('button', { name: 'Move Account tier up' }).click();
   await expect(fields.getByRole('listitem').nth(4)).toContainText('Account tier');
+  // Back to the top first: wherever the last click left the page, a checkbox can sit half under the sticky header,
+  // which axe then reports as an obscured target although scrolling reveals it.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await axe(page);
   await shot(page, '01-custom-fields');
 
