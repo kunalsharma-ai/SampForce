@@ -58,8 +58,8 @@ test('the Console gives integrations, the Super Workspace connects only those', 
   const panel = page.getByRole('dialog');
   await expect(page).toHaveURL(/\/app\/integrations\?open=add$/);
   const available = panel.locator('[data-add-connection]');
-  for (const key of ['sampbidx', 'sampconnect', 'smtp']) await expect(available.locator(`[data-integration="${key}"]`)).toBeVisible();
-  await expect(available.locator('[data-integration]')).toHaveCount(3);
+  for (const key of ['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp']) await expect(available.locator(`[data-integration="${key}"]`)).toBeVisible();
+  await expect(available.locator('[data-integration]')).toHaveCount(4);
   for (const key of ['microsoft_365', 'hubspot', 'website_enquiries', 'cloud_dialer']) await expect(available.locator(`[data-integration="${key}"]`)).toHaveCount(0);
   await expect(available.getByRole('link', { name: 'Add custom integration' })).toHaveCount(0);
   await expect(available.locator('[data-ask-sampforce]')).toContainText('SampForce adds it for your organisation');
@@ -67,7 +67,7 @@ test('the Console gives integrations, the Super Workspace connects only those', 
   await shot(page, '01-super-only-given-integrations', true);
   await page.goto('/app/integrations/catalogue');
   await expect(main.getByRole('heading', { level: 1, name: 'Add an integration' })).toBeVisible();
-  await expect(main.locator('[data-integration]')).toHaveCount(3);
+  await expect(main.locator('[data-integration]')).toHaveCount(4);
   await expect(main.getByRole('link', { name: 'Add custom integration' })).toHaveCount(0);
   expect((await page.request.post('/api/v1/org-integrations/oauth/start', { data: { key: 'microsoft_365', label: 'Microsoft 365' }, headers: { origin: 'http://localhost:3000' } })).status()).toBe(403);
 

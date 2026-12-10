@@ -202,7 +202,8 @@ export function MeetingDetailView({ id }: { id: string }) {
         </aside>
       </div>
       {editing && <MeetingFormDialog existing={m} onClose={() => setEditing(false)} />}
-      {followingUp && (
+      {/* The form takes its first values when it opens, so it waits for the MOM's next-meeting section. */}
+      {followingUp && !momQ.isLoading && (
         <MeetingFormDialog
           followUpOf={m}
           day={momQ.data?.content.nextMeeting.date ?? undefined}
