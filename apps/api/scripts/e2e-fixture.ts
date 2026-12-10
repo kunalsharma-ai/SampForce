@@ -10,6 +10,7 @@
  *   { "action": "meeting", "tenantId": "...", "userId": "...", "title": "...", "hoursFromNow": 2, "contactId": "...", "attendee": "...", "joinUrl"?: "..." }
  *   { "action": "featureOverride", "tenantId": "...", "feature": "sampbidx_chat", "enabled": true }
  *   { "action": "featureOverrides", "tenantId": "...", "features": { "leads_section": true, "accounts_section": true } }
+ *   { "action": "giveIntegrations", "tenantId": "...", "keys": ["website_enquiries"] }
  *   { "action": "workspaceRules", "tenantId": "...", "override": { "managerHiddenSections": ["quotes"] } | null }
  *   { "action": "trackedEmails", "tenantId": "...", "userId": "...", "subject": "...", "emails": [{ "to": "...", "opened"?: true, "clicked"?: "https://...", "replied"?: true, "bounce"?: { "code": "5.1.1", "reason": "..." } }] }
  *     one-off emails as Email Insights (ADR 0115) records them once Gmail accepted them, with what happened next. The
@@ -31,6 +32,7 @@ type Fixture =
   | { action: 'mobileApproved'; tenantId: string }
   | { action: 'featureOverride'; tenantId: string; feature: string; enabled: boolean }
   | { action: 'featureOverrides'; tenantId: string; features: Record<string, boolean> }
+  | { action: 'giveIntegrations'; tenantId: string; keys: string[] }
   | { action: 'backdateWorkSession'; tenantId: string; userId: string; hours: number; breakMinutes: number }
   | { action: 'workspaceRules'; tenantId: string; override: Record<string, unknown> | null }
   | { action: 'legacyInvite'; tenantId: string; invitedById: string; email: string; roleKey: string }
@@ -106,6 +108,13 @@ async function main(): Promise<void> {
           where: { id: s.id },
           data: { checkedInAt: start, breaks: f.breakMinutes ? [{ start: breakStart.toISOString(), end: new Date(breakStart.getTime() + f.breakMinutes * 60_000).toISOString() }] : [] },
         });
+      });
+    } else if (f.action === 'giveIntegrations') {
+      // The Console's "Give to companies" (ADR 0142): only a few integrations are offered without it.
+      await withDbContext(prisma, { tenantId: f.tenantId }, async (tx) => {
+        for (const key of f.keys) {
+          await tx.tenantIntegrationAccess.upsert({ where: { tenantId_key: { tenantId: f.tenantId, key } }, create: { tenantId: f.tenantId, key, mode: 'allow', updatedBy: 'e2e' }, update: { mode: 'allow' } });
+        }
       });
     } else if (f.action === 'featureOverrides') {
       // Several features at once, in one transaction (signUp switches on the Leads and Accounts pages this way).

@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { signUp } from './helpers';
+import { giveIntegrations, signUp } from './helpers';
 
 /** Set PREVIEW_DIR to save screenshots of the new screens (used for previews). */
 const PREVIEW_DIR = process.env.PREVIEW_DIR;
@@ -37,6 +37,8 @@ function signed(event: string, data: unknown) {
 test('the website is connected by the Super Workspace, enquiries arrive, and one is followed up and converted', async ({ page }) => {
   test.setTimeout(120_000);
   await signUp(page, 'Frequent Research');
+  // Website enquiries reaches a company once the Console gives it (ADR 0142).
+  await giveIntegrations(page, 'website_enquiries');
 
   // Website Visitors is gone.
   expect((await page.request.get('/api/v1/visitors/settings')).status()).toBe(404);
