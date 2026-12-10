@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { GeoModule } from '../geo/geo.module';
+import { MasterDataModule } from '../master-data/master-data.module';
 import { CrmAdminController } from './crm-admin.controller';
 import { CrmAdminService } from './crm-admin.service';
 import { CrmConfigController } from './crm-config.controller';
@@ -53,7 +54,7 @@ import {
 } from './work.controller';
 
 @Module({
-  imports: [GeoModule],
+  imports: [GeoModule, MasterDataModule],
   controllers: [
     JourneyController,
     CompanyDealsController,

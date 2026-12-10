@@ -563,6 +563,7 @@ model Tenant {
   customFieldFiles         CustomFieldFile[]
   crmOptions               CrmOption[]
   masterValues             MasterValue[]
+  masterPendings           MasterPending[]
   marketSegments           MarketSegment[]
   masterDataState          MasterDataState?
   crmSettings              CrmSettings?
@@ -5442,8 +5443,10 @@ model MasterValue {
   code        String?
   countryCode String?  @map("country_code")
   regionCode  String?  @map("region_code")
-  /// Designations: department ids. Job titles: the designation id.
+  /// Designations: department ids. Departments: industry ids.
   parentIds   String[] @map("parent_ids")
+  /// Other ways the value is written (CEO, Sales Head); imports treat them as this value (ADR 0151).
+  aliases     String[] @default([])
   /// Email patterns: "{first}.{last}" (the part before @).
   pattern     String?
   /// Company sizes: the head counts the range covers.
@@ -5499,10 +5502,49 @@ model MarketSegment {
 }
 
 /// Which version of the ready-made Master Data lists a workspace has been given (ADR 0125).
+/// A value that came in from outside (an import, records, a request) and is not in the Industry, Department or
+/// Designation list (ADR 0151). It waits here until an administrator approves it, maps it to a listed value, rejects
+/// it or keeps it for later. Imported records that carried it are held (field left empty) and get the decided value.
+model MasterPending {
+  id            String    @id @default(uuid()) @map("_id")
+  tenantId      String    @map("tenant_id")
+  /// INDUSTRY, DEPARTMENT or DESIGNATION.
+  kind          String
+  name          String
+  /// masterKey(name); one entry per kind and key.
+  key           String
+  /// PENDING, LATER, APPROVED, MAPPED, REJECTED.
+  status        String    @default("PENDING")
+  /// import, records or request.
+  source        String    @default("import")
+  occurrences   Int       @default(0)
+  /// Imported records waiting for the decided value.
+  heldContactIds String[] @default([]) @map("held_contact_ids")
+  heldCompanyIds String[] @default([]) @map("held_company_ids")
+  /// Departments or industries it came with (names), to link it on approval.
+  context       String[]  @default([])
+  fileName      String?   @map("file_name")
+  requestedById String?   @map("requested_by_id")
+  decidedById   String?   @map("decided_by_id")
+  decidedAt     DateTime? @map("decided_at")
+  resultValueId String?   @map("result_value_id")
+  resultName    String?   @map("result_name")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, kind, key])
+  @@index([tenantId, status])
+  @@map("master_pending")
+}
+
 model MasterDataState {
   id          String   @id @default(uuid()) @map("_id")
   tenantId    String   @unique @map("tenant_id")
   seedVersion Int      @default(0) @map("seed_version")
+  /// When records were last checked for values the lists do not have (ADR 0151).
+  scannedAt   DateTime? @map("scanned_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)

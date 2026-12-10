@@ -77,8 +77,10 @@ describe('smart import: companies with their employees', () => {
     const employees = (await http.get(`/contacts?companyId=${sommer[0].id}`).expect(200)).body.items as { firstName: string; lastName: string; jobTitle: string; email: string; company: { id: string } }[];
     expect(employees.map((e) => [e.firstName, e.lastName, e.jobTitle, e.email]).sort()).toEqual([
       ['Brooks', 'Anderson', 'Associate Director', 'brooks@sommerconsulting.com'],
-      ['Farah', 'Samawi', 'Insights & Research', 'farah@sommerconsulting.com'],
+      // "Insights & Research" is not a designation in Master Data: held for approval, the employee still imported.
+      ['Farah', 'Samawi', null, 'farah@sommerconsulting.com'],
     ]);
+    expect(res.masterHeld).toBeGreaterThanOrEqual(1);
     // Imported companies are found by the duplicate check like ones typed in.
     const dupes = (await http.post('/companies/check-duplicates', { name: 'SOMMER CONSULTING LLC' }).expect(200)).body;
     expect(dupes).toEqual([expect.objectContaining({ id: sommer[0].id, reasons: ['name'] })]);
@@ -100,8 +102,8 @@ describe('smart import: companies with their employees', () => {
     expect(res).toMatchObject({ companiesCreated: 0, companiesMatched: 3, contactsCreated: 2, skippedDuplicates: 1 });
 
     const kestrel = (await http.get('/companies?q=kestrel').expect(200)).body.items[0];
-    // Blank industry filled in; the date the company already had is kept.
-    expect(kestrel).toMatchObject({ industry: 'Market research', customFields: expect.objectContaining({ date: '27-05-2026 (WEDNESDAY)' }) });
+    // Blank industry filled in, spelled as Master Data lists it; the date the company already had is kept.
+    expect(kestrel).toMatchObject({ industry: 'Market Research', customFields: expect.objectContaining({ date: '27-05-2026 (WEDNESDAY)' }) });
     const sommer = (await http.get('/companies?q=sommer').expect(200)).body.items[0];
     expect(sommer).toMatchObject({ contactCount: 3, industry: 'Consulting' });
     const orbit = (await http.get('/companies?q=orbit').expect(200)).body.items[0];

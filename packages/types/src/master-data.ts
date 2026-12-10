@@ -17,7 +17,6 @@ export const MASTER_KINDS = [
   'COMPANY_SIZE',
   'DEPARTMENT',
   'DESIGNATION',
-  'JOB_TITLE',
   'EMAIL_PATTERN',
   'COUNTRY',
   'STATE',
@@ -32,7 +31,6 @@ export const MASTER_KIND_LABELS: Record<MasterKind, string> = {
   COMPANY_SIZE: 'Company sizes',
   DEPARTMENT: 'Departments',
   DESIGNATION: 'Designations',
-  JOB_TITLE: 'Job titles',
   EMAIL_PATTERN: 'Email patterns',
   COUNTRY: 'Countries',
   STATE: 'States & provinces',
@@ -47,7 +45,6 @@ export const MASTER_KIND_ONE: Record<MasterKind, string> = {
   COMPANY_SIZE: 'company size',
   DEPARTMENT: 'department',
   DESIGNATION: 'designation',
-  JOB_TITLE: 'job title',
   EMAIL_PATTERN: 'email pattern',
   COUNTRY: 'country',
   STATE: 'state or province',
@@ -76,8 +73,13 @@ export interface MasterValueRow {
   countryCode: string | null;
   /** States: their own code. Cities: the state (code or name) they are in. */
   regionCode: string | null;
-  /** Designations: their departments. Job titles: the designation they mean. */
+  /** Designations: their departments. Departments: their industries. */
   parentIds: string[];
+  /**
+   * Other ways the same value is written ("CEO" for Chief Executive Officer, "Sales Head" for Head of Sales). Imports
+   * and matching treat them as this value. Job titles were merged into designations this way (ADR 0151).
+   */
+  aliases: string[];
   pattern: string | null;
   minValue: number | null;
   maxValue: number | null;
@@ -88,7 +90,7 @@ export interface MasterValueRow {
   builtIn: boolean;
   /** seed (ready-made), user (added by someone), import (from a file), record (taken from existing records). */
   source: 'seed' | 'user' | 'import' | 'record';
-  /** Records that use the value: companies for company lists, contacts for department/designation/job title. */
+  /** Records that use the value: companies for company lists, contacts for department and designation. */
   usage: number;
   createdBy: string | null;
   updatedBy: string | null;
@@ -180,6 +182,7 @@ export const masterValueInputSchema = z
     parentIds: z.array(z.string().uuid()).max(20).default([]),
     /** Departments by name, for a designation added inline from the employee form (created when missing). */
     parentNames: z.array(name).max(20).optional(),
+    aliases: z.array(name).max(50).optional(),
     pattern: z.string().trim().max(120).nullish(),
     minValue: z.number().int().min(0).max(100_000_000).nullish(),
     maxValue: z.number().int().min(0).max(100_000_000).nullish(),
@@ -202,6 +205,7 @@ export const masterValueUpdateSchema = z.object({
   code: z.string().trim().max(20).nullish(),
   regionCode: z.string().trim().max(120).nullish(),
   parentIds: z.array(z.string().uuid()).max(20).optional(),
+  aliases: z.array(name).max(50).optional(),
   pattern: z.string().trim().max(120).nullish(),
   minValue: z.number().int().min(0).max(100_000_000).nullish(),
   maxValue: z.number().int().min(0).max(100_000_000).nullish(),
@@ -233,8 +237,10 @@ export const masterReorderSchema = z.object({ kind: z.enum(MASTER_KINDS), ids: z
 /** One row of an import file after column mapping. Unknown columns are dropped by the page before sending. */
 export const masterImportRowSchema = z.object({
   name: z.string().max(400).default(''),
-  /** Department(s) of a designation, the designation of a job title: names, separated by ; or | in the file. */
+  /** Department(s) of a designation, industries of a department: names, separated by ; or | in the file. */
   parent: z.string().max(800).optional(),
+  /** Other names of the value (CEO for Chief Executive Officer), separated by ; or |. */
+  aliases: z.string().max(800).optional(),
   country: z.string().max(120).optional(),
   state: z.string().max(160).optional(),
   code: z.string().max(40).optional(),
@@ -268,8 +274,7 @@ export type MasterImportCode =
   | 'SHIPPED_COUNTRY'
   | 'BAD_PATTERN'
   | 'UNKNOWN_DEPARTMENT'
-  | 'UNKNOWN_DESIGNATION'
-  | 'ONE_DESIGNATION'
+  | 'UNKNOWN_INDUSTRY'
   | 'DUPLICATE'
   | 'DIFFERS'
   | 'CHANGES';
@@ -296,9 +301,10 @@ export interface MasterImportResult {
 
 // ───────────── Classification ─────────────
 
-/** What the classifier knows: designations with their departments, and job title aliases. */
+/** What the classifier knows: designations with their departments, and the other names of designations. */
 export interface ClassifierData {
   designations: { name: string; departments: string[] }[];
+  /** A designation's other names ("BDM" for Business Development Manager): the merged job titles (ADR 0151). */
   jobTitles: { name: string; designation: string }[];
   departments: string[];
 }
@@ -312,7 +318,7 @@ export interface Classification {
 
 /**
  * Sorts a typed job title into a designation and department, by rules only (no AI):
- * 1. the title is a designation (or a job title alias of one);
+ * 1. the title is a designation (or another name of one);
  * 2. the title contains a designation as whole words ("Senior Project Manager – APAC" → Senior Project Manager),
  *    the longest match winning;
  * 3. otherwise only the department, from department words in the title ("Marketing Lead" → Marketing).
@@ -326,9 +332,9 @@ export function classifyTitle(title: string | null | undefined, data: Classifier
   if (!t) return { designation: null, department: null, how: null };
   // Departments named in the title by their own words ("Marketing Wizard" → Marketing & Proposals Department);
   // generic words (department, services, and) and short ones do not count. Most shared words wins, then the shorter name.
-  const exactWords = new Set(t.split(' '));
-  const titleWords = new Set(t.split(' ').flatMap((w) => [w, w.replace(/(ing|er|s)$/, '')]));
-  const closestDepartment = (names: readonly string[]): string | null => {
+  const closestDepartment = (names: readonly string[], text: string = t): string | null => {
+    const exactWords = new Set(text.split(' '));
+    const titleWords = new Set(text.split(' ').flatMap((w) => [w, w.replace(/(ing|er|s)$/, '')]));
     let best: { name: string; score: number } | null = null;
     for (const name of names) {
       const words = masterKey(name).split(' ').filter((w) => w.length > 3 && !DEPARTMENT_FILLER.has(w));
@@ -346,7 +352,8 @@ export function classifyTitle(title: string | null | undefined, data: Classifier
       if (cur) return cur;
     }
     const named = d.departments.find((x) => ` ${t} `.includes(` ${masterKey(x)} `));
-    return named ?? closestDepartment(d.departments) ?? d.departments[0]!;
+    // A short form ("HR Manager") names its department through the designation it means ("Human Resource Manager").
+    return named ?? closestDepartment(d.departments) ?? closestDepartment(d.departments, masterKey(name)) ?? d.departments[0]!;
   };
   const exact = data.designations.find((d) => masterKey(d.name) === t);
   if (exact) return { designation: exact.name, department: deptOf(exact.name), how: 'exact' };

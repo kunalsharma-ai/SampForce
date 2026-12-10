@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { type ImportMasterCheck, importMasterChoiceSchema } from './master-matching';
 import { type WorkingHours, workingHoursSchema } from './client-time';
 import { customFieldFiltersParam } from './custom-fields';
 import { ENRICH_FIELDS, type FieldSource, type Leader, leaderSchema, type MoreDetail, moreDetailSchema, OPERATING_STATUSES, type SocialLink, socialLinkSchema } from './company-enrichment';
@@ -991,6 +992,14 @@ export const importRequestSchema = z.object({
   autoMap: z.boolean().default(false),
   duplicateStrategy: z.enum(['skip', 'create']).default('skip'),
   dryRun: z.boolean().default(false),
+  /**
+   * What to do with each industry, department and designation the Master Data lists do not have (ADR 0151): use a
+   * listed value, approve it now (administrators), or hold it (the default): the record is saved without it and the
+   * value waits in Master Data > Approvals.
+   */
+  masterChoices: z.array(importMasterChoiceSchema).max(2000).default([]),
+  /** The file's name, shown with the values it sent for approval. */
+  fileName: z.string().trim().max(200).optional(),
 });
 export type ImportRequest = z.infer<typeof importRequestSchema>;
 
@@ -1018,6 +1027,11 @@ export interface ImportResult {
   companiesCreated?: number;
   companiesMatched?: number;
   contactsCreated?: number;
+  /** Industries, departments and designations not in Master Data, with the closest listed values (ADR 0151). */
+  masterChecks?: ImportMasterCheck[];
+  /** After a real run: values sent for approval, and values approved into the lists. */
+  masterHeld?: number;
+  masterAdded?: number;
 }
 
 // ───────────── One company's employees (ADR 0108) ─────────────

@@ -24,6 +24,7 @@ import {
   suggestMapping,
 } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
+import { type ImportGate, MasterApprovalsService } from '../master-data/master-approvals.service';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
 import { PrismaService } from '../common/prisma.service';
 import { localize, tr } from '../common/request-language';
@@ -86,6 +87,7 @@ export class ImportService {
     private readonly fields: CustomFieldsService,
     private readonly enrichment: CompanyEnrichmentService,
     private readonly cadence: FollowUpCadenceService,
+    private readonly approvals: MasterApprovalsService,
   ) {}
 
   async import(auth: AuthContext, req: ImportRequest, meta: RequestMeta): Promise<ImportResult> {
@@ -102,9 +104,12 @@ export class ImportService {
     const rows = all.map((cells, i) => ({ cells, row: i + 2 + skipped })).filter((r) => r.cells.some((c) => c.trim() !== ''));
     if (rows.length > MAX_IMPORT_ROWS) throw invalid('csv', `Import at most ${MAX_IMPORT_ROWS.toLocaleString('en-US')} rows at a time.`);
 
+    if (req.entity !== 'leads') await this.approvals.ready(auth.tenantId);
     return this.prisma.run(
       auth,
       async (tx) => {
+        // Industries, departments and designations are checked against Master Data (ADR 0151).
+        const gate = req.entity === 'leads' ? null : await this.approvals.gate(tx, auth, req.masterChoices);
         const entities: FieldEntity[] = req.entity === 'companies_contacts' ? ['COMPANY', 'CONTACT'] : [ENTITY_KEY[req.entity]];
         const defs = new Map<FieldEntity, CustomFieldDef[]>();
         for (const e of entities) defs.set(e, (await this.fields.definitions(tx, auth.tenantId, e)).filter((d) => d.type !== 'FORMULA'));
@@ -131,8 +136,16 @@ export class ImportService {
           return v;
         };
 
-        if (req.entity === 'companies_contacts') await this.importCombined(tx, auth, req, rows, read, defs, result);
-        else await this.importSingle(tx, auth, req, rows, read, defs.get(ENTITY_KEY[req.entity])!, result);
+        if (req.entity === 'companies_contacts') await this.importCombined(tx, auth, req, rows, read, defs, result, gate!);
+        else await this.importSingle(tx, auth, req, rows, read, defs.get(ENTITY_KEY[req.entity])!, result, gate);
+        if (gate) {
+          result.masterChecks = gate.checks();
+          if (!req.dryRun) {
+            const done = await gate.commit(tx, meta, req.fileName ?? null);
+            result.masterHeld = done.held;
+            result.masterAdded = done.added;
+          }
+        }
 
         if (!req.dryRun) {
           await this.audit.record(tx, {
@@ -255,10 +268,11 @@ export class ImportService {
     read: (cells: string[], side?: Side) => Values,
     defs: CustomFieldDef[],
     result: ImportResult,
+    gate: ImportGate | null,
   ): Promise<void> {
     const entity = req.entity as Exclude<ImportEntity, 'companies_contacts'>;
     const fieldEntity = ENTITY_KEY[entity];
-    const prepared: { row: number; data: Record<string, unknown>; companyName: string | null; dupKeys: string[] }[] = [];
+    const prepared: { row: number; data: Record<string, unknown>; companyName: string | null; dupKeys: string[]; raws: Raw[] }[] = [];
     for (const { cells, row } of rows) {
       const { raw, custom } = read(cells);
       const input: Record<string, unknown> = { ...raw };
@@ -288,8 +302,9 @@ export class ImportService {
         result.errors.push({ row, message: describeValidation(err) });
         continue;
       }
-      const data = { ...(parsed.data as Record<string, unknown>), customFields: customFields ?? {} };
-      prepared.push({ row, data, companyName, dupKeys: dupKeys(entity, data) });
+      const data: Record<string, unknown> = { ...(parsed.data as Record<string, unknown>), customFields: customFields ?? {}, ...(entity === 'leads' ? {} : { id: randomUUID() }) };
+      const raws = gate ? standardise(gate, entity === 'companies' ? 'company' : 'contact', data) : [];
+      prepared.push({ row, data, companyName, dupKeys: dupKeys(entity, data), raws });
     }
 
     // Saves of the same details at the same moment wait for this import (ADR 0118).
@@ -307,13 +322,14 @@ export class ImportService {
     });
     result.created = toCreate.length;
     if (req.dryRun || toCreate.length === 0) return;
+    if (gate) for (const p of toCreate) holdAll(gate, p.raws, entity === 'companies' ? { companyId: p.data.id as string } : { contactId: p.data.id as string });
 
     if (entity === 'leads') {
       await chunks(toCreate, (batch) =>
         tx.lead.createMany({ data: batch.map((p) => ({ tenantId: auth.tenantId, ownerId: auth.userId, ...(p.data as object), tags: (p.data.tags as string[]) ?? [] }) as Prisma.LeadCreateManyInput) }),
       );
     } else if (entity === 'companies') {
-      await this.createCompanies(tx, auth, toCreate.map((p) => ({ id: randomUUID(), data: p.data })));
+      await this.createCompanies(tx, auth, toCreate.map((p) => ({ id: p.data.id as string, data: p.data })));
     } else {
       const companyIds = await this.resolveCompanies(tx, auth, toCreate.map((p) => p.companyName).filter((n): n is string => !!n));
       const statusId = await defaultStatusId(tx, auth.tenantId, 'EMPLOYEE');
@@ -336,6 +352,7 @@ export class ImportService {
     read: (cells: string[], side?: Side) => Values,
     defs: Map<FieldEntity, CustomFieldDef[]>,
     result: ImportResult,
+    gate: ImportGate,
   ): Promise<void> {
     interface Prepared {
       row: number;
@@ -343,6 +360,8 @@ export class ImportService {
       company: Record<string, unknown>;
       contact: Record<string, unknown> | null;
       contactKeys: string[];
+      companyRaws: Raw[];
+      contactRaws: Raw[];
     }
     const prepared: Prepared[] = [];
     for (const { cells, row } of rows) {
@@ -381,8 +400,13 @@ export class ImportService {
         continue;
       }
       const companyData: Record<string, unknown> = { ...(company.success ? (company.data as Record<string, unknown>) : {}), customFields: companyCf ?? {} };
-      const contactData: Record<string, unknown> | null = contact?.success ? { ...(contact.data as Record<string, unknown>), customFields: contactCf ?? {} } : null;
+      const contactData: Record<string, unknown> | null = contact?.success ? { ...(contact.data as Record<string, unknown>), customFields: contactCf ?? {}, id: randomUUID() } : null;
+      const companyRaws = standardise(gate, 'company', companyData);
+      // A designation is matched in the light of the row's department, and a department in that of its industry.
+      const contactRaws = contactData ? standardise(gate, 'contact', contactData, companyData.industry as string | undefined) : [];
       prepared.push({
+        companyRaws,
+        contactRaws,
         row,
         companyKey: nameKey(companyData.name as string),
         company: companyData,
@@ -438,7 +462,7 @@ export class ImportService {
     const existing = await this.existingContactKeys(tx, auth.tenantId, [...groups.values()].flatMap((g) => g.rows.flatMap((p) => p.contactKeys)));
     let rowsImported = 0;
     let contactsToCreate = 0;
-    const contactRows: { companyKey: string; data: Record<string, unknown> }[] = [];
+    const contactRows: { companyKey: string; data: Record<string, unknown>; raws: Raw[] }[] = [];
     for (const [key, g] of groups) {
       for (const p of g.rows) {
         if (p.contact) {
@@ -449,7 +473,7 @@ export class ImportService {
           }
           p.contactKeys.forEach((k) => existing.add(k));
           contactsToCreate++;
-          contactRows.push({ companyKey: key, data: p.contact });
+          contactRows.push({ companyKey: key, data: p.contact, raws: p.contactRaws });
         }
         rowsImported++;
       }
@@ -476,6 +500,12 @@ export class ImportService {
       }
     }
     await this.createCompanies(tx, auth, fresh);
+    // Held values remember their records, so approving them later fills those records in.
+    for (const [key, g] of groups) {
+      const companyId = ids.get(key)!.id;
+      for (const p of g.rows) holdAll(gate, p.companyRaws, { companyId });
+    }
+    for (const c of contactRows) holdAll(gate, c.raws, { contactId: c.data.id as string });
     const statusId = await defaultStatusId(tx, auth.tenantId, 'EMPLOYEE');
     const freshStage = await this.cadence.freshStageId(tx, auth.tenantId);
     await chunks(contactRows, (batch) =>
@@ -532,6 +562,7 @@ export class ImportService {
       if (keys.length && (await tx.company.count({ where: { tenantId: auth.tenantId, deletedAt: null, id: { not: id }, matchKeys: { hasSome: keys } } }))) delete patch[k];
     }
     if (!Object.keys(patch).length && !Object.keys(newCf).length) return;
+    if (typeof patch.industry === 'string' && !before.industries.length) patch.industries = [patch.industry];
     if (patch.website) patch.websites = [{ value: patch.website, label: null, primary: true }, ...points(before.websites)];
     if (patch.linkedinUrl) patch.linkedinUrls = [{ value: patch.linkedinUrl, label: null, primary: true }, ...points(before.linkedinUrls)];
     if (patch.primaryEmail) patch.emails = [{ value: patch.primaryEmail, label: null, primary: true }, ...points(before.emails)];
@@ -748,6 +779,39 @@ function dupKeys(entity: Exclude<ImportEntity, 'companies_contacts'>, data: Reco
   const digits = phoneDigits(data.phone as string | null);
   if (digits) keys.push(`phone:${digits}`);
   return keys;
+}
+
+/** An incoming industry, department or designation, as written, for the approval queue. */
+interface Raw {
+  kind: 'INDUSTRY' | 'DEPARTMENT' | 'DESIGNATION';
+  raw: string;
+}
+
+/**
+ * Puts the listed (or chosen) values on an imported record in place of the ones written in the file, and leaves
+ * out the ones waiting for approval (ADR 0151). Returns what the file said, so held values can find the record.
+ */
+function standardise(gate: ImportGate, side: 'company' | 'contact', data: Record<string, unknown>, industry?: string): Raw[] {
+  const raws: Raw[] = [];
+  const take = (kind: Raw['kind'], field: string, context: (string | null | undefined)[]) => {
+    const raw = data[field];
+    if (typeof raw !== 'string' || !raw.trim()) return;
+    raws.push({ kind, raw });
+    const v = gate.value(kind, raw, context);
+    data[field] = v;
+  };
+  if (side === 'company') {
+    take('INDUSTRY', 'industry', []);
+    if (typeof data.industry === 'string') data.industries = [data.industry];
+    return raws;
+  }
+  take('DEPARTMENT', 'department', [industry]);
+  take('DESIGNATION', 'jobTitle', [typeof data.department === 'string' ? data.department : null]);
+  return raws;
+}
+
+function holdAll(gate: ImportGate, raws: Raw[], record: { contactId?: string; companyId?: string }): void {
+  for (const r of raws) gate.hold(r.kind, r.raw, record);
 }
 
 async function chunks<T>(items: T[], fn: (batch: T[]) => Promise<unknown>, size = 500): Promise<void> {

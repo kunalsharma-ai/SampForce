@@ -95,13 +95,14 @@ export const SEED_DEPARTMENTS: readonly { name: string; designations: readonly s
   { name: 'Medical & Clinical', designations: ['Doctor', 'Medical Officer', 'Nurse', 'Pharmacist', 'Clinical Specialist', 'Medical Director', 'Chief Medical Officer'] },
   { name: 'Manufacturing & Production', designations: ['Production Executive', 'Production Supervisor', 'Plant Engineer', 'Production Manager', 'Plant Manager', 'Head of Manufacturing'] },
   { name: 'Security', designations: ['Security Analyst', 'Information Security Engineer', 'Security Architect', 'Security Manager', 'Head of Security', 'Chief Information Security Officer'] },
-  { name: 'Management & Leadership', designations: ['Founder', 'Co-Founder', 'Owner', 'Partner', 'Managing Partner', 'Director', 'Managing Director', 'Executive Director', 'President', 'Chief Executive Officer', 'Chairman', 'Board Member'] },
-  { name: 'Other', designations: ['Consultant', 'Advisor', 'Intern', 'Trainee', 'Associate', 'Specialist'] },
+  { name: 'Management & Leadership', designations: ['Founder', 'Co-Founder', 'Owner', 'Partner', 'Managing Partner', 'Director', 'Managing Director', 'Executive Director', 'President', 'Chief Executive Officer', 'Chairman', 'Board Member', 'Vice President', 'Senior Vice President', 'Executive Vice President', 'Assistant Vice President', 'General Manager', 'Deputy General Manager', 'Assistant General Manager', 'Head of Department'] },
+  // Kunal's common grades (2026-12-10, ADR 0151): designations every department uses.
+  { name: 'Other', designations: ['Consultant', 'Advisor', 'Intern', 'Trainee', 'Associate', 'Specialist', 'Senior Manager', 'Manager', 'Assistant Manager', 'Team Leader', 'Supervisor', 'Senior Executive', 'Executive', 'Officer', 'Analyst', 'Coordinator', 'Administrator'] },
 ];
 
 /**
- * Job titles as people write them, and the designation each one means. The classifier matches a contact's job
- * title against these (and against the designations themselves) to sort contacts into departments, without AI.
+ * Other names of designations, as people write them, and the designation each one means (the old "job titles",
+ * merged into designations as their other names in ADR 0151). Matching treats each as its designation.
  */
 export const SEED_JOB_TITLES: readonly { name: string; designation: string }[] = [
   { name: 'BDE', designation: 'Business Development Executive' },

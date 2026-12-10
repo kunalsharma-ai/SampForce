@@ -22,6 +22,11 @@ import {
   type MasterValueUpdate,
   masterValueUpdateSchema,
   normaliseEmailPattern,
+  type GuardedKind,
+  isGuardedKind,
+  canonicalWords,
+  MasterMatcher,
+  tidyMasterName,
   SEED_BUSINESS_CATEGORIES,
   SEED_COMPANY_SIZES,
   SEED_COMPANY_TYPES,
@@ -36,7 +41,7 @@ import { personRefs } from '../crm/visibility';
 import { mergedSeed } from './profile-lists';
 
 /** Raise when the ready-made lists grow: workspaces get the new values (never the removed or renamed ones back). */
-export const MASTER_SEED_VERSION = 1;
+export const MASTER_SEED_VERSION = 2;
 
 type Row = Awaited<ReturnType<TenantTx['masterValue']['findFirstOrThrow']>>;
 
@@ -48,8 +53,9 @@ const USAGE: Partial<Record<MasterKind, { collection: 'companies' | 'contacts'; 
   COMPANY_SIZE: { collection: 'companies', scalars: ['company_size'], arrays: [] },
   EMAIL_PATTERN: { collection: 'companies', scalars: ['email_pattern'], arrays: [] },
   DEPARTMENT: { collection: 'contacts', scalars: ['department'], arrays: [] },
-  DESIGNATION: { collection: 'contacts', scalars: ['designation'], arrays: [] },
-  JOB_TITLE: { collection: 'contacts', scalars: ['job_title'], arrays: [] },
+  // A contact's designation is its job_title field (the one field forms show as Designation, ADR 0151); the
+  // standard `designation` field some records also carry counts too.
+  DESIGNATION: { collection: 'contacts', scalars: ['job_title', 'designation'], arrays: [] },
 };
 
 /** The Prisma field names behind USAGE, for renaming records. */
@@ -59,7 +65,7 @@ const RENAME: Partial<Record<MasterKind, { model: 'company' | 'contact'; scalars
   COMPANY_TYPE: { model: 'company', scalars: ['companyType'], arrays: [] },
   COMPANY_SIZE: { model: 'company', scalars: ['companySize'], arrays: [] },
   DEPARTMENT: { model: 'contact', scalars: ['department'], arrays: [] },
-  DESIGNATION: { model: 'contact', scalars: ['designation'], arrays: [] },
+  DESIGNATION: { model: 'contact', scalars: ['jobTitle', 'designation'], arrays: [] },
 };
 
 const notDeleted = { $or: [{ deleted_at: null }, { deleted_at: { $exists: false } }] };
@@ -85,6 +91,14 @@ export class MasterDataService {
     if (this.canManage(auth)) return true;
     if (kind === 'COUNTRY') return false;
     return can(auth, 'companies:write') || can(auth, 'contacts:write');
+  }
+
+  /**
+   * Whether a new value of this list goes in at once. Industries, departments and designations need an administrator
+   * (ADR 0151): anyone else's new value is sent for approval instead.
+   */
+  addsDirectly(auth: AuthContext, kind: MasterKind): boolean {
+    return this.canManage(auth) || !isGuardedKind(kind);
   }
 
   private readonly seeded = new Set<string>();
@@ -148,15 +162,89 @@ export class MasterDataService {
         e.parents.push(deptIds.get(d.name)!);
         desigParents.set(k, e);
       }
+    // The same designation written short ("CEO", "Sr. Manager") is another name of the long one, not a second value.
+    const byForm = new Map<string, { name: string; parents: string[]; aliases: string[] }>();
+    const shortForms: { name: string; parents: string[]; bag: string }[] = [];
+    for (const e of desigParents.values()) {
+      const c = canonicalWords(e.name);
+      const bag = [...c.words].sort().join(' ');
+      if (c.expanded) shortForms.push({ ...e, bag });
+      else if (!byForm.has(bag)) byForm.set(bag, { ...e, aliases: [] });
+      else byForm.set(`${bag}|${masterKey(e.name)}`, { ...e, aliases: [] });
+    }
+    for (const f of shortForms) {
+      const long = byForm.get(f.bag);
+      if (long && !have.has(`DESIGNATION||${masterKey(f.name)}`)) {
+        long.parents = [...new Set([...long.parents, ...f.parents])];
+        long.aliases.push(f.name);
+      } else byForm.set(`${f.bag}|${masterKey(f.name)}`, { ...f, aliases: [] });
+    }
     const desigIds = new Map<string, string>();
-    [...desigParents.values()].forEach(({ name, parents }, i) => desigIds.set(masterKey(name), add('DESIGNATION', name, { parentIds: parents, active: parents.some((p) => deptActive.get(p) !== false) }, i)));
-    SEED_JOB_TITLES.forEach((j, i) => {
-      const parent = desigIds.get(masterKey(j.designation));
-      if (parent) add('JOB_TITLE', j.name, { parentIds: [parent] }, i);
+    [...byForm.values()].forEach(({ name, parents, aliases }, i) => {
+      const id = add('DESIGNATION', name, { parentIds: parents, aliases, active: parents.some((p) => deptActive.get(p) !== false) }, i);
+      desigIds.set(masterKey(name), id);
+      for (const a of aliases) desigIds.set(masterKey(a), id);
     });
     for (let i = 0; i < rows.length; i += 2000) await tx.masterValue.createMany({ data: rows.slice(i, i + 2000) });
+    await this.mergeJobTitles(tx, tenantId, desigIds);
+    await this.tidySeedNames(tx, tenantId);
     if (state) await tx.masterDataState.update({ where: { id: state.id }, data: { seedVersion: MASTER_SEED_VERSION } });
     else await tx.masterDataState.create({ data: { tenantId, seedVersion: MASTER_SEED_VERSION } });
+  }
+
+  /**
+   * Job titles become other names of their designations (ADR 0151): one Designation list, no Job title list. The
+   * ready-made short forms (BDM, VP Sales...) and every job title a workspace had are kept as aliases of the
+   * designation they meant; a job title that meant none becomes a designation itself. Records are not changed.
+   */
+  private async mergeJobTitles(tx: TenantTx, tenantId: string, seeded: Map<string, string>): Promise<void> {
+    const designations = await tx.masterValue.findMany({ where: { tenantId, kind: 'DESIGNATION' }, select: { id: true, key: true, aliases: true } });
+    const byKey = new Map(designations.map((d) => [d.key, d]));
+    const byId = new Map(designations.map((d) => [d.id, d]));
+    const extra = new Map<string, Set<string>>();
+    const alias = (designationId: string | undefined, name: string) => {
+      const d = designationId ? byId.get(designationId) : undefined;
+      if (!d || masterKey(name) === d.key || d.aliases.some((a) => masterKey(a) === masterKey(name))) return;
+      const set = extra.get(d.id) ?? new Set<string>();
+      set.add(name.trim());
+      extra.set(d.id, set);
+    };
+    for (const j of SEED_JOB_TITLES) alias(seeded.get(masterKey(j.designation)) ?? byKey.get(masterKey(j.designation))?.id, j.name);
+    const jobTitles = await tx.masterValue.findMany({ where: { tenantId, kind: 'JOB_TITLE' } });
+    let promoted = 0;
+    for (const j of jobTitles) {
+      if (j.parentIds[0] && byId.has(j.parentIds[0])) alias(j.parentIds[0], j.name);
+      else if (!byKey.has(j.key)) {
+        const row = await tx.masterValue.create({ data: { tenantId, kind: 'DESIGNATION', name: j.name, key: j.key, scope: '', position: 100_000 + promoted++, source: j.source, active: j.active, builtIn: j.builtIn, parentIds: [], aliases: [], createdById: j.createdById, updatedById: j.updatedById } });
+        byKey.set(row.key, { id: row.id, key: row.key, aliases: [] });
+      }
+    }
+    for (const [id, names] of extra) await tx.masterValue.update({ where: { id }, data: { aliases: [...byId.get(id)!.aliases, ...names] } });
+    if (jobTitles.length) {
+      await tx.masterValue.deleteMany({ where: { tenantId, kind: 'JOB_TITLE' } });
+      await this.audit.record(tx, { tenantId, actorUserId: null, action: 'master_value.job_titles_merged', entityType: 'master_value', metadata: { kind: 'DESIGNATION', jobTitles: jobTitles.length, becameDesignations: promoted } });
+    }
+  }
+
+  /**
+   * Ready-made values whose names came with broken characters ("ClerkÂ", "Buyer â€“ Fashion") get the tidy spelling,
+   * on the records too. A tidy name another value already has is left for Possible duplicates (merge by hand).
+   */
+  private async tidySeedNames(tx: TenantTx, tenantId: string): Promise<void> {
+    const rows = await tx.masterValue.findMany({ where: { tenantId, source: 'seed', kind: { in: ['INDUSTRY', 'DEPARTMENT', 'DESIGNATION'] } }, select: { id: true, kind: true, name: true, key: true, scope: true } });
+    const taken = new Set(rows.map((r) => `${r.kind}|${r.key}`));
+    let n = 0;
+    for (const r of rows) {
+      const tidy = tidyMasterName(r.name);
+      if (tidy === r.name) continue;
+      const key = masterKey(tidy);
+      if (key !== r.key && taken.has(`${r.kind}|${key}`)) continue;
+      const before = await tx.masterValue.update({ where: { id: r.id }, data: { name: tidy, key } });
+      taken.add(`${r.kind}|${key}`);
+      await this.renameOnRecords(tx, r.kind as MasterKind, { ...before, name: r.name }, tidy);
+      n++;
+    }
+    if (n) await this.audit.record(tx, { tenantId, actorUserId: null, action: 'master_value.names_tidied', entityType: 'master_value', metadata: { kind: 'DESIGNATION', count: n } });
   }
 
   async list(auth: AuthContext, q: MasterListQuery): Promise<MasterListResponse> {
@@ -169,19 +257,23 @@ export class MasterDataService {
       if (q.parentId) where.parentIds = { has: q.parentId };
       if (q.q) where.key = { contains: masterKey(q.q) };
       const rows = await tx.masterValue.findMany({ where, orderBy: [{ position: 'asc' }, { name: 'asc' }] });
-      const counted = q.withUsage === 'true' || q.withUnlisted === 'true' ? await this.counted(tx, q.kind) : null;
+      const counted = q.withUsage === 'true' || q.withUnlisted === 'true' ? await this.recordValues(tx, q.kind) : null;
       const usage = counted?.counts ?? null;
       const people = await personRefs(tx, auth.tenantId, rows.flatMap((r) => [r.createdById, r.updatedById]));
       const out: MasterListResponse = {
         kind: q.kind,
-        rows: rows.map((r) => this.toRow(r, usage ? usage.get(this.usageKey(r)) ?? 0 : 0, people)),
+        // A value's other names count as the value ("CEO" on a record is a use of Chief Executive Officer).
+        rows: rows.map((r) => this.toRow(r, usage ? [this.usageKey(r), ...(r.aliases ?? []).map(masterKey)].reduce((n, k) => n + (usage.get(k) ?? 0), 0) : 0, people)),
         canManage: this.canManage(auth),
         canAdd: this.canAdd(auth, q.kind),
       };
       if (q.withUnlisted === 'true' && usage) {
         const listed = new Set(rows.map((r) => this.usageKey(r)));
-        const all = await tx.masterValue.findMany({ where: { tenantId: auth.tenantId, kind: q.kind }, select: { key: true, pattern: true, code: true, kind: true, scope: true, countryCode: true, name: true } });
-        for (const r of all) listed.add(this.usageKey(r as Row));
+        const all = await tx.masterValue.findMany({ where: { tenantId: auth.tenantId, kind: q.kind }, select: { key: true, pattern: true, code: true, kind: true, scope: true, countryCode: true, name: true, aliases: true } });
+        for (const r of all) {
+          listed.add(this.usageKey(r as Row));
+          for (const a of r.aliases ?? []) listed.add(masterKey(a));
+        }
         const names = counted!.names;
         out.unlisted = [...usage.entries()]
           .filter(([k]) => !listed.has(k))
@@ -203,11 +295,11 @@ export class MasterDataService {
 
   /** Records using each value, counted in the database (one pass over the collection, not one query per value). */
   async usage(tx: TenantTx, kind: MasterKind): Promise<Map<string, number>> {
-    return (await this.counted(tx, kind)).counts;
+    return (await this.recordValues(tx, kind)).counts;
   }
 
   /** Usage counts with the name each value is written with on records. */
-  private async counted(tx: TenantTx, kind: MasterKind): Promise<{ counts: Map<string, number>; names: Map<string, string> }> {
+  async recordValues(tx: TenantTx, kind: MasterKind): Promise<{ counts: Map<string, number>; names: Map<string, string> }> {
     const counts = new Map<string, number>();
     const names = new Map<string, string>();
     const bump = (k: string, n: number, name: string) => {
@@ -273,6 +365,7 @@ export class MasterDataService {
       countryCode: r.countryCode,
       regionCode: r.regionCode,
       parentIds: r.parentIds,
+      aliases: r.aliases ?? [],
       pattern: r.pattern,
       minValue: r.minValue,
       maxValue: r.maxValue,
@@ -290,7 +383,12 @@ export class MasterDataService {
   }
 
   /** The fields a value of this kind keeps, checked and normalised. */
-  private async fieldsFor(tx: TenantTx, auth: AuthContext, kind: MasterKind, input: { name: string; code?: string | null; countryCode?: string | null; regionCode?: string | null; parentIds?: string[]; pattern?: string | null; minValue?: number | null; maxValue?: number | null }) {
+  private async fieldsFor(
+    tx: TenantTx,
+    auth: AuthContext,
+    kind: MasterKind,
+    input: { id?: string; name: string; code?: string | null; countryCode?: string | null; regionCode?: string | null; parentIds?: string[]; aliases?: string[]; pattern?: string | null; minValue?: number | null; maxValue?: number | null },
+  ) {
     const out: Record<string, unknown> = {};
     if (kind === 'EMAIL_PATTERN') out.pattern = normaliseEmailPattern(input.pattern ?? input.name);
     if (kind === 'COMPANY_SIZE') {
@@ -312,16 +410,39 @@ export class MasterDataService {
       out.code = input.code?.trim() || null;
       if (kind === 'CITY') out.regionCode = input.regionCode?.trim() || null;
     }
-    if (kind === 'DESIGNATION' || kind === 'JOB_TITLE' || (kind === 'DEPARTMENT' && input.parentIds !== undefined)) {
+    if (kind === 'DESIGNATION' || (kind === 'DEPARTMENT' && input.parentIds !== undefined)) {
       const ids = [...new Set(input.parentIds ?? [])];
-      const parentKind = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'JOB_TITLE' ? 'DESIGNATION' : 'INDUSTRY';
+      const parentKind = kind === 'DESIGNATION' ? 'DEPARTMENT' : 'INDUSTRY';
       if (ids.length) {
         const parents = await tx.masterValue.findMany({ where: { tenantId: auth.tenantId, id: { in: ids }, kind: parentKind }, select: { id: true } });
-        if (parents.length !== ids.length)
-          throw new BadRequestException({ code: 'VALIDATION_FAILED', message: kind === 'DESIGNATION' ? 'Choose departments from the list.' : kind === 'JOB_TITLE' ? 'Choose a designation from the list.' : 'Choose industries from the list.' });
+        if (parents.length !== ids.length) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: kind === 'DESIGNATION' ? 'Choose departments from the list.' : 'Choose industries from the list.' });
       }
-      if (kind === 'JOB_TITLE' && ids.length > 1) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Choose a designation from the list.' });
       out.parentIds = ids;
+    }
+    if (input.aliases !== undefined) out.aliases = await this.checkAliases(tx, auth.tenantId, kind, input.name, input.aliases, input.id ?? null);
+    return out;
+  }
+
+  /**
+   * Other names of a value: tidied, without its own name or repeats, and refused when another value of the list is
+   * already called that (or has it as another name), so a name always means one value.
+   */
+  private async checkAliases(tx: TenantTx, tenantId: string, kind: MasterKind, name: string, aliases: string[], selfId: string | null): Promise<string[]> {
+    const own = masterKey(name);
+    const seen = new Set([own]);
+    const out: string[] = [];
+    for (const a of aliases) {
+      const k = masterKey(a);
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      out.push(a.trim().replace(/\s+/g, ' '));
+    }
+    if (!out.length) return out;
+    const keys = out.map(masterKey);
+    const others = await tx.masterValue.findMany({ where: { tenantId, kind, scope: '', ...(selfId ? { id: { not: selfId } } : {}), OR: [{ key: { in: keys } }, { aliases: { hasSome: out } }] }, select: { name: true, key: true, aliases: true } });
+    for (const o of others) {
+      const clash = out.find((a) => masterKey(a) === o.key || o.aliases.some((x) => masterKey(x) === masterKey(a)));
+      if (clash) throw new ConflictException({ code: 'NAME_TAKEN', message: `“${clash}” already means ${o.name}.`, details: [{ path: ['aliases'], message: `“${clash}” already means ${o.name}.` }] });
     }
     return out;
   }
@@ -341,6 +462,11 @@ export class MasterDataService {
       const key = masterKey(input.name);
       const dup = await tx.masterValue.findFirst({ where: { tenantId: auth.tenantId, kind: input.kind, scope, key } });
       if (dup) throw new ConflictException({ code: 'NAME_TAKEN', message: dup.active ? 'That value is already in the list.' : 'That value is in the list but turned off. Turn it on instead.', details: [{ path: ['name'], message: 'That value is already in the list.' }] });
+      // The same value under another name ("CEO", "Sales Head" for Head of Sales) is not a new value either.
+      if (isGuardedKind(input.kind)) {
+        const same = await this.sameAs(tx, auth.tenantId, input.kind, input.name);
+        if (same) throw new ConflictException({ code: 'NAME_TAKEN', message: `That is already in the list as ${same}.`, details: [{ path: ['name'], message: `That is already in the list as ${same}.` }] });
+      }
       if (input.kind === 'EMAIL_PATTERN') {
         const same = await tx.masterValue.findFirst({ where: { tenantId: auth.tenantId, kind: 'EMAIL_PATTERN', pattern: fields.pattern as string } });
         if (same) throw new ConflictException({ code: 'NAME_TAKEN', message: 'That pattern is already in the list.' });
@@ -355,6 +481,12 @@ export class MasterDataService {
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'master_value.created', entityType: 'master_value', entityId: row.id, metadata: { kind: row.kind, name: row.name }, meta });
       return this.toRow(row, 0, await personRefs(tx, auth.tenantId, [auth.userId]));
     });
+  }
+
+  /** The listed value a name already means (another name of it, a short form, the same words), or null. */
+  async sameAs(tx: TenantTx, tenantId: string, kind: GuardedKind, name: string): Promise<string | null> {
+    const rows = await tx.masterValue.findMany({ where: { tenantId, kind }, select: { id: true, name: true, aliases: true } });
+    return new MasterMatcher(rows).listed(name)?.name ?? null;
   }
 
   /** A value by name (case and accents ignored), made when missing: inline additions and imports. */
@@ -376,7 +508,9 @@ export class MasterDataService {
       const kind = before.kind as MasterKind;
       const renaming = input.name !== undefined && input.name !== before.name;
       const fields = await this.fieldsFor(tx, auth, kind, {
+        id,
         name: input.name ?? before.name,
+        aliases: input.aliases,
         code: input.code !== undefined ? input.code : before.code,
         countryCode: before.countryCode,
         regionCode: input.regionCode !== undefined ? input.regionCode : before.regionCode,
@@ -413,7 +547,7 @@ export class MasterDataService {
       await this.audit.record(tx, {
         tenantId: auth.tenantId, actorUserId: auth.userId, action: input.active === false && before.active ? 'master_value.deactivated' : input.active === true && !before.active ? 'master_value.activated' : 'master_value.updated',
         entityType: 'master_value', entityId: id,
-        metadata: { kind, from: { name: before.name, active: before.active, parentIds: before.parentIds, pattern: before.pattern }, to: { name: row.name, active: row.active, parentIds: row.parentIds, pattern: row.pattern }, recordsUpdated }, meta,
+        metadata: { kind, from: { name: before.name, active: before.active, parentIds: before.parentIds, aliases: before.aliases, pattern: before.pattern }, to: { name: row.name, active: row.active, parentIds: row.parentIds, aliases: row.aliases, pattern: row.pattern }, recordsUpdated }, meta,
       });
       const usage = await this.usage(tx, kind);
       return { ...this.toRow(row, usage.get(this.usageKey(row)) ?? 0, await personRefs(tx, auth.tenantId, [row.createdById, row.updatedById])), recordsUpdated };
@@ -512,7 +646,7 @@ export class MasterDataService {
       async (tx) => {
         const existing = await tx.masterValue.findMany({ where: { tenantId: auth.tenantId, kind } });
         const byScopeKey = new Map(existing.map((r) => [`${r.scope}|${r.key}`, r]));
-        const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'JOB_TITLE' ? 'DESIGNATION' : null;
+        const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'DEPARTMENT' ? 'INDUSTRY' : null;
         const parentRows = parentKind ? await tx.masterValue.findMany({ where: { tenantId: auth.tenantId, kind: parentKind } }) : [];
         const parentByKey = new Map(parentRows.map((r) => [r.key, r]));
         const customCountries = isGeoKind(kind) ? await tx.masterValue.findMany({ where: { tenantId: auth.tenantId, kind: 'COUNTRY' } }) : [];
@@ -580,12 +714,12 @@ export class MasterDataService {
                 ids.push(`new:${k}`);
                 parents.push(n);
               } else {
-                return push('error', parentKind === 'DEPARTMENT' ? `Unknown department: ${n}` : `Unknown designation: ${n}`, [], parentKind === 'DEPARTMENT' ? 'UNKNOWN_DEPARTMENT' : 'UNKNOWN_DESIGNATION', { name: n });
+                return push('error', parentKind === 'DEPARTMENT' ? `Unknown department: ${n}` : `Unknown industry: ${n}`, [], parentKind === 'DEPARTMENT' ? 'UNKNOWN_DEPARTMENT' : 'UNKNOWN_INDUSTRY', { name: n });
               }
             }
-            if (kind === 'JOB_TITLE' && ids.length !== 1) return push('error', 'Choose a designation from the list.', [], 'ONE_DESIGNATION');
             data.parentIds = ids;
           }
+          if (r.aliases?.trim()) data.aliases = r.aliases.split(/[;|]/).map((x) => x.trim()).filter((x) => x && masterKey(x) !== masterKey(nameText));
           if (r.description?.trim()) data.description = r.description.trim();
           if (r.active?.trim()) data.active = !/^(no|false|0|inactive|off|n)$/i.test(r.active.trim());
           const key = masterKey(nameText);
@@ -604,8 +738,16 @@ export class MasterDataService {
           if (data.parentIds) {
             const merged = [...new Set([...hit.parentIds, ...(data.parentIds as string[])])];
             if (merged.length !== hit.parentIds.length) {
-              changes.push('adds departments');
+              changes.push(parentKind === 'INDUSTRY' ? 'adds industries' : 'adds departments');
               upd.parentIds = merged;
+            }
+          }
+          if (data.aliases) {
+            const have = new Set((hit.aliases ?? []).map(masterKey));
+            const added = (data.aliases as string[]).filter((a) => !have.has(masterKey(a)));
+            if (added.length) {
+              changes.push('adds other names');
+              upd.aliases = [...(hit.aliases ?? []), ...added];
             }
           }
           for (const f of ['code', 'pattern', 'description', 'minValue', 'maxValue', 'active', 'regionCode'] as const) {
