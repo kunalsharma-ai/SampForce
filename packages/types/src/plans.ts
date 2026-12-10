@@ -52,7 +52,10 @@ function storedFeatures(code: string, list: unknown[], version: unknown): Featur
   const keys = list.filter((f): f is string => typeof f === 'string');
   if (saved < FEATURE_CATALOG_VERSION) {
     const defaults = new Set(isPlanCode(code) ? defaultPlanFeatures(code) : []);
-    for (const f of FEATURES) if ((f.since ?? 1) > saved && defaults.has(f.key)) keys.push(f.key);
+    // Sections every organisation had before they joined the catalogue (ADR 0140) stay in Console-made plans too.
+    // A subfeature among them only joins with its feature (email campaigns in batches needs Campaigns).
+    const custom = !isPlanCode(code);
+    for (const f of FEATURES) if ((f.since ?? 1) > saved && (defaults.has(f.key) || (custom && f.everyPlan && (!f.parent || keys.includes(f.parent))))) keys.push(f.key);
   }
   return normaliseFeatures(keys);
 }

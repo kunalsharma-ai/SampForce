@@ -1,6 +1,6 @@
 import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { actionAllowed, FEATURE_BY_KEY, type FeatureKey, SECTION_API, sectionRefusal, WORKSPACE_ACTION_LABEL, type WorkspaceAction } from '@dealflow/types';
+import { actionAllowed, FEATURE_BY_KEY, type FeatureKey, SECTION_API, sectionRefusal, WORKSPACE_ACTION_LABEL, type WorkspaceAction, featureForApiPath } from '@dealflow/types';
 import {
   ALSO_REQUIRED_FEATURES,
   type AuthedRequest,
@@ -14,6 +14,12 @@ import { CONFIRMS_PASSWORD, type ConfirmPasswordRule } from '../common/password-
 import { PrismaService } from '../common/prisma.service';
 import { resolveWorkspaceAccess } from './access';
 import { actionFor, PERMISSION_FEATURE, RESOURCE_FEATURE, routeFeatures } from './route-access';
+
+/** The route path without the global /api/v1 prefix (and without the query). */
+export function apiPath(req: { path?: string; url?: string }): string {
+  const raw = (req.path ?? req.url ?? '').split('?')[0]!;
+  return raw.replace(/^\/api\/v\d+(?=\/|$)/, '') || '/';
+}
 
 /**
  * Global guard, after AuthGuard and FeatureGuard (ADR 0071): a route works only while the caller's workspace has
@@ -39,11 +45,14 @@ export class HierarchyGuard implements CanActivate {
     const permissions = this.reflector.getAllAndOverride<string[]>(REQUIRED_PERMISSIONS, targets) ?? [];
     const also = this.reflector.getAllAndMerge<FeatureKey[]>(ALSO_REQUIRED_FEATURES, targets) ?? [];
     const features = [...new Set([...routeFeatures(explicit, permissions), ...also])];
-    if (!features.length) return true;
+    // A module that joined the catalogue by its API paths (ADR 0140): the workspace must have it. Only its presence is
+    // checked; what the workspace may do inside it stays with the route's own permissions.
+    const byPath = featureForApiPath(apiPath(req), req.method);
+    if (!features.length && !byPath) return true;
 
     const { tenantId, workspaceNodeId } = req.auth;
     const access = await this.prisma.run({ tenantId }, (tx) => resolveWorkspaceAccess(tx, tenantId, workspaceNodeId));
-    const missing = features.filter((f) => !access.features.includes(f));
+    const missing = [...features, ...(byPath && !features.includes(byPath) ? [byPath] : [])].filter((f) => !access.features.includes(f));
     if (missing.length) {
       throw new ForbiddenException({
         code: 'FEATURE_NOT_GRANTED',
