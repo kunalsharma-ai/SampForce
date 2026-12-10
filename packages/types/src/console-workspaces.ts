@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { WORKSPACE_BLACKLIST_MAX_DAYS, type WorkspaceLevel } from './workspaces';
+import { FEATURE_KEYS, FEATURES, type FeatureKey, featureKeySchema } from './features';
+import { type ActionGrants, WORKSPACE_BLACKLIST_MAX_DAYS, type WorkspaceAction, type WorkspaceLevel } from './workspaces';
 
 /*
  * Console Workspace Management (workspace management, sections 18-22): every client's Super, Manager and Executive
@@ -88,6 +89,13 @@ export interface ConsoleWorkspaceDetail extends ConsoleDirectoryWorkspace {
   children: { id: string; name: string; level: WorkspaceLevel; status: ConsoleWorkspaceStatus }[];
   /** Feature keys it may use now. */
   features: string[];
+  /** The client's own features (its plan with the Console's changes): what the Console can allow here (ADR 0140). */
+  organisationFeatures: string[];
+  /** The Console's say on its sections, over the Super Workspace's (ADR 0140); empty for a Super Workspace. */
+  consoleAccess: ConsoleSectionAccess;
+  /** Sections hidden from its menu or locked to viewing, by the Console here or above. */
+  consoleHidden: string[];
+  consoleLocked: string[];
   history: ConsoleWorkspaceHistoryEntry[];
 }
 
@@ -120,3 +128,64 @@ export type ConsoleWorkspaceDeleteInput = z.infer<typeof consoleWorkspaceDeleteS
 
 export const consoleWorkspaceRestoreSchema = z.object({ reason }).strict();
 export type ConsoleWorkspaceRestoreInput = z.infer<typeof consoleWorkspaceRestoreSchema>;
+
+// ───────────── The Console's say on one workspace's sections (ADR 0140) ─────────────
+
+/**
+ * Per section of a Manager or Executive Workspace, over what the Super Workspace gave: allow (give it even if the
+ * workspace above did not, as long as the client's plan has it), hide (out of the menu), lock (view, reports and
+ * export only) or remove (taken away, from the workspaces below it too). No entry: as the Super Workspace set it.
+ */
+export const CONSOLE_SECTION_STATES = ['allow', 'hide', 'lock', 'remove'] as const;
+export type ConsoleSectionState = (typeof CONSOLE_SECTION_STATES)[number];
+export type ConsoleSectionAccess = Partial<Record<FeatureKey, ConsoleSectionState>>;
+
+export const consoleSectionAccessSchema = z.record(featureKeySchema, z.enum(CONSOLE_SECTION_STATES)) as unknown as z.ZodType<ConsoleSectionAccess>;
+export const putConsoleSectionAccessSchema = z.object({ access: consoleSectionAccessSchema, reason }).strict();
+export type PutConsoleSectionAccess = z.infer<typeof putConsoleSectionAccessSchema>;
+
+/** Reads a stored value leniently: unknown sections and states are dropped. */
+export function parseConsoleSectionAccess(stored: unknown): ConsoleSectionAccess {
+  const out: ConsoleSectionAccess = {};
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return out;
+  for (const [k, v] of Object.entries(stored as Record<string, unknown>))
+    if ((FEATURE_KEYS as readonly string[]).includes(k) && (CONSOLE_SECTION_STATES as readonly string[]).includes(v as string)) out[k as FeatureKey] = v as ConsoleSectionState;
+  return out;
+}
+
+const LOCKED_ACTIONS: readonly WorkspaceAction[] = ['view', 'reports', 'export'];
+
+/**
+ * Applies the Console's say to a workspace's effective access (ADR 0140). Allow adds a section the client has (with its
+ * parent section); remove takes a section and its subsections away; lock keeps view, reports and export only.
+ */
+export function applyConsoleSectionAccess(
+  access: { features: FeatureKey[]; actions: ActionGrants },
+  console: ConsoleSectionAccess,
+  organisationFeatures: readonly FeatureKey[],
+  moduleActions: (actions: ActionGrants, feature: FeatureKey) => WorkspaceAction[],
+): { features: FeatureKey[]; actions: ActionGrants; hidden: FeatureKey[]; locked: FeatureKey[] } {
+  const features = new Set(access.features);
+  const actions: ActionGrants = { ...access.actions };
+  const hidden: FeatureKey[] = [];
+  const locked: FeatureKey[] = [];
+  const org = new Set(organisationFeatures);
+  for (const [key, state] of Object.entries(console) as [FeatureKey, ConsoleSectionState][]) {
+    if (state === 'allow' && org.has(key)) {
+      features.add(key);
+      const parent = FEATURES.find((f) => f.key === key)?.parent;
+      if (parent && org.has(parent)) features.add(parent);
+    }
+  }
+  for (const [key, state] of Object.entries(console) as [FeatureKey, ConsoleSectionState][]) {
+    if (state === 'remove') {
+      features.delete(key);
+      for (const f of FEATURES) if (f.parent === key) features.delete(f.key);
+    } else if (state === 'hide') hidden.push(key);
+    else if (state === 'lock') {
+      locked.push(key);
+      actions[key] = moduleActions(actions, key).filter((a) => LOCKED_ACTIONS.includes(a));
+    }
+  }
+  return { features: FEATURES.map((f) => f.key).filter((k) => features.has(k)), actions, hidden, locked };
+}
