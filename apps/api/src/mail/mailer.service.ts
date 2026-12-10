@@ -8,6 +8,8 @@ export interface SystemMail {
   to: string;
   subject: string;
   text: string;
+  /** Files sent with it, such as a meeting's calendar invitation (ADR 0134). */
+  attachments?: { filename: string; content: string | Buffer; contentType?: string }[];
 }
 
 export const MAIL_NOT_CONFIGURED = {
@@ -93,7 +95,7 @@ export class MailerService {
         own = await this.own.mailer(tenantId);
         if (own) {
           ownHost = own.host;
-          await own.transport.sendMail({ from: own.from, to: mail.to, subject: mail.subject, text: mail.text });
+          await own.transport.sendMail({ from: own.from, to: mail.to, subject: mail.subject, text: mail.text, ...(mail.attachments ? { attachments: mail.attachments } : {}) });
           void this.own.recordEmail(tenantId, null).catch(() => undefined);
           return;
         }
@@ -109,7 +111,7 @@ export class MailerService {
     const transport = this.transport;
     if (!transport || !this.env.MAIL_FROM) throw new ServiceUnavailableException(MAIL_NOT_CONFIGURED);
     try {
-      await transport.sendMail({ from: this.env.MAIL_FROM, to: mail.to, subject: mail.subject, text: mail.text });
+      await transport.sendMail({ from: this.env.MAIL_FROM, to: mail.to, subject: mail.subject, text: mail.text, ...(mail.attachments ? { attachments: mail.attachments } : {}) });
     } catch (err) {
       // The address stays out of the log; the provider's message says what went wrong.
       this.log.error({ err: err instanceof Error ? err.message : String(err) }, 'System email was not sent');

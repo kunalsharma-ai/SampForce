@@ -743,6 +743,28 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
     ],
     limitation: 'SampForce checks the key with SampConnect and keeps it sealed. Sending companies, deals and follow-ups to SampConnect automatically is not built yet.',
   }),
+  // SampConnect's calendar for Client Workspace meetings (ADR 0134, Kunal 2026-12-09: no Google Calendar). A new
+  // connection of its own: the SampConnect entry below stays as it is.
+  connect({
+    key: 'sampconnect_calendar', name: 'SampConnect calendar', category: 'sampledge', tier: 'all',
+    description: 'Your SampConnect calendar for client meetings: booked meetings appear in SampConnect, and anything already in SampConnect closes those times for clients.',
+    baseUrl: '{base_url}', auth: { type: 'bearer', token: '{api_key}' },
+    fields: [
+      f('base_url', 'SampConnect calendar API address', 'url', { placeholder: 'https://connect.example.com/api', help: 'From SampConnect > Settings > Integrations > SampForce calendar.' }),
+      f('api_key', 'API key', 'secret'),
+      f('calendar', 'Calendar to use', 'text', { required: false, help: 'The SampConnect calendar (or the person’s email) that holds client meetings. Empty = the company calendar.' }),
+      f('webhook_secret', 'Webhook signing secret', 'secret', { required: false, help: 'Optional. Set the same secret in SampConnect with the webhook address shown after you connect, so changes there arrive at once.' }),
+    ],
+    test: { method: 'GET', path: '/v1/calendar/health', accountPath: 'calendar.name' },
+    setup: [
+      'In SampConnect open Settings > Integrations and create a key for the SampForce calendar.',
+      'Paste the API address and the key below and press Test & save.',
+      'Optional: copy the webhook address shown after connecting into SampConnect, with a signing secret, so changes made in SampConnect arrive within seconds. Without it SampForce reads SampConnect every few minutes and whenever a client opens the booking page.',
+    ],
+    afterConnect: { href: '/app/client-workspace?tab=calendar', label: 'Open the booking calendar' },
+    webhook: '/api/v1/hooks/sampconnect-calendar/{id}',
+    limitation: 'SampConnect must offer the calendar API in docs/integrations/sampconnect-calendar-api.md. Only the company booking calendar is read; one calendar per organisation.',
+  }),
 
   // ───── Webhooks & developer ─────
   builtIn('outgoing_webhooks', 'Outgoing webhooks', 'developer', 'SampForce calls your address when records change, signed so you can check them.', '/app/integrations?tab=developer#webhooks'),

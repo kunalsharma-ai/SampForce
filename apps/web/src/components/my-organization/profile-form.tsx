@@ -14,7 +14,7 @@ import {
   type SocialPlatform,
 } from '@dealflow/types';
 import { Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Field, Input } from '@dealflow/ui';
-import { Building2, Camera, Contact, Globe, Landmark, Loader2, MapPin, Plus, Save, ShieldCheck, Trash2, Upload, UserRound, X } from 'lucide-react';
+import { Building2, Camera, Contact, Globe, Landmark, Loader2, MapPin, Plus, Save, ShieldCheck, Sparkles, Trash2, Upload, UserRound, X } from 'lucide-react';
 import * as React from 'react';
 import { CountrySelect } from '@/components/forms/inputs';
 import { Select, Textarea } from '@/components/crm/select';
@@ -58,6 +58,16 @@ function fromProfile(p: OrgProfile): Form {
     moreDetails: p.moreDetails,
     brandColors: p.brandColors,
     sharedSections: p.sharedSections,
+    overview: p.overview ?? '',
+    mission: p.mission ?? '',
+    vision: p.vision ?? '',
+    coreValues: p.coreValues,
+    highlights: p.highlights,
+    industry: p.industry ?? '',
+    specialization: p.specialization ?? '',
+    geographicPresence: p.geographicPresence,
+    gstNumber: p.gstNumber ?? '',
+    cinNumber: p.cinNumber ?? '',
   } as Form;
 }
 
@@ -96,6 +106,16 @@ function toInput(f: Form): OrgProfileInput {
     moreDetails: filled(f.moreDetails),
     brandColors: f.brandColors,
     sharedSections: f.sharedSections,
+    overview: s(f.overview),
+    mission: s(f.mission),
+    vision: s(f.vision),
+    coreValues: f.coreValues,
+    highlights: f.highlights,
+    industry: s(f.industry),
+    specialization: s(f.specialization),
+    geographicPresence: f.geographicPresence,
+    gstNumber: s(f.gstNumber),
+    cinNumber: s(f.cinNumber),
   };
 }
 
@@ -173,6 +193,35 @@ export function ProfileForm({ profile, onSaved }: { profile: OrgProfile; onSaved
         </div>
       </HubCard>
 
+      <HubCard title={t('Story, mission and values')} icon={Sparkles} tone="violet" id="pf-story">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="pf-industry" label={t('Industry')} error={err('industry')}>
+            <Input value={f.industry} onChange={(e) => set('industry', e.target.value)} maxLength={200} placeholder={t('Market research, IT services…')} />
+          </Field>
+          <Field id="pf-specialization" label={t('Specialization')} error={err('specialization')}>
+            <Input value={f.specialization} onChange={(e) => set('specialization', e.target.value)} maxLength={300} />
+          </Field>
+        </div>
+        <div className="mt-4 grid gap-4">
+          <Field id="pf-overview" label={t('Company overview')} hint={t('The longer introduction clients read first in the Client Workspace.')} error={err('overview')}>
+            <Textarea rows={5} value={f.overview} onChange={(e) => set('overview', e.target.value)} maxLength={10000} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="pf-mission" label={t('Mission')} error={err('mission')}>
+              <Textarea rows={3} value={f.mission} onChange={(e) => set('mission', e.target.value)} maxLength={2000} />
+            </Field>
+            <Field id="pf-vision" label={t('Vision')} error={err('vision')}>
+              <Textarea rows={3} value={f.vision} onChange={(e) => set('vision', e.target.value)} maxLength={2000} />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <TagInput id="pf-values" label={t('Core values')} values={f.coreValues} onChange={(v) => set('coreValues', v)} />
+            <TagInput id="pf-highlights" label={t('Key highlights')} values={f.highlights} onChange={(v) => set('highlights', v)} />
+            <TagInput id="pf-presence" label={t('Geographic presence')} values={f.geographicPresence} onChange={(v) => set('geographicPresence', v)} />
+          </div>
+        </div>
+      </HubCard>
+
       <HubCard title={t('Registration and tax')} icon={Landmark} tone="amber" id="pf-registration">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="pf-reg" label={t('Registration number')} error={err('registrationNumber')}>
@@ -180,6 +229,12 @@ export function ProfileForm({ profile, onSaved }: { profile: OrgProfile; onSaved
           </Field>
           <Field id="pf-authority" label={t('Registered with')} hint={t('The body that registered the company, such as a Registrar of Companies.')}>
             <Input value={f.registrationAuthority} onChange={(e) => set('registrationAuthority', e.target.value)} maxLength={200} />
+          </Field>
+          <Field id="pf-gst" label={t('GST number')} error={err('gstNumber')}>
+            <Input value={f.gstNumber} onChange={(e) => set('gstNumber', e.target.value.toUpperCase())} maxLength={40} />
+          </Field>
+          <Field id="pf-cin" label={t('CIN')} hint={t('Corporate Identification Number')} error={err('cinNumber')}>
+            <Input value={f.cinNumber} onChange={(e) => set('cinNumber', e.target.value.toUpperCase())} maxLength={40} />
           </Field>
           <Field id="pf-incorporated" label={t('Incorporation date')} error={err('incorporationDate')}>
             <Input type="date" value={f.incorporationDate} onChange={(e) => set('incorporationDate', e.target.value)} />
@@ -420,7 +475,7 @@ function PairList({ title, addLabel, rows, onChange, labelPlaceholder, valuePlac
 }
 
 /** Short lists typed one item at a time: Enter or a comma adds, × removes. */
-function TagInput({ id, label, values, onChange }: { id: string; label: string; values: string[]; onChange: (v: string[]) => void }) {
+export function TagInput({ id, label, values, onChange }: { id: string; label: string; values: string[]; onChange: (v: string[]) => void }) {
   const t = useT();
   const [draft, setDraft] = React.useState('');
   const add = () => {

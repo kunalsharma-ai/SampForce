@@ -207,7 +207,9 @@ export function RecordFormDialog({ entity, open, onOpenChange, recordId, initial
           {duplicate && (
             <div
               role="alert"
-              ref={(el) => el?.scrollIntoView({ block: 'nearest' })}
+              ref={(el) => {
+                el?.scrollIntoView({ block: 'nearest' });
+              }}
               className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm sm:col-span-2"
               data-duplicate-deal
             >

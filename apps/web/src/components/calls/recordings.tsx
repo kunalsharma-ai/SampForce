@@ -32,7 +32,9 @@ export function CallRecordings({ focus }: { focus: string | null }) {
   }, [q]);
   const list = useRecordings({ scope, q: debounced || undefined, from: dayStart(from), to: dayEnd(to), limit: 100 });
   const focused = React.useRef<HTMLLIElement>(null);
-  React.useEffect(() => focused.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), [focus, list.data]);
+  React.useEffect(() => {
+    focused.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [focus, list.data]);
   return (
     <div className="space-y-3">
       {policy.data && !policy.data.enabled && <p className="rounded-xl bg-warning/10 p-3 text-sm">{t('Recording is switched off for this workspace. Recordings already kept stay here until they expire.')}</p>}

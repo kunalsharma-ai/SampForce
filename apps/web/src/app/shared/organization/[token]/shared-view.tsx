@@ -1,13 +1,13 @@
 'use client';
 
-import { ORG_DOCUMENT_CATEGORY_LABELS, ORG_PREVIEW_TYPES, type OrgSharedView } from '@dealflow/types';
+import { ORG_PREVIEW_TYPES, type OrgSharedView, orgCategoryLabel } from '@dealflow/types';
 import { Button, cn, Skeleton } from '@dealflow/ui';
 import { ArrowUpRight, Building2, Contact, Download, Eye, FileCheck2, Globe, Landmark, Link2Off, Mail, MapPin, Phone, UserRound } from 'lucide-react';
 import * as React from 'react';
 import { CompanyLogo } from '@/components/crm/company-logo';
 import { SocialIconRow } from '@/components/crm/social-icons';
 import { AddressCard, ContactLine } from '@/components/my-organization/overview';
-import { CATEGORY_STYLE, CopyButton, Fact, FileTypeIcon, formatDay, formatSize, formatWhen, HubCard, TONES } from '@/components/my-organization/parts';
+import { categoryStyle, CopyButton, Fact, FileTypeIcon, formatDay, formatSize, formatWhen, HubCard, TONES } from '@/components/my-organization/parts';
 import { ApiError } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { fetchSharedOrganization, sharedFileUrl } from '@/lib/my-organization';
@@ -102,7 +102,7 @@ export function SharedOrganizationView({ token }: { token: string }) {
         <HubCard title={t('Documents')} icon={FileCheck2} tone="emerald" id="shared-docs">
           <ul className="grid gap-3 sm:grid-cols-2">
             {v.documents.map((d) => {
-              const style = CATEGORY_STYLE[d.category];
+              const style = categoryStyle(d.category);
               const canPreview = ORG_PREVIEW_TYPES.includes(d.contentType);
               return (
                 <li key={d.id} className="flex flex-col gap-3 rounded-2xl border border-border bg-background/60 p-4" data-shared-document={d.title}>
@@ -113,7 +113,7 @@ export function SharedOrganizationView({ token }: { token: string }) {
                       <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                         <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium', TONES[style.tone])}>
                           <style.icon className="size-3" aria-hidden />
-                          {t.maybe(ORG_DOCUMENT_CATEGORY_LABELS[d.category])}
+                          {t.maybe(orgCategoryLabel(d.category))}
                         </span>
                         <span className="text-muted-foreground">{formatSize(d.sizeBytes)}</span>
                       </p>

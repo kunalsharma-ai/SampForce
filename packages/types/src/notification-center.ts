@@ -41,7 +41,7 @@ export const NOTIFICATION_SECTIONS = [
   { key: 'help', label: 'Help and support', href: '/app/help', types: ['support.', 'escalation.'] },
   { key: 'billing', label: 'Billing', href: '/app/billing', types: ['billing.'] },
   { key: 'learning', label: 'Learning & Development', href: '/app/learning', types: ['learning.'] },
-  { key: 'workpulse', label: 'WorkPulse', href: '/app/workpulse', types: ['workpulse.'] },
+  { key: 'workpulse', label: 'WorkPulse', href: '/app/workpulse', types: ['workpulse.'], key: 'client-workspace', label: 'Client Workspace', href: '/app/client-workspace', types: ['client_workspace.'] },
 ] as const;
 export type NotificationSectionKey = (typeof NOTIFICATION_SECTIONS)[number]['key'];
 export const NOTIFICATION_SECTION_KEYS = NOTIFICATION_SECTIONS.map((s) => s.key) as [NotificationSectionKey, ...NotificationSectionKey[]];

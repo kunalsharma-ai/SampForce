@@ -5423,6 +5423,9 @@ enum ChatKind {
   /// With the SampBidx bidding team (ADR 0078): directKey "sampbidx" for the general line, "sampbidx:<transfer id>"
   /// for one RFQ sent to SampBidx.
   SAMPBIDX
+  /// A client's chat from the Client Workspace (ADR 0134): directKey "client:<client account id>", named after the
+  /// client, with the person who created the client's login.
+  CLIENT
 }
 
 enum ChatMemberRole {
@@ -6501,12 +6504,90 @@ model OrgProfile {
   logoData              Bytes?    @map("logo_data")
   logoContentType       String?   @map("logo_content_type")
   logoUpdatedAt         DateTime? @map("logo_updated_at")
+  /// ADR 0134: the longer story told to clients next to the short introduction (description).
+  overview              String?
+  mission               String?
+  vision                String?
+  coreValues            String[]  @map("core_values")
+  highlights            String[]
+  specialization        String?
+  industry              String?
+  geographicPresence    String[]  @map("geographic_presence")
+  gstNumber             String?   @map("gst_number")
+  cinNumber             String?   @map("cin_number")
+  /// Set once the profile's old socialLinks were copied into "Connect with us" showcase items (ADR 0134).
+  socialsImportedAt     DateTime? @map("socials_imported_at")
   createdById           String?   @map("created_by_id")
   updatedById           String?   @map("updated_by_id")
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
 
   @@map("org_profiles")
+}
+
+/// A card in one of My Organization's showcase sections (ADR 0134): a capability or service, case study, digital
+/// platform, sample product family, social channel, team member, media item or custom section.
+model OrgShowcaseItem {
+  id               String    @id @default(uuid()) @map("_id")
+  tenantId         String    @map("tenant_id")
+  /// ORG_SHOWCASE_KINDS
+  kind             String
+  /// A product family's platform.
+  parentId         String?   @map("parent_id")
+  title            String
+  /// Designation, category, industry or account name, by kind.
+  subtitle         String?
+  summary          String?
+  body             String?
+  /// Kind-specific fields (case study sections, a person's contact details, a platform's features...).
+  details          Json      @default("{}")
+  url              String?
+  videoUrl         String?   @map("video_url")
+  /// [{ label, url }]
+  links            Json      @default("[]")
+  documentIds      String[]  @map("document_ids")
+  imageData        Bytes?    @map("image_data")
+  imageContentType String?   @map("image_content_type")
+  imageUpdatedAt   DateTime? @map("image_updated_at")
+  active           Boolean   @default(true)
+  sortOrder        Int       @default(0) @map("sort_order")
+  /// INTERNAL, ALL or SELECTED (clientIds).
+  clientAccess     String    @default("ALL") @map("client_access")
+  clientIds        String[]  @map("client_ids")
+  createdById      String?   @map("created_by_id")
+  updatedById      String?   @map("updated_by_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, kind, sortOrder])
+  @@map("org_showcase_items")
+}
+
+/// A document category the organisation added to the built-in ones (ADR 0134).
+model OrgDocumentCategory {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @map("tenant_id")
+  label       String
+  labelKey    String   @map("label_key")
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([tenantId, labelKey])
+  @@map("org_document_categories")
+}
+
+/// The rest of a file larger than one chunk (ADR 0134): the version holds the first 8 MB, these hold the others in order.
+model OrgFileChunk {
+  id        String @id @default(uuid()) @map("_id")
+  tenantId  String @map("tenant_id")
+  versionId String @map("version_id")
+  /// 1, 2, 3... (chunk 0 is the version's own data).
+  index     Int
+  data      Bytes
+
+  @@unique([versionId, index])
+  @@index([tenantId, versionId])
+  @@map("org_file_chunks")
 }
 
 /// A document of the organisation (certificate, registration, presentation...). The file lives in its versions.
@@ -6532,6 +6613,16 @@ model OrgDocument {
   currentVersion  Int       @default(1) @map("current_version")
   /// The expiry date the last reminder was sent for, and which one (30 days, 7 days, expired).
   remindedFor     String?   @map("reminded_for")
+  /// ADR 0134. ACTIVE, DRAFT or ARCHIVED (null reads as ACTIVE); clients only see active documents.
+  status          String?
+  /// Notes for the team only; never sent to clients.
+  internalNotes   String?   @map("internal_notes")
+  /// A document that is a link instead of a file (currentVersion 0).
+  externalUrl     String?   @map("external_url")
+  /// INTERNAL, ALL, SELECTED or RESTRICTED (null: ALL when clientShareable, else INTERNAL).
+  clientAccess    String?   @map("client_access")
+  /// The clients a SELECTED document is for, or who were granted a RESTRICTED one.
+  clientIds       String[]  @map("client_ids")
   createdById     String?   @map("created_by_id")
   updatedById     String?   @map("updated_by_id")
   createdAt       DateTime  @default(now()) @map("created_at")
@@ -6557,6 +6648,8 @@ model OrgDocumentVersion {
   data         Bytes
   sha256       String
   note         String?
+  /// How many chunks the file has in all, counting this version's own data as the first (ADR 0134). Null: 1.
+  chunks       Int?
   uploadedById String?  @map("uploaded_by_id")
   createdAt    DateTime @default(now()) @map("created_at")
 
@@ -8063,4 +8156,262 @@ model EmailCampaignSettings {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("email_campaign_settings")
+}
+
+// ───────────────────────────── Client Workspace (ADR 0134) ─────────────────────────────
+
+/// A client company's login to the organisation's Client Workspace: a read-only presentation of My Organization.
+model ClientAccount {
+  id                String    @id @default(uuid()) @map("_id")
+  tenantId          String    @map("tenant_id")
+  companyName       String    @map("company_name")
+  brandName         String?   @map("brand_name")
+  contactName       String?   @map("contact_name")
+  designation       String?
+  email             String?
+  phone             String?
+  website           String?
+  industry          String?
+  address           String?
+  /// For the team only; never sent to the client.
+  internalNotes     String?   @map("internal_notes")
+  /// The CRM company this client is, when linked.
+  companyId         String?   @map("company_id")
+  /// What the client types to sign in; usernameKey (lower case) is unique across every organisation.
+  username          String
+  usernameKey       String    @unique @map("username_key")
+  passwordHash      String?   @map("password_hash")
+  passwordSetAt     DateTime? @map("password_set_at")
+  /// ACTIVE or DISABLED.
+  status            String    @default("ACTIVE")
+  expiresAt         DateTime? @map("expires_at")
+  /// Team members who answer this client (comments, chat, meetings).
+  assignedUserIds   String[]  @map("assigned_user_ids")
+  /// Presentation sections (CLIENT_SECTIONS) this client does not see.
+  hiddenSections    String[]  @map("hidden_sections")
+  failedLogins      Int       @default(0) @map("failed_logins")
+  lockedUntil       DateTime? @map("locked_until")
+  resetTokenHash    String?   @map("reset_token_hash")
+  resetExpiresAt    DateTime? @map("reset_expires_at")
+  lastLoginAt       DateTime? @map("last_login_at")
+  lastSeenAt        DateTime? @map("last_seen_at")
+  /// The section the client had open at the last heartbeat.
+  lastSection       String?   @map("last_section")
+  loginCount        Int       @default(0) @map("login_count")
+  /// Chat: OPEN, PENDING or RESOLVED; LOW, NORMAL or HIGH; who answers.
+  chatStatus        String    @default("OPEN") @map("chat_status")
+  chatPriority      String    @default("NORMAL") @map("chat_priority")
+  chatAssigneeId    String?   @map("chat_assignee_id")
+  chatLastAt        DateTime? @map("chat_last_at")
+  deletedAt         DateTime? @map("deleted_at")
+  createdById       String?   @map("created_by_id")
+  updatedById       String?   @map("updated_by_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([tenantId, lastSeenAt(sort: Desc)])
+  @@map("client_accounts")
+}
+
+/// A signed-in client: the cookie holds the token, only its SHA-256 is kept.
+model ClientSession {
+  id          String    @id @default(uuid()) @map("_id")
+  tenantId    String    @map("tenant_id")
+  accountId   String    @map("account_id")
+  tokenHash   String    @unique @map("token_hash")
+  expiresAt   DateTime  @map("expires_at")
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at")
+  endedAt     DateTime? @map("ended_at")
+  ip          String?
+  userAgent   String?   @map("user_agent")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([tenantId, accountId])
+  @@map("client_sessions")
+}
+
+/// A one-time link that shows a client's new password once (sealed with the secret box), for 72 hours.
+model ClientPasswordLink {
+  id             String    @id @default(uuid()) @map("_id")
+  tenantId       String    @map("tenant_id")
+  accountId      String    @map("account_id")
+  tokenHash      String    @unique @map("token_hash")
+  passwordSealed String?   @map("password_sealed")
+  expiresAt      DateTime  @map("expires_at")
+  openedAt       DateTime? @map("opened_at")
+  createdById    String?   @map("created_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([tenantId, accountId])
+  @@map("client_password_links")
+}
+
+/// What a client did in the Client Workspace: what the app actually records (sign-ins, opens, views, downloads...).
+model ClientActivity {
+  id           String   @id @default(uuid()) @map("_id")
+  tenantId     String   @map("tenant_id")
+  accountId    String   @map("account_id")
+  sessionId    String?  @map("session_id")
+  /// CLIENT_ACTIVITY_TYPES
+  type         String
+  /// document, item, section, link, meeting, message, comment
+  subjectType  String?  @map("subject_type")
+  subjectId    String?  @map("subject_id")
+  subjectTitle String?  @map("subject_title")
+  detail       Json     @default("{}")
+  ip           String?
+  userAgent    String?  @map("user_agent")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([tenantId, accountId, createdAt(sort: Desc)])
+  @@map("client_activity")
+}
+
+/// A client's comment on a document, showcase card or section, with the team's replies.
+model ClientComment {
+  id           String    @id @default(uuid()) @map("_id")
+  tenantId     String    @map("tenant_id")
+  accountId    String    @map("account_id")
+  subjectType  String    @map("subject_type")
+  subjectId    String    @map("subject_id")
+  subjectTitle String    @map("subject_title")
+  body         String
+  /// PENDING or RESOLVED.
+  status       String    @default("PENDING")
+  /// [{ id, by: 'client' | 'team', userId?, name, body, at }]
+  replies      Json      @default("[]")
+  editedAt     DateTime? @map("edited_at")
+  resolvedById String?   @map("resolved_by_id")
+  resolvedAt   DateTime? @map("resolved_at")
+  deletedAt    DateTime? @map("deleted_at")
+  deletedBy    String?   @map("deleted_by")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@index([tenantId, subjectType, subjectId])
+  @@map("client_comments")
+}
+
+/// One reaction (like, love, helpful, interested) of one client on one document, card or section.
+model ClientReaction {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @map("tenant_id")
+  accountId   String   @map("account_id")
+  subjectType String   @map("subject_type")
+  subjectId   String   @map("subject_id")
+  kind        String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([accountId, subjectType, subjectId, kind])
+  @@index([tenantId, subjectType, subjectId])
+  @@map("client_reactions")
+}
+
+/// A message of a client's private conversation with the organisation's team.
+model ClientMessage {
+  id               String    @id @default(uuid()) @map("_id")
+  tenantId         String    @map("tenant_id")
+  accountId        String    @map("account_id")
+  fromClient       Boolean   @map("from_client")
+  authorUserId     String?   @map("author_user_id")
+  body             String
+  /// A document of My Organization the message points to.
+  documentId       String?   @map("document_id")
+  fileName         String?   @map("file_name")
+  fileType         String?   @map("file_type")
+  fileSize         Int?      @map("file_size")
+  fileData         Bytes?    @map("file_data")
+  readAt           DateTime? @map("read_at")
+  /// The same message in Team chat (the client's CLIENT conversation, ADR 0134).
+  chatMessageId    String?   @map("chat_message_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@index([tenantId, accountId, createdAt])
+  @@index([chatMessageId])
+  @@map("client_messages")
+}
+
+/// A meeting a client asked for, and what the team decided.
+model ClientMeeting {
+  id              String    @id @default(uuid()) @map("_id")
+  tenantId        String    @map("tenant_id")
+  accountId       String    @map("account_id")
+  type            String
+  subject         String
+  description     String?
+  /// The team member the client would like to meet (a team card of Our team, by name).
+  preferredContact String?  @map("preferred_contact")
+  startAt         DateTime  @map("start_at")
+  endAt           DateTime  @map("end_at")
+  clientTimeZone  String    @map("client_time_zone")
+  /// REQUESTED, CONFIRMED, REJECTED, CANCELLED, COMPLETED
+  status          String    @default("REQUESTED")
+  assignedUserIds String[]  @map("assigned_user_ids")
+  meetingLink     String?   @map("meeting_link")
+  teamNote        String?   @map("team_note")
+  cancelledBy     String?   @map("cancelled_by")
+  decidedById     String?   @map("decided_by_id")
+  decidedAt       DateTime? @map("decided_at")
+  /// Which reminders went out: "24h", "1h".
+  reminded        String[]
+  /// SampConnect calendar sync (ADR 0134): the event's id there, and PENDING / SYNCED / FAILED while a change is sent.
+  externalEventId String?   @map("external_event_id")
+  syncState       String?   @map("sync_state")
+  syncError       String?   @map("sync_error")
+  syncAttempts    Int       @default(0) @map("sync_attempts")
+  syncedAt        DateTime? @map("synced_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, startAt])
+  @@index([tenantId, accountId, startAt])
+  @@index([syncState])
+  @@map("client_meetings")
+}
+
+/// A busy time on the company booking calendar (ADR 0134): marked by the team (MANUAL) or read from the connected
+/// SampConnect calendar (SAMPCONNECT, replaced on every refresh). Any block closes the slots it overlaps for every client.
+model ClientCalendarBlock {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @map("tenant_id")
+  /// MANUAL or SAMPCONNECT
+  source      String   @default("MANUAL")
+  title       String?
+  startAt     DateTime @map("start_at")
+  endAt       DateTime @map("end_at")
+  allDay      Boolean  @default(false) @map("all_day")
+  /// The team member the busy time belongs to, when it names one.
+  userId      String?  @map("user_id")
+  /// SampConnect's own id for the busy time (or its calendar), when it gives one.
+  externalId  String?  @map("external_id")
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, startAt])
+  @@index([tenantId, source, endAt])
+  @@map("client_calendar_blocks")
+}
+
+/// The organisation's Client Workspace settings: meeting availability and what the team is told about.
+model ClientWorkspaceSettings {
+  id            String   @id @default(uuid()) @map("_id")
+  tenantId      String   @unique @map("tenant_id")
+  /// Meeting availability: { timeZone, days, start, end, slotMinutes, bufferMinutes, noticeHours, daysAhead, blockedDates, types }
+  availability  Json     @default("{}")
+  /// { [event]: { inApp, email } }
+  notify        Json     @default("{}")
+  welcome       String?
+  /// Raised by every booking in the same transaction, so two clients booking at once cannot both win a slot.
+  bookingSeq    Int      @default(0) @map("booking_seq")
+  /// Last refresh of SampConnect busy times, and its error when it failed.
+  calendarSyncedAt  DateTime? @map("calendar_synced_at")
+  calendarSyncError String?   @map("calendar_sync_error")
+  updatedById   String?  @map("updated_by_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("client_workspace_settings")
 }

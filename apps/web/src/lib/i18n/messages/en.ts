@@ -98,6 +98,7 @@ export const en = {
   'module.reports': 'Reports & Analytics',
   'module.gamification': 'Sales Gamification',
   'module.my-organization': 'My Organization',
+  'module.client-workspace': 'Client Workspace',
   'module.team': 'Workspaces',
   'module.integrations': 'Integrations',
   'module.communication-settings': 'Communication Settings',

@@ -92,6 +92,7 @@ export const de: Messages = {
   'module.reports': 'Berichte & Analysen',
   'module.gamification': 'Vertriebs-Gamification',
   'module.my-organization': 'Meine Organisation',
+  'module.client-workspace': 'Client Workspace',
   'module.team': 'Arbeitsbereiche',
   'module.integrations': 'Integrationen',
   'module.communication-settings': 'Kommunikationseinstellungen',

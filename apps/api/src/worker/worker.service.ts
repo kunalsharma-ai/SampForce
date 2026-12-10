@@ -6,6 +6,7 @@ import { RecognitionService } from '../recognition/recognition.service';
 import { CrmRemindersService } from '../crm/crm-reminders.service';
 import { FollowUpCadenceService } from '../crm/follow-up-cadence.service';
 import { OrgExpiryRemindersService } from '../my-organization/org-expiry-reminders.service';
+import { ClientWorkspaceSweep } from '../client-workspace/client-workspace-sweep.service';
 import { LearningRemindersService } from '../learning/reminders.service';
 import { WorkPulseRemindersService } from '../workpulse/reminders.service';
 import { CompanyLogosService } from '../crm/company-logos.service';
@@ -104,6 +105,7 @@ export interface WorkerTick {
   orgDocuments: number;
   /** Campaign emails sent in batches (ADR 0132). */
   campaignEmails: number;
+  clientWorkspace: number;
 }
 
 /**
@@ -152,6 +154,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     private readonly clientHealth: ConsoleHealthService,
     private readonly overview: ConsoleOverviewService,
     private readonly orgDocuments: OrgExpiryRemindersService,
+    private readonly clientWorkspace: ClientWorkspaceSweep,
     private readonly learningReminders: LearningRemindersService,
     private readonly workPulse: WorkPulseRemindersService,
     private readonly system: ConsoleSystemService,
@@ -236,6 +239,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     const taskPlans = await this.taskPlans.sweep();
     const recognition = (await this.recognition.sweep()) + (await this.pips.sweep());
     const orgDocuments = await this.orgDocuments.sweep();
+    const clientWorkspace = await this.clientWorkspace.sweep();
     let learningReminders = 0;
     if (Date.now() - this.lastLearningSweep >= 60_000) {
       this.lastLearningSweep = Date.now();
@@ -253,7 +257,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       // The Overview's KPI values for today (C5b), once a day.
       await this.overview.snapshot();
     }
-    return { teamApprovals, deletedItemsPurged, events, executions, deliveries, approvalsExpired, syncs, aiRuns, contracts, health, billing, sequences, badges, websiteEnquiries, prospectImports, reminders, cadenceMoves, logos, autofills, emailChecks, discoveryRefills, pushes, erasures, consoleNotifications, clientHealth, sampbidxChat, taskPlans, recognition, orgDocuments, learningReminders, workPulse, campaignEmails };
+    return { teamApprovals, deletedItemsPurged, events, executions, deliveries, approvalsExpired, syncs, aiRuns, contracts, health, billing, sequences, badges, websiteEnquiries, prospectImports, reminders, cadenceMoves, logos, autofills, emailChecks, discoveryRefills, pushes, erasures, consoleNotifications, clientHealth, sampbidxChat, taskPlans, recognition, orgDocuments, learningReminders, workPulse, campaignEmails, clientWorkspace };
   }
 
   /** Runs ticks until the queues are idle (tests and the "run now" paths use this). */
