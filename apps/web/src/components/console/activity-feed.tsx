@@ -1,5 +1,6 @@
 'use client';
 
+import { ExactTime } from '@/components/exact-time';
 import { Button } from '@dealflow/ui';
 import type { ConsoleActivityCategory, ConsoleActivityItem, ConsoleActivityPage } from '@dealflow/types';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -7,8 +8,6 @@ import { Building2, CreditCard, LayoutGrid, LifeBuoy, type LucideIcon, ShieldAle
 import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { relativeTime } from '@/lib/format';
-import { fmtLocale } from '@/lib/i18n/locale';
 import { activitySentence, CATEGORY_LABEL } from './audit-labels';
 import { ConsoleEmpty, ConsoleError } from './console-states';
 
@@ -98,9 +97,7 @@ export function ActivityFeed({ categories, tenantId, pageSize = 30 }: { categori
                     {showClient && i.client && <span className="font-medium">{i.client.name} · </span>}
                     <span className={urgent(i) ? 'font-medium text-critical' : undefined}>{activitySentence(i)}</span>
                   </span>
-                  <time dateTime={i.at} title={new Date(i.at).toLocaleString(fmtLocale())} className="block text-xs text-muted-foreground">
-                    {relativeTime(i.at)}
-                  </time>
+                  <ExactTime at={i.at} relative className="block text-xs text-muted-foreground" />
                 </span>
               </>
             );

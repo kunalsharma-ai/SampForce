@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatKpi, relativeTime } from './format';
+import { exactTime, exactTimeParts, formatKpi, relativeTime } from './format';
 
 describe('formatKpi', () => {
   it('formats each KPI type', () => {
@@ -18,5 +18,15 @@ describe('relativeTime', () => {
     expect(relativeTime('2026-10-30T10:00:00Z', now, 'de-DE')).toBe('vor 2 Stunden');
     expect(relativeTime('2026-10-30T10:00:00Z', now, 'es')).toBe('hace 2 horas');
     expect(relativeTime('2026-10-29T12:00:00Z', now)).toBe('yesterday');
+  });
+});
+
+describe('exactTime', () => {
+  it('shows the day, month, year and time to the second in the given zone', () => {
+    const iso = '2026-12-09T10:21:38.512Z';
+    expect(exactTime(iso, 'en-GB', 'Asia/Kolkata')).toBe('9 Dec 2026, 15:51:38 GMT+5:30');
+    expect(exactTime(iso, 'en-GB', 'UTC')).toBe('9 Dec 2026, 10:21:38 UTC');
+    expect(exactTimeParts(iso, 'en-GB', 'Asia/Kolkata')).toEqual({ date: 'Wed, 9 Dec 2026', time: '15:51:38 GMT+5:30' });
+    expect(exactTime('not a date', 'en-GB')).toBe('—');
   });
 });

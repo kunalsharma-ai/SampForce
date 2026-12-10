@@ -103,9 +103,9 @@ test('waits for approval before emailing and reports why a run failed', async ({
   await expect(async () => {
     await page.reload();
     await page.getByRole('button', { name: /Notifications, \d+ unread/ }).click();
-    await expect(page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /^Unread: Workflow "Welcome new contacts" failed/ })).toBeVisible({ timeout: 1000 });
+    // Clicked as soon as it shows: the open bell marks it read, after which it is no longer "Unread".
+    await page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /^Unread: Workflow "Welcome new contacts" failed/ }).click({ timeout: 1000 });
   }).toPass({ timeout: 15_000 });
-  await page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /^Unread: Workflow "Welcome new contacts" failed/ }).click();
   await expect(page).toHaveURL(/\?run=/);
   await expect(page.getByText(/Connect your (Google or Microsoft )?mailbox before sending email/).first()).toBeVisible();
 });

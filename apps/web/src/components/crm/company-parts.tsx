@@ -1,5 +1,6 @@
 'use client';
 
+import { exactTime } from '@/lib/format';
 import {
   branchInputSchema,
   type BranchRow,
@@ -484,7 +485,7 @@ export function CompanyOwnership({ company: c }: { company: CompanyRow }) {
                       : t('First assigned to {to}', { to: h.to?.name ?? t('nobody') })}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {[h.by && t('by {name}', { name: h.by.name }), formatDate(h.createdAt), relativeTime(h.createdAt), h.from && h.reason && t(REASON_LABELS[h.reason])].filter(Boolean).join(' · ')}
+                    {[h.by && t('by {name}', { name: h.by.name }), exactTime(h.createdAt), relativeTime(h.createdAt), h.from && h.reason && t(REASON_LABELS[h.reason])].filter(Boolean).join(' · ')}
                   </p>
                   {h.note && <p className="text-xs">“{h.note}”</p>}
                 </li>

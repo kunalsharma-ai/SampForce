@@ -67,7 +67,8 @@ describe('two-step verification and lockout', () => {
     expect((await login(app, u.email, u.password)).res.body.tenantId).toBe(u.tenantId);
 
     const audit = await asTenant(u.tenantId, (tx) => tx.auditLog.findMany({ where: { action: { startsWith: 'auth.mfa' } }, select: { action: true } }));
-    expect(audit.map((r) => r.action).sort()).toEqual(['auth.mfa_disabled', 'auth.mfa_enabled']);
+    // Starting the set-up is in the time log too (ADR 0133).
+    expect(audit.map((r) => r.action).sort()).toEqual(['auth.mfa_disabled', 'auth.mfa_enabled', 'auth.mfa_setup']);
   });
 
   it('pauses sign-in after ten failures without revealing it, and counts failed codes too', async () => {
