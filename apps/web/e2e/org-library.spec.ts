@@ -21,6 +21,12 @@ async function shot(page: Page, name: string, fullPage = false) {
   await page.screenshot({ path: `${PREVIEW_DIR}/${name}.png`, fullPage });
 }
 
+/** The layout check from the top: the sticky header sits over content that has scrolled under it. */
+async function cleanLayout(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expectCleanLayout(page);
+}
+
 async function axe(page: Page, scope = 'main') {
   const r = await new AxeBuilder({ page }).include(scope).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(r.violations.map((v) => `${v.id} ${v.nodes[0]?.target} ${v.nodes[0]?.failureSummary}`)).toEqual([]);
@@ -126,7 +132,7 @@ test('organises documents in folders by country, works on many at once, and show
   await expect(page.locator('[data-country="SG"]')).toContainText('No documents for this country yet.');
   await shot(page, '03-country-wise-folder', true);
   await axe(page);
-  await expectCleanLayout(page);
+  await cleanLayout(page);
 
   // Search covers the folder and the folders inside it, by country name too.
   await tree.getByRole('button', { name: /^Panel books \d/ }).click();
@@ -259,7 +265,7 @@ test('organises documents in folders by country, works on many at once, and show
   await expect(page.getByRole('article', { name: 'Frequent Research' }).getByText('Mumbai, India')).toBeVisible();
   await shot(page, '07-websites', true);
   await axe(page);
-  await expectCleanLayout(page);
+  await cleanLayout(page);
 
   // Order: Turn2Opinion moves to the front.
   await page.getByRole('button', { name: 'Move Turn2Opinion up' }).click();
@@ -294,7 +300,7 @@ test('organises documents in folders by country, works on many at once, and show
   await expect(client.getByRole('region', { name: 'India' }).getByText('B2B panel book', { exact: true })).toHaveCount(2);
   await shot(client, '09-client-library', true);
   await axe(client);
-  await expectCleanLayout(client);
+  await cleanLayout(client);
   await clientCtx.close();
 
   // The changes are in the activity history.
