@@ -31,7 +31,7 @@ test('turns a calendar meeting into reviewed notes, tasks and a timeline summary
   await seedMeeting(page, { title: 'Pilot kick-off', hoursFromNow: -3, contactId: contact.id, attendee: 'tom@pilot.test', joinUrl: 'https://meet.google.com/abc-defg-hij' });
   await seedMeeting(page, { title: 'Pilot check-in', hoursFromNow: 48, contactId: contact.id, attendee: 'tom@pilot.test', joinUrl: 'https://acme.zoom.us/j/123456789' });
 
-  await page.goto('/app/meetings');
+  await page.goto('/app/meetings?tab=synced');
   await expect(page.getByText('Zoom')).toBeVisible();
   await expect(page.getByRole('link', { name: /Join\s+Pilot check-in/ })).toHaveAttribute('href', 'https://acme.zoom.us/j/123456789');
   await expect(page.getByText('Google Meet')).toBeVisible();
@@ -87,13 +87,13 @@ test('turns a calendar meeting into reviewed notes, tasks and a timeline summary
   await expect(page.getByText('Kick-off for the ops pilot.').first()).toBeVisible();
   await expect(page.getByText('Send the security questionnaire to Tom').first()).toBeVisible();
 
-  await page.goto('/app/meetings');
+  await page.goto('/app/meetings?tab=synced');
   await expect(page.getByRole('link', { name: /Open notes\s+for Pilot kick-off/ })).toBeVisible();
 });
 
 test('starts notes for a call outside the calendar and deletes them', async ({ page }) => {
   await signUp(page, 'Meeting Notes');
-  await page.goto('/app/meetings');
+  await page.goto('/app/meetings?tab=synced');
   await page.getByLabel('New notes for a call not in your calendar').fill('Phone call with Initech');
   await page.getByRole('button', { name: 'New meeting notes' }).click();
   await expect(page.getByRole('heading', { name: 'Phone call with Initech', level: 1 })).toBeVisible();
@@ -108,6 +108,6 @@ test('starts notes for a call outside the calendar and deletes them', async ({ p
   await expectNoA11yViolations(page);
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Delete notes' }).click();
-  await expect(page).toHaveURL(/\/app\/meetings$/);
+  await expect(page).toHaveURL(/\/app\/meetings\?tab=synced$/);
   await expect(page.getByText('No meeting notes yet.')).toBeVisible();
 });

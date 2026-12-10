@@ -1,5 +1,5 @@
 import type { TenantTx } from '@dealflow/database';
-import type { ClientCalendarBlockRow, ClientCalendarSource } from '@dealflow/types';
+import { type ClientCalendarBlockRow, type ClientCalendarSource, OPEN_MEETING_STATUSES } from '@dealflow/types';
 import { names } from '../my-organization/my-organization.service';
 
 /**
@@ -10,7 +10,7 @@ import { names } from '../my-organization/my-organization.service';
 export async function busyTimes(tx: TenantTx, tenantId: string, from = new Date(), to?: Date): Promise<{ startAt: Date; endAt: Date }[]> {
   const range = { endAt: { gte: from }, ...(to ? { startAt: { lte: to } } : {}) };
   const [meetings, blocks] = await Promise.all([
-    tx.clientMeeting.findMany({ where: { tenantId, status: { in: ['REQUESTED', 'CONFIRMED'] }, ...range }, select: { startAt: true, endAt: true } }),
+    tx.clientMeeting.findMany({ where: { tenantId, status: { in: [...OPEN_MEETING_STATUSES] }, ...range }, select: { startAt: true, endAt: true } }),
     tx.clientCalendarBlock.findMany({ where: { tenantId, ...range }, select: { startAt: true, endAt: true } }),
   ]);
   return [...meetings, ...blocks];

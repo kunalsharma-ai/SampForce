@@ -9,6 +9,7 @@ import {
   type ClientCalendarView,
   type ClientMeetingRow,
   type ClientWorkspaceAccess,
+  isOpenMeeting,
 } from '@dealflow/types';
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
 import { AlertTriangle, CalendarDays, CalendarOff, ChevronLeft, ChevronRight, Clock, Link2, Loader2, Plug, Plus, RefreshCw, Settings2, Trash2 } from 'lucide-react';
@@ -239,7 +240,7 @@ function WeekGrid({ v, days, tz, today, onPick }: { v: ClientCalendarView; days:
                 ) : null;
               })}
               {v.meetings
-                .filter((mt) => mt.status === 'REQUESTED' || mt.status === 'CONFIRMED')
+                .filter((mt) => isOpenMeeting(mt.status))
                 .map((mt) => {
                   const p = place(mt.startAt, mt.endAt, d);
                   return p ? <MeetingBlock key={`${mt.id}-${d}`} mt={mt} p={p} tz={tz} /> : null;
@@ -260,7 +261,7 @@ function MeetingBlock({ mt, p, tz }: { mt: ClientMeetingRow; p: Placed; tz: stri
   const t = useT();
   return (
     <div
-      className={cn('pointer-events-none absolute inset-x-0.5 overflow-hidden rounded-md px-1.5 py-0.5 text-[11px] leading-tight shadow-sm', mt.status === 'CONFIRMED' ? 'bg-emerald-600 text-white' : 'bg-amber-400/90 text-amber-950')}
+      className={cn('pointer-events-none absolute inset-x-0.5 overflow-hidden rounded-md px-1.5 py-0.5 text-[11px] leading-tight shadow-sm', mt.status === 'REQUESTED' ? 'bg-amber-400/90 text-amber-950' : 'bg-emerald-600 text-white')}
       style={{ top: p.top, height: p.height }}
       title={`${mt.subject} · ${mt.client.companyName} · ${t.maybe(CLIENT_MEETING_STATUS_LABELS[mt.status])}`}
     >

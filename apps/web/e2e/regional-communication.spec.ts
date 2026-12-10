@@ -58,7 +58,7 @@ test('German translates meeting notes, their review and the tasks they create', 
   await seedMeeting(page, { title: 'Pilot-Start', hoursFromNow: -3, contactId: contact.id, attendee: 'tom@pilot.test', joinUrl: 'https://meet.google.com/abc-defg-hij' });
   await chooseLanguage(page, 'de');
 
-  await page.goto('/app/meetings');
+  await page.goto('/app/meetings?tab=synced');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'Meetings', level: 1 })).toBeVisible();
   await expect(main.getByText('Letzte 30 Tage')).toBeVisible();
@@ -93,7 +93,7 @@ test('Arabic shows the meetings page right to left and passes the accessibility 
   await seedMeeting(page, { title: 'Kick-off', hoursFromNow: 24, contactId: contact.id, attendee: 'sara@client.test', joinUrl: 'https://acme.zoom.us/j/123456789' });
   await chooseLanguage(page, 'ar');
 
-  await page.goto('/app/meetings');
+  await page.goto('/app/meetings?tab=synced');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'الاجتماعات', level: 1 })).toBeVisible();

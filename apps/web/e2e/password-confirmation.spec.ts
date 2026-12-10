@@ -18,7 +18,7 @@ async function shot(page: Page, name: string) {
  */
 test('deleting asks for the password, a wrong one deletes nothing, and refused attempts are in the audit log', async ({ page }) => {
   await signUp(page, 'Delete Check', { autoConfirm: false });
-  await page.goto('/app/meetings');
+  await page.goto('/app/meetings?tab=synced');
   await page.getByLabel('New notes for a call not in your calendar').fill('Call with Globex');
   await page.getByRole('button', { name: 'New meeting notes' }).click();
   const heading = page.getByRole('heading', { name: 'Call with Globex', level: 1 });
@@ -55,7 +55,7 @@ test('deleting asks for the password, a wrong one deletes nothing, and refused a
   // The right password deletes.
   await dialog.getByLabel('Password', { exact: true }).fill('correcthorse1');
   await dialog.getByRole('button', { name: 'Confirm delete' }).click();
-  await expect(page).toHaveURL(/\/app\/meetings$/);
+  await expect(page).toHaveURL(/\/app\/meetings\?tab=synced$/);
   await expect(page.getByText('No meeting notes yet.')).toBeVisible();
 
   // A delete sent straight to the API without a pass is refused, and logged.

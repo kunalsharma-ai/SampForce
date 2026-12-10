@@ -26,7 +26,7 @@ export interface SampConnectCalendarFixture {
   close(): Promise<void>;
 }
 
-export async function startSampConnectCalendar(): Promise<SampConnectCalendarFixture> {
+export async function startSampConnectCalendar(listenOn = 0): Promise<SampConnectCalendarFixture> {
   const busy: SampConnectCalendarFixture['busy'] = [];
   const events = new Map<string, FixtureEvent>();
   const deleted: string[] = [];
@@ -43,6 +43,7 @@ export async function startSampConnectCalendar(): Promise<SampConnectCalendarFix
         res.writeHead(status, { 'content-type': 'application/json' });
         res.end(body === undefined ? '' : JSON.stringify(body));
       };
+      if (url.pathname === '/health') return json(200, { ok: true });
       if (req.headers.authorization !== `Bearer ${SAMPCONNECT_KEY}`) return json(401, { error: 'Invalid API key' });
       if (failing > 0) {
         failing--;
@@ -58,8 +59,11 @@ export async function startSampConnectCalendar(): Promise<SampConnectCalendarFix
         const id = decodeURIComponent(m[1]!);
         if (req.method === 'PUT') {
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as Record<string, unknown>;
+          // Contract v2: an event made in SampConnect is named by its own id in the body.
+          const made = typeof body.eventId === 'string' ? busy.findIndex((b) => b.id === body.eventId) : -1;
+          if (made >= 0) busy.splice(made, 1);
           const existing = events.get(id);
-          const evt = { sampforceId: id, id: existing?.id ?? `evt_${++seq}`, body };
+          const evt = { sampforceId: id, id: existing?.id ?? (typeof body.eventId === 'string' ? body.eventId : `evt_${++seq}`), body };
           events.set(id, evt);
           return json(existing ? 200 : 201, { id: evt.id, joinUrl: 'https://connect.example.com/room/abc' });
         }
@@ -72,7 +76,7 @@ export async function startSampConnectCalendar(): Promise<SampConnectCalendarFix
       return json(404, { error: 'Not found' });
     });
   });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  await new Promise<void>((r) => server.listen(listenOn, '127.0.0.1', r));
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,

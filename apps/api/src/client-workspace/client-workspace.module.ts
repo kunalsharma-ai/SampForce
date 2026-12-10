@@ -19,6 +19,6 @@ import { SampConnectCalendar } from './sampconnect-calendar.service';
   imports: [AuthModule, ChatModule, MailModule, MyOrganizationModule],
   controllers: [ClientWorkspaceAdminController, ClientWorkspaceController, SampConnectCalendarHookController],
   providers: [ClientAccountsService, ClientAuthService, ClientChatLink, ClientEngageService, ClientNotifier, ClientPortalService, ClientWorkspaceSweep, SampConnectCalendar, NotificationsService],
-  exports: [ClientWorkspaceSweep, SampConnectCalendar],
+  exports: [ClientWorkspaceSweep, SampConnectCalendar, ClientNotifier],
 })
 export class ClientWorkspaceModule {}
