@@ -25,7 +25,6 @@ test('every page title has an i button that explains the page, by mouse and by k
     ['/app/quotes', 'page.quotes', 'Quotes & Proposals'],
     ['/app/reports', 'page.reports', 'Reports & Analytics'],
     ['/app/settings', 'page.settings', 'Settings'],
-    ['/app/marketplace', 'page.marketplace', 'Marketplace'],
   ] as const) {
     await page.goto(path);
     const button = infoButton(page.locator('main'), topic);

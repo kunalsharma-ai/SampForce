@@ -133,8 +133,8 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.operatorSecurity': 'console-security',
 };
 
-/** Pages with help but no guide entry: the Marketplace has not shipped, so the guide must not promise it. */
-export const HIDDEN_GUIDES: readonly HelpId[] = ['page.marketplace'];
+/** Pages with help but no guide entry (none today: the Marketplace page that used this was removed, ADR 0136). */
+export const HIDDEN_GUIDES: readonly HelpId[] = [];
 
 /**
  * Pages that need more than their plan feature: a permission the page itself checks, or a workspace level. A reader

@@ -121,7 +121,6 @@ export const PAGE_HELP: Readonly<Record<string, HelpId>> = {
   '/app/profile': 'page.myProfile',
   '/app/help': 'page.help',
   '/app/help/queries': 'page.helpQueries',
-  '/app/marketplace': 'page.marketplace',
   '/operator': 'page.consoleOverview',
   '/operator/clients': 'page.operatorWorkspaces',
   '/operator/clients/new': 'page.operatorCreateClient',

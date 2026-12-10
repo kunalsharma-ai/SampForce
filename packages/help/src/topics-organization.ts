@@ -1226,30 +1226,7 @@ export const organizationHelp = {
       'استخدمه عندما تكون جديدًا أو تريد معرفة الغرض من شاشة ما.',
     ],
   },
-  'page.marketplace': {
-    title: 'Marketplace',
-    what: [
-      'A planned catalogue of third-party apps and ready-made templates. It is not available yet.',
-      'Un catálogo previsto de apps de terceros y plantillas listas. Aún no está disponible.',
-      'Un catalogue prévu d’applications tierces et de modèles prêts à l’emploi. Il n’est pas encore disponible.',
-      'Ein geplanter Katalog mit Apps von Drittanbietern und fertigen Vorlagen. Noch nicht verfügbar.',
-      'كتالوج مخطط لتطبيقات الجهات الخارجية والقوالب الجاهزة. غير متاح بعد.',
-    ],
-    how: [
-      'Read the planned capabilities on this page. Until then, use Integrations and Zapier to connect other tools.',
-      'Lee las funciones previstas en esta página. Mientras tanto, usa Integraciones y Zapier para conectar otras herramientas.',
-      'Lisez les fonctions prévues sur cette page. En attendant, utilisez Intégrations et Zapier pour relier d’autres outils.',
-      'Lesen Sie die geplanten Funktionen auf dieser Seite. Bis dahin verbinden Sie andere Tools über Integrationen und Zapier.',
-      'اقرأ الإمكانات المخططة في هذه الصفحة. وحتى ذلك الحين، استخدم التكاملات وZapier لربط أدوات أخرى.',
-    ],
-    where: [
-      'Check back after launch for new apps and templates.',
-      'Vuelve tras el lanzamiento para ver apps y plantillas nuevas.',
-      'Revenez après le lancement pour découvrir de nouvelles applications et modèles.',
-      'Schauen Sie nach dem Start wieder vorbei, um neue Apps und Vorlagen zu entdecken.',
-      'عد بعد الإطلاق لاكتشاف تطبيقات وقوالب جديدة.',
-    ],
-  },
+
 
   // ── Operator console (the people who run this SampForce installation) ──────────────────────────────────────────
   'page.consoleOverview': {

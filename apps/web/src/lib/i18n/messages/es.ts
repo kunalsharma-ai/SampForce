@@ -99,7 +99,6 @@ export const es: Messages = {
   'module.team': 'Espacios de trabajo',
   'module.integrations': 'Integraciones',
   'module.communication-settings': 'Configuración de comunicación',
-  'module.marketplace': 'Marketplace',
   'module.billing': 'Facturación',
   'module.settings': 'Configuración',
   'module.administration': 'Administración',

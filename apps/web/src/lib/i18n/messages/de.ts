@@ -92,7 +92,6 @@ export const de: Messages = {
   'module.team': 'Arbeitsbereiche',
   'module.integrations': 'Integrationen',
   'module.communication-settings': 'Kommunikationseinstellungen',
-  'module.marketplace': 'Marktplatz',
   'module.billing': 'Abrechnung',
   'module.settings': 'Einstellungen',
   'module.administration': 'Verwaltung',
