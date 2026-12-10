@@ -81,7 +81,8 @@ test('one click in the sections grid changes the executive’s menu while they w
   await shot(exec, '04-executive-menu-live');
 
   await exec.goto('/app/recognition');
-  await expect(exec.locator('[data-section-not-given="recognition"]')).toContainText('Recognition is not available in your workspace');
+  // Recognition is a plan feature since ADR 0140: removing it takes the feature away, so the page says so.
+  await expect(exec.getByRole('main').getByRole('heading', { name: 'Recognition is not available in your workspace' })).toBeVisible();
   await shot(exec, '05-executive-section-removed');
 
   // A whole column at once: show every section for the executive again.

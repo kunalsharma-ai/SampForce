@@ -113,8 +113,8 @@ test('the Console gives integrations, the Super Workspace connects only those', 
 
   // The Super Workspace now sees exactly what it was given.
   await page.goto('/app/integrations?open=add');
-  for (const key of ['sampbidx', 'sampconnect', 'smtp', 'microsoft_365']) await expect(available.locator(`[data-integration="${key}"]`)).toBeVisible();
-  await expect(available.locator('[data-integration]')).toHaveCount(4);
+  for (const key of ['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp', 'microsoft_365']) await expect(available.locator(`[data-integration="${key}"]`)).toBeVisible();
+  await expect(available.locator('[data-integration]')).toHaveCount(5);
   await expect(available.getByRole('link', { name: 'Add custom integration' })).toBeVisible();
   await shot(page, '02-super-after-console-gave', true);
 
@@ -172,7 +172,7 @@ test('the Console gives integrations, the Super Workspace connects only those', 
   await page.goto('/app/integrations');
   await expect(hub.locator('[data-connection="custom_rest"]')).toHaveAttribute('data-connection-state', 'connected');
   await page.goto('/app/integrations?open=add');
-  await expect(available.locator('[data-integration]')).toHaveCount(4);
+  await expect(available.locator('[data-integration]')).toHaveCount(5);
   await expect(available.getByRole('link', { name: 'Add custom integration' })).toHaveCount(0);
 
   // Disable HubSpot for everyone: only on/off and plans are asked.
