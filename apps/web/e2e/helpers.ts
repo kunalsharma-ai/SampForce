@@ -110,6 +110,18 @@ export async function setWorkspaceRules(page: Page, override: Record<string, unk
   await fixture({ action: 'workspaceRules', tenantId: me.tenant.id, override });
 }
 
+/** Sets the Console's usage limits for the signed-in client (ADR 0140) and, optionally, what it used today already. */
+export async function setUsageLimits(page: Page, override: Record<string, Record<string, number | null>> | null, used?: Record<string, number>) {
+  const me = await (await page.request.get('/api/v1/auth/me')).json();
+  await fixture({ action: 'usageLimits', tenantId: me.tenant.id, override, ...(used ? { used } : {}) });
+}
+
+/** Console-made plans with usage limits (ADR 0140), and the signed-in client moved onto `current`. */
+export async function setUsagePlans(page: Page, plans: { code: string; name: string; usage: Record<string, Record<string, number>> }[], current: string) {
+  const me = await (await page.request.get('/api/v1/auth/me')).json();
+  await fixture({ action: 'usagePlans', tenantId: me.tenant.id, plans, current });
+}
+
 /** Approves the signed-in workspace for the mobile app and switches it on (ADR 0072). */
 export async function approveMobile(page: Page) {
   const me = await (await page.request.get('/api/v1/auth/me')).json();

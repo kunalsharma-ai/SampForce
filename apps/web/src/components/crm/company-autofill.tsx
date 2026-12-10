@@ -2,9 +2,10 @@
 
 import { type CompanyRow, ENRICH_FIELD_LABELS, ENRICH_FIELDS, type EnrichmentFill, type EnrichmentRun, FIELD_SOURCE_LABELS, type FieldConfidence } from '@dealflow/types';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Skeleton } from '@dealflow/ui';
-import { ExternalLink, Loader2, Sparkles, Undo2 } from 'lucide-react';
+import { ExternalLink, Loader2, Lock, Sparkles, Undo2 } from 'lucide-react';
 import * as React from 'react';
 import { InfoTip } from '@/components/info-tip';
+import { UsageLimitNote, useUsageLock } from '@/components/usage/usage-limit';
 import { ApiError } from '@/lib/api';
 import { useCompanyEnrichment, useEnrichCompany, useUndoEnrichment } from '@/lib/company-enrichment';
 import { useHasFeature } from '@/lib/features';
@@ -48,7 +49,9 @@ export function CompanyAutofill({ company }: { company: CompanyRow }) {
   const [expanded, setExpanded] = React.useState(false);
   const enrich = useEnrichCompany(company.id);
   const undo = useUndoEnrichment(company.id);
-  const canEnrich = enabled && canWrite && !!state.data?.canRun && !state.data.busy;
+  // Usage limits (ADR 0140): once the Console's limit is used up the button locks until it resets.
+  const usage = useUsageLock('company_autofill', enabled && canWrite);
+  const canEnrich = enabled && canWrite && !!state.data?.canRun && !state.data.busy && !usage.locked;
   const run = React.useCallback(() => {
     focusSection('company-autofill', 'button');
     enrich.mutate();
@@ -70,12 +73,13 @@ export function CompanyAutofill({ company }: { company: CompanyRow }) {
           <Sparkles aria-hidden className="size-4" /> {t('Auto-fill')} <InfoTip topic="crm.companyAutofill" />
         </CardTitle>
         {canWrite && (
-          <Button size="sm" variant="outline" disabled={!canEnrich || enrich.isPending} onClick={() => enrich.mutate()}>
-            {s.busy || enrich.isPending ? <Loader2 aria-hidden className="animate-spin" /> : <Sparkles aria-hidden />} {t('Enrich')}
+          <Button size="sm" variant="outline" disabled={!canEnrich || enrich.isPending} onClick={() => enrich.mutate()} data-usage-button="company_autofill">
+            {s.busy || enrich.isPending ? <Loader2 aria-hidden className="animate-spin" /> : usage.locked ? <Lock aria-hidden /> : <Sparkles aria-hidden />} {t('Enrich')}
           </Button>
         )}
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
+        {canWrite && <UsageLimitNote meter="company_autofill" status={usage.status} />}
         <Status run={latest} busy={s.busy} canRun={s.canRun} />
         {failure && (
           <p role="alert" className="rounded-md border border-critical/40 bg-critical/10 p-2">
