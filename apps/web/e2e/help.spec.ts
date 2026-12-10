@@ -74,11 +74,11 @@ test('section headings have their own i buttons, and a record page explains itse
   await signUp(page, 'Help Sections');
   await page.goto('/app/billing');
   await infoButton(page, 'billing.usage').click();
-  await expect(page.getByRole('dialog', { name: 'Usage this month' })).toContainText('How much of each allowance you have used');
+  await expect(page.getByRole('dialog', { name: 'Usage and limits' })).toContainText('How much of each allowance you have used');
   await page.keyboard.press('Escape');
 
   // The heading's accessible name stays the heading text: the button sits next to it, not inside it.
-  await expect(page.getByRole('heading', { name: 'Usage this month', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Usage and limits', exact: true })).toBeVisible();
 
   // A lead record: the page button picks the record topic from the route.
   await page.goto('/app/leads');

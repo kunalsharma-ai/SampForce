@@ -107,7 +107,8 @@ export class BillingService {
         seats: sub.seats,
         seatLimit: ent.seatLimit,
         restricted: ent.restricted,
-        provider: sub.provider,
+        // A subscription is never QUOTATION; that value is for invoices from billing requests (ADR 0147).
+        provider: sub.provider as BillingOverview['provider'],
         currentPeriodEnd: sub.currentPeriodEnd?.toISOString() ?? null,
         trialEndsAt: sub.status === 'TRIALING' ? (sub.trialEndsAt?.toISOString() ?? null) : null,
         trialAvailable: !sub.trialUsedAt && sub.planCode === 'free',
@@ -299,7 +300,7 @@ export class BillingService {
     if (sub.provider === 'NONE' || !sub.providerSubscriptionId || sub.planCode === 'free' || !LIVE.includes(sub.status) || sub.status === 'TRIALING') {
       throw new ConflictException({ code: 'NO_PAID_SUBSCRIPTION', message: 'This workspace has no paid subscription to change. Choose a plan first.' });
     }
-    const adapter = this.providers.get(sub.provider);
+    const adapter = this.providers.get(sub.provider as BillingProviderKey);
     if (!adapter.configured) throw notConfigured(sub.provider === 'STRIPE' ? 'Stripe' : 'Razorpay');
     return adapter;
   }
@@ -653,7 +654,7 @@ export function toInvoiceRow(r: Prisma.InvoiceGetPayload<object>): InvoiceRow {
     id: r.id, provider: r.provider as InvoiceRow['provider'], number: r.number, status: r.status, currency: r.currency,
     totalCents: r.totalCents, amountPaidCents: r.amountPaidCents, taxCents: r.taxCents,
     periodStart: r.periodStart?.toISOString() ?? null, periodEnd: r.periodEnd?.toISOString() ?? null,
-    hostedUrl: r.hostedUrl, pdfUrl: r.pdfUrl, issuedAt: r.issuedAt?.toISOString() ?? null, paidAt: r.paidAt?.toISOString() ?? null,
+    hostedUrl: r.hostedUrl, pdfUrl: r.pdfUrl, issuedAt: r.issuedAt?.toISOString() ?? null, paidAt: r.paidAt?.toISOString() ?? null, dueAt: r.dueAt?.toISOString() ?? null,
     planCode: r.planCode && isPlanCode(r.planCode) ? r.planCode : null, interval: r.billingInterval, seats: r.seats, paymentReference: r.paymentReference,
   };
 }

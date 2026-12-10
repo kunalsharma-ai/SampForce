@@ -293,18 +293,18 @@ export const organizationHelp = {
   'page.billing': {
     title: 'Billing',
     what: [
-      'Your plan, seats, usage against your plan’s allowances, checkout and invoices.',
-      'Tu plan, puestos, uso frente a los límites del plan, pago y facturas.',
-      'Votre offre, vos sièges, l’usage par rapport aux quotas, le paiement et les factures.',
-      'Ihr Tarif, Plätze, Nutzung im Vergleich zu den Kontingenten, Bezahlung und Rechnungen.',
-      'خطتك ومقاعدك واستخدامك مقابل حدود الخطة والدفع والفواتير.',
+      'Your subscription in full: plan, dates, every feature and limit Sampledge gave you, usage, workspace slots, requests to Sampledge, payments, invoices and the policies written for your account.',
+      'Tu suscripción completa: plan, fechas, cada función y límite que te dio Sampledge, uso, plazas de espacios, solicitudes a Sampledge, pagos, facturas y las políticas escritas para tu cuenta.',
+      'Votre abonnement en entier : offre, dates, chaque fonction et limite données par Sampledge, utilisation, espaces, demandes à Sampledge, paiements, factures et politiques rédigées pour votre compte.',
+      'Ihr Abo vollständig: Tarif, Daten, jede Funktion und jedes Limit von Sampledge, Nutzung, Arbeitsbereiche, Anfragen an Sampledge, Zahlungen, Rechnungen und die für Ihr Konto geschriebenen Richtlinien.',
+      'اشتراكك كاملًا: الخطة والتواريخ وكل ميزة وحد منحتك إياه Sampledge، والاستخدام، وخانات مساحات العمل، والطلبات إلى Sampledge، والمدفوعات والفواتير والسياسات المكتوبة لحسابك.',
     ],
     how: [
-      'Compare plans, change seats, and pay by card or invoice. Download past invoices from the list.',
-      'Compara planes, cambia puestos y paga con tarjeta o factura. Descarga facturas anteriores de la lista.',
-      'Comparez les offres, modifiez les sièges et payez par carte ou sur facture. Téléchargez les anciennes factures depuis la liste.',
-      'Vergleichen Sie Tarife, ändern Sie Plätze und zahlen Sie per Karte oder Rechnung. Frühere Rechnungen laden Sie aus der Liste.',
-      'قارن الخطط، وغيّر المقاعد، وادفع بالبطاقة أو بالفاتورة. نزّل الفواتير السابقة من القائمة.',
+      'Ask for an upgrade, a higher limit, more workspaces or a feature. Sampledge replies with a quotation; accept it, pay, and submit the transaction reference. The change is applied once the billing team verifies the payment.',
+      'Pide una mejora, un límite mayor, más espacios o una función. Sampledge responde con un presupuesto; acéptalo, paga y envía la referencia. El cambio se aplica cuando el equipo de facturación verifica el pago.',
+      'Demandez une évolution, une limite plus haute, des espaces ou une fonction. Sampledge répond par un devis ; acceptez-le, payez et indiquez la référence. Le changement s’applique après vérification du paiement.',
+      'Fragen Sie ein Upgrade, ein höheres Limit, Arbeitsbereiche oder eine Funktion an. Sampledge antwortet mit einem Angebot; nehmen Sie es an, zahlen Sie und geben Sie die Referenz an. Die Änderung gilt, sobald die Zahlung geprüft ist.',
+      'اطلب ترقية أو حدًا أعلى أو مساحات أو ميزة. ترد Sampledge بعرض سعر؛ اقبله وادفع وأرسل مرجع العملية. يُطبّق التغيير بعد أن يتحقق فريق الفوترة من الدفعة.',
     ],
     where: [
       'Use it when adding people, when you reach a plan limit, or when finance asks for an invoice.',
@@ -315,7 +315,7 @@ export const organizationHelp = {
     ],
   },
   'billing.usage': {
-    title: 'Usage this month',
+    title: 'Usage and limits',
     what: [
       'How much of each allowance you have used: seats, records, AI credits and more.',
       'Cuánto has usado de cada límite: puestos, registros, créditos de IA y más.',
@@ -1539,6 +1539,30 @@ export const organizationHelp = {
       'Les montants demandent le droit Voir la facturation. Les essais sont gratuits et ne comptent pas ; un prix annuel compte pour un douzième.',
       'Beträge brauchen das Recht Abrechnung sehen. Tests sind kostenlos und zählen nicht; ein Jahrespreis zählt als ein Zwölftel.',
       'تتطلب الأرقام المالية صلاحية عرض الفوترة. التجارب مجانية فلا تُحسب، ويُحسب السعر السنوي بقسمته على اثني عشر.',
+    ],
+  },
+  'page.operatorBilling': {
+    title: 'Billing requests',
+    what: [
+      'Requests from client Super Workspaces to upgrade, extend limits, add features or add workspaces, with their quotations, payments to verify, and the billing policies and payment methods each client sees.',
+      'Las solicitudes de los Super Workspaces de los clientes para mejorar el plan, ampliar límites, añadir funciones o espacios, con sus cotizaciones, los pagos por verificar y las políticas y métodos de pago que ve cada cliente.',
+      'Les demandes des Super Workspaces clients pour changer d’offre, étendre des limites, ajouter des fonctions ou des espaces, avec leurs devis, les paiements à vérifier, ainsi que les politiques et moyens de paiement que voit chaque client.',
+      'Anfragen der Super Workspaces der Kunden zu Upgrade, höheren Limits, Funktionen oder Workspaces, mit Angeboten, zu prüfenden Zahlungen sowie den Abrechnungsrichtlinien und Zahlungswegen, die jeder Kunde sieht.',
+      'طلبات مساحات Super لدى العملاء للترقية أو زيادة الحدود أو إضافة ميزات أو مساحات عمل، مع عروض الأسعار والمدفوعات التي تنتظر التحقق، وسياسات الفوترة وطرق الدفع التي يراها كل عميل.',
+    ],
+    how: [
+      'Open a request to assign it, review it, share a quotation, approve, apply the change and add notes. Verify a payment only after the money has really arrived.',
+      'Abre una solicitud para asignarla, revisarla, compartir una cotización, aprobar, aplicar el cambio y añadir notas. Verifica un pago solo cuando el dinero haya llegado de verdad.',
+      'Ouvrez une demande pour l’attribuer, l’examiner, partager un devis, approuver, appliquer le changement et ajouter des notes. Ne vérifiez un paiement qu’une fois l’argent réellement reçu.',
+      'Öffnen Sie eine Anfrage, um sie zuzuweisen, zu prüfen, ein Angebot zu teilen, zu genehmigen, die Änderung anzuwenden und Notizen zu ergänzen. Bestätigen Sie eine Zahlung erst, wenn das Geld wirklich eingegangen ist.',
+      'افتح طلبًا لإسناده ومراجعته ومشاركة عرض سعر والموافقة عليه وتطبيق التغيير وإضافة ملاحظات. لا تؤكد دفعة إلا بعد وصول المال فعلًا.',
+    ],
+    where: [
+      'A client’s own confirmation never marks a payment as successful. Applying a request changes that client’s limits, and every step is kept in the audit log.',
+      'La confirmación del propio cliente nunca marca un pago como correcto. Aplicar una solicitud cambia los límites de ese cliente y cada paso queda en el registro de auditoría.',
+      'La confirmation du client ne marque jamais un paiement comme réussi. Appliquer une demande change les limites de ce client, et chaque étape reste dans le journal d’audit.',
+      'Eine Bestätigung des Kunden markiert eine Zahlung nie als erfolgreich. Das Anwenden einer Anfrage ändert die Limits dieses Kunden, und jeder Schritt steht im Prüfprotokoll.',
+      'تأكيد العميل نفسه لا يجعل الدفعة ناجحة أبدًا. تطبيق الطلب يغيّر حدود ذلك العميل، وتُحفظ كل خطوة في سجل التدقيق.',
     ],
   },
   'page.operatorOperators': {
