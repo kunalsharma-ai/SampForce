@@ -7,7 +7,7 @@ import { API_ENV } from '../src/common/env';
 import { PasswordService } from '../src/auth/password.service';
 import { WebsiteEnquirySync } from '../src/website-enquiries/website-enquiry-sync.service';
 import { delivery, startWebsiteFixture, WEBSITE_KEY, WEBSITE_SECRET, type WebsiteFixture } from './fixtures/website-fixture';
-import { api, appClient, asTenant, inviteMember, ORIGIN, registerUser, startApp, type TestUser } from './helpers';
+import { api, appClient, asTenant, giveIntegrations, inviteMember, ORIGIN, registerUser, startApp, type TestUser } from './helpers';
 
 /**
  * Website Enquiry (ADR 0095) against a stand-in of the company website's Sampforce API: the signed webhook, the pull
@@ -52,6 +52,9 @@ describe('Website Enquiry', () => {
     app = await startApp();
     owner = await registerUser(app, 'Frequent Research');
     other = await registerUser(app, 'Somebody Else');
+    // ADR 0142: Website enquiries reach a company only when the Console gives it.
+    await giveIntegrations(owner.tenantId, 'website_enquiries');
+    await giveIntegrations(other.tenantId, 'website_enquiries');
   });
 
   afterAll(async () => {

@@ -42,12 +42,14 @@ import {
   UserSearch,
   Trash2,
   Wand2,
+  Lock,
 } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 import { countryName } from '@/components/forms/locale-data';
 import { PageHelp } from '@/components/page-help';
 import { InfoTip } from '@/components/info-tip';
+import { UsageLimitNote, useUsageLock } from '@/components/usage/usage-limit';
 import { personLabel } from '@/lib/company-leads';
 import { formatMoneyList, useCompanyDashboard, useCompanyEmployees } from '@/lib/company-work';
 import { formatDate } from '@/lib/crm';
@@ -440,7 +442,9 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
   const [sort, setSort] = React.useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false });
   useCompanyAction('addEmployee', canWrite ? () => setAdding(true) : null);
   const [building, setBuilding] = React.useState(false);
-  useCompanyAction('findPeople', canWrite && enrichment ? () => setFinding(true) : null);
+  // Usage limits (ADR 0140): Find people locks once the Console's limit is used up, until it resets.
+  const peopleUsage = useUsageLock('people_finder', canWrite && enrichment);
+  useCompanyAction('findPeople', canWrite && enrichment && !peopleUsage.locked ? () => setFinding(true) : null);
   const statuses = [...new Map((rows.data ?? []).filter((r) => r.status).map((r) => [r.status!.id, r.status!])).values()];
   const list = React.useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -489,8 +493,8 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
           <EmployeeImportButton company={company} />
           {!company.restricted && <EmployeeExportMenu company={company} count={rows.data?.length ?? 0} />}
           {canWrite && enrichment && (
-            <Button size="sm" variant="outline" onClick={() => setFinding(true)}>
-              <UserSearch aria-hidden /> {t('Find people')}
+            <Button size="sm" variant="outline" disabled={peopleUsage.locked} onClick={() => setFinding(true)} data-usage-button="people_finder">
+              {peopleUsage.locked ? <Lock aria-hidden /> : <UserSearch aria-hidden />} {t('Find people')}
             </Button>
           )}
           {/* People ticked on the company's LinkedIn People tab, through the browser extension (ADR 0120). */}
@@ -514,6 +518,7 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
+        {canWrite && enrichment && <UsageLimitNote meter="people_finder" status={peopleUsage.status} />}
         {!!rows.data?.length && (
           <div className="flex flex-wrap gap-2">
             <Input aria-label={t('Search employees')} placeholder={t('Search employees')} className="h-9 w-56" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -634,7 +639,7 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                     <td className="space-y-0.5 px-2 py-2 text-xs">
                       {r.email && (
                         <span className="flex min-h-6 items-center">
-                          <EmailWithStatus email={r.email} />
+                          <EmailWithStatus email={r.email} labelled />
                         </span>
                       )}
                       {r.phone && (

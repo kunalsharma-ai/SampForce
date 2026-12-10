@@ -117,7 +117,7 @@ test('chat with the SampBidx team: the general line and one chat per RFQ, both w
   await details.getByRole('button', { name: 'Close' }).click();
 
   // SampBidx is briefly down: the message says so, and Try again gets it there.
-  await page.request.post(`${SBX_URL}/__fail`, { data: { count: 1 } });
+  await page.request.post(`${SBX_URL}/__fail`, { data: { count: 1, match: 'approving the quote now' } });
   await composer.fill('Thanks Arjun, approving the quote now.');
   await composer.press('Enter');
   const failed = thread.locator('[data-sampbidx-delivery="failed"]');

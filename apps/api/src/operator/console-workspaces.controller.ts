@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import {
   type ConsoleWorkspaceBlacklistInput,
@@ -13,6 +13,8 @@ import {
   consoleWorkspaceRestoreSchema,
   type ConsoleWorkspaceSuspendInput,
   consoleWorkspaceSuspendSchema,
+  type PutConsoleSectionAccess,
+  putConsoleSectionAccessSchema,
   z,
 } from '@dealflow/types';
 import { Public } from '../common/auth-context';
@@ -54,6 +56,13 @@ export class ConsoleWorkspacesController {
   @OperatorPermission('workspaces.manage')
   edit(@Operator() op: OperatorContext, @Param('id', workspaceId) id: string, @Body(new ZodPipe(consoleWorkspaceEditSchema)) body: ConsoleWorkspaceEditInput, @Req() req: Request) {
     return this.workspaces.edit(op, id, body, ip(req));
+  }
+
+  /** The Console's say on a Manager or Executive Workspace's sections, over the Super Workspace's (ADR 0140). */
+  @Put(':id/sections')
+  @OperatorPermission('workspaces.manage')
+  setSections(@Operator() op: OperatorContext, @Param('id', workspaceId) id: string, @Body(new ZodPipe(putConsoleSectionAccessSchema)) body: PutConsoleSectionAccess, @Req() req: Request) {
+    return this.workspaces.setSections(op, id, body, ip(req));
   }
 
   @Post(':id/suspend')

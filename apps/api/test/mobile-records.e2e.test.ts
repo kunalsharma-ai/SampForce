@@ -76,6 +76,13 @@ describe('mobile records', () => {
     expect((await api(owner).get(`/companies/${created.id}`).expect(200)).body.city).toBe('York');
   });
 
+  it('shows the Email Verifier status of an address, as on the web (ADR 0125)', async () => {
+    await api(owner).post('/contacts', { firstName: 'Mail', lastName: 'Badge', email: 'mail.badge@nomail.example' }).expect(201);
+    const r = (await phone(execToken).post('/email-status', { emails: ['Mail.Badge@nomail.example'] }).expect(200)).body;
+    expect(r['mail.badge@nomail.example']).toMatchObject({ status: null, queued: false });
+    await phone(execToken).post('/email-status', { emails: [] }).expect(400);
+  });
+
   it('reports invalid values by the phone field names', async () => {
     const res = await phone(ownerToken).post('/companies', { name: 'Bad Co', owner: 'not-a-uuid' }).expect(400);
     expect(res.body.error.code).toBe('VALIDATION_FAILED');

@@ -1,6 +1,12 @@
 'use client';
 
 import type {
+  CertificateCandidate,
+  CertificateEditInput,
+  CertificateTemplateInput,
+  CertificateTemplatesView,
+  CertificateTemplateView,
+  SignatureView,
   LearningBrand,
   AnswerInput,
   AssigneeOption,
@@ -117,6 +123,16 @@ export function useTeamCertificates(enabled = true) {
   return useQuery({ enabled, queryKey: [...LEARNING_KEY, 'certificates', 'team'], queryFn: () => api<CertificateRow[]>('/learning/certificates'), retry: false });
 }
 
+/** Certificate templates (ADR 0127): designs with their words, issuer, signatory, signature and audience. */
+export function useCertificateTemplates(enabled = true) {
+  return useQuery({ enabled, queryKey: [...LEARNING_KEY, 'certificate-templates'], queryFn: () => api<CertificateTemplatesView>('/learning/certificate-templates'), retry: false });
+}
+
+/** People who passed a course and have no certificate for it yet: a certificate can be given by hand. */
+export function useCertificateCandidates(enabled = true) {
+  return useQuery({ enabled, queryKey: [...LEARNING_KEY, 'certificates', 'candidates'], queryFn: () => api<CertificateCandidate[]>('/learning/certificates/candidates'), retry: false });
+}
+
 export function useBank(enabled = true) {
   return useQuery({ enabled, queryKey: [...LEARNING_KEY, 'bank'], queryFn: () => api<QuestionView[]>('/learning/bank') });
 }
@@ -216,7 +232,16 @@ export const learningApi = {
   assignPlaylist: (id: string, input: { userIds: string[]; dueAt?: string; mandatory?: boolean; note?: string }) =>
     api<{ courses: number; assigned: number; already: number; skipped: string[] }>(`/learning/playlists/${id}/assign`, { method: 'POST', json: input }),
   certificate: (id: string) => api<CertificateRow & { verifyUrl: string }>(`/learning/certificates/${id}`),
+  createTemplate: (input: CertificateTemplateInput) => api<CertificateTemplateView>('/learning/certificate-templates', { method: 'POST', json: input }),
+  updateTemplate: (id: string, input: Partial<CertificateTemplateInput>) => api<CertificateTemplateView>(`/learning/certificate-templates/${id}`, { method: 'PATCH', json: input }),
+  removeTemplate: (id: string) => api<void>(`/learning/certificate-templates/${id}`, { method: 'DELETE' }),
+  uploadSignature: (dataUrl: string, source: 'DRAWN' | 'UPLOADED') => api<SignatureView>('/learning/signatures', { method: 'POST', json: { dataUrl, source } }),
+  editCertificate: (id: string, input: CertificateEditInput) => api<CertificateRow>(`/learning/certificates/${id}`, { method: 'PATCH', json: input }),
+  awardCertificate: (assignmentId: string, templateId: string | null) => api<CertificateRow>('/learning/certificates/award', { method: 'POST', json: { assignmentId, templateId } }),
 };
+
+/** A sample certificate of a template as a PDF. */
+export const templateSampleUrl = (id: string) => `/api/v1/learning/certificate-templates/${id}/sample.pdf`;
 
 /** Where a learning file is read from: shown in the page, or downloaded. */
 export const fileUrl = (id: string, download = false) => `/api/v1/learning/files/${id}${download ? '?download=1' : ''}`;

@@ -9,6 +9,7 @@ import { AutomationModule } from './automation/automation.module';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthModule } from './auth/auth.module';
 import { BillingModule } from './billing/billing.module';
+import { BillingRequestsModule } from './billing/billing-requests.module';
 import { FeatureGuard } from './billing/feature.guard';
 import { CommercialModule } from './commercial/commercial.module';
 import { ApiKeysModule } from './api-keys/api-keys.module';
@@ -21,6 +22,8 @@ import { SupportModule } from './support/support.module';
 import { CrmModule } from './crm/crm.module';
 import { CallsModule } from './calls/calls.module';
 import { MyOrganizationModule } from './my-organization/my-organization.module';
+import { ClientWorkspaceModule } from './client-workspace/client-workspace.module';
+import { MeetingCenterModule } from './meeting-center/meeting-center.module';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { MarketingModule } from './marketing/marketing.module';
 import { OriginGuard } from './common/origin.guard';
@@ -43,7 +46,10 @@ import { ExtensionModule } from './extension/extension.module';
 import { FinderModule } from './finder/finder.module';
 import { EmailVerifierModule } from './email-verifier/email-verifier.module';
 import { CompanyDiscoveryModule } from './company-discovery/company-discovery.module';
+import { MasterDataModule } from './master-data/master-data.module';
+import { MarketSphereModule } from './market-sphere/market-sphere.module';
 import { EmailInsightsModule } from './email-insights/email-insights.module';
+import { EmailCampaignsModule } from './email-campaigns/email-campaigns.module';
 import { GamificationModule } from './gamification/gamification.module';
 import { ProspectsModule } from './prospects/prospects.module';
 import { IntelligenceModule } from './intelligence/intelligence.module';
@@ -53,6 +59,8 @@ import { OwnServersModule } from './own-servers/own-servers.module';
 import { OrgIntegrationsModule } from './org-integrations/org-integrations.module';
 import { TenantsModule } from './tenants/tenants.module';
 import { FieldAccessInterceptor } from './workspaces/field-access.interceptor';
+import { UsageInterceptor } from './usage/usage.interceptor';
+import { UsageModule } from './usage/usage.module';
 import { ApprovalGuard } from './team-approvals/approval.guard';
 import { ApprovalInterceptor } from './team-approvals/approval.interceptor';
 import { TeamApprovalsModule } from './team-approvals/team-approvals.module';
@@ -63,10 +71,12 @@ import { AvailabilityModule } from './availability/availability.module';
 import { AchievementsModule } from './achievements/achievements.module';
 import { TaskPlansModule } from './task-plans/task-plans.module';
 import { RecognitionModule } from './recognition/recognition.module';
+import { WorkPulseModule } from './workpulse/workpulse.module';
 import { LearningModule } from './learning/learning.module';
 import { WorkerModule } from './worker/worker.module';
 import { redactUrl } from './observability/redact';
 import { AuditRequiredInterceptor } from './operator/audit-required.interceptor';
+import { ActivityLogInterceptor } from './audit/activity-log.interceptor';
 
 @Module({
   imports: [
@@ -100,12 +110,15 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     AchievementsModule,
     TaskPlansModule,
     RecognitionModule,
+    WorkPulseModule,
     LearningModule,
     DashboardModule,
     CommandCenterModule,
     CrmModule,
     CallsModule,
     MyOrganizationModule,
+    ClientWorkspaceModule,
+    MeetingCenterModule,
     ChatModule,
     SupportModule,
     AutomationModule,
@@ -118,6 +131,7 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     RevenueModule,
     BillingModule,
     OperatorModule,
+    BillingRequestsModule,
     SpecialDaysModule,
     MobileModule,
     MobileRecordsModule,
@@ -130,7 +144,10 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     FinderModule,
     EmailVerifierModule,
     CompanyDiscoveryModule,
+    MasterDataModule,
+    MarketSphereModule,
     EmailInsightsModule,
+    EmailCampaignsModule,
     GamificationModule,
     WebsiteEnquiriesModule,
     ProspectsModule,
@@ -138,6 +155,7 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     PortalModule,
     MailModule,
     WorkerModule,
+    UsageModule,
     ApiKeysModule,
     PreferencesModule,
     ViewsModule,
@@ -160,8 +178,12 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     // Deletes are kept in Deleted items, and approved requests run once (ADR 0098).
     { provide: APP_INTERCEPTOR, useClass: ApprovalInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditRequiredInterceptor },
+    // Every change a signed-in person makes in the CRM lands in the time log, recorded or not by its service (ADR 0133).
+    { provide: APP_INTERCEPTOR, useClass: ActivityLogInterceptor },
     // Record fields the Console withholds from Manager and Executive Workspaces (R8, ADR 0092).
     { provide: APP_INTERCEPTOR, useClass: FieldAccessInterceptor },
+    // Usage limits the Console sets (ADR 0140): counted actions are checked and counted before they run.
+    { provide: APP_INTERCEPTOR, useClass: UsageInterceptor },
   ],
 })
 export class AppModule {}

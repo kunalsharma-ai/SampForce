@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import type { TenantTx } from '@dealflow/database';
 import {
   type CenterNotification,
+  completeSoundChoices,
   DEFAULT_NOTIFICATION_PREFERENCES,
   MOBILE_PUSH_TYPE_OF,
   mobileRouteFor,
@@ -81,7 +82,7 @@ export class NotificationsService {
   summary(auth: AuthContext): Promise<NotificationSummary> {
     return this.prisma.run(auth, async (tx) => {
       const mine = { tenantId: auth.tenantId, userId: auth.userId };
-      const [unreadRows, latest] = await Promise.all([
+      const [unreadRows, latest, tenant] = await Promise.all([
         tx.notification.findMany({
           where: { ...mine, readAt: null },
           select: { type: true, link: true, section: true, priority: true, actionRequired: true },
@@ -89,6 +90,7 @@ export class NotificationsService {
           take: SUMMARY_CAP,
         }),
         tx.notification.findFirst({ where: mine, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
+        tx.tenant.findUnique({ where: { id: auth.tenantId }, select: { accessChangedAt: true } }),
       ]);
       const unread = unreadRows.length < SUMMARY_CAP ? unreadRows.length : await tx.notification.count({ where: { ...mine, readAt: null } });
       const bySection: NotificationSummary['bySection'] = {};
@@ -100,7 +102,7 @@ export class NotificationsService {
         if (r.actionRequired) actionRequired += 1;
         if (r.priority === 'HIGH' || r.priority === 'URGENT') important += 1;
       }
-      return { unread, actionRequired, important, bySection, latestAt: latest?.createdAt.toISOString() ?? null };
+      return { unread, actionRequired, important, bySection, latestAt: latest?.createdAt.toISOString() ?? null, accessStamp: tenant?.accessChangedAt?.toISOString() ?? null };
     });
   }
 
@@ -108,16 +110,21 @@ export class NotificationsService {
    * Live delivery without a socket: answers with the summary as soon as a notification newer than `after` exists,
    * or after `wait` seconds, or when the browser gives up. An ordinary request, so it passes any proxy.
    */
-  async wait(auth: AuthContext, after: string | undefined, waitSeconds: number, closed: Promise<void>): Promise<NotificationSummary> {
+  async wait(auth: AuthContext, after: string | undefined, waitSeconds: number, closed: Promise<void>, access?: string): Promise<NotificationSummary> {
     const since = after ? new Date(after) : null;
     const deadline = Date.now() + waitSeconds * 1000;
     let gone = false;
     void closed.then(() => (gone = true));
     while (since && !gone && Date.now() < deadline) {
-      const newer = await this.prisma.run(auth, (tx) =>
-        tx.notification.findFirst({ where: { tenantId: auth.tenantId, userId: auth.userId, createdAt: { gt: since } }, select: { id: true } }),
+      const [newer, tenant] = await this.prisma.run(auth, (tx) =>
+        Promise.all([
+          tx.notification.findFirst({ where: { tenantId: auth.tenantId, userId: auth.userId, createdAt: { gt: since } }, select: { id: true } }),
+          // Who may use what changed (ADR 0135): answer at once, so the page reloads the person's access.
+          access === undefined ? null : tx.tenant.findUnique({ where: { id: auth.tenantId }, select: { accessChangedAt: true } }),
+        ]),
       );
       if (newer) break;
+      if (tenant && (tenant.accessChangedAt?.toISOString() ?? '') !== access) break;
       await Promise.race([new Promise((r) => setTimeout(r, WAIT_POLL_MS)), closed]);
     }
     return this.summary(auth);
@@ -154,11 +161,20 @@ export class NotificationsService {
       popups: row.popups ?? d.popups,
       popupSeconds: row.popupSeconds ?? d.popupSeconds,
       mutedPopups: (row.mutedPopups ?? []).filter((k) => known.has(k)) as NotificationPreferences['mutedPopups'],
+      // Rows saved before sound effects existed have neither field: every event gets its default sound.
+      soundChoices: completeSoundChoices(row.soundChoices),
+      ownActionSounds: row.ownActionSounds ?? d.ownActionSounds,
     };
   }
 
   /** Saves the person's choices. Fields left out (an older app that does not know pop-ups) keep what is stored. */
   async savePreferences(auth: AuthContext, prefs: NotificationPreferencesInput): Promise<NotificationPreferences> {
+    // Sound choices merge into what is stored, so a screen that sends one event's choice keeps the others.
+    let soundChoices: Prisma.InputJsonValue | undefined;
+    if (prefs.soundChoices) {
+      const stored = await this.prisma.notificationPreference.findUnique({ where: { userId: auth.userId }, select: { soundChoices: true } });
+      soundChoices = { ...completeSoundChoices(stored?.soundChoices), ...prefs.soundChoices } as Prisma.InputJsonValue;
+    }
     const data = {
       sound: prefs.sound,
       volume: prefs.volume,
@@ -167,6 +183,8 @@ export class NotificationsService {
       ...(prefs.popups === undefined ? {} : { popups: prefs.popups }),
       ...(prefs.popupSeconds === undefined ? {} : { popupSeconds: prefs.popupSeconds }),
       ...(prefs.mutedPopups === undefined ? {} : { mutedPopups: [...new Set(prefs.mutedPopups)] }),
+      ...(soundChoices === undefined ? {} : { soundChoices }),
+      ...(prefs.ownActionSounds === undefined ? {} : { ownActionSounds: prefs.ownActionSounds }),
     };
     await this.prisma.notificationPreference.upsert({ where: { userId: auth.userId }, create: { userId: auth.userId, ...data }, update: data });
     return this.preferences(auth);

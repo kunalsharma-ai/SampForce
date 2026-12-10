@@ -28,7 +28,7 @@ test('a first visit in a French browser gets French messages from the API', asyn
 
 test('a conflict reported by the API appears in German in a German workspace', async ({ page }) => {
   await signUp(page, 'Fehler GmbH', { plan: 'free' });
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   const card = page.getByTestId('regional-settings');
   await card.getByLabel('Language').selectOption('de');
   await card.getByRole('button', { name: 'Save' }).click();
@@ -49,7 +49,7 @@ test('sentences the API writes and the notifications menu switch language with t
   // The insights feed always counts new deals; in English first.
   await expect(page.getByText('0 new deals worth', { exact: false })).toBeVisible();
 
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   const card = page.getByTestId('regional-settings');
   await card.getByLabel('Language').selectOption('es');
   await card.getByRole('button', { name: 'Save' }).click();
@@ -67,7 +67,7 @@ test('tab titles and new email designs start in the person’s language', async 
   await page.goto('/app/deals');
   await expect(page).toHaveTitle(/^Deals · /);
 
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   const card = page.getByTestId('regional-settings');
   await card.getByLabel('Language').selectOption('es');
   await card.getByRole('button', { name: 'Save' }).click();

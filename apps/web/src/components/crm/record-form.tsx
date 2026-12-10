@@ -21,6 +21,7 @@ import { type PickerValue, RecordPicker } from './record-picker';
 import { useHiddenKeys, useLockedKeys } from '@/lib/session';
 import { useRfqs } from '@/lib/company-work';
 import { Select, Textarea } from './select';
+import { DesignationSelect, MasterSelect } from '@/components/master-data/master-pickers';
 
 interface Props {
   entity: CrmEntity;
@@ -206,7 +207,9 @@ export function RecordFormDialog({ entity, open, onOpenChange, recordId, initial
           {duplicate && (
             <div
               role="alert"
-              ref={(el) => el?.scrollIntoView({ block: 'nearest' })}
+              ref={(el) => {
+                el?.scrollIntoView({ block: 'nearest' });
+              }}
               className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/50 bg-warning/10 p-3 text-sm sm:col-span-2"
               data-duplicate-deal
             >
@@ -259,6 +262,18 @@ function FieldControl({ spec, id, values, set, error }: { spec: FieldSpec; id: s
               </option>
             ))}
           </Select>
+        </Field>
+      );
+    case 'department':
+      return (
+        <Field id={id} label={label} error={error} hint={hint}>
+          <MasterSelect kind="DEPARTMENT" value={str} onChange={(x) => set(spec.name, x)} />
+        </Field>
+      );
+    case 'designation':
+      return (
+        <Field id={id} label={label} error={error} hint={hint}>
+          <DesignationSelect department={String(values.department ?? '')} value={str} onChange={(x) => set(spec.name, x)} onDepartment={(x) => set('department', x)} />
         </Field>
       );
     case 'owner':

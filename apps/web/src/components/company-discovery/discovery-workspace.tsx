@@ -11,7 +11,7 @@ import {
   type DiscoverySearchResult,
   type DiscoveryUsage,
 } from '@dealflow/types';
-import { Button, cn, Input, Skeleton } from '@dealflow/ui';
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Skeleton } from '@dealflow/ui';
 import {
   ArrowUpRight,
   Building2,
@@ -22,6 +22,7 @@ import {
   ExternalLink,
   Globe2,
   Loader2,
+  Lock,
   MapPin,
   Pencil,
   Plus,
@@ -32,6 +33,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   ThumbsDown,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -42,8 +44,9 @@ import { countryName } from '@/components/forms/locale-data';
 import { relativeTime } from '@/lib/format';
 import { type MessageKey, useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
+import { UsageLimitNote, useUsageLock } from '@/components/usage/usage-limit';
 import { flagOf } from '@/lib/website-enquiries';
-import { initials, monogramHue, useDiscoveryFeed, useDiscoveryHistory, useDiscoveryMutations, useDiscoveryProfiles } from '@/lib/company-discovery';
+import { initials, monogramHue, useDiscoveryFeed, useDiscoveryHistory, useDiscoveryMutations, useDiscoveryProfiles, useProfileMutations, useRemovedProfileNotice } from '@/lib/company-discovery';
 import { ManageFiltersDialog } from './manage-filters';
 import { ProfileEditor } from './profile-editor';
 import { DiscoverySettingsDialog } from './settings-dialog';
@@ -71,6 +74,8 @@ export function CompanyDiscoveryWorkspace() {
   const [editing, setEditing] = React.useState<DiscoveryProfileRow | 'new' | null>(null);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [deleting, setDeleting] = React.useState<DiscoveryProfileRow | null>(null);
+  const [removedName, clearRemoved] = useRemovedProfileNotice();
   const rows = profiles.data ?? [];
   const wanted = params.get('profile');
   const active = rows.find((p) => p.id === wanted) ?? rows[0] ?? null;
@@ -122,7 +127,23 @@ export function CompanyDiscoveryWorkspace() {
         </div>
       </div>
 
-      {active ? <ProfileView key={active.id} profile={active} onEdit={() => setEditing(active)} /> : <Welcome onStart={canWrite ? () => setEditing('new') : null} />}
+      {removedName && (
+        <div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm">
+          <CheckCheck className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden />
+          <p className="min-w-0 flex-1">{t('Every company of “{name}” is done, so the profile was removed. Its companies stay in Companies.', { name: removedName })}</p>
+          <button type="button" onClick={clearRemoved} className="rounded p-1 hover:bg-background/60" aria-label={t('Close')}>
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
+
+      {active ? (
+        <ProfileView key={active.id} profile={active} onEdit={() => setEditing(active)} onDelete={canWrite ? () => setDeleting(active) : null} />
+      ) : (
+        <Welcome onStart={canWrite ? () => setEditing('new') : null} />
+      )}
+
+      {deleting && <DeleteProfileDialog profile={deleting} onClose={() => setDeleting(null)} />}
 
       {editing && (
         <ProfileEditor
@@ -186,7 +207,44 @@ function Welcome({ onStart }: { onStart: (() => void) | null }) {
   );
 }
 
-function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit: () => void }) {
+/** Asks once before a profile is deleted; its found companies stay (converted ones in Companies). */
+function DeleteProfileDialog({ profile, onClose }: { profile: DiscoveryProfileRow; onClose: () => void }) {
+  const t = useT();
+  const m = useProfileMutations();
+  return (
+    <Dialog open onOpenChange={(o) => !o && !m.remove.isPending && onClose()}>
+      <DialogContent className="max-w-md p-6">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-critical/10 text-critical" aria-hidden>
+            <Trash2 className="size-5" />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <DialogTitle className="text-lg font-semibold">{t('Delete “{name}”?', { name: profile.name })}</DialogTitle>
+            <DialogDescription className="text-sm text-muted-foreground">
+              {t('The profile and its waiting list go away. Companies you converted stay in Companies, and companies it found are never suggested again.')}
+            </DialogDescription>
+          </div>
+        </div>
+        {m.remove.isError && (
+          <p role="alert" className="mt-3 text-sm text-critical">
+            {m.remove.error.message}
+          </p>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose} disabled={m.remove.isPending}>
+            {t('Cancel')}
+          </Button>
+          <Button type="button" variant="destructive" disabled={m.remove.isPending} onClick={() => m.remove.mutate(profile.id, { onSuccess: onClose })}>
+            {m.remove.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
+            {t('Delete profile')}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ProfileView({ profile, onEdit, onDelete }: { profile: DiscoveryProfileRow; onEdit: () => void; onDelete: (() => void) | null }) {
   const t = useT();
   const canWrite = useCan('companies:write');
   const feed = useDiscoveryFeed(profile.id);
@@ -195,13 +253,15 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
   const [report, setReport] = React.useState<DiscoverySearchResult | null>(null);
   const autoSearched = React.useRef(false);
   const data = feed.data;
+  // Usage limits (ADR 0140): searches lock once the Console's limit is used up, until it resets.
+  const searchUsage = useUsageLock('discovery_searches', canWrite);
 
   // A brand-new profile with an empty backlog searches once by itself, so the first 20 appear without a click.
   React.useEffect(() => {
-    if (!data || autoSearched.current || !canWrite) return;
+    if (!data || autoSearched.current || !canWrite || searchUsage.locked) return;
     autoSearched.current = true;
     if (data.cards.length === 0 && !data.profile.lastSearchAt && !data.profile.exhausted) m.search.mutate(undefined, { onSuccess: setReport });
-  }, [data, canWrite, m.search]);
+  }, [data, canWrite, m.search, searchUsage.locked]);
 
   const search = () => {
     setReport(null);
@@ -211,7 +271,8 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
 
   return (
     <div className="space-y-5">
-      <ProfileHero profile={p} usage={data?.usage ?? null} searching={m.search.isPending} onSearch={canWrite ? search : null} onEdit={canWrite ? onEdit : null} />
+      <ProfileHero profile={p} usage={data?.usage ?? null} searching={m.search.isPending} locked={searchUsage.locked} onSearch={canWrite ? search : null} onEdit={canWrite ? onEdit : null} onDelete={onDelete} />
+      {canWrite && <UsageLimitNote meter="discovery_searches" status={searchUsage.status} />}
       {m.search.isError && (
         <p role="alert" className="rounded-lg border border-critical/40 bg-critical/10 px-3 py-2 text-sm text-critical">
           {m.search.error.message}
@@ -247,7 +308,7 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
         ) : feed.isError ? (
           <p className="text-sm text-critical">{feed.error.message}</p>
         ) : (
-          <NewCompanies feed={feed.data} searching={m.search.isPending} onSearch={canWrite ? search : null} />
+          <NewCompanies feed={feed.data} searching={m.search.isPending} onSearch={canWrite && !searchUsage.locked ? search : null} />
         )
       ) : (
         <History profileId={p.id} status={tab} />
@@ -256,7 +317,7 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
   );
 }
 
-function ProfileHero({ profile: p, usage, searching, onSearch, onEdit }: { profile: DiscoveryProfileRow; usage: DiscoveryUsage | null; searching: boolean; onSearch: (() => void) | null; onEdit: (() => void) | null }) {
+function ProfileHero({ profile: p, usage, searching, locked = false, onSearch, onEdit, onDelete }: { profile: DiscoveryProfileRow; usage: DiscoveryUsage | null; searching: boolean; locked?: boolean; onSearch: (() => void) | null; onEdit: (() => void) | null; onDelete: (() => void) | null }) {
   const t = useT();
   const targets = [...p.industries, ...p.services, ...p.audiences];
   const places = [...p.cities, ...p.states, ...p.countries.map((c) => `${flagOf(c)} ${countryName(c, t.formatLocale)}`), ...p.regions];
@@ -279,6 +340,12 @@ function ProfileHero({ profile: p, usage, searching, onSearch, onEdit }: { profi
                   {t('Edit')}
                 </Button>
               )}
+              {onDelete && (
+                <Button variant="ghost" size="sm" className="text-critical hover:text-critical" onClick={onDelete} aria-label={t('Delete profile {name}', { name: p.name })}>
+                  <Trash2 aria-hidden />
+                  {t('Delete')}
+                </Button>
+              )}
             </div>
             <ul className="flex flex-wrap gap-1.5" aria-label={t('What this profile looks for')}>
               {targets.slice(0, 6).map((x) => (
@@ -296,8 +363,8 @@ function ProfileHero({ profile: p, usage, searching, onSearch, onEdit }: { profi
         </div>
         {onSearch && (
           <div className="flex shrink-0 flex-col items-stretch gap-1.5 sm:items-end">
-            <Button size="lg" onClick={onSearch} disabled={searching || dayFull} className="bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:from-violet-600/90 hover:to-indigo-600/90">
-              {searching ? <Loader2 className="animate-spin" aria-hidden /> : <Search aria-hidden />}
+            <Button size="lg" onClick={onSearch} disabled={searching || dayFull || locked} data-usage-button="discovery_searches" className="bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:from-violet-600/90 hover:to-indigo-600/90">
+              {searching ? <Loader2 className="animate-spin" aria-hidden /> : locked ? <Lock aria-hidden /> : <Search aria-hidden />}
               {searching ? t('Searching free sources…') : t('Find 20 more')}
             </Button>
             <p className="text-xs text-muted-foreground sm:text-end">
@@ -382,6 +449,8 @@ function SearchReport({ result: r, onClose }: { result: DiscoverySearchResult; o
 function NewCompanies({ feed, searching, onSearch }: { feed: DiscoveryFeed; searching: boolean; onSearch: (() => void) | null }) {
   const t = useT();
   const canWrite = useCan('companies:write');
+  // Usage limits (ADR 0140): adding companies to the CRM locks once the Console's limit is used up, until it resets.
+  const addUsage = useUsageLock('discovery_companies', canWrite);
   const m = useDiscoveryMutations(feed.profile.id);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [leaving, setLeaving] = React.useState<Map<string, 'convert' | 'dismiss'>>(new Map());
@@ -459,6 +528,7 @@ function NewCompanies({ feed, searching, onSearch }: { feed: DiscoveryFeed; sear
 
   return (
     <section aria-label={t('New companies')} className="space-y-4">
+      {canWrite && <UsageLimitNote meter="discovery_companies" status={addUsage.status} />}
       {canWrite && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2">
           <label className="inline-flex min-h-9 items-center gap-2 text-sm">
@@ -471,7 +541,7 @@ function NewCompanies({ feed, searching, onSearch }: { feed: DiscoveryFeed; sear
             {chosen.length ? t('{count} selected', { count: chosen.length }) : t('Select all {count}', { count: cards.length })}
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={!chosen.length || m.convert.isPending} onClick={() => convert(chosen)}>
+            <Button size="sm" disabled={!chosen.length || m.convert.isPending || addUsage.locked} onClick={() => convert(chosen)} data-usage-button="discovery_companies">
               <Building2 aria-hidden />
               {t('Convert selected')}
             </Button>
@@ -503,7 +573,7 @@ function NewCompanies({ feed, searching, onSearch }: { feed: DiscoveryFeed; sear
             leaving={leaving.get(c.id) ?? null}
             selected={selected.has(c.id)}
             onSelect={canWrite ? (on) => setSelected((s) => (on ? new Set([...s, c.id]) : new Set([...s].filter((x) => x !== c.id)))) : null}
-            onConvert={canWrite ? () => convert([c.id]) : null}
+            onConvert={canWrite && !addUsage.locked ? () => convert([c.id]) : null}
             onDismiss={canWrite ? () => dismiss([c.id]) : null}
           />
         ))}

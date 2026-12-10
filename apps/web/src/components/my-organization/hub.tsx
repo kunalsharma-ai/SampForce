@@ -2,7 +2,7 @@
 
 import { type OrgOverview, WORKSPACE_LEVEL_LABEL } from '@dealflow/types';
 import { Button, cn, Skeleton } from '@dealflow/ui';
-import { Activity, AlarmClock, Building2, CheckCircle2, Eye, FileStack, KeyRound, LayoutGrid, Link2, Pencil, Send, Share2, Upload, UserRoundCog } from 'lucide-react';
+import { Activity, AlarmClock, Sparkles, Building2, CheckCircle2, Eye, FileStack, KeyRound, LayoutGrid, Link2, Pencil, Send, Share2, Upload, UserRoundCog } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import { CompanyLogo } from '@/components/crm/company-logo';
@@ -12,16 +12,20 @@ import { type MessageKey, useT } from '@/lib/i18n';
 import { useOrgOverview } from '@/lib/my-organization';
 import { ActivityPanel } from './activity';
 import { CredentialsPanel } from './credentials';
+import { DetailsFinder } from './details-finder';
 import { DocumentsPanel } from './documents';
 import { OverviewPanel } from './overview';
 import { CompletenessRing, TONES, type Tone } from './parts';
 import { LogoMenu, ProfileForm } from './profile-form';
+import { SalesProfileSettings } from './sales-profile';
 import { SharePanel, ShareDialog } from './shares';
+import { ShowcasePanel } from './showcase';
 
-export type HubTab = 'overview' | 'profile' | 'documents' | 'credentials' | 'shares' | 'activity';
+export type HubTab = 'overview' | 'profile' | 'showcase' | 'documents' | 'credentials' | 'shares' | 'activity';
 const TABS: { key: HubTab; label: MessageKey; icon: typeof LayoutGrid }[] = [
   { key: 'overview', label: 'Overview', icon: LayoutGrid },
   { key: 'profile', label: 'Company profile', icon: Building2 },
+  { key: 'showcase', label: 'Showcase', icon: Sparkles },
   { key: 'documents', label: 'Documents', icon: FileStack },
   { key: 'credentials', label: 'Credentials', icon: KeyRound },
   { key: 'shares', label: 'Client shares', icon: Share2 },
@@ -81,7 +85,21 @@ export function OrganizationHub() {
       </nav>
       <div role="tabpanel" id={`org-panel-${tab}`} aria-labelledby={`org-tab-${tab}`}>
         {tab === 'overview' && <OverviewPanel o={o} go={go} onShare={(ids) => setSharing(ids)} />}
-        {tab === 'profile' && (o.access.canEdit ? <ProfileForm profile={o.profile} onSaved={() => go('overview')} /> : <ReadOnlyNote />)}
+        {tab === 'profile' && (
+          <div className="space-y-6">
+            {o.access.canEdit ? (
+              <div className="space-y-5">
+                <DetailsFinder profile={o.profile} />
+                {/* A new key after "Find our details" fills the profile, so the form shows what was added. */}
+                <ProfileForm key={o.profile.updatedAt ?? 'new'} profile={o.profile} onSaved={() => go('overview')} />
+              </div>
+            ) : (
+              <ReadOnlyNote />
+            )}
+            <SalesProfileSettings />
+          </div>
+        )}
+        {tab === 'showcase' && <ShowcasePanel access={o.access} brandName={o.profile.brandName} />}
         {tab === 'documents' && <DocumentsPanel access={o.access} onShare={(ids) => setSharing(ids)} />}
         {tab === 'credentials' && o.access.canSeeCredentials && <CredentialsPanel access={o.access} />}
         {tab === 'shares' && <SharePanel onShare={() => setSharing([])} canManage={o.access.canEdit} />}

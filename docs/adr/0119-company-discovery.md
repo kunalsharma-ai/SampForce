@@ -90,3 +90,12 @@ hundreds of Wikidata look-ups, and said every search had been run. Causes and fi
 - **SearXNG Test used only the saved address.** Test now sends what is typed (SearXNG address, Google key and engine
   ID) without saving it. A typed address whose host is the server's own SearXNG (the host of `SEARXNG_URL`, or the
   deploy package's `searxng` service) may be on the private network; other private addresses stay refused.
+
+## Amendment (2026-12-09): deleting profiles, and profiles that are done
+
+- Each profile's header has **Delete** next to Edit, with a confirm dialog (it was only inside the Edit dialog before).
+- A profile **removes itself** once its list of New companies is empty and at least one of its companies was
+  converted (checked after Convert and Not relevant). It is soft-deleted like Delete profile: auto refill stops, its
+  found companies stay marked so they are never suggested again, converted companies stay in Companies. The answer
+  carries `profileRemoved: true` and the screen says so and moves to the next profile. A profile whose companies were
+  all marked Not relevant, with none converted, stays.

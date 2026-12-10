@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { socialLinkSchema, type SocialLink } from './company-enrichment';
+import type { OrgShowcaseKind } from './org-showcase';
 
 /*
  * My Organization (ADR 0100): the organisation's own company record, its documents, credentials and the links that
@@ -139,6 +140,17 @@ export const orgProfileInputSchema = z
     socialLinks: z.array(socialLinkSchema).max(20).optional(),
     keyContacts: z.array(orgKeyContactSchema).max(50).optional(),
     moreDetails: z.array(orgLabelledValueSchema).max(60).optional(),
+    // ADR 0134: the fuller company story clients read.
+    overview: text(20000),
+    mission: text(3000),
+    vision: text(3000),
+    coreValues: textList(200, 30),
+    highlights: textList(300, 30),
+    specialization: text(1000),
+    industry: text(160),
+    geographicPresence: textList(120, 100),
+    gstNumber: text(40),
+    cinNumber: text(40),
     brandColors: z
       .array(z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #E8590C'))
       .max(8)
@@ -192,6 +204,16 @@ export interface OrgProfile {
   socialLinks: SocialLink[];
   keyContacts: OrgKeyContact[];
   moreDetails: OrgLabelledValue[];
+  overview: string | null;
+  mission: string | null;
+  vision: string | null;
+  coreValues: string[];
+  highlights: string[];
+  specialization: string | null;
+  industry: string | null;
+  geographicPresence: string[];
+  gstNumber: string | null;
+  cinNumber: string | null;
   brandColors: string[];
   sharedSections: OrgShareSection[];
   /** Versioned image address, or null for the monogram. */
@@ -211,6 +233,10 @@ export interface OrgOverview {
   /** Null when the caller may not see credentials. */
   credentials: number | null;
   shares: { active: number };
+  /** Showcase cards per section (ADR 0134), active and inactive. */
+  showcase: Partial<Record<OrgShowcaseKind, number>>;
+  /** Bytes the document library takes, every version counted. */
+  storageBytes: number;
 }
 
 /** The profile fields that count towards completeness, with the label shown for a missing one. */
@@ -244,21 +270,60 @@ export function orgCompleteness(p: Pick<OrgProfile, CompletenessKey>): { complet
 
 // ───────────── Documents ─────────────
 
-export const ORG_DOCUMENT_CATEGORIES = ['registration', 'tax', 'certification', 'membership', 'credential', 'presentation', 'service_profile', 'legal', 'financial', 'brand', 'other'] as const;
+export const ORG_DOCUMENT_CATEGORIES = [
+  'legal', 'registration', 'tax', 'credential', 'certification', 'membership', 'presentation', 'company_profile', 'case_study', 'research', 'service_profile',
+  'project_sample', 'policy', 'media', 'financial', 'brand', 'other',
+] as const;
 export type OrgDocumentCategory = (typeof ORG_DOCUMENT_CATEGORIES)[number];
 export const ORG_DOCUMENT_CATEGORY_LABELS: Record<OrgDocumentCategory, string> = {
+  legal: 'Legal documents',
   registration: 'Registration certificates',
   tax: 'Tax documents',
-  certification: 'ISO and quality certificates',
+  credential: 'Company credentials',
+  certification: 'Certifications',
   membership: 'Memberships',
-  credential: 'Business credentials',
   presentation: 'Company presentations',
-  service_profile: 'Service profiles',
-  legal: 'Legal and policies',
+  company_profile: 'Company profile',
+  case_study: 'Case studies',
+  research: 'Research capabilities',
+  service_profile: 'Service portfolio',
+  project_sample: 'Project samples',
+  policy: 'Company policies',
+  media: 'Videos and media',
   financial: 'Financial documents',
   brand: 'Brand assets',
-  other: 'Other documents',
+  other: 'Additional documents',
 };
+/** A document's category: a built-in one, or `custom:<id>` for one the organisation added (ADR 0134). */
+export const ORG_CUSTOM_CATEGORY = /^custom:[0-9a-f-]{36}$/;
+export const orgCategorySchema = z.union([z.enum(ORG_DOCUMENT_CATEGORIES), z.string().regex(ORG_CUSTOM_CATEGORY, 'Pick a category')]);
+export const orgCategoryInputSchema = z.object({ label: z.string().trim().min(2, 'Name the category').max(60) }).strict();
+export interface OrgCategoryRow {
+  /** `custom:<id>` or a built-in key. */
+  key: string;
+  label: string;
+  custom: boolean;
+  documents: number;
+}
+
+/** Who among clients may open a document (ADR 0134). */
+export const ORG_CLIENT_ACCESS = ['INTERNAL', 'ALL', 'SELECTED', 'RESTRICTED'] as const;
+export type OrgClientAccess = (typeof ORG_CLIENT_ACCESS)[number];
+export const ORG_CLIENT_ACCESS_LABELS: Record<OrgClientAccess, string> = {
+  INTERNAL: 'Internal only',
+  ALL: 'Available to all clients',
+  SELECTED: 'Available to selected clients',
+  RESTRICTED: 'Restricted: clients ask for access',
+};
+export const ORG_CLIENT_ACCESS_HELP: Record<OrgClientAccess, string> = {
+  INTERNAL: 'Never shown in the Client Workspace.',
+  ALL: 'Every client with a login can view and download it.',
+  SELECTED: 'Only the clients you pick can see it.',
+  RESTRICTED: 'Every client sees its title and can ask for access; only the clients you grant can open it.',
+};
+export const ORG_DOCUMENT_STATUSES = ['ACTIVE', 'DRAFT', 'ARCHIVED'] as const;
+export type OrgDocumentStatus = (typeof ORG_DOCUMENT_STATUSES)[number];
+export const ORG_DOCUMENT_STATUS_LABELS: Record<OrgDocumentStatus, string> = { ACTIVE: 'Active', DRAFT: 'Draft', ARCHIVED: 'Archived' };
 
 export const ORG_DOCUMENT_VISIBILITIES = ['ALL', 'MANAGERS', 'SUPER'] as const;
 export type OrgDocumentVisibility = (typeof ORG_DOCUMENT_VISIBILITIES)[number];
@@ -268,7 +333,7 @@ export const ORG_DOCUMENT_VISIBILITY_LABELS: Record<OrgDocumentVisibility, strin
   SUPER: 'Super Workspace only',
 };
 
-/** Files a document may hold: those a browser can show (PDF, images, text) and office files to download. */
+/** Files ADR 0100 accepted; ADR 0134 accepts any file that is not a program (see orgBlockedFile). */
 export const ORG_DOCUMENT_TYPES = [
   'application/pdf',
   'image/png',
@@ -284,19 +349,61 @@ export const ORG_DOCUMENT_TYPES = [
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/zip',
 ] as const;
-/** Each file version is one MongoDB document, which holds at most 16 MB, so files stop at 15 MB. */
-export const ORG_DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
+/** Files up to 100 MB (ADR 0134): the first 8 MB live in the version, the rest in chunks of 8 MB. */
+export const ORG_DOCUMENT_MAX_BYTES = 100 * 1024 * 1024;
+export const ORG_FILE_CHUNK_BYTES = 8 * 1024 * 1024;
 /** Types the browser can show inside the page. */
-export const ORG_PREVIEW_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'text/plain', 'text/csv'];
+export const ORG_PREVIEW_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml', 'text/plain', 'text/csv', 'video/mp4', 'video/webm', 'video/quicktime', 'audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/ogg'];
+
+/**
+ * Extensions of programs and scripts, refused in My Organization and the Client Workspace (ADR 0134): they would run
+ * on the computer of whoever opens them. Everything else (documents, media, archives) is accepted.
+ */
+export const ORG_BLOCKED_EXTENSIONS = [
+  'exe', 'msi', 'msp', 'mst', 'bat', 'cmd', 'com', 'scr', 'pif', 'cpl', 'dll', 'sys', 'drv', 'ocx', 'ps1', 'psm1', 'psd1', 'vbs', 'vbe', 'js', 'jse', 'mjs', 'cjs', 'wsf', 'wsh',
+  'wsc', 'hta', 'jar', 'apk', 'aab', 'app', 'dmg', 'pkg', 'deb', 'rpm', 'sh', 'bash', 'zsh', 'csh', 'ksh', 'run', 'bin', 'elf', 'lnk', 'reg', 'inf', 'gadget', 'appx', 'appxbundle',
+  'msix', 'msixbundle', 'xbap', 'application', 'action', 'command', 'workflow', 'scpt', 'py', 'pyc', 'pyw', 'pl', 'rb', 'php', 'phar', 'cgi', 'asp', 'aspx', 'jsp', 'html', 'htm',
+  'xhtml', 'shtml', 'svgz', 'url', 'website', 'iqy', 'slk', 'chm', 'hlp', 'vb', 'vbscript', 'ws', 'xll', 'xlam', 'ppam', 'docm', 'dotm', 'xlsm', 'xltm', 'pptm', 'potm', 'ppsm', 'sldm',
+] as const;
+const BLOCKED = new Set<string>(ORG_BLOCKED_EXTENSIONS);
+/** The extension, lower case, without the dot ('' when there is none). */
+export function fileExtension(name: string): string {
+  const i = name.lastIndexOf('.');
+  return i > 0 ? name.slice(i + 1).toLowerCase() : '';
+}
+/** Why a file name is refused, or null. Double extensions ("invoice.pdf.exe") are judged by the last one. */
+export function orgBlockedFile(name: string): string | null {
+  return BLOCKED.has(fileExtension(name)) ? 'Programs, scripts, web pages and macro-enabled Office files cannot be uploaded. Save it in another format (for example PDF) or put it in a ZIP without programs.' : null;
+}
+/** How a file is shown: inline player or image, inside the page, or only downloaded. */
+export type OrgMediaKind = 'video' | 'audio' | 'image' | 'pdf' | 'text' | 'office' | 'archive' | 'other';
+export function orgMediaKind(contentType: string): OrgMediaKind {
+  if (contentType.startsWith('video/')) return 'video';
+  if (contentType.startsWith('audio/')) return 'audio';
+  if (contentType.startsWith('image/')) return 'image';
+  if (contentType === 'application/pdf') return 'pdf';
+  if (contentType.startsWith('text/')) return 'text';
+  if (/zip|x-7z|x-rar|x-tar|gzip/.test(contentType)) return 'archive';
+  if (/msword|ms-excel|ms-powerpoint|officedocument|opendocument|keynote|pages|numbers/.test(contentType)) return 'office';
+  return 'other';
+}
 export const ORG_LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'] as const;
 export const ORG_LOGO_MAX_BYTES = 2 * 1024 * 1024;
 /** A document is "expiring soon" this many days before its expiry date. */
 export const ORG_EXPIRY_WARNING_DAYS = 30;
 
+const clientFields = {
+  clientAccess: z.enum(ORG_CLIENT_ACCESS).optional(),
+  clientIds: z.array(z.string().uuid()).max(500).optional(),
+  status: z.enum(ORG_DOCUMENT_STATUSES).optional(),
+  internalNotes: text(5000),
+};
+
 export const orgDocumentMetaSchema = z
   .object({
     title: z.string().trim().min(1, 'Give the document a title').max(200),
-    category: z.enum(ORG_DOCUMENT_CATEGORIES),
+    category: orgCategorySchema,
+    ...clientFields,
     description: text(2000),
     issuer: text(200),
     referenceNumber: text(120),
@@ -313,7 +420,9 @@ export type OrgDocumentMeta = z.infer<typeof orgDocumentMetaSchema>;
 export const orgDocumentUpdateSchema = z
   .object({
     title: z.string().trim().min(1, 'Give the document a title').max(200).optional(),
-    category: z.enum(ORG_DOCUMENT_CATEGORIES).optional(),
+    category: orgCategorySchema.optional(),
+    ...clientFields,
+    externalUrl: optionalWebUrl,
     description: text(2000),
     issuer: text(200),
     referenceNumber: text(120),
@@ -331,9 +440,31 @@ export type OrgDocumentUpdate = z.infer<typeof orgDocumentUpdateSchema>;
 export const ORG_EXPIRY_STATUSES = ['none', 'valid', 'expiring', 'expired'] as const;
 export type OrgExpiryStatus = (typeof ORG_EXPIRY_STATUSES)[number];
 
+/** A document that is a link to a file kept elsewhere (Google Drive, a video, a web page) instead of an upload. */
+export const orgDocumentLinkSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Give the document a title').max(200),
+    category: orgCategorySchema,
+    url: webUrl,
+    description: text(2000),
+    issuer: text(200),
+    referenceNumber: text(120),
+    issueDate: day,
+    expiryDate: day,
+    tags: textList(40, 20),
+    visibility: z.enum(ORG_DOCUMENT_VISIBILITIES).optional(),
+    clientShareable: z.boolean().optional(),
+    ...clientFields,
+  })
+  .strict();
+export type OrgDocumentLinkInput = z.infer<typeof orgDocumentLinkSchema>;
+
 export const orgDocumentQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
-  category: z.enum(ORG_DOCUMENT_CATEGORIES).optional(),
+  category: orgCategorySchema.optional(),
+  clientAccess: z.enum(ORG_CLIENT_ACCESS).optional(),
+  status: z.enum(ORG_DOCUMENT_STATUSES).optional(),
+  media: z.enum(['video', 'audio', 'image', 'pdf', 'text', 'office', 'archive', 'other', 'link']).optional(),
   expiry: z.enum(ORG_EXPIRY_STATUSES).optional(),
   shareable: z.enum(['true', 'false']).optional(),
   sort: z.enum(['recent', 'title', 'expiry']).optional(),
@@ -363,7 +494,16 @@ export interface OrgDocumentVersionRow {
 export interface OrgDocumentRow {
   id: string;
   title: string;
-  category: OrgDocumentCategory;
+  /** A built-in category key or `custom:<id>`. */
+  category: string;
+  categoryLabel: string;
+  status: OrgDocumentStatus;
+  internalNotes: string | null;
+  /** Set when the document is a link instead of a file. */
+  externalUrl: string | null;
+  clientAccess: OrgClientAccess;
+  clientIds: string[];
+  media: OrgMediaKind | 'link';
   description: string | null;
   issuer: string | null;
   referenceNumber: string | null;
@@ -376,7 +516,7 @@ export interface OrgDocumentRow {
   clientShareable: boolean;
   approvedBy: { id: string; name: string } | null;
   approvedAt: string | null;
-  /** The current file. */
+  /** The current file (version 0 and an empty name for a link). */
   file: { version: number; fileName: string; contentType: string; sizeBytes: number; previewable: boolean };
   versionCount: number;
   createdBy: { id: string; name: string } | null;
@@ -491,7 +631,7 @@ export interface OrgShareRow {
 export interface OrgSharedView {
   organization: Partial<Omit<OrgProfile, 'exists' | 'completeness' | 'missing' | 'updatedAt' | 'updatedBy' | 'sharedSections'>> & { brandName: string; logoUrl: string | null };
   sections: OrgShareSection[];
-  documents: { id: string; title: string; category: OrgDocumentCategory; description: string | null; issueDate: string | null; expiryDate: string | null; fileName: string; contentType: string; sizeBytes: number }[];
+  documents: { id: string; title: string; category: string; description: string | null; issueDate: string | null; expiryDate: string | null; fileName: string; contentType: string; sizeBytes: number }[];
   message: string | null;
   recipientName: string | null;
   sharedBy: string | null;
@@ -519,6 +659,15 @@ export const ORG_ACTIVITY_LABELS: Record<string, string> = {
   'organization.shared': 'Shared with a client',
   'organization.share_revoked': 'Stopped a client share',
   'organization.share_viewed': 'A client opened a share',
+  'organization.document_linked': 'Added a document link',
+  'organization.category_added': 'Added a document category',
+  'organization.category_removed': 'Removed a document category',
+  'organization.showcase_added': 'Added to a showcase section',
+  'organization.showcase_updated': 'Changed a showcase card',
+  'organization.showcase_removed': 'Removed a showcase card',
+  'organization.showcase_reordered': 'Changed the order of a showcase section',
+  'organization.team_imported': 'Brought in team members from Companies',
+  'organization.company_imported': 'Filled the profile from a company record',
 };
 
 export interface OrgActivityRow {
@@ -530,4 +679,97 @@ export interface OrgActivityRow {
   subject: string | null;
   details: Record<string, unknown>;
   createdAt: string;
+}
+
+/** A category's name for people: the built-in label, or the custom category's own name. */
+export function orgCategoryLabel(key: string, custom: { key: string; label: string }[] = []): string {
+  if ((ORG_DOCUMENT_CATEGORIES as readonly string[]).includes(key)) return ORG_DOCUMENT_CATEGORY_LABELS[key as OrgDocumentCategory];
+  return custom.find((c) => c.key === key)?.label ?? ORG_DOCUMENT_CATEGORY_LABELS.other;
+}
+
+/** How a stored document stands for clients: the ADR 0134 field, or the ADR 0100 approval when it is not set. */
+export function orgClientAccessOf(d: { clientAccess?: string | null; clientShareable: boolean }): OrgClientAccess {
+  return (ORG_CLIENT_ACCESS as readonly string[]).includes(d.clientAccess ?? '') ? (d.clientAccess as OrgClientAccess) : d.clientShareable ? 'ALL' : 'INTERNAL';
+}
+
+export * from './org-showcase';
+
+// ───────────── Find company details (ADR 0134) ─────────────
+
+/**
+ * "Find our details" in My Organization (Kunal, 2026-12-09): the company name and website go to the company auto-fill
+ * engine (ADR 0076, 0079), called as it is and not changed; what it finds is offered as profile changes, a logo and
+ * team members, and the person picks what to keep. What is kept shows to clients like everything else in the profile.
+ */
+export const orgAutofillSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter your company name').max(200),
+    website: z.string().trim().max(500).nullable().optional(),
+  })
+  .strict();
+export type OrgAutofillInput = z.infer<typeof orgAutofillSchema>;
+
+export interface OrgAutofillSuggestion {
+  /** Stable within one result, for the tick boxes. */
+  id: string;
+  /** The profile field it fills. */
+  field: keyof OrgProfileInput;
+  /** What it is, in words ("Industry"). */
+  label: string;
+  /** The value as shown to people. */
+  display: string;
+  /** The change to the profile if it is kept. */
+  patch: OrgProfileInput;
+  /** Where it was found. */
+  source: string;
+  sourceUrl: string | null;
+  /** The profile already has a value here: kept unless the person ticks this one. */
+  filledAlready: boolean;
+}
+
+export interface OrgAutofillPerson {
+  name: string;
+  title: string | null;
+  email: string | null;
+  linkedinUrl: string | null;
+}
+
+export interface OrgAutofillResult {
+  domain: string | null;
+  suggestions: OrgAutofillSuggestion[];
+  people: OrgAutofillPerson[];
+  /** The logo on the website, ready to upload (PNG, JPEG, WebP or SVG). */
+  logo: { contentType: string; dataUrl: string } | null;
+  /** The profile has a logo already. */
+  hasLogo: boolean;
+  sources: { url: string; kind: string }[];
+  /** Why little or nothing was found, or null. */
+  error: string | null;
+}
+
+export const orgAutofillApplySchema = z
+  .object({
+    profile: orgProfileInputSchema,
+    people: z
+      .array(
+        z.object({
+          name: z.string().trim().min(1).max(200),
+          title: z.string().trim().max(200).nullable().optional(),
+          email: z.string().trim().toLowerCase().max(254).email().nullable().optional().or(z.literal('').transform(() => null)),
+          linkedinUrl: z.string().trim().max(500).regex(/^https?:\/\//i).nullable().optional().or(z.literal('').transform(() => null)),
+        }),
+      )
+      .max(200)
+      .default([]),
+  })
+  .strict();
+export type OrgAutofillApply = z.infer<typeof orgAutofillApplySchema>;
+
+export interface OrgAutofillApplyResult {
+  /** Profile fields written. */
+  filled: string[];
+  /** New Our team cards. */
+  added: number;
+  /** People already in Our team, left as they are. */
+  skipped: number;
 }

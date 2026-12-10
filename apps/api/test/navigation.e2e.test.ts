@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { eraseRecentPageHistory } from '@dealflow/database';
+import { eraseRecentPageHistory, removeMarketplaceFromNavigation } from '@dealflow/database';
 import { MAX_PINNED } from '@dealflow/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api, appClient, inviteMember, ownerClient, registerUser, startApp, type TestUser } from './helpers';
@@ -82,13 +82,41 @@ describe('personal navigation', () => {
     const db = ownerClient();
     try {
       const filter = { tenant_id: owner.tenantId };
-      const old = [{ href: '/app/marketplace', label: 'Marketplace', kind: 'module', visitedAt: new Date().toISOString() }];
+      const old = [{ href: '/app/deals', label: 'Deals', kind: 'module', visitedAt: new Date().toISOString() }];
       await db.$runCommandRaw({ update: 'workspace_navigation', updates: [{ q: filter, u: { $set: { recent: old } } }] });
       await eraseRecentPageHistory(db);
       await eraseRecentPageHistory(db); // idempotent
       const raw = (await db.$runCommandRaw({ find: 'workspace_navigation', filter })) as { cursor: { firstBatch: Record<string, unknown>[] } };
       expect(raw.cursor.firstBatch[0]).not.toHaveProperty('recent');
       expect((await api(owner).get('/me/navigation').expect(200)).body.pinned).toHaveLength(2);
+    } finally {
+      await db.$disconnect();
+    }
+  });
+
+  it('set-up takes the removed Marketplace out of saved menus and keeps everything else', async () => {
+    const db = ownerClient();
+    try {
+      const filter = { tenant_id: other.tenantId };
+      await api(other)
+        .patch('/me/navigation', { pinned: [{ href: '/app/tasks', label: 'Tasks', kind: 'module' }], moduleOrder: ['deals', 'tasks'], hiddenModules: ['reports'] })
+        .expect(200);
+      const stale = [
+        { href: '/app/marketplace', label: 'Marketplace', kind: 'module' },
+        { href: '/app/tasks', label: 'Tasks', kind: 'module' },
+        { href: '/app/marketplace-notes', label: 'Not the Marketplace', kind: 'module' },
+      ];
+      await db.$runCommandRaw({
+        update: 'workspace_navigation',
+        updates: [{ q: filter, u: { $set: { pinned: stale, module_order: ['marketplace', 'deals', 'tasks'], hidden_modules: ['reports', 'marketplace'] } } }],
+      });
+      await removeMarketplaceFromNavigation(db);
+      await removeMarketplaceFromNavigation(db); // idempotent
+      const body = (await api(other).get('/me/navigation').expect(200)).body;
+      expect(body.pinned.map((p: { href: string }) => p.href)).toEqual(['/app/tasks', '/app/marketplace-notes']);
+      expect(body.moduleOrder).toEqual(['deals', 'tasks']);
+      expect(body.hiddenModules).toEqual(['reports']);
+      await api(other).patch('/me/navigation', { pinned: [], moduleOrder: [], hiddenModules: [] }).expect(200);
     } finally {
       await db.$disconnect();
     }

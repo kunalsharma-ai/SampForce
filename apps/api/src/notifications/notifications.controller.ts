@@ -50,7 +50,7 @@ export class NotificationsController {
   @Get('wait')
   @SkipThrottle()
   wait(@Auth() auth: AuthContext, @Query(new ZodPipe(notificationWaitQuerySchema)) q: z.infer<typeof notificationWaitQuerySchema>, @Req() req: Request) {
-    return this.notifications.wait(auth, q.after, q.wait, closedOf(req));
+    return this.notifications.wait(auth, q.after, q.wait, closedOf(req), q.access);
   }
 
   @Post('read')

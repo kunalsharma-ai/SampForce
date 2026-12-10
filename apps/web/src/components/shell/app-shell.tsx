@@ -21,6 +21,8 @@ import { fmtLocale } from '@/lib/i18n/locale';
 import { useRegionalSync } from '@/lib/regional-sync';
 import { useSession, useSignOut } from '@/lib/session';
 import { useLockedFeature } from '@/lib/features';
+import { moduleForPath, sectionKey, useSectionStates } from '@/lib/sections';
+import { SectionNotGiven, useAccessFallback, ViewOnlyBanner } from './section-access';
 import { useShell } from '@/stores/shell';
 import { CelebrationHost } from '../achievements/celebration-host';
 import { AmbientBackground } from '../ambient-background';
@@ -48,6 +50,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const t = useT();
   // A page outside the workspace's plan shows the upgrade page; the API refuses its data anyway (ADR 0057).
   const locked = useLockedFeature(pathname);
+  // Sections the workspace above removed or locked (ADR 0135): a removed one does not open, a locked one is view only.
+  const sectionState = useSectionStates();
+  const section = moduleForPath(pathname);
+  const sectionNow = section ? sectionState(sectionKey(section)) : 'show';
+  useAccessFallback(!!data && !data.tenant.features.includes('notifications'));
   const focus = useShell((s) => s.focus);
   const setFocus = useShell((s) => s.setFocus);
   useEffect(() => {
@@ -109,6 +116,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <PolicyGate restriction={data.restriction} until={data.restrictionUntil} />
             ) : locked ? (
               <FeatureLocked feature={locked} />
+            ) : section && sectionNow === 'remove' ? (
+              <SectionNotGiven module={section} />
             ) : (
               // Enter-only transition. An exit animation (AnimatePresence) would briefly render the
               // new route inside the old wrapper and then remount it, discarding anything typed. The key also includes the
@@ -121,6 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 {/* The section's own unread notifications (ADR 0075), above the page they belong to. */}
                 <SectionNotices />
+                {section && sectionNow === 'lock' && <ViewOnlyBanner module={section} />}
                 {children}
               </motion.div>
             )}

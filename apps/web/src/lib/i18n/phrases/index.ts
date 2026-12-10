@@ -52,10 +52,16 @@ import { levelDashboards } from './level-dashboards';
 import { audit } from './audit';
 import { security } from './security';
 import { notifications } from './notifications';
+import { soundEffects } from './sound-effects';
 import { site } from './site';
 import { employeeStages } from './employee-stages';
 import { emailVerifier } from './email-verifier';
+import { sectionAccess } from './section-access';
+import { clientWorkspace } from './client-workspace';
+import { meetingCenter } from './meeting-center';
 import { companyDiscovery } from './company-discovery';
+import { masterData } from './master-data';
+import { marketSphere } from './market-sphere';
 import { journey } from './journey';
 import { redesign } from './redesign';
 import { roleDashboards } from './role-dashboards';
@@ -67,6 +73,9 @@ import { learning } from './learning';
 import { learningStudio } from './learning-studio';
 import { learningLibrary } from './learning-library';
 import { learningLanguages } from './learning-languages';
+import { learningCertificates } from './learning-certificates';
+import { workpulse } from './workpulse';
+import { header } from './header';
 import { calls } from './calls';
 import { websiteEnquiries } from './website-enquiries';
 import { callsDialer } from './calls-dialer';
@@ -75,21 +84,26 @@ import { clientTime } from './client-time';
 import { companyExport } from './company-export';
 import { bulkSelect } from './bulk-select';
 import { firstEmail } from './first-email';
+import { emailCampaigns } from './email-campaigns';
 import { sampbidxBulk } from './sampbidx-bulk';
+import { sampbidxDashboard } from './sampbidx-dashboard';
 import { teamApprovals } from './team-approvals';
 import { taskPlans } from './task-plans';
 import { onScreen } from './on-screen';
 import { recognition } from './recognition';
+import { usageLimits } from './usage-limits';
+import { billingDashboard } from './billing-dashboard';
 import { emailTemplates } from './email-templates';
 import { communicationSettings } from './communication-settings';
 import { emailInsights } from './email-insights';
+import { emailInsightsV2 } from './email-insights-v2';
 import { linkedinPeople } from './linkedin-people';
 
 /** Every page phrase table. A phrase lives in exactly one table (src/lib/i18n/i18n.test.ts checks for repeats). */
 
-export const PHRASE_TABLES = { activities, auth, crm, dashboard, deals, dealsRedesign, sequences, communication, meetings, messaging, sampbidxChat, quotes, contracts, reports, revenue, administration, automation, integrations, integrationsHub, integrationsSimple, growth, help, engagement, publicPages, settings, table, territories, plans, companyCrm, companyLeads, companyWork, commandCenter, crmAdmin, sampbidx, chat, edit, companyLogos, profiles, companyAutofill, companyEmail, importPhrases, ownServers, mobile, workspaces, levelDashboards, audit, security, notifications, site, employeeStages, journey, redesign, roleDashboards, welcome, teamChat, tasksTargets, achievements, learning, learningStudio, calls, websiteEnquiries, callsDialer, myOrganization, clientTime, companyExport, bulkSelect, firstEmail, sampbidxBulk, teamApprovals, taskPlans, onScreen, recognition, emailVerifier, connectionsOverview, emailTemplates, learningLibrary, learningLanguages, workspaceCreation, communicationSettings, emailInsights, duplicates, companyDiscovery, linkedinPeople, mobileExperience, mobileInsights } as const satisfies Record<string, PhraseTable>;
+export const PHRASE_TABLES = { activities, auth, crm, dashboard, deals, dealsRedesign, sequences, communication, meetings, messaging, sampbidxChat, quotes, contracts, reports, revenue, administration, automation, integrations, integrationsHub, integrationsSimple, growth, help, engagement, publicPages, settings, table, territories, plans, companyCrm, companyLeads, companyWork, commandCenter, crmAdmin, sampbidx, chat, edit, companyLogos, profiles, companyAutofill, companyEmail, importPhrases, ownServers, mobile, workspaces, levelDashboards, audit, security, notifications, site, employeeStages, journey, redesign, roleDashboards, welcome, teamChat, tasksTargets, achievements, learning, learningStudio, calls, websiteEnquiries, callsDialer, myOrganization, clientTime, companyExport, bulkSelect, firstEmail, sampbidxBulk, teamApprovals, taskPlans, onScreen, recognition, emailVerifier, connectionsOverview, emailTemplates, learningLibrary, learningLanguages, learningCertificates, workspaceCreation, communicationSettings, emailInsights, duplicates, companyDiscovery, linkedinPeople, mobileExperience, mobileInsights, soundEffects, sampbidxDashboard, sectionAccess, workpulse, header, masterData, marketSphere, emailCampaigns, emailInsightsV2, clientWorkspace, meetingCenter, usageLimits, billingDashboard } as const satisfies Record<string, PhraseTable>;
 
-export const PHRASES = { ...activities, ...auth, ...crm, ...dashboard, ...deals, ...dealsRedesign, ...sequences, ...communication, ...meetings, ...messaging, ...sampbidxChat, ...quotes, ...contracts, ...reports, ...revenue, ...administration, ...automation, ...integrations, ...integrationsHub, ...integrationsSimple, ...growth, ...help, ...engagement, ...publicPages, ...settings, ...table, ...territories, ...plans, ...companyCrm, ...companyLeads, ...companyWork, ...commandCenter, ...crmAdmin, ...sampbidx, ...chat, ...edit, ...companyLogos, ...profiles, ...companyAutofill, ...companyEmail, ...importPhrases, ...ownServers, ...mobile, ...workspaces, ...levelDashboards, ...audit, ...security, ...notifications, ...site, ...employeeStages, ...journey, ...redesign, ...roleDashboards, ...welcome, ...teamChat, ...tasksTargets, ...achievements, ...learning, ...learningStudio, ...calls, ...websiteEnquiries, ...callsDialer, ...myOrganization, ...clientTime, ...companyExport, ...bulkSelect, ...firstEmail, ...sampbidxBulk, ...teamApprovals, ...taskPlans, ...onScreen, ...recognition, ...emailVerifier, ...connectionsOverview, ...emailTemplates, ...learningLibrary, ...learningLanguages, ...workspaceCreation, ...communicationSettings, ...emailInsights, ...duplicates, ...companyDiscovery, ...linkedinPeople, ...mobileExperience, ...mobileInsights } as const;
+export const PHRASES = { ...activities, ...auth, ...crm, ...dashboard, ...deals, ...dealsRedesign, ...sequences, ...communication, ...meetings, ...messaging, ...sampbidxChat, ...quotes, ...contracts, ...reports, ...revenue, ...administration, ...automation, ...integrations, ...integrationsHub, ...integrationsSimple, ...growth, ...help, ...engagement, ...publicPages, ...settings, ...table, ...territories, ...plans, ...companyCrm, ...companyLeads, ...companyWork, ...commandCenter, ...crmAdmin, ...sampbidx, ...chat, ...edit, ...companyLogos, ...profiles, ...companyAutofill, ...companyEmail, ...importPhrases, ...ownServers, ...mobile, ...workspaces, ...levelDashboards, ...audit, ...security, ...notifications, ...site, ...employeeStages, ...journey, ...redesign, ...roleDashboards, ...welcome, ...teamChat, ...tasksTargets, ...achievements, ...learning, ...learningStudio, ...calls, ...websiteEnquiries, ...callsDialer, ...myOrganization, ...clientTime, ...companyExport, ...bulkSelect, ...firstEmail, ...sampbidxBulk, ...teamApprovals, ...taskPlans, ...onScreen, ...recognition, ...emailVerifier, ...connectionsOverview, ...emailTemplates, ...learningLibrary, ...learningLanguages, ...learningCertificates, ...workspaceCreation, ...communicationSettings, ...emailInsights, ...duplicates, ...companyDiscovery, ...linkedinPeople, ...mobileExperience, ...mobileInsights, ...soundEffects, ...sampbidxDashboard, ...sectionAccess, ...workpulse, ...header, ...masterData, ...marketSphere, ...emailCampaigns, ...emailInsightsV2, ...clientWorkspace, ...meetingCenter, ...usageLimits, ...billingDashboard } as const;
 
 export type PhraseKey = keyof typeof PHRASES;
 export type { PhraseRow, PhraseTable } from './types';

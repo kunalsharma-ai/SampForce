@@ -141,4 +141,43 @@ export const integrationsSimple = {
     'Die Dialer-Integration ist in Ihrem aktuellen Tarif nicht enthalten. Wenden Sie sich an Ihren Administrator.',
     'تكامل برنامج الاتصال غير مشمول في خطتك الحالية. تواصل مع المسؤول.',
   ],
+  // Only what SampForce gave the organisation (ADR 0142)
+  'Connect the tools SampForce has given your organisation. Your Super Workspace admin connects them here; ask SampForce for anything else.': [
+    'Conecta las herramientas que SampForce ha dado a tu organización. El administrador de tu Super Workspace las conecta aquí; pide a SampForce cualquier otra.',
+    'Connectez les outils que SampForce a donnés à votre organisation. L’administrateur de votre Super Workspace les connecte ici ; demandez à SampForce pour tout autre outil.',
+    'Verbinden Sie die Tools, die SampForce Ihrer Organisation freigegeben hat. Der Administrator Ihres Super Workspace verbindet sie hier; alles andere erfragen Sie bei SampForce.',
+    'اربط الأدوات التي منحها SampForce لمؤسستك. يربطها مسؤول Super Workspace من هنا؛ واطلب من SampForce أي أداة أخرى.',
+  ],
+  'These are the integrations SampForce has given your organisation. Pick one: enter the details, test, done.': [
+    'Estas son las integraciones que SampForce ha dado a tu organización. Elige una: introduce los datos, prueba y listo.',
+    'Voici les intégrations que SampForce a données à votre organisation. Choisissez-en une : saisissez les informations, testez, c’est fait.',
+    'Das sind die Integrationen, die SampForce Ihrer Organisation freigegeben hat. Wählen Sie eine: Daten eingeben, testen, fertig.',
+    'هذه هي التكاملات التي منحها SampForce لمؤسستك. اختر واحدًا: أدخل البيانات، ثم اختبر وانتهيت.',
+  ],
+  'The integrations SampForce has given your organisation. Pick one and press Connect.': [
+    'Las integraciones que SampForce ha dado a tu organización. Elige una y pulsa Conectar.',
+    'Les intégrations que SampForce a données à votre organisation. Choisissez-en une et appuyez sur Connecter.',
+    'Die Integrationen, die SampForce Ihrer Organisation freigegeben hat. Wählen Sie eine und klicken Sie auf Verbinden.',
+    'التكاملات التي منحها SampForce لمؤسستك. اختر واحدًا واضغط اتصال.',
+  ],
+  'Nothing matches. Try another word.': ['Nada coincide. Prueba con otra palabra.', 'Aucun résultat. Essayez un autre mot.', 'Keine Treffer. Versuchen Sie ein anderes Wort.', 'لا توجد نتائج. جرّب كلمة أخرى.'],
+  'SampForce has not given your organisation any integrations yet.': [
+    'SampForce aún no ha dado ninguna integración a tu organización.',
+    'SampForce n’a encore donné aucune intégration à votre organisation.',
+    'SampForce hat Ihrer Organisation noch keine Integrationen freigegeben.',
+    'لم يمنح SampForce مؤسستك أي تكامل بعد.',
+  ],
+  'Need another tool? SampForce adds it for your organisation, then it appears here. Ask your SampForce contact.': [
+    '¿Necesitas otra herramienta? SampForce la añade para tu organización y entonces aparece aquí. Pregunta a tu contacto de SampForce.',
+    'Besoin d’un autre outil ? SampForce l’ajoute pour votre organisation, puis il apparaît ici. Demandez à votre contact SampForce.',
+    'Brauchen Sie ein anderes Tool? SampForce fügt es für Ihre Organisation hinzu, dann erscheint es hier. Fragen Sie Ihren SampForce-Kontakt.',
+    'تحتاج أداة أخرى؟ يضيفها SampForce لمؤسستك ثم تظهر هنا. اسأل جهة اتصالك في SampForce.',
+  ],
+  'Start with SampBidx, SampConnect or your email accounts. Each takes a minute: enter the details, test, done.': [
+    'Empieza con SampBidx, SampConnect o tus cuentas de correo. Cada una lleva un minuto: introduce los datos, prueba y listo.',
+    'Commencez par SampBidx, SampConnect ou vos comptes e-mail. Chacun prend une minute : saisissez les informations, testez, c’est fait.',
+    'Beginnen Sie mit SampBidx, SampConnect oder Ihren E-Mail-Konten. Jedes dauert eine Minute: Daten eingeben, testen, fertig.',
+    'ابدأ بـ SampBidx أو SampConnect أو حسابات بريدك. كل منها يستغرق دقيقة: أدخل البيانات، ثم اختبر وانتهيت.',
+  ],
+  'Not given to your organisation': ['No dado a tu organización', 'Non donné à votre organisation', 'Ihrer Organisation nicht freigegeben', 'غير ممنوح لمؤسستك'],
 } as const satisfies PhraseTable;

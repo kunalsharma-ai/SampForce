@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import type { TenantTx } from '@dealflow/database';
-import { formatReference, type TimelineEntity, type TimelineItem, type TimelineKind, type TimelinePage, type TimelineQuery } from '@dealflow/types';
+import { describeAuditAction, formatReference, type TimelineEntity, type TimelineItem, type TimelineKind, type TimelinePage, type TimelineQuery } from '@dealflow/types';
 import type { AuthContext } from '../common/auth-context';
 import { PrismaService } from '../common/prisma.service';
 import { localize, tr } from '../common/request-language';
 import { notFound, ownerRefs } from '../crm/crm-helpers';
+import { changeLines } from '../audit/audit-view.service';
 
 /** The permission each source needs, on top of read access to the record itself. */
 const SOURCE_PERMISSION: Record<TimelineKind, string> = {
@@ -20,6 +21,8 @@ const SOURCE_PERMISSION: Record<TimelineKind, string> = {
   contract: 'contracts:read',
   form: 'marketing:read',
   escalation: 'success:read',
+  // Who changed the record and when (ADR 0133): anyone who may read the record may read its history.
+  change: '',
 };
 
 const ENTITY_PERMISSION: Record<TimelineEntity, string> = { lead: 'leads:read', contact: 'contacts:read', company: 'companies:read', deal: 'deals:read' };
@@ -262,6 +265,22 @@ export class TimelineService {
         return rows.map((f) => ({
           id: `form:${f.id}`, kind, at: f.createdAt.toISOString(), title: tr('Submitted the form "{form}"', { form: f.form.name }), detail: f.consent ? tr('Gave marketing consent') : null,
           actor: null, about: about(f.leadId), href: null,
+        }));
+      }
+
+      case 'change': {
+        // Every recorded change to the record itself, to its sub-records (a company's employees) and refused attempts
+        // on it, except its creation, which "created" already shows.
+        const rows = await tx.auditLog.findMany({
+          where: { tenantId, entityType: entity, entityId: id, createdAt: { lt: before }, action: { not: `${entity}.created` } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take,
+        });
+        return rows.map((r) => ({
+          id: `change:${r.id}`, kind, at: r.createdAt.toISOString(),
+          title: localize(describeAuditAction(r.action)) + (r.outcome === 'REFUSED' ? ` (${localize('refused')})` : ''),
+          detail: changeLines(r.metadata).join('\n') || null,
+          actor: r.actorUserId ? { id: r.actorUserId, name: '' } : null, about: null, href: null,
         }));
       }
 

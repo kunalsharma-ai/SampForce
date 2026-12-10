@@ -1,5 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
+  type EmailLookupInput,
+  emailLookupSchema,
   MOBILE_RECORD_MODULES_LIVE,
   type MobileLiveRecordModule,
   type MobileRecordListQuery,
@@ -8,7 +10,8 @@ import {
   mobileRecordWriteSchema,
 } from '@dealflow/types';
 import type { FeatureKey } from '@dealflow/types';
-import { Auth, type AuthContext, Meta, MobileAccess, type RequestMeta, RequireFeature } from '../../common/auth-context';
+import { Auth, type AuthContext, Meta, MobileAccess, type RequestMeta, RequireFeature, RequirePermissions } from '../../common/auth-context';
+import { EmailVerifierService } from '../../email-verifier/email-verifier.service';
 import { ZodPipe } from '../../common/zod.pipe';
 import { MobileRecordsService } from './mobile-records.service';
 import { ConfirmPassword } from '../../common/password-confirmation';
@@ -33,7 +36,18 @@ const MODULE_FEATURE: Record<MobileLiveRecordModule, FeatureKey> = {
 @MobileAccess()
 @Controller('mobile/records')
 export class MobileRecordsController {
-  constructor(private readonly records: MobileRecordsService) {}
+  constructor(
+    private readonly records: MobileRecordsService,
+    private readonly verifier: EmailVerifierService,
+  ) {}
+
+  /** The Email Verifier's status of addresses shown on the phone, for the same badges as the web (ADR 0125). */
+  @Post('email-status')
+  @HttpCode(200)
+  @RequirePermissions('contacts:read')
+  emailStatus(@Auth() auth: AuthContext, @Body(new ZodPipe(emailLookupSchema)) body: EmailLookupInput) {
+    return this.verifier.lookup(auth, body.emails);
+  }
 
   @Get('options')
   options(@Auth() auth: AuthContext) {

@@ -50,6 +50,7 @@ import { count, money } from '@/components/command-center/tier-parts';
 import { STAGE_CHIP, stageStyle } from '@/components/crm/stage-chip';
 import { InfoTip } from '@/components/info-tip';
 import { EmployeeOfMonthCard } from '@/components/recognition/employee-of-month-card';
+import { WorkPulseCard } from '@/components/workpulse/reminder-card';
 import { PipDashboardCard } from '@/components/recognition/pip-card';
 import { ErrorText } from '@/components/revenue/tabs';
 import { useAvailabilityTeam } from '@/lib/availability';
@@ -96,6 +97,7 @@ export function RoleDashboard({ level }: { level: Level }) {
     <div className="space-y-5" data-role-dashboard={level}>
       <Greeting level={level} picker={picker} />
       <BirthdayCelebration wishes={chat} />
+      <WorkPulseCard />
       <PipDashboardCard />
       <EmployeeOfMonthCard manageLink={level !== 'EXECUTIVE'} own={level !== 'SUPER'} />
       {q.isPending ? (

@@ -2,6 +2,7 @@
 
 import {
   type CenterNotification,
+  type MeResponse,
   DEFAULT_NOTIFICATION_PREFERENCES,
   notificationCategoryOf,
   notificationChimes,
@@ -12,13 +13,15 @@ import {
   type NotificationSectionKey,
   type NotificationSummary,
   notificationTone,
+  type SoundEvent,
+  soundEventOf,
 } from '@dealflow/types';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { api } from './api';
-import { playChime } from './notification-sound';
+import { playSoundEvents, setSoundPreferences } from './sound-effects';
 import { BURST, type OnScreenCard, onScreenKindOf, onScreenTestsOptedOut, useOnScreen } from './on-screen';
 
 /*
@@ -150,6 +153,15 @@ export function cardsFor(fresh: CenterNotification[], prefs: NotificationPrefere
   return [{ id: `burst:${rest.map((c) => c.id).join(',').slice(0, 200)}`, kind: 'summary', title: '', count: rest.length, href: '/app/notifications' }, ...cards.slice(-(BURST - 1))];
 }
 
+/**
+ * The kind of event a notification sounds like (ADR 0143). An urgent or action-required notice that no rule knows
+ * sounds like a warning rather than the quiet "everything else" sound.
+ */
+export function notificationSoundEvent(n: Pick<CenterNotification, 'type' | 'priority' | 'actionRequired'>): SoundEvent {
+  const event = soundEventOf(n.type);
+  return event === 'general' && notificationTone(n) !== 'normal' ? 'warning' : event;
+}
+
 /** Shows cards in this tab, when the tab is the one on screen (a hidden tab shows nothing, and never later). */
 function showCards(cards: OnScreenCard[]) {
   if (!cards.length || document.visibilityState !== 'visible' || onScreenTestsOptedOut()) return;
@@ -168,6 +180,8 @@ export function useNotificationLive(enabled: boolean) {
   const prefs = useNotificationPreferences(enabled).data;
   const prefsRef = useRef<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   prefsRef.current = prefs ?? DEFAULT_NOTIFICATION_PREFERENCES;
+  // Every sound in the workspace (chat, own actions) plays by these preferences.
+  setSoundPreferences(prefs);
   const routerRef = useRef(router);
   routerRef.current = router;
 
@@ -182,6 +196,13 @@ export function useNotificationLive(enabled: boolean) {
 
     const apply = (s: NotificationSummary) => {
       const prev = qc.getQueryData<NotificationSummary>(SUMMARY_KEY);
+      // The workspace above changed what this person may use (ADR 0135): reload it, so the menu and pages follow.
+      const me = qc.getQueryData<MeResponse>(['me']);
+      if (s.accessStamp !== undefined && me && (s.accessStamp ?? null) !== (me.accessStamp ?? null)) {
+        void qc.invalidateQueries({ queryKey: ['me'] });
+        void qc.invalidateQueries({ queryKey: ['navigation'] });
+        void qc.invalidateQueries({ queryKey: ['workspaces'] });
+      }
       qc.setQueryData(SUMMARY_KEY, s);
       if (s.latestAt && s.latestAt !== prev?.latestAt) void qc.invalidateQueries({ queryKey: ['notifications', 'list'] });
       latest = s.latestAt ?? latest;
@@ -203,7 +224,8 @@ export function useNotificationLive(enabled: boolean) {
         channel?.postMessage({ kind: 'cards', cards } satisfies Message);
       }
       const ringing = fresh.filter((n) => notificationChimes(p, n.type, notificationCategoryOf));
-      if (ringing.length) playChime(ringing.some((n) => notificationTone(n) !== 'normal') ? 'bright' : 'soft', p.volume);
+      // One sound for the batch: the most important kind of event among them (ADR 0143).
+      if (ringing.length) playSoundEvents(ringing.map(notificationSoundEvent), 'notification');
       if (p.desktop && typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState === 'hidden') {
         for (const n of fresh.slice(-3)) {
           try {
@@ -243,7 +265,8 @@ export function useNotificationLive(enabled: boolean) {
       while (!stop.signal.aborted) {
         try {
           const after = latest ?? '1970-01-01T00:00:00.000Z';
-          const s = await api<NotificationSummary>(`/notifications/wait?after=${encodeURIComponent(after)}&wait=${hold}`, { signal: stop.signal });
+          const access = qc.getQueryData<MeResponse>(['me'])?.accessStamp ?? '';
+          const s = await api<NotificationSummary>(`/notifications/wait?after=${encodeURIComponent(after)}&wait=${hold}&access=${encodeURIComponent(access)}`, { signal: stop.signal });
           const isNew = !!s.latestAt && s.latestAt !== latest;
           apply(s);
           channel?.postMessage({ kind: 'summary', summary: s } satisfies Message);

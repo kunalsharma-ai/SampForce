@@ -169,7 +169,17 @@ export class LearningLearnerService {
       const marked = myAttempts.filter((t) => t.status === 'MARKED' && typeof t.percent === 'number');
       const tz = await this.timeZone(tx, auth.tenantId);
       const days = assignments.flatMap((a) => a.activeDays);
-      const myCerts = certs.filter((x) => filtered.some((a) => a.id === x.assignmentId));
+      // Every certificate the person holds, also for courses deleted or taken off them since (ADR 0127): a certificate
+      // outlives its course. Filters by category and dates apply to the course where it still exists.
+      const catName = q.categoryId ? categories.get(q.categoryId)?.name : undefined;
+      const myCerts = certs.filter((x) => {
+        if (q.categoryId) {
+          const m = byId.get(x.moduleId);
+          if (m ? m.categoryId !== q.categoryId : x.category !== catName) return false;
+        }
+        if ((from || to) && !inRange(x.completedAt) && !inRange(x.issuedAt)) return false;
+        return true;
+      });
       const stats: LearningStats = {
         assigned: filtered.length,
         completed: done.length,

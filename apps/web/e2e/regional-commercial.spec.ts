@@ -20,7 +20,7 @@ async function axe(page: Page) {
 }
 
 async function chooseLanguage(page: Page, code: string) {
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.getByTestId('regional-settings').getByLabel('Language').selectOption(code);
   await page.getByTestId('regional-settings').getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', code);
@@ -99,6 +99,8 @@ test('German records a contract signature and shows it with its translated metho
 });
 
 test('Arabic shows billing and approvals right to left, starts a trial and passes the accessibility check', async ({ page }) => {
+  // The Billing page is long now (ADR 0147) and is checked with axe twice, so this needs more than 30 s on a busy runner.
+  test.setTimeout(90_000);
   await signUp(page, 'فوترة', { plan: 'free' });
   await chooseLanguage(page, 'ar');
 
@@ -106,8 +108,10 @@ test('Arabic shows billing and approvals right to left, starts a trial and passe
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'الفوترة', level: 1 })).toBeVisible();
+  await expect(main.locator('#usage').getByRole('progressbar', { name: 'الأشخاص (المقاعد)، إجمالاً' })).toBeVisible();
+  // The self-serve plans sit under "Manage your subscription yourself" (ADR 0147).
+  await main.locator('#upgrade summary').click();
   await expect(main.getByText(/تُدفع الخطط بالتحويل المصرفي/)).toBeVisible();
-  await expect(main.getByRole('progressbar', { name: 'المقاعد المستخدمة' })).toBeVisible();
   await axe(page);
   const pro = main.getByRole('listitem').filter({ hasText: 'Professional' });
   await pro.getByRole('button', { name: /جرّبه مجانًا لمدة/ }).click();

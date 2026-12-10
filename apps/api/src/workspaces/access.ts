@@ -2,6 +2,9 @@ import type { TenantTx } from '@dealflow/database';
 import {
   type ActionGrants,
   allActions,
+  applyConsoleSectionAccess,
+  FEATURE_BY_KEY,
+  parseConsoleSectionAccess,
   capByRules,
   combineFieldAccess,
   DEFAULT_WORKSPACE_DESIGNATION,
@@ -10,11 +13,19 @@ import {
   type FeatureKey,
   intersectActions,
   NO_FIELD_LIMITS,
+  PASSED_DOWN_FEATURES,
   intersectFeatures,
   parseActionGrants,
   type WorkspaceLevel,
   WORKSPACE_LEVELS,
   type WorkspaceRules,
+  combineSections,
+  type EffectiveSections,
+  featuresLockedBySections,
+  featuresRemovedBySections,
+  LOCKED_SECTION_ACTIONS,
+  NO_SECTION_LIMITS,
+  parseSectionAccess,
 } from '@dealflow/types';
 import { entitlementsFor } from '../billing/entitlements';
 import { workspaceRulesFor } from './workspace-rules';
@@ -42,6 +53,8 @@ export interface StoredNode {
   /** Field access set by the parent (ADR 0096); optional because documents from before it have none. */
   hiddenFields?: string[] | null;
   lockedFields?: string[] | null;
+  /** Menu sections the parent locked, hid or removed (ADR 0135); optional for documents from before it. */
+  sectionAccess?: unknown;
   /** Optional so stand-ins and older reads need not set them (W4, W5). */
   department?: string | null;
   description?: string | null;
@@ -51,6 +64,8 @@ export interface StoredNode {
   blacklistedUntil?: Date | null;
   blacklistReason?: string | null;
   lockedByConsole?: string | null;
+  /** The Console's say on its sections (ADR 0140). */
+  consoleAccess?: unknown;
   archivedAt: Date | null;
   createdAt: Date;
 }
@@ -64,6 +79,11 @@ export interface NodeAccess {
   actions: ActionGrants;
   /** Fields hidden from it or locked for it (ADR 0096): the Console's for its level plus every workspace above. */
   fieldAccess: FieldAccess;
+  /** Menu sections locked, hidden or removed for it (ADR 0135): its own and every workspace above together. */
+  sections: EffectiveSections;
+  /** Sections the Console hid from its menu or locked to viewing, here or above (ADR 0140). */
+  consoleHidden?: FeatureKey[];
+  consoleLocked?: FeatureKey[];
   /** True for the root, which is not stored until the organisation's first change to its hierarchy. */
   virtual?: boolean;
 }
@@ -112,7 +132,7 @@ export async function resolveOrganisation(tx: Reader, tenantId: string): Promise
   const stored = nodes.find((n) => n.level === 'SUPER' && !n.parentId);
   const rootNode = stored ?? virtualRoot(tenantId);
   const ceiling = rootNode.actions ? parseActionGrants(rootNode.actions) : allActions();
-  const root: NodeAccess = { node: rootNode, level: 'SUPER', features: ent.features, actions: ceiling, fieldAccess: NO_FIELD_LIMITS, ...(stored ? {} : { virtual: true }) };
+  const root: NodeAccess = { node: rootNode, level: 'SUPER', features: ent.features, actions: ceiling, fieldAccess: NO_FIELD_LIMITS, sections: NO_SECTION_LIMITS, ...(stored ? {} : { virtual: true }) };
   const byId = new Map<string, NodeAccess>([[rootNode.id, root]]);
   const children = new Map<string, StoredNode[]>();
   for (const n of nodes) {
@@ -128,14 +148,23 @@ export async function resolveOrganisation(tx: Reader, tenantId: string): Promise
       const live = !n.archivedAt && !parent.node.archivedAt;
       const level = levelOf(n.level);
       // The Console's rules for the level (W3) cap what the workspace above granted: withheld modules and Delete.
-      const granted = { features: intersectFeatures(parent.features, n.features), actions: intersectActions(parent.actions, parseActionGrants(n.actions)) };
-      const capped = !live ? { features: [], actions: {} } : level === 'SUPER' ? granted : capByRules(level, rules, granted.features, granted.actions);
+      // Sections every organisation had before they joined the catalogue pass down without a grant (ADR 0140).
+      const granted = { features: intersectFeatures(parent.features, [...n.features, ...PASSED_DOWN_FEATURES]), actions: intersectActions(parent.actions, parseActionGrants(n.actions)) };
+      const ruled = !live ? { features: [], actions: {} } : level === 'SUPER' ? granted : capByRules(level, rules, granted.features, granted.actions);
+      // The Console's own say on this workspace's sections beats the Super Workspace's and the level rules (ADR 0140).
+      const own = live && level !== 'SUPER' ? parseConsoleSectionAccess(n.consoleAccess) : {};
+      const said = applyConsoleSectionAccess(ruled, own, root.features, (g, f) => g[f] ?? g[FEATURE_BY_KEY[f].group] ?? []);
+      const capped = { features: said.features, actions: said.actions };
+      // Menu sections (ADR 0135): a removed section takes its feature away, a locked one leaves only reading.
+      const sections = level === 'SUPER' ? NO_SECTION_LIMITS : combineSections(parent.sections, parseSectionAccess(n.sectionAccess));
       const access: NodeAccess = {
         node: live ? n : { ...n, archivedAt: n.archivedAt ?? parent.node.archivedAt },
         level,
-        features: capped.features,
-        actions: capped.actions,
+        sections,
+        ...withSections(capped.features, capped.actions, sections),
         // The Super Workspace always sees and changes every field; below it, limits only add up (ADR 0096).
+        consoleHidden: [...new Set([...(parent.consoleHidden ?? []), ...said.hidden])],
+        consoleLocked: [...new Set([...(parent.consoleLocked ?? []), ...said.locked])],
         fieldAccess: level === 'SUPER' ? NO_FIELD_LIMITS : combineFieldAccess(parent.fieldAccess, { hidden: n.hiddenFields ?? [], locked: n.lockedFields ?? [] }, hiddenFieldsFor(level, rules)),
       };
       byId.set(n.id, access);
@@ -143,8 +172,23 @@ export async function resolveOrganisation(tx: Reader, tenantId: string): Promise
     }
   }
   // A node whose parent chain is broken (parent missing) gets nothing.
-  for (const n of nodes) if (!byId.has(n.id)) byId.set(n.id, { node: n, level: levelOf(n.level), features: [], actions: {}, fieldAccess: NO_FIELD_LIMITS });
+  for (const n of nodes) if (!byId.has(n.id)) byId.set(n.id, { node: n, level: levelOf(n.level), features: [], actions: {}, fieldAccess: NO_FIELD_LIMITS, sections: NO_SECTION_LIMITS });
   return { root, byId, rules };
+}
+
+/**
+ * Features and actions after the menu sections (ADR 0135): removed sections' features (and subfeatures) are taken away;
+ * locked sections' features keep only reading, reports and export, as a feature-level entry that narrows the module.
+ */
+function withSections(features: FeatureKey[], actions: ActionGrants, sections: EffectiveSections): { features: FeatureKey[]; actions: ActionGrants } {
+  if (!sections.removed.length && !sections.locked.length) return { features, actions };
+  const removed = featuresRemovedBySections(sections);
+  const out: ActionGrants = { ...actions };
+  for (const f of featuresLockedBySections(sections)) {
+    const base = out[f] ?? out[FEATURE_BY_KEY[f].group] ?? [];
+    out[f] = base.filter((a) => (LOCKED_SECTION_ACTIONS as readonly string[]).includes(a));
+  }
+  return { features: features.filter((f) => !removed.has(f)), actions: out };
 }
 
 /** Access of one workspace; null = the organisation's Super Workspace. */

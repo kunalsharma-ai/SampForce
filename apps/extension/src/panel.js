@@ -330,7 +330,12 @@ function pageSection(scanning) {
     // Ticked by default: new people at the site's own domain. Other companies and personal mailboxes are left for the person to choose.
     const fresh = !known?.match && !known?.suppressed && !p.personal && p.ownDomain;
     const box = h('input', { type: 'checkbox', id: `p${i}`, checked: fresh, disabled: !!known?.match || !me?.canSave });
-    const name = h('input', { type: 'text', value: p.name, placeholder: 'Name', 'aria-label': `Name for ${p.email}` });
+    // A name typed here survives the page being read again (the tab finishing loading re-reads it).
+    const typed = state.names?.[page.url]?.[p.email];
+    const name = h('input', {
+      type: 'text', value: typed ?? p.name, placeholder: 'Name', 'aria-label': `Name for ${p.email}`,
+      oninput: (e) => { state.names = { [page.url]: { ...(state.names?.[page.url] ?? {}), [p.email]: e.target.value } }; },
+    });
     return {
       p, box, name, known,
       el: h('li', {},

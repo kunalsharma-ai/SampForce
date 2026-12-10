@@ -21,6 +21,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { PageHeader } from '@/components/page-header';
+import { GiveToCompanies } from '@/components/console/give-to-companies';
 import { IntegrationActivity } from '@/components/console/integration-activity';
 import { ErrorText, Field, Tabs } from '@/components/revenue/tabs';
 import { api } from '@/lib/api';
@@ -31,7 +32,10 @@ import { can, useOperator } from '../operator-shell';
 
 const KEY = ['operator', 'integrations'] as const;
 
-const PERMISSION_TONE: Record<ConsoleIntegrationPermission, 'success' | 'primary' | 'warning' | 'neutral'> = { enabled: 'success', selected_plans: 'primary', restricted: 'warning', disabled: 'neutral' };
+/** The few offered to every company first, then tools added here, then given ones, then the rest (ADR 0142). */
+const rank = (r: ConsoleIntegrationRow) => (r.offeredByDefault ? 0 : r.consoleMade ? 1 : r.permission !== 'chosen_companies' || r.overrides.allowed ? 2 : 3);
+
+const PERMISSION_TONE: Record<ConsoleIntegrationPermission, 'success' | 'primary' | 'warning' | 'neutral' | 'accent'> = { enabled: 'success', selected_plans: 'primary', chosen_companies: 'accent', restricted: 'warning', disabled: 'neutral' };
 
 function PermissionBadge({ p }: { p: ConsoleIntegrationPermission }) {
   return (
@@ -54,17 +58,22 @@ function PermissionEditor({ row, plans, onDone }: { row: ConsoleIntegrationRow; 
     mutationFn: () =>
       api<ConsoleIntegrationRow>(`/operator/integrations/${row.key}/permission`, {
         method: 'PUT',
-        json: mode === 'disabled' ? { enabled: false, plans: row.settings.plans } : { enabled: true, plans: mode === 'enabled' ? all : mode === 'restricted' ? [] : all.filter((c) => picked.includes(c)) },
+        json:
+          mode === 'disabled'
+            ? { enabled: false, plans: row.settings.plans }
+            : { enabled: true, plans: mode === 'chosen_companies' ? null : mode === 'enabled' ? all : mode === 'restricted' ? [] : all.filter((c) => picked.includes(c)) },
       }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: KEY });
       onDone();
     },
   });
+  // Outside the few offered to everyone, an integration reaches only the companies it is given to (ADR 0142).
   const options: { value: ConsoleIntegrationPermission; label: string; hint: string }[] = [
+    ...(row.offeredByDefault ? [] : [{ value: 'chosen_companies' as const, label: 'Chosen companies only', hint: 'Only the companies you give it to with Give to companies. Nobody else sees it.' }]),
     { value: 'enabled', label: 'Enabled', hint: 'Every plan can connect it.' },
     { value: 'selected_plans', label: 'Available for selected plans', hint: 'Only the plans you tick.' },
-    { value: 'restricted', label: 'Restricted', hint: 'No plan; only companies you enable one by one (Clients > a client > Integrations).' },
+    ...(row.offeredByDefault ? [{ value: 'restricted' as const, label: 'Restricted', hint: 'No plan; only companies you give it to one by one.' }] : []),
     { value: 'disabled', label: 'Disabled', hint: 'Hidden from every company. Existing connections stop working.' },
   ];
   return (
@@ -180,16 +189,16 @@ function toInput(d: ReturnType<typeof emptyType>): ConsoleIntegrationTypeInput {
  * A new connection type the Console adds to the catalogue. It describes the provider's address, how keys are sent and
  * how to test them; each company's Super Workspace enters its own keys (ADR 0104/0105).
  */
-function TypeForm({ row, onDone }: { row?: ConsoleIntegrationRow; onDone: () => void }) {
+function TypeForm({ row, onDone }: { row?: ConsoleIntegrationRow; onDone: (saved?: ConsoleIntegrationRow) => void }) {
   const qc = useQueryClient();
   const [d, setD] = useState(row ? fromRow(row) : emptyType());
   const set = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => setD((s) => ({ ...s, [k]: v }));
   const setField = (i: number, patch: Partial<FieldDraft>) => setD((s) => ({ ...s, fields: s.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)) }));
   const save = useMutation({
     mutationFn: () => (row ? api<ConsoleIntegrationRow>(`/operator/integrations/types/${row.key}`, { method: 'PUT', json: toInput(d) }) : api<ConsoleIntegrationRow>('/operator/integrations/types', { method: 'POST', json: toInput(d) })),
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
       await qc.invalidateQueries({ queryKey: KEY });
-      onDone();
+      onDone(saved);
     },
   });
   return (
@@ -202,8 +211,8 @@ function TypeForm({ row, onDone }: { row?: ConsoleIntegrationRow; onDone: () => 
         }}
       >
         <div>
-          <h2 className="font-semibold">{row ? `Edit ${row.name}` : 'New connection type'}</h2>
-          <p className="text-sm text-muted-foreground">Describe how the provider’s API works. Write placeholders such as {'{api_key}'} or {'{subdomain}'} where a company’s value goes. Each company’s Super Workspace enters its own keys; SampForce never sees them.</p>
+          <h2 className="font-semibold">{row ? `Edit ${row.name}` : 'Add a new tool'}</h2>
+          <p className="text-sm text-muted-foreground">Describe how the tool’s API works, then give it to the companies that should have it. Only those companies’ Super Workspaces see it. Write placeholders such as {'{api_key}'} or {'{subdomain}'} where a company’s value goes. Each company’s Super Workspace enters its own keys; SampForce never sees them.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field id="t-name" label="Name">
@@ -306,9 +315,9 @@ function TypeForm({ row, onDone }: { row?: ConsoleIntegrationRow; onDone: () => 
         <ErrorText error={save.error} />
         <div className="flex gap-2">
           <Button type="submit" disabled={save.isPending}>
-            {save.isPending ? 'Saving…' : row ? 'Save changes' : 'Add to the catalogue'}
+            {save.isPending ? 'Saving…' : row ? 'Save changes' : 'Add the tool'}
           </Button>
-          <Button type="button" variant="ghost" onClick={onDone}>
+          <Button type="button" variant="ghost" onClick={() => onDone()}>
             Cancel
           </Button>
         </div>
@@ -533,13 +542,13 @@ export default function ConsoleIntegrationsPage() {
   const [tab, setTab] = useState<ConsoleTab>('catalogue');
   const [q, setQ] = useState('');
   const [category, setCategory] = useState<IntegrationCategory | 'all'>('all');
-  const [open, setOpen] = useState<{ key: string; what: 'permission' | 'limits' } | null>(null);
+  const [open, setOpen] = useState<{ key: string; what: 'permission' | 'limits' | 'give' } | null>(null);
   const [form, setForm] = useState<'new' | ConsoleIntegrationRow | null>(null);
   const remove = useMutation({
     mutationFn: (key: string) => api<void>(`/operator/integrations/types/${key}`, { method: 'DELETE' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
-  const offerable = useMemo(() => (rows.data ?? []).filter((r) => r.status !== 'coming_soon'), [rows.data]);
+  const offerable = useMemo(() => (rows.data ?? []).filter((r) => r.status !== 'coming_soon').sort((a, b) => rank(a) - rank(b)), [rows.data]);
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return offerable.filter((r) => (category === 'all' || r.category === category) && (!needle || `${r.name} ${r.description}`.toLowerCase().includes(needle)));
@@ -548,7 +557,6 @@ export default function ConsoleIntegrationsPage() {
   if (!me.data || rows.isPending) return <Skeleton className="h-96" />;
   if (rows.error) return <ErrorText error={rows.error} />;
   const admin = can(me.data, 'integrations.manage');
-  const enabled = offerable.filter((r) => r.permission !== 'disabled').length;
   const inUse = offerable.filter((r) => r.connections > 0).length;
 
   const filters = (
@@ -572,19 +580,20 @@ export default function ConsoleIntegrationsPage() {
     <div className="space-y-5">
       <PageHeader
         title="API & Integrations"
-        description="Grant integrations; companies connect them. Choose which integrations each plan includes, enable or disable one for a single company (on the client’s page), and set limits. Each company’s Super Workspace connects its own Microsoft 365, dialer, website and other tools; SampForce never sees their keys or sign-ins. Keys SampForce itself needs (email delivery, payments, AI) stay on the Providers page."
+        description="Every company is offered SampBidx, SampConnect, the SampConnect calendar and Email (SMTP). Anything else reaches a company only when you give it: add a new tool here, then Give to companies. The company’s Super Workspace connects it with its own keys; SampForce never sees them. Keys SampForce itself needs (email delivery, payments, AI) stay on the Providers page."
         actions={
           admin && !form && tab === 'catalogue' ? (
             <Button onClick={() => setForm('new')}>
-              <Plus aria-hidden className="size-4" /> New connection type
+              <Plus aria-hidden className="size-4" /> Add a new tool
             </Button>
           ) : undefined
         }
       />
-      <dl className="grid grid-cols-3 gap-3 sm:max-w-lg">
+      <dl className="grid grid-cols-2 gap-3 sm:max-w-3xl sm:grid-cols-4">
         {[
           ['Integrations', offerable.length],
-          ['Enabled', enabled],
+          ['Offered to every company', offerable.filter((r) => r.offeredByDefault && r.permission !== 'disabled').length],
+          ['Given to chosen companies', offerable.filter((r) => !r.offeredByDefault && (r.overrides.allowed > 0 || (r.permission !== 'disabled' && r.permission !== 'chosen_companies'))).length],
           ['In use by companies', inUse],
         ].map(([label, value]) => (
           <Card key={label} className="p-3">
@@ -610,7 +619,17 @@ export default function ConsoleIntegrationsPage() {
       />
       {tab === 'catalogue' && (
         <>
-          {form && <TypeForm row={form === 'new' ? undefined : form} onDone={() => setForm(null)} />}
+          {form && (
+            <TypeForm
+              row={form === 'new' ? undefined : form}
+              onDone={(saved) => {
+                const wasNew = form === 'new';
+                setForm(null);
+                // A new tool goes straight to "Give to companies": nobody sees it until it is given.
+                if (wasNew && saved) setOpen({ key: saved.key, what: 'give' });
+              }}
+            />
+          )}
           {filters}
           <ErrorText error={remove.error} />
           <Card className="overflow-x-auto">
@@ -630,7 +649,7 @@ export default function ConsoleIntegrationsPage() {
                       <span aria-hidden className={`flex size-8 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${CATEGORY_TILE[r.category]}`}>{initials(r.name)}</span>
                       <div className="min-w-0">
                         <p className="truncate font-medium">
-                          {r.name} {r.consoleMade && <Badge tone="accent">Made in the Console</Badge>}
+                          {r.name} {r.consoleMade && <Badge tone="accent">Made in the Console</Badge>} {r.offeredByDefault && <Badge tone="success">Every company</Badge>}
                         </p>
                         <p className="truncate text-xs text-muted-foreground">
                           {INTEGRATION_CATEGORY_LABELS[r.category]}
@@ -640,11 +659,24 @@ export default function ConsoleIntegrationsPage() {
                     </div>
                     <PermissionBadge p={r.permission} />
                     <span className="truncate text-xs text-muted-foreground">
-                      {r.permission === 'disabled' ? '—' : r.permission === 'enabled' ? 'Every plan' : r.plansIncluded.length ? r.plansIncluded.map((c) => plans.data?.find((p) => p.code === c)?.name ?? c).join(', ') : 'No plan'}
+                      {r.permission === 'disabled'
+                        ? '—'
+                        : r.permission === 'chosen_companies'
+                          ? `Given to ${r.overrides.allowed} compan${r.overrides.allowed === 1 ? 'y' : 'ies'}`
+                          : r.permission === 'enabled'
+                            ? 'Every plan'
+                            : r.plansIncluded.length
+                              ? r.plansIncluded.map((c) => plans.data?.find((p) => p.code === c)?.name ?? c).join(', ')
+                              : 'No plan'}
                     </span>
                     <span className="tabular">{r.clients}</span>
                     <span className="text-xs text-muted-foreground">{r.overrides.allowed || r.overrides.blocked ? `${r.overrides.allowed} on · ${r.overrides.blocked} off` : '—'}</span>
                     <div className="flex justify-end gap-1">
+                      {admin && r.permission !== 'disabled' && (
+                        <Button size="sm" aria-expanded={open?.key === r.key && open.what === 'give'} onClick={() => setOpen(open?.key === r.key && open.what === 'give' ? null : { key: r.key, what: 'give' })}>
+                          Give to companies
+                        </Button>
+                      )}
                       {admin && (
                         <Button size="sm" variant="outline" aria-expanded={open?.key === r.key && open.what === 'permission'} onClick={() => setOpen(open?.key === r.key && open.what === 'permission' ? null : { key: r.key, what: 'permission' })}>
                           Permission
@@ -663,6 +695,7 @@ export default function ConsoleIntegrationsPage() {
                     </div>
                   </div>
                   {open?.key === r.key && open.what === 'permission' && plans.data && <PermissionEditor row={r} plans={plans.data} onDone={() => setOpen(null)} />}
+                  {open?.key === r.key && open.what === 'give' && <GiveToCompanies row={r} onDone={() => setOpen(null)} />}
                 </div>
               ))}
               {shown.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">Nothing matches.</p>}

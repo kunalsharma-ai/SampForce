@@ -225,6 +225,26 @@ export async function eraseRecentPageHistory(prisma: PrismaClient, log: (line: s
 }
 
 /**
+ * The Marketplace placeholder module was removed (ADR 0136, 2026-12-09). Takes it out of each person's saved menu: a
+ * favourite pinned to /app/marketplace (which now answers "not found"), and the slug in a saved menu order or hidden list.
+ * Idempotent: once no navigation document mentions it, it changes nothing.
+ */
+export async function removeMarketplaceFromNavigation(prisma: PrismaClient, log: (line: string) => void = () => {}): Promise<void> {
+  const href = { $regex: '^/app/marketplace(?:[/?#]|$)' };
+  const res = (await prisma.$runCommandRaw({
+    update: 'workspace_navigation',
+    updates: [
+      {
+        q: { $or: [{ 'pinned.href': href }, { module_order: 'marketplace' }, { hidden_modules: 'marketplace' }] },
+        u: { $pull: { pinned: { href }, module_order: 'marketplace', hidden_modules: 'marketplace' } },
+        multi: true,
+      },
+    ],
+  })) as { nModified?: number };
+  if (res.nModified) log(`removed the Marketplace from ${res.nModified} saved menus`);
+}
+
+/**
  * Support query statuses that came before the six-step flow (ADR 0073, 2026-11-22), and what each one became.
  * IN_PROGRESS and CLOSED kept their names.
  */
@@ -442,6 +462,7 @@ export async function setupDatabase(prisma: PrismaClient, log?: (line: string) =
   await upgradeCompanyCrm(prisma, log);
   await upgradeCommandCenter(prisma, log);
   await eraseRecentPageHistory(prisma, log);
+  await removeMarketplaceFromNavigation(prisma, log);
   await upgradeSupportTicketStatuses(prisma, log);
   await retireWebsiteVisitors(prisma, log);
   await removeChatAndMeetingApps(prisma, log);

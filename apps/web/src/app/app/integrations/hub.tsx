@@ -42,7 +42,7 @@ import { ErrorText } from '@/components/revenue/tabs';
 import { ApiError, api } from '@/lib/api';
 import { relativeTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { BUILT_IN_PANELS, CATEGORY_TILE, connectHref, FEATURED_INTEGRATIONS, initials, STATE_TONE } from '@/lib/org-integrations';
+import { addable, BUILT_IN_PANELS, CATEGORY_TILE, connectHref, customAllowed, FEATURED_INTEGRATIONS, initials, STATE_TONE } from '@/lib/org-integrations';
 import { useCan } from '@/lib/session';
 import { ApiKeysAndZapier } from './api-keys';
 import { BrowserExtension } from './browser-extension';
@@ -178,7 +178,10 @@ function ManagePanel({ open, onClose, onPick }: { open: Open; onClose: () => voi
   );
 }
 
-/** Everything the plan lets the organisation add, in the same few groups, with search. */
+/**
+ * Only what SampForce gave the organisation (ADR 0142): SampBidx, SampConnect, the SampConnect calendar and Email
+ * (SMTP) for everyone, plus anything the Console added for it. No long list of other tools.
+ */
 function AddConnection({ onPick }: { onPick: (v: string) => void }) {
   const t = useT();
   const rows = useQuery({ queryKey: ['org-integrations', 'catalogue'], queryFn: () => api<IntegrationCatalogueRow[]>('/org-integrations/catalogue') });
@@ -190,7 +193,7 @@ function AddConnection({ onPick }: { onPick: (v: string) => void }) {
   const groups = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const list = (rows.data ?? [])
-      .filter((e) => e.availability.state === 'available' && e.status !== 'coming_soon' && e.status !== 'custom')
+      .filter(addable)
       .filter((e) => !needle || `${e.name} ${e.description}`.toLowerCase().includes(needle))
       .sort((a, b) => featured(a.key) - featured(b.key) || a.name.localeCompare(b.name));
     return GROUPS.map((g) => ({ ...g, items: list.filter((e) => groupOf(e) === g.key) })).filter((g) => g.items.length);
@@ -198,14 +201,18 @@ function AddConnection({ onPick }: { onPick: (v: string) => void }) {
 
   if (rows.isPending) return <Skeleton className="h-96" />;
   if (rows.error) return <ErrorText error={rows.error} />;
+  const total = (rows.data ?? []).filter(addable).length;
+  const custom = customAllowed(rows.data);
   return (
     <div className="space-y-5" data-add-connection>
-      <p className="text-sm text-muted-foreground">{t('Pick what you want to connect. Each one opens its own short form: enter the details, test, done.')}</p>
-      <div className="relative">
-        <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search, e.g. SMTP, WhatsApp, HubSpot')} aria-label={t('Search integrations')} className="ps-9" autoFocus />
-      </div>
-      {groups.length === 0 && <p className="text-sm text-muted-foreground">{t('Nothing matches. Try another word, or add a custom integration.')}</p>}
+      <p className="text-sm text-muted-foreground">{t('These are the integrations SampForce has given your organisation. Pick one: enter the details, test, done.')}</p>
+      {total > 8 && (
+        <div className="relative">
+          <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search integrations')} aria-label={t('Search integrations')} className="ps-9" autoFocus />
+        </div>
+      )}
+      {groups.length === 0 && <p className="text-sm text-muted-foreground">{total ? t('Nothing matches. Try another word.') : t('SampForce has not given your organisation any integrations yet.')}</p>}
       {groups.map((g) => (
         <section key={g.key} aria-labelledby={`add-${g.key}`} className="space-y-2">
           <h3 id={`add-${g.key}`} className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -243,13 +250,15 @@ function AddConnection({ onPick }: { onPick: (v: string) => void }) {
           </ul>
         </section>
       ))}
-      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <p className="text-sm text-muted-foreground">{t('Don’t see what you need? It may not be in your plan: contact your administrator, or add a custom integration.')}</p>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/app/integrations/connect/custom_rest">
-            <Code2 aria-hidden className="size-4" /> {t('Add custom integration')}
-          </Link>
-        </Button>
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4" data-ask-sampforce>
+        <p className="text-sm text-muted-foreground">{t('Need another tool? SampForce adds it for your organisation, then it appears here. Ask your SampForce contact.')}</p>
+        {custom && (
+          <Button asChild variant="outline" size="sm">
+            <Link href="/app/integrations/connect/custom_rest">
+              <Code2 aria-hidden className="size-4" /> {t('Add custom integration')}
+            </Link>
+          </Button>
+        )}
       </Card>
     </div>
   );
@@ -522,7 +531,7 @@ export function IntegrationsHub() {
             <PlugZap aria-hidden className="size-7" />
           </span>
           <h3 className="text-base font-semibold">{t('Nothing connected yet')}</h3>
-          <p className="max-w-md text-sm text-muted-foreground">{t('Start with your email server, Microsoft 365 or your website. Each takes a minute: enter the details, test, done.')}</p>
+          <p className="max-w-md text-sm text-muted-foreground">{t('Start with SampBidx, SampConnect or your email accounts. Each takes a minute: enter the details, test, done.')}</p>
           <Button onClick={() => setOpen('add')}>
             <Plus aria-hidden className="size-4" /> {t('Add a connection')}
           </Button>

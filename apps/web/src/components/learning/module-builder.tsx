@@ -73,6 +73,7 @@ import { PageHelp } from '@/components/page-help';
 import { useT } from '@/lib/i18n';
 import { clockText, LEARNING_KEY, learningApi, lessonFromVideo, parseClock, passMarkText, uploadLearningFile, useAssignees, useBank, useCategories, useModule, useModuleAssignments } from '@/lib/learning';
 import { CategoryChip, EmptyState, ErrorLine, pct, StatusBadge } from './bits';
+import { TemplateSelect } from './certificate-templates';
 import { CourseLanguages } from './course-languages';
 import { CourseProgress } from './course-progress';
 import { QuestionEditor } from './question-editor';
@@ -454,7 +455,7 @@ function Marking({ m, busy, change }: { m: LearningModuleDetail; busy: boolean; 
   const [passingScore, setPassingScore] = useState(String(m.passingScore));
   const [each, setEach] = useState<Record<string, string>>(() => Object.fromEntries(approved.map((q) => [q.id, String(q.marks)])));
   const [all, setAll] = useState('');
-  const [rules, setRules] = useState({ maxAttempts: String(m.maxAttempts), timeLimitMinutes: m.timeLimitMinutes ? String(m.timeLimitMinutes) : '', certificate: m.certificate, showAnswers: m.showAnswers, shuffleQuestions: m.shuffleQuestions });
+  const [rules, setRules] = useState({ maxAttempts: String(m.maxAttempts), timeLimitMinutes: m.timeLimitMinutes ? String(m.timeLimitMinutes) : '', certificate: m.certificate, certificateTemplateId: m.certificateTemplateId, showAnswers: m.showAnswers, shuffleQuestions: m.shuffleQuestions });
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -488,6 +489,7 @@ function Marking({ m, busy, change }: { m: LearningModuleDetail; busy: boolean; 
           maxAttempts: Number(rules.maxAttempts) || 1,
           timeLimitMinutes: rules.timeLimitMinutes ? Number(rules.timeLimitMinutes) : null,
           certificate: rules.certificate,
+          certificateTemplateId: rules.certificateTemplateId,
           showAnswers: rules.showAnswers,
           shuffleQuestions: rules.shuffleQuestions,
         }),
@@ -569,6 +571,13 @@ function Marking({ m, busy, change }: { m: LearningModuleDetail; busy: boolean; 
             {ruleCheck('showAnswers', t('Show right answers'), t('On the result page, with explanations.'))}
             {ruleCheck('shuffleQuestions', t('Shuffle questions'), t('A different order for each attempt.'))}
           </div>
+          {rules.certificate && (
+            <div className="space-y-1.5" data-module-template>
+              <Label htmlFor="mk-tpl">{t('Certificate template')}</Label>
+              <TemplateSelect id="mk-tpl" value={rules.certificateTemplateId} onChange={(v) => { setSaved(false); setRules((r) => ({ ...r, certificateTemplateId: v })); }} />
+              <p className="text-xs text-muted-foreground">{t('Design, wording and signature of the certificate this course gives. Manage them in Certificate templates.')}</p>
+            </div>
+          )}
         </section>
       </fieldset>
       <aside className="space-y-3">

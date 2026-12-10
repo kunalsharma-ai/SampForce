@@ -371,3 +371,8 @@ export function formatDuration(minutes: number): string {
   if (!h) return `${r} m`;
   return r ? `${h} h ${r} m` : `${h} h`;
 }
+
+/** ISO 3166-1 alpha-3 code of a country ("IND" for IN), or '' when unknown. */
+export function countryAlpha3(code: string): string {
+  return GEO_COUNTRY_FACTS[code.toUpperCase()]?.[0] ?? '';
+}

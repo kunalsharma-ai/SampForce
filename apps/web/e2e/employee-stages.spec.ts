@@ -106,6 +106,9 @@ test('employees get communication stages and RFQ contributor marks, and a compan
   await expect(section).toContainText('2 of 3 employees');
   await section.getByRole('button', { name: 'Clear filters' }).click();
   await expect(section).toContainText('3 of 3 employees');
+  // Back to the top first: wherever the last click left the page, a link can sit half under the sticky header, which
+  // axe then reports as an obscured target although scrolling reveals it.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await axe(page);
   await shotOf(page, section, '01-employee-rfq-activity');
 
@@ -122,8 +125,9 @@ test('employees get communication stages and RFQ contributor marks, and a compan
   // Send to SampBidx: Bilal is picked as the one who shared the RFQ, not Priya.
   await page.getByRole('button', { name: 'Send to SampBidx' }).first().click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('radio', { name: /^Bilal Khan/ })).toHaveAttribute('aria-checked', 'true');
-  await expect(dialog.getByRole('radio', { name: /^Priya Nair/ })).toHaveAttribute('aria-checked', 'false');
+  await expect(dialog.getByRole('group', { name: 'Role of Bilal Khan' }).getByRole('button', { name: 'Primary' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('button', { name: 'Shared this RFQ' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('group', { name: 'Role of Priya Nair' }).getByRole('button', { name: 'Not sent' })).toHaveAttribute('aria-pressed', 'true');
   await dialog.getByRole('radio', { name: /Multi-country streaming study/ }).click();
   await axe(page);
   await shotDialog(page, dialog, '03-send-choose');

@@ -6,6 +6,8 @@ import type { TextTable } from '../catalogue';
  * a sequence paused. Values carried in the stored text (names, references, dates) are matched by the placeholders.
  */
 export const stored = {
+  // Record timelines: a change the system turned down (ADR 0133)
+  refused: ['rechazado', 'refusé', 'abgelehnt', 'مرفوض'],
   // Lead score signals
   'Has an email address': ['Tiene dirección de correo', 'A une adresse e-mail', 'Hat eine E-Mail-Adresse', 'لديه عنوان بريد إلكتروني'],
   'Has a phone number': ['Tiene número de teléfono', 'A un numéro de téléphone', 'Hat eine Telefonnummer', 'لديه رقم هاتف'],

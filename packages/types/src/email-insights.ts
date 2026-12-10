@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SUPPRESSION_REASONS, type SuppressionReason } from './sequences';
 
 /*
  * Email Insights (ADR 0115): what happened to every email SampForce sent, by company, person and campaign.
@@ -14,7 +15,7 @@ import { z } from 'zod';
  *  - Deleting an email without reading it cannot be seen by any sender, so there is no "deleted" figure.
  */
 
-export const TRACKED_EMAIL_SOURCES = ['DIRECT', 'SEQUENCE', 'AUTOMATION', 'MAIL'] as const;
+export const TRACKED_EMAIL_SOURCES = ['DIRECT', 'SEQUENCE', 'AUTOMATION', 'MAIL', 'CAMPAIGN', 'OUTLOOK', 'GMAIL', 'MEETING'] as const;
 export type TrackedEmailSource = (typeof TRACKED_EMAIL_SOURCES)[number];
 export const TRACKED_EMAIL_SOURCE_LABELS: Record<TrackedEmailSource, string> = {
   DIRECT: 'One-off email',
@@ -22,12 +23,22 @@ export const TRACKED_EMAIL_SOURCE_LABELS: Record<TrackedEmailSource, string> = {
   AUTOMATION: 'Automation',
   /** Sent from the Mail inbox, which was removed (ADR 0124); older rows keep it. */
   MAIL: 'Mail',
+  CAMPAIGN: 'Campaign',
+  /** Sent by hand from Outlook or Gmail and found in the synced mailbox's sent mail (2026-12-09): no open image. */
+  OUTLOOK: 'Sent from Outlook',
+  GMAIL: 'Sent from Gmail',
+  /** Minutes of meeting sent from Meetings (ADR 0146). */
+  MEETING: 'Meeting minutes',
 };
 
-export const TRACKED_DELIVERY_STATES = ['PENDING', 'SENT', 'DELIVERED', 'SOFT_BOUNCED', 'HARD_BOUNCED', 'REJECTED', 'FAILED'] as const;
+/** Sources sent outside SampForce: there was no chance to add an open image or tracked links. */
+export const UNTRACKABLE_SOURCES: readonly TrackedEmailSource[] = ['OUTLOOK', 'GMAIL'];
+
+/** SUPPRESSED: not sent because the address is on the do-not-email list (hard bounce, complaint, unsubscribe, by hand). */
+export const TRACKED_DELIVERY_STATES = ['PENDING', 'SENT', 'DELIVERED', 'SOFT_BOUNCED', 'HARD_BOUNCED', 'REJECTED', 'FAILED', 'SUPPRESSED'] as const;
 export type TrackedDeliveryState = (typeof TRACKED_DELIVERY_STATES)[number];
 
-export const DELIVERY_EVIDENCE = ['smtp_accepted', 'api_accepted', 'provider_event', 'recipient_activity', 'delivery_report'] as const;
+export const DELIVERY_EVIDENCE = ['smtp_accepted', 'api_accepted', 'provider_event', 'recipient_activity', 'delivery_report', 'mailbox_sent'] as const;
 export type DeliveryEvidence = (typeof DELIVERY_EVIDENCE)[number];
 export const DELIVERY_EVIDENCE_LABELS: Record<DeliveryEvidence, string> = {
   smtp_accepted: 'Your mail server accepted it. That is not proof it reached the inbox.',
@@ -35,11 +46,13 @@ export const DELIVERY_EVIDENCE_LABELS: Record<DeliveryEvidence, string> = {
   provider_event: 'Your email provider reported it delivered.',
   recipient_activity: 'Delivered: the recipient opened, clicked or replied.',
   delivery_report: 'The receiving mail server sent a delivery report.',
+  mailbox_sent: 'Found in your mailbox’s sent mail. It was sent outside SampForce, so opens and clicks cannot be tracked.',
 };
 
 /** The one status shown for an email: the 13 statuses of the brief. */
 export const EMAIL_INSIGHT_STATUSES = [
   'pending',
+  'suppressed',
   'failed',
   'rejected',
   'hard_bounced',
@@ -57,6 +70,7 @@ export type EmailInsightStatus = (typeof EMAIL_INSIGHT_STATUSES)[number];
 
 export const EMAIL_INSIGHT_STATUS_LABELS: Record<EmailInsightStatus, string> = {
   pending: 'Pending',
+  suppressed: 'Suppressed',
   failed: 'Failed',
   rejected: 'Rejected',
   hard_bounced: 'Hard bounced',
@@ -73,6 +87,7 @@ export const EMAIL_INSIGHT_STATUS_LABELS: Record<EmailInsightStatus, string> = {
 
 export const EMAIL_INSIGHT_STATUS_HELP: Record<EmailInsightStatus, string> = {
   pending: 'Waiting to be sent, or sent so recently that nothing is known yet.',
+  suppressed: 'Not sent: the address is on the do-not-email list (hard bounce, spam complaint, unsubscribe or added by hand).',
   failed: 'SampForce could not hand the email to your mail server (for example the mailbox sign-in expired).',
   rejected: 'A mail server refused the email, usually for policy or spam reasons.',
   hard_bounced: 'Permanent failure: the address or domain does not exist or does not accept mail.',
@@ -90,6 +105,7 @@ export const EMAIL_INSIGHT_STATUS_HELP: Record<EmailInsightStatus, string> = {
 /** Colour family of each status in the interface. */
 export const EMAIL_INSIGHT_STATUS_TONE: Record<EmailInsightStatus, 'neutral' | 'info' | 'success' | 'warning' | 'danger'> = {
   pending: 'neutral',
+  suppressed: 'warning',
   failed: 'danger',
   rejected: 'danger',
   hard_bounced: 'danger',
@@ -128,6 +144,8 @@ export function emailInsightStatus(e: TrackedEmailState): EmailInsightStatus {
   switch (e.delivery) {
     case 'PENDING':
       return 'pending';
+    case 'SUPPRESSED':
+      return 'suppressed';
     case 'FAILED':
       return 'failed';
     case 'REJECTED':
@@ -145,6 +163,7 @@ export function emailInsightStatus(e: TrackedEmailState): EmailInsightStatus {
 
 export const TRACKED_EVENT_TYPES = [
   'queued',
+  'suppressed',
   'sent',
   'accepted',
   'delivered',
@@ -164,6 +183,7 @@ export const TRACKED_EVENT_TYPES = [
 export type TrackedEventType = (typeof TRACKED_EVENT_TYPES)[number];
 export const TRACKED_EVENT_LABELS: Record<TrackedEventType, string> = {
   queued: 'Queued to send',
+  suppressed: 'Not sent: on the do-not-email list',
   sent: 'Sent from your mailbox',
   accepted: 'Accepted by your mail server',
   delivered: 'Delivered',
@@ -219,7 +239,18 @@ export const EVENT_SOURCE_LABELS: Record<EventSource, string> = {
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 export const INSIGHT_OPEN_FILTERS = ['opened', 'uncertain', 'not_opened', 'not_tracked'] as const;
 export const INSIGHT_YES_NO = ['yes', 'no'] as const;
-export const INSIGHT_BOUNCE_FILTERS = ['any', 'hard', 'soft', 'rejected'] as const;
+/** any = bounced or rejected; problem = everything that did not reach the recipient (bounces, rejections, failures, suppressed). */
+export const INSIGHT_BOUNCE_FILTERS = ['any', 'hard', 'soft', 'rejected', 'failed', 'suppressed', 'problem'] as const;
+/**
+ * Reply state: awaiting = sent less than FOLLOW_UP_AFTER_DAYS ago without a reply; follow_up = older than that, reached the
+ * recipient (not bounced), no reply.
+ */
+export const INSIGHT_REPLY_FILTERS = ['replied', 'not_replied', 'awaiting', 'follow_up'] as const;
+export type InsightReplyFilter = (typeof INSIGHT_REPLY_FILTERS)[number];
+export const FOLLOW_UP_AFTER_DAYS = 3;
+/** The period buttons at the top of Email Insights. */
+export const EMAIL_INSIGHT_PERIODS = ['today', 'yesterday', 'last7', 'last30', 'this_month', 'previous_month', 'custom'] as const;
+export type EmailInsightPeriod = (typeof EMAIL_INSIGHT_PERIODS)[number];
 export const INSIGHT_EMAIL_SORTS = ['sent_desc', 'sent_asc', 'opens_desc', 'name_asc', 'company_asc'] as const;
 export const INSIGHT_INTERVALS = ['day', 'week', 'month'] as const;
 export type InsightInterval = (typeof INSIGHT_INTERVALS)[number];
@@ -241,6 +272,10 @@ export const emailInsightsFilterSchema = z.object({
   clicked: z.enum(INSIGHT_YES_NO).optional(),
   replied: z.enum(INSIGHT_YES_NO).optional(),
   bounce: z.enum(INSIGHT_BOUNCE_FILTERS).optional(),
+  delivery: z.enum(TRACKED_DELIVERY_STATES).optional(),
+  reply: z.enum(INSIGHT_REPLY_FILTERS).optional(),
+  unsubscribed: z.enum(INSIGHT_YES_NO).optional(),
+  spam: z.enum(INSIGHT_YES_NO).optional(),
   /** Name, email address or company. */
   q: z.string().trim().max(200).optional(),
   subject: z.string().trim().max(200).optional(),
@@ -271,6 +306,15 @@ export const emailTrackingSettingsSchema = z.object({
   trackOpens: z.boolean(),
   trackClicks: z.boolean(),
   skipInternal: z.boolean(),
+  /** Alerts (in-app notifications to the sender, and for bounce-rate alerts also to people who manage marketing). */
+  alertReplies: z.boolean().default(true),
+  alertBounceRate: z.boolean().default(true),
+  /** Percent of the last 24 hours' sent emails that bounced or were rejected; checked once at least 10 were sent. */
+  bounceThreshold: z.number().min(1).max(50).default(5),
+  alertComplaints: z.boolean().default(true),
+  alertFailures: z.boolean().default(true),
+  /** A tracked link clicked by what looks like a person (never for opens, which are too noisy). Off by default. */
+  alertClicks: z.boolean().default(false),
 });
 export type EmailTrackingSettingsInput = z.infer<typeof emailTrackingSettingsSchema>;
 
@@ -284,6 +328,8 @@ export interface InsightTotals {
   sent: number;
   pending: number;
   failed: number;
+  /** Not sent: the address was on the do-not-email list. Not part of `sent`. */
+  suppressed: number;
   /** Delivery evidence from the receiving side. */
   delivered: number;
   /** Accepted, no bounce, no evidence either way yet. */
@@ -335,6 +381,10 @@ export interface InsightTrendPoint {
   sent: number;
   delivered: number;
   bounced: number;
+  hardBounced: number;
+  softBounced: number;
+  rejected: number;
+  failed: number;
   opened: number;
   clicked: number;
   replied: number;
@@ -379,9 +429,27 @@ export interface InsightNote {
   link?: string;
 }
 
+/** What the Email Verifier (ADR 0110) knows about the distinct recipients of the period. */
+export interface InsightVerification {
+  recipients: number;
+  valid: number;
+  invalid: number;
+  /** catch_all, risky, unknown and bounced verdicts. */
+  risky: number;
+  /** Never checked. */
+  unchecked: number;
+}
+
 export interface EmailInsightsOverview {
   totals: InsightTotals;
   rates: InsightRates;
+  /** The same length of time just before the chosen period, for the comparison on every card. */
+  previous: { from: string; to: string; totals: InsightTotals; rates: InsightRates };
+  range: { from: string; to: string };
+  verification: InsightVerification;
+  /** Every recorded likely open and click (one email can have many). */
+  opensTotal: number;
+  clicksTotal: number;
   trend: InsightTrendPoint[];
   topCompanies: InsightCompanyRow[];
   campaigns: InsightCampaignRow[];
@@ -437,6 +505,73 @@ export interface TrackedEmailRow {
   unsubscribedAt: string | null;
   complainedAt: string | null;
   junkAt: string | null;
+  /** For emails that did not reach the recipient: who stopped it and what to do (worked out by rules). */
+  problem: InsightProblem | null;
+  /** Sent outside SampForce (Outlook, Gmail): opens and clicks cannot be known. */
+  untrackable: boolean;
+}
+
+export const PROBLEM_KINDS = ['hard_bounce', 'soft_bounce', 'rejected', 'failed', 'suppressed'] as const;
+export type ProblemKind = (typeof PROBLEM_KINDS)[number];
+export const PROBLEM_STOPPED_BY = ['sending_provider', 'receiving_server', 'internal_validation', 'suppression_rules'] as const;
+export type ProblemStoppedBy = (typeof PROBLEM_STOPPED_BY)[number];
+export const PROBLEM_STOPPED_BY_LABELS: Record<ProblemStoppedBy, string> = {
+  sending_provider: 'Your sending provider',
+  receiving_server: 'The receiving mail server',
+  internal_validation: 'SampForce checks',
+  suppression_rules: 'Do-not-email list',
+};
+export interface InsightProblem {
+  kind: ProblemKind;
+  stoppedBy: ProblemStoppedBy;
+  /** SMTP status code when one was reported (550, 5.1.1...). */
+  code: string | null;
+  reason: string | null;
+  recommendation: string;
+}
+
+/**
+ * Rule-based advice for an email that did not reach the recipient. Fixed sentences (translated on the page); codes
+ * follow RFC 3463 (5.1.x address, 5.2.2 mailbox full, 5.7.x policy).
+ */
+export function problemOf(e: { delivery: TrackedDeliveryState; bounceCode?: string | null; bounceReason?: string | null; failureReason?: string | null; source?: string }): InsightProblem | null {
+  const code = e.bounceCode ?? null;
+  const text = `${code ?? ''} ${e.bounceReason ?? ''} ${e.failureReason ?? ''}`.toLowerCase();
+  const policy = /\b5\.7\.\d|spam|blocked|blacklist|block list|policy|reputation|spf|dkim|dmarc|not authori[sz]ed/.test(text);
+  switch (e.delivery) {
+    case 'HARD_BOUNCED':
+      return {
+        kind: 'hard_bounce', stoppedBy: 'receiving_server', code, reason: e.bounceReason ?? null,
+        recommendation: /\b5\.1\.2|domain|host not found|no mx|nxdomain/.test(text)
+          ? 'The domain does not accept email. Check the company website for the right address; the address is on the do-not-email list.'
+          : 'The address does not exist. It is on the do-not-email list; find the person’s new address (Email Finder) before writing again.',
+      };
+    case 'SOFT_BOUNCED':
+      return {
+        kind: 'soft_bounce', stoppedBy: 'receiving_server', code, reason: e.bounceReason ?? null,
+        recommendation: /\b[45]\.2\.2|full|quota|over ?quota/.test(text)
+          ? 'The mailbox is full. Try again in a few days or reach the person another way.'
+          : 'A temporary problem at the receiving side. Try again later; it is not on the do-not-email list.',
+      };
+    case 'REJECTED':
+      return {
+        kind: 'rejected', stoppedBy: e.failureReason || /your mail server|relay|authentication|sender/.test(text) ? 'sending_provider' : 'receiving_server', code, reason: e.bounceReason ?? e.failureReason ?? null,
+        recommendation: policy
+          ? 'Refused for policy or spam reasons. Check SPF, DKIM and DMARC under Deliverability and avoid link-heavy or salesy wording.'
+          : 'Refused by a mail server. Check the address in the Email Verifier and the reason shown before trying again.',
+      };
+    case 'FAILED':
+      return {
+        kind: 'failed', stoppedBy: /suppress|do-not-email/.test(text) ? 'suppression_rules' : /invalid|not valid|address/.test(text) && !/server|smtp|sign-in|auth/.test(text) ? 'internal_validation' : 'sending_provider', code, reason: e.failureReason ?? null,
+        recommendation: /sign-in|expired|reauth|reconnect|auth/.test(text)
+          ? 'Your mailbox sign-in expired. Reconnect it in Integrations or Communication Settings, then send again.'
+          : 'SampForce could not hand the email to your mail server. Check the sending account in Communication Settings, then send again.',
+      };
+    case 'SUPPRESSED':
+      return { kind: 'suppressed', stoppedBy: 'suppression_rules', code: null, reason: e.failureReason ?? null, recommendation: 'The address is on the do-not-email list. Remove it under Suppression only if the person asked to hear from you again.' };
+    default:
+      return null;
+  }
 }
 
 export interface TrackedEmailEventRow {
@@ -508,3 +643,140 @@ export interface InsightSenderOption {
 export function pct(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0;
 }
+
+// ───────────── Campaign detail, replies, suppression, deliverability (2026-12-09 upgrade) ─────────────
+
+export interface InsightCampaignDetail {
+  campaign: InsightCampaignRow;
+  /** From the email campaign (ADR 0132) or marketing campaign record, when there is one. */
+  createdAt: string | null;
+  ownerName: string | null;
+  audience: string | null;
+  recipients: number | null;
+  status: string | null;
+  trend: InsightTrendPoint[];
+  companies: InsightCompanyRow[];
+}
+
+/** One message of the conversation with a recipient, from the synced mailbox. */
+export interface InsightConversationMessage {
+  id: string;
+  direction: 'INBOUND' | 'OUTBOUND';
+  from: string;
+  to: string[];
+  subject: string;
+  snippet: string | null;
+  sentAt: string;
+}
+
+export interface InsightConversation {
+  email: TrackedEmailRow;
+  messages: InsightConversationMessage[];
+}
+
+/** An inbound message that looks like a reply but could not be matched to an email with confidence. */
+export interface UnmatchedReplyRow {
+  id: string;
+  fromAddress: string;
+  fromName: string | null;
+  subject: string;
+  snippet: string | null;
+  receivedAt: string;
+  mailbox: string;
+  /** Tracked emails it might answer, best first. */
+  candidates: { id: string; toAddress: string; toName: string | null; companyName: string; subject: string; sentAt: string | null }[];
+}
+export const unmatchedAssignSchema = z.object({ emailId: z.string().uuid() });
+export type UnmatchedAssignInput = z.infer<typeof unmatchedAssignSchema>;
+
+export const SUPPRESSION_REASON_LABELS: Record<SuppressionReason, string> = {
+  UNSUBSCRIBED: 'Unsubscribed',
+  BOUNCED: 'Hard bounce',
+  COMPLAINED: 'Spam complaint',
+  MANUAL: 'Added by hand',
+};
+export interface InsightSuppressionRow {
+  email: string;
+  reason: SuppressionReason;
+  note: string | null;
+  createdAt: string;
+  createdByName: string | null;
+  /** The tracked email that caused it, when automatic. */
+  emailId: string | null;
+  companyName: string | null;
+}
+export const suppressionQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  reason: z.enum(SUPPRESSION_REASONS).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(10).max(200).default(50),
+});
+export type SuppressionQuery = z.infer<typeof suppressionQuerySchema>;
+export const suppressionAddSchema = z.object({
+  emails: z.array(z.string().trim().toLowerCase().email().max(254)).min(1).max(500),
+  note: z.string().trim().max(300).optional(),
+});
+export type SuppressionAddInput = z.infer<typeof suppressionAddSchema>;
+
+export const DNS_CHECK_STATES = ['pass', 'warn', 'fail', 'unknown'] as const;
+export type DnsCheckState = (typeof DNS_CHECK_STATES)[number];
+export interface DnsCheck {
+  state: DnsCheckState;
+  /** The record found (trimmed), or null. */
+  record: string | null;
+  /** A fixed sentence that explains the state. */
+  note: string;
+}
+export interface SenderDomainHealth {
+  domain: string;
+  addresses: string[];
+  mx: DnsCheck;
+  spf: DnsCheck;
+  dkim: DnsCheck & { selectors: string[] };
+  dmarc: DnsCheck;
+  sent: number;
+  bounceRate: number;
+  rejectRate: number;
+  complaintRate: number;
+  checkedAt: string;
+}
+export interface SendingAccountHealth {
+  id: string;
+  kind: 'smtp' | 'google' | 'microsoft';
+  name: string;
+  address: string;
+  status: string;
+  /** Whether bounces and replies to this account can be read (a connected Gmail / Microsoft 365 mailbox for it). */
+  readsReplies: boolean;
+  lastSyncAt: string | null;
+  lastError: string | null;
+}
+export interface DeliverabilityAlert {
+  key: string;
+  tone: InsightTone;
+  title: string;
+  detail: string;
+  link?: string;
+}
+export interface EmailDeliverability {
+  domains: SenderDomainHealth[];
+  accounts: SendingAccountHealth[];
+  totals: InsightTotals;
+  rates: InsightRates;
+  suppressed: number;
+  trend: InsightTrendPoint[];
+  alerts: DeliverabilityAlert[];
+  recommendations: string[];
+  /** Inbox or junk placement cannot be known from sending alone. */
+  placementKnown: false;
+}
+
+export const INSIGHT_EXPORT_FORMATS = ['csv', 'xlsx', 'pdf'] as const;
+export type InsightExportFormat = (typeof INSIGHT_EXPORT_FORMATS)[number];
+export const INSIGHT_EXPORT_VIEWS = ['emails', 'campaigns', 'companies', 'bounces', 'summary'] as const;
+export type InsightExportView = (typeof INSIGHT_EXPORT_VIEWS)[number];
+export const emailInsightsExportQuerySchema = emailInsightsFilterSchema.extend({
+  format: z.enum(INSIGHT_EXPORT_FORMATS).default('csv'),
+  view: z.enum(INSIGHT_EXPORT_VIEWS).default('emails'),
+});
+export type EmailInsightsExportQuery = z.infer<typeof emailInsightsExportQuerySchema>;

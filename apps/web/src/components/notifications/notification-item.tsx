@@ -1,12 +1,12 @@
 'use client';
 
+import { exactTime } from '@/lib/format';
 import { type CenterNotification, notificationSection, notificationTone } from '@dealflow/types';
 import { cn } from '@dealflow/ui';
 import { Check, CheckCheck, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { relativeTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { fmtLocale } from '@/lib/i18n/locale';
 import { useNotificationActions, useOpenNotification } from '@/lib/notification-center';
 
 /**
@@ -67,7 +67,7 @@ export function NotificationItem({ n, showSection = true, dense = false, animate
           )}
           {showSection && section && <span className="rounded-full border border-border px-1.5 py-px text-foreground">{t.maybe(section.label)}</span>}
           {meta.length > 0 && <span>{meta.join(' · ')}</span>}
-          <time dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString(fmtLocale())}>
+          <time dateTime={n.createdAt} title={exactTime(n.createdAt)}>
             {relativeTime(n.createdAt)}
           </time>
         </span>

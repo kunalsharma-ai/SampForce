@@ -29,7 +29,7 @@ TypeScript. All eight roadmap phases are complete; the last was **Phase 8 (Enter
 - Single sign-on with OpenID Connect and SCIM 2.0 provisioning on every plan, including Free (tested against a local provider only)
 - Strict content security policy with nonces; Prometheus metrics, OpenTelemetry traces, redacted logs
 - Helm chart (CI-checked, not yet installed on a cluster), backup/restore scripts with drilled times, runbooks in [docs/runbooks](docs/runbooks/README.md)
-- 26-module navigation; the one unscheduled module (Marketplace) says so instead of leading to a dead end
+- Module navigation where every menu entry leads to a working page (the unscheduled Marketplace placeholder was removed, ADR 0136)
 - OpenAPI 3.1 at `/api/v1/openapi.json`, Swagger UI at `/api/v1/docs`
 
 ## Quick start

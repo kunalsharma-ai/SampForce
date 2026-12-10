@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { NotificationRow } from './automation';
 import { NOTIFICATION_CATEGORIES, type NotificationCategoryKey } from './crm-admin';
+import { DEFAULT_SOUND_CHOICES, type SoundChoices, soundChoicesSchema } from './sound-effects';
 
 /*
  * Notification Center (ADR 0075): one store of notifications for every workspace level, reached three ways (the
@@ -27,6 +28,7 @@ export const NOTIFICATION_SECTIONS = [
   { key: 'portal', label: 'Client portal', href: '/app/portal', types: ['portal.'] },
   { key: 'communication', label: 'Inbox and messages', href: '/app/communication', types: ['inbox.', 'sms.', 'whatsapp.'] },
   { key: 'sequences', label: 'Sequences', href: '/app/sequences', types: ['sequence.', 'email.'] },
+  { key: 'email-insights', label: 'Email Insights', href: '/app/email-insights', types: ['email_insights.'] },
   { key: 'website-enquiries', label: 'Website enquiries', href: '/app/website-enquiries', types: ['website_enquiry.'] },
   { key: 'targets', label: 'Targets', href: '/app/targets', types: ['target.'] },
   { key: 'gamification', label: 'Competitions', href: '/app/gamification', types: ['gamification.'] },
@@ -39,6 +41,8 @@ export const NOTIFICATION_SECTIONS = [
   { key: 'help', label: 'Help and support', href: '/app/help', types: ['support.', 'escalation.'] },
   { key: 'billing', label: 'Billing', href: '/app/billing', types: ['billing.'] },
   { key: 'learning', label: 'Learning & Development', href: '/app/learning', types: ['learning.'] },
+  { key: 'workpulse', label: 'WorkPulse', href: '/app/workpulse', types: ['workpulse.'] },
+  { key: 'client-workspace', label: 'Client Workspace', href: '/app/client-workspace', types: ['client_workspace.'] },
 ] as const;
 export type NotificationSectionKey = (typeof NOTIFICATION_SECTIONS)[number]['key'];
 export const NOTIFICATION_SECTION_KEYS = NOTIFICATION_SECTIONS.map((s) => s.key) as [NotificationSectionKey, ...NotificationSectionKey[]];
@@ -89,6 +93,8 @@ export interface NotificationSummary {
   bySection: Partial<Record<NotificationSectionKey, number>>;
   /** When the newest notification arrived, or null; the live connection waits for anything newer. */
   latestAt: string | null;
+  /** The organisation's access stamp (see MeResponse.accessStamp): a change reloads what the person may use. */
+  accessStamp?: string | null;
 }
 
 export interface NotificationPage {
@@ -124,6 +130,8 @@ export const notificationWaitQuerySchema = z.object({
   after: z.string().datetime().optional(),
   /** Seconds to wait at most (the browser uses 25, under common proxy time-outs). */
   wait: z.coerce.number().int().min(0).max(30).default(25),
+  /** The access stamp the caller has (ADR 0135); the call also returns as soon as it changes. */
+  access: z.string().max(40).optional(),
 });
 
 // ───────────── Personal preferences ─────────────
@@ -155,11 +163,18 @@ export const notificationPreferencesSchema = z
     popupSeconds: z.number().int().min(POPUP_SECONDS_MIN).max(POPUP_SECONDS_MAX).optional(),
     /** Categories that never pop up (they still reach the bell). */
     mutedPopups: z.array(z.enum(SOUND_CATEGORY_KEYS)).max(SOUND_CATEGORY_KEYS.length).optional(),
+    /**
+     * Sound effects (ADR 0143): the sound and volume for each kind of event (message, booking, completion...). Events
+     * left out keep what is stored. Optional, like the pop-up fields, for older apps.
+     */
+    soundChoices: soundChoicesSchema.optional(),
+    /** Play a sound when the person finishes something themselves (completes a task, submits a work status...). */
+    ownActionSounds: z.boolean().optional(),
   })
   .strict();
 export type NotificationPreferencesInput = z.infer<typeof notificationPreferencesSchema>;
 /** Preferences as the API returns them: every field filled in. */
-export type NotificationPreferences = Required<NotificationPreferencesInput>;
+export type NotificationPreferences = Required<Omit<NotificationPreferencesInput, 'soundChoices'>> & { soundChoices: SoundChoices };
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   sound: true,
@@ -169,6 +184,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   popups: true,
   popupSeconds: 6,
   mutedPopups: [],
+  soundChoices: DEFAULT_SOUND_CHOICES,
+  ownActionSounds: true,
 };
 
 /** Whether a notification of this type pops up on screen for someone with these preferences. */
@@ -177,7 +194,11 @@ export function notificationPopsUp(prefs: NotificationPreferences, type: string,
   return !prefs.mutedPopups.includes(categoryOf(type) ?? 'other');
 }
 
-/** Whether a notification of this type plays the chime for someone with these preferences. */
+/**
+ * Whether a notification of this type plays a sound for someone with these preferences: the main switch, the main
+ * volume and the muted categories. Which sound it plays (and whether that event is silent) is `soundEventOf` with
+ * `prefs.soundChoices`.
+ */
 export function notificationChimes(prefs: NotificationPreferences, type: string, categoryOf: (type: string) => NotificationCategoryKey | null): boolean {
   if (!prefs.sound || prefs.volume === 0) return false;
   return !prefs.mutedSound.includes(categoryOf(type) ?? 'other');

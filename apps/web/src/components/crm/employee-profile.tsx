@@ -97,10 +97,10 @@ export function EmployeeDetails({ contact: c }: { contact: ContactRow }) {
       <ul className="space-y-1">
         {list.map((p) => (
           <li key={p.value} className="flex min-w-0 flex-wrap items-center gap-1">
-            {scheme === 'mailto' && <EmailStatusIcon email={p.value} />}
             <a className="inline-flex min-h-6 items-center break-all text-primary hover:underline" href={`${scheme}:${p.value}`}>
               {p.value}
             </a>
+            {scheme === 'mailto' && <EmailStatusIcon email={p.value} labelled />}
             {p.primary && list.length > 1 && <span className="ms-1 text-xs text-muted-foreground">({t('primary')})</span>}
           </li>
         ))}

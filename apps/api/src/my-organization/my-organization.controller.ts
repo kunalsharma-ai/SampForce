@@ -15,19 +15,38 @@ import {
   orgProfileInputSchema,
   orgShareInputSchema,
   ORG_DOCUMENT_MAX_BYTES,
+  ORG_SHOWCASE_IMAGE_MAX_BYTES,
+  ORG_SHOWCASE_KINDS,
+  orgCategoryInputSchema,
+  orgDocumentLinkSchema,
+  orgImportCompanySchema,
+  orgShowcaseBulkSchema,
+  orgShowcaseInputSchema,
+  orgShowcaseOrderSchema,
+  orgShowcaseUpdateSchema,
+  type OrgShowcaseKind,
   type z,
+  type OrgAutofillApply,
+  orgAutofillApplySchema,
+  type OrgAutofillInput,
+  orgAutofillSchema,
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, Public, type RequestMeta, RequirePermissions } from '../common/auth-context';
-import { ConfirmPassword } from '../common/password-confirmation';
+import { ConfirmPassword, NoPasswordConfirmation } from '../common/password-confirmation';
 import { ZodPipe } from '../common/zod.pipe';
 import { contentDisposition } from '../portal/portal-documents';
 import { MyOrganizationService } from './my-organization.service';
+import { OrgAutofillService } from './org-autofill.service';
+import { sendStored } from './org-files';
 import { OrgSharesService } from './org-shares.service';
+import { OrgShowcaseService } from './org-showcase.service';
 import { readBody } from './read-body';
+
+const TOO_BIG = 'Files can be up to 100 MB.';
 
 const uuid = new ParseUUIDPipe();
 
-function sendDocument(res: Response, file: { name: string; contentType: string; data: Buffer }, inline: boolean) {
+export function sendDocument(res: Response, file: { name: string; contentType: string; data: Buffer }, inline: boolean) {
   res.setHeader('Content-Type', file.contentType);
   res.setHeader('Content-Disposition', inline ? contentDisposition(file.name).replace(/^attachment/, 'inline') : contentDisposition(file.name));
   res.setHeader('Cache-Control', 'private, no-store');
@@ -40,7 +59,7 @@ function sendDocument(res: Response, file: { name: string; contentType: string; 
   res.send(file.data);
 }
 
-function sendLogo(res: Response, logo: { contentType: string; data: Buffer }) {
+export function sendLogo(res: Response, logo: { contentType: string; data: Buffer }) {
   res.setHeader('Content-Type', logo.contentType);
   res.setHeader('Content-Disposition', 'inline; filename="logo"');
   res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
@@ -64,6 +83,8 @@ export class MyOrganizationController {
   constructor(
     private readonly org: MyOrganizationService,
     private readonly shares: OrgSharesService,
+    private readonly showcase: OrgShowcaseService,
+    private readonly autofill: OrgAutofillService,
   ) {}
 
   @Get()
@@ -121,8 +142,35 @@ export class MyOrganizationController {
       throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'The request contains invalid fields.', details: [{ path: 'meta', message: 'Send the document details as JSON' }] });
     }
     const details = new ZodPipe(orgDocumentMetaSchema).transform(parsed) as z.output<typeof orgDocumentMetaSchema>;
-    const data = await readBody(req, ORG_DOCUMENT_MAX_BYTES, 'Documents can be up to 15 MB.');
+    const data = await readBody(req, ORG_DOCUMENT_MAX_BYTES, TOO_BIG);
     return this.org.uploadDocument(auth, details, { name: fileName(name), contentType: contentTypeOf(req), data }, meta);
+  }
+
+  /** A document that is a link to a file kept elsewhere. */
+  @Post('documents/links')
+  @RequirePermissions('tenant:read')
+  addLink(@Auth() auth: AuthContext, @Body(new ZodPipe(orgDocumentLinkSchema)) body: z.output<typeof orgDocumentLinkSchema>, @Meta() meta: RequestMeta) {
+    return this.org.addLink(auth, body, meta);
+  }
+
+  @Get('categories')
+  @RequirePermissions('tenant:read')
+  categories(@Auth() auth: AuthContext) {
+    return this.org.categories(auth);
+  }
+
+  @Post('categories')
+  @RequirePermissions('tenant:read')
+  addCategory(@Auth() auth: AuthContext, @Body(new ZodPipe(orgCategoryInputSchema)) body: { label: string }, @Meta() meta: RequestMeta) {
+    return this.org.addCategory(auth, body.label, meta);
+  }
+
+  @ConfirmPassword()
+  @Delete('categories/:id')
+  @HttpCode(204)
+  @RequirePermissions('tenant:read')
+  removeCategory(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.org.removeCategory(auth, id, meta);
   }
 
   @Get('documents/:id')
@@ -141,7 +189,7 @@ export class MyOrganizationController {
   @Post('documents/:id/versions')
   @RequirePermissions('tenant:read')
   async replace(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Query('name') name: unknown, @Query('note') note: unknown, @Req() req: Request, @Meta() meta: RequestMeta) {
-    const data = await readBody(req, ORG_DOCUMENT_MAX_BYTES, 'Documents can be up to 15 MB.');
+    const data = await readBody(req, ORG_DOCUMENT_MAX_BYTES, TOO_BIG);
     const n = typeof note === 'string' && note.trim() ? note.trim().slice(0, 500) : null;
     return this.org.replaceDocument(auth, id, { name: fileName(name), contentType: contentTypeOf(req), data }, n, meta);
   }
@@ -149,9 +197,12 @@ export class MyOrganizationController {
   /** The current file, or `version`; `inline=1` lets the browser show it instead of saving it. */
   @Get('documents/:id/file')
   @RequirePermissions('tenant:read')
-  async file(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Query('version') version: unknown, @Query('inline') inline: unknown, @Res() res: Response, @Meta() meta: RequestMeta): Promise<void> {
+  async file(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Query('version') version: unknown, @Query('inline') inline: unknown, @Req() req: Request, @Res() res: Response, @Meta() meta: RequestMeta): Promise<void> {
     const v = typeof version === 'string' && /^\d{1,5}$/.test(version) ? Number(version) : null;
-    sendDocument(res, await this.org.download(auth, id, v, meta), inline === '1');
+    const range = req.headers.range;
+    // A player asks for many ranges of one file; only the first one counts as a download in the history.
+    const first = !range || /^bytes=0-/.test(range);
+    await sendStored(res, await this.org.download(auth, id, v, meta, first), inline === '1', range);
   }
 
   @ConfirmPassword()
@@ -160,6 +211,95 @@ export class MyOrganizationController {
   @RequirePermissions('tenant:read')
   remove(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
     return this.org.removeDocument(auth, id, meta);
+  }
+
+  // ─── Showcase sections (ADR 0134) ───
+
+  @Get('showcase')
+  @RequirePermissions('tenant:read')
+  listShowcase(@Auth() auth: AuthContext, @Query('kind') kind: unknown) {
+    const k = typeof kind === 'string' && (ORG_SHOWCASE_KINDS as readonly string[]).includes(kind) ? (kind as OrgShowcaseKind) : null;
+    return this.showcase.list(auth, k);
+  }
+
+  @Post('showcase')
+  @RequirePermissions('tenant:read')
+  addShowcase(@Auth() auth: AuthContext, @Body(new ZodPipe(orgShowcaseInputSchema)) body: z.output<typeof orgShowcaseInputSchema>, @Meta() meta: RequestMeta) {
+    return this.showcase.create(auth, body, meta);
+  }
+
+  @Post('showcase/bulk')
+  @RequirePermissions('tenant:read')
+  bulkShowcase(@Auth() auth: AuthContext, @Body(new ZodPipe(orgShowcaseBulkSchema)) body: z.output<typeof orgShowcaseBulkSchema>, @Meta() meta: RequestMeta) {
+    return this.showcase.bulk(auth, body, meta);
+  }
+
+  @Put('showcase/order')
+  @HttpCode(204)
+  @RequirePermissions('tenant:read')
+  reorderShowcase(@Auth() auth: AuthContext, @Body(new ZodPipe(orgShowcaseOrderSchema)) body: z.output<typeof orgShowcaseOrderSchema>, @Meta() meta: RequestMeta) {
+    return this.showcase.reorder(auth, body, meta);
+  }
+
+  /**
+   * "Find our details" (ADR 0134): the company auto-fill engine looks the organisation up by name and website. Nothing
+   * is stored; the person picks what to keep and sends it to autofill/apply.
+   */
+  @Post('autofill')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  findDetails(@Auth() auth: AuthContext, @Body(new ZodPipe(orgAutofillSchema)) body: OrgAutofillInput) {
+    return this.autofill.find(auth, body);
+  }
+
+  @Post('autofill/apply')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  applyDetails(@Auth() auth: AuthContext, @Body(new ZodPipe(orgAutofillApplySchema)) body: OrgAutofillApply, @Meta() meta: RequestMeta) {
+    return this.autofill.apply(auth, body, meta);
+  }
+
+  /** Fills empty profile fields and Our team from a company record of the CRM. Auto-fill itself is not run. */
+  @Post('import-company')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  importCompany(@Auth() auth: AuthContext, @Body(new ZodPipe(orgImportCompanySchema)) body: z.output<typeof orgImportCompanySchema>, @Meta() meta: RequestMeta) {
+    return this.showcase.importCompany(auth, body, meta);
+  }
+
+  @Patch('showcase/:id')
+  @RequirePermissions('tenant:read')
+  updateShowcase(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(orgShowcaseUpdateSchema)) body: z.output<typeof orgShowcaseUpdateSchema>, @Meta() meta: RequestMeta) {
+    return this.showcase.update(auth, id, body, meta);
+  }
+
+  @ConfirmPassword()
+  @Delete('showcase/:id')
+  @HttpCode(204)
+  @RequirePermissions('tenant:read')
+  removeShowcase(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.showcase.remove(auth, id, meta);
+  }
+
+  @Get('showcase/:id/image')
+  @RequirePermissions('tenant:read')
+  async showcaseImage(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Res() res: Response): Promise<void> {
+    sendLogo(res, await this.showcase.image(auth, id));
+  }
+
+  /** A card's picture (logo, photo, product image) is the raw request body: PNG, JPEG, WebP, GIF or SVG, up to 2 MB. */
+  @Put('showcase/:id/image')
+  @RequirePermissions('tenant:read')
+  async setShowcaseImage(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Req() req: Request, @Meta() meta: RequestMeta) {
+    return this.showcase.setImage(auth, id, await readBody(req, ORG_SHOWCASE_IMAGE_MAX_BYTES, 'Pictures can be up to 2 MB.'), meta);
+  }
+
+  @NoPasswordConfirmation('Removes a card picture; the card itself stays and a picture can be added again')
+  @Delete('showcase/:id/image')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  removeShowcaseImage(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.showcase.removeImage(auth, id, meta);
   }
 
   // ─── Credentials ───
@@ -247,8 +387,8 @@ export class OrgSharedController {
 
   @Public()
   @Get(':token/documents/:documentId')
-  async file(@Param('token') token: string, @Param('documentId', uuid) documentId: string, @Query('inline') inline: unknown, @Res() res: Response): Promise<void> {
-    sendDocument(res, await this.shares.file(token, documentId), inline === '1');
+  async file(@Param('token') token: string, @Param('documentId', uuid) documentId: string, @Query('inline') inline: unknown, @Req() req: Request, @Res() res: Response): Promise<void> {
+    await sendStored(res, await this.shares.file(token, documentId), inline === '1', req.headers.range);
   }
 }
 

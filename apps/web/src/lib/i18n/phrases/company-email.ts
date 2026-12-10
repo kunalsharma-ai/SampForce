@@ -44,7 +44,7 @@ export const companyEmail = {
     'Ihr Vertriebsprofil enthält noch keine Leistungen und kein Nutzenversprechen, daher kann die E-Mail Ihre Organisation nur allgemein beschreiben.',
     'لا يحتوي ملف المبيعات بعد على خدمات أو عرض قيمة، لذا لا يمكن للرسالة وصف مؤسستك إلا بشكل عام.',
   ],
-  'Add them in Settings': ['Añádelos en Configuración', 'Ajoutez-les dans les Paramètres', 'In den Einstellungen ergänzen', 'أضفها في الإعدادات'],
+  'Add them in My Organization': ['Añádelos en Mi organización', 'Ajoutez-les dans Mon organisation', 'In Meine Organisation ergänzen', 'أضفها في مؤسستي'],
   'Ask your Super Workspace to add them': ['Pide a tu Super Workspace que los añada', 'Demandez à votre Super Workspace de les ajouter', 'Bitten Sie Ihren Super Workspace, sie zu ergänzen', 'اطلب من مساحة العمل الرئيسية إضافتها'],
   Purpose: ['Propósito', 'Objectif', 'Zweck', 'الغرض'],
   'Write to': ['Escribir a', 'Écrire à', 'Schreiben an', 'الكتابة إلى'],

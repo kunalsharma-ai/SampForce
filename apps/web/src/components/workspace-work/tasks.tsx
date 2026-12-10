@@ -1,5 +1,6 @@
 'use client';
 
+import { exactTime } from '@/lib/format';
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Skeleton } from '@dealflow/ui';
 import { ASSIGNED_TASK_PRIORITIES, type AssignedTaskPriority, type AssignedTaskRow, type AssignedTasksView, TASK_PROGRESS_LABEL, TASK_REACTIONS, type TaskProgress, WORKSPACE_LEVEL_LABEL } from '@dealflow/types';
 import { AlertTriangle, CalendarClock, Eye, MessageSquare, OctagonAlert, Play, Plus, SmilePlus } from 'lucide-react';
@@ -28,6 +29,9 @@ function ProgressBadge({ progress }: { progress: TaskProgress }) {
 function when(t: ReturnType<typeof useT>, iso: string, time = true): string {
   return new Date(iso).toLocaleString(t.formatLocale, time ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
 }
+
+/** When something was done to the task: to the second, in the viewer's zone (ADR 0133). */
+const done = (t: ReturnType<typeof useT>, iso: string) => exactTime(iso, t.formatLocale);
 
 /** One task, styled by urgency: high priority is bold with a strong edge, overdue is marked in the critical colour. */
 export function TaskCard({ task, onOpen }: { task: AssignedTaskRow; onOpen: (id: string) => void }) {
@@ -376,10 +380,10 @@ function TaskDialog({ id, onClose }: { id: string; onClose: () => void }) {
               <div><dt className="text-muted-foreground">{t('Workspace')}</dt><dd>{d.workspace.name}</dd></div>
               <div><dt className="text-muted-foreground">{t('Person')}</dt><dd>{d.assignee?.name ?? t('Everyone in the workspace')}</dd></div>
               <div><dt className="text-muted-foreground">{t('Created by')}</dt><dd>{d.createdBy?.name ?? '—'}</dd></div>
-              <div><dt className="text-muted-foreground">{t('Created')}</dt><dd>{when(t, d.createdAt)}</dd></div>
+              <div><dt className="text-muted-foreground">{t('Created')}</dt><dd>{done(t, d.createdAt)}</dd></div>
               <div><dt className="text-muted-foreground">{t('Due')}</dt><dd className={d.overdue ? 'font-medium text-critical' : ''}>{d.dueAt ? when(t, d.dueAt) : '—'}</dd></div>
-              <div><dt className="text-muted-foreground">{t('Completed')}</dt><dd>{d.completedAt ? when(t, d.completedAt) : '—'}</dd></div>
-              <div><dt className="text-muted-foreground">{t('Acknowledged')}</dt><dd>{d.acknowledgedAt ? when(t, d.acknowledgedAt) : '—'}</dd></div>
+              <div><dt className="text-muted-foreground">{t('Completed')}</dt><dd>{d.completedAt ? done(t, d.completedAt) : '—'}</dd></div>
+              <div><dt className="text-muted-foreground">{t('Acknowledged')}</dt><dd>{d.acknowledgedAt ? done(t, d.acknowledgedAt) : '—'}</dd></div>
             </dl>
             {d.description && <p className="whitespace-pre-wrap text-sm">{d.description}</p>}
 
@@ -423,7 +427,7 @@ function TaskDialog({ id, onClose }: { id: string; onClose: () => void }) {
                 <ul className="space-y-2">
                   {d.commentList.map((c) => (
                     <li key={c.id} className="rounded-md bg-muted/40 p-2 text-sm">
-                      <p className="text-xs text-muted-foreground">{c.author?.name ?? '—'} · {when(t, c.createdAt)}</p>
+                      <p className="text-xs text-muted-foreground">{c.author?.name ?? '—'} · {done(t, c.createdAt)}</p>
                       <p className="whitespace-pre-wrap">{c.body}</p>
                       <CommentReactions id={id} comment={c} />
                     </li>
@@ -450,7 +454,7 @@ function TaskDialog({ id, onClose }: { id: string; onClose: () => void }) {
               <ol className="space-y-1 text-xs text-muted-foreground" data-task-history>
                 {d.history.map((h) => (
                   <li key={h.id}>
-                    {when(t, h.createdAt)} · {h.actor?.name ?? '—'}:{' '}
+                    {done(t, h.createdAt)} · {h.actor?.name ?? '—'}:{' '}
                     {h.kind === 'created'
                       ? t('created the task')
                       : h.kind === 'commented'

@@ -21,6 +21,13 @@ import {
   Scale,
   ShieldCheck,
   Users,
+  BookOpen,
+  Film,
+  FlaskConical,
+  FolderKanban,
+  ScrollText,
+  Tags,
+  Trophy,
 } from 'lucide-react';
 import * as React from 'react';
 import { type MessageKey, useT } from '@/lib/i18n';
@@ -149,8 +156,19 @@ export const CATEGORY_STYLE: Record<OrgDocumentCategory, { icon: LucideIcon; ton
   legal: { icon: Scale, tone: 'slate' },
   financial: { icon: Banknote, tone: 'emerald' },
   brand: { icon: Palette, tone: 'violet' },
+  media: { icon: Film, tone: 'rose' },
+  research: { icon: FlaskConical, tone: 'sky' },
+  company_profile: { icon: BookOpen, tone: 'primary' },
+  case_study: { icon: Trophy, tone: 'amber' },
+  project_sample: { icon: FolderKanban, tone: 'teal' },
+  policy: { icon: ScrollText, tone: 'slate' },
   other: { icon: FileText, tone: 'slate' },
 };
+
+/** A category's style; custom categories (ADR 0134) share one look. */
+export function categoryStyle(category: string): { icon: LucideIcon; tone: Tone } {
+  return (CATEGORY_STYLE as Record<string, { icon: LucideIcon; tone: Tone }>)[category] ?? { icon: Tags, tone: 'teal' };
+}
 
 /** Where a document's expiry stands, as a small coloured chip. Nothing for documents that never expire. */
 export function ExpiryBadge({ expiry, daysLeft, expiryDate }: { expiry: OrgExpiryStatus; daysLeft: number | null; expiryDate: string | null }) {

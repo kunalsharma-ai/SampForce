@@ -2,6 +2,18 @@ import type { PhraseTable } from './types';
 
 /** Audit log views by workspace level (ADR 0071, part 7). */
 export const audit = {
+  // Time log (ADR 0133)
+  'Time log': ['Registro de actividad', 'Journal d’activité', 'Zeitprotokoll', 'سجل الوقت'],
+  'Download as spreadsheet': ['Descargar como hoja de cálculo', 'Télécharger en tableur', 'Als Tabelle herunterladen', 'تنزيل كجدول بيانات'],
+  'Times are to the second, in your time zone ({zone}).': ['Las horas se muestran al segundo, en tu zona horaria ({zone}).', 'Les heures sont à la seconde près, dans votre fuseau horaire ({zone}).', 'Zeiten sind sekundengenau, in Ihrer Zeitzone ({zone}).', 'الأوقات بدقة الثانية، حسب منطقتك الزمنية ({zone}).'],
+  'All records': ['Todos los registros', 'Tous les éléments', 'Alle Datensätze', 'كل السجلات'],
+  'All actions': ['Todas las acciones', 'Toutes les actions', 'Alle Aktionen', 'كل الإجراءات'],
+  'Only this record: {name}': ['Solo este registro: {name}', 'Uniquement cet élément : {name}', 'Nur dieser Datensatz: {name}', 'هذا السجل فقط: {name}'],
+  'Show only this record’s history': ['Mostrar solo el historial de este registro', 'Afficher uniquement l’historique de cet élément', 'Nur den Verlauf dieses Datensatzes anzeigen', 'عرض سجل هذا العنصر فقط'],
+  'Other actions': ['Otras acciones', 'Autres actions', 'Andere Aktionen', 'إجراءات أخرى'],
+  'Change history': ['Historial de cambios', 'Historique des modifications', 'Änderungsverlauf', 'سجل التغييرات'],
+  'Nothing recorded yet.': ['Aún no hay nada registrado.', 'Rien n’a encore été enregistré.', 'Noch nichts aufgezeichnet.', 'لم يُسجَّل شيء بعد.'],
+  'Changes, newest first': ['Cambios, los más recientes primero', 'Modifications, les plus récentes d’abord', 'Änderungen, neueste zuerst', 'التغييرات، الأحدث أولًا'],
   Who: ['Quién', 'Qui', 'Wer', 'مَن'],
   What: ['Qué', 'Quoi', 'Was', 'ماذا'],
   'Kind of change': ['Tipo de cambio', 'Type de changement', 'Art der Änderung', 'نوع التغيير'],

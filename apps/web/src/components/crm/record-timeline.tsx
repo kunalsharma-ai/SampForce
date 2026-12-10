@@ -3,12 +3,12 @@
 import { Badge, Button, Skeleton } from '@dealflow/ui';
 import { TIMELINE_KIND_LABELS, type TimelineEntity, type TimelineItem, type TimelineKind, type TimelinePage } from '@dealflow/types';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, CalendarDays, CheckCircle2, FileSignature, FileText, FormInput, GitBranch, Mails, MousePointerClick, Pencil, PlusCircle, ShieldAlert, StickyNote } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CalendarDays, CheckCircle2, FileSignature, FileText, FormInput, GitBranch, History, Mails, MousePointerClick, Pencil, PlusCircle, ShieldAlert, StickyNote } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '@/lib/api';
-import { relativeTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { ExactTime } from '@/components/exact-time';
 import { EditActivityDialog } from './edit-activity-dialog';
 
 const ICONS: Record<TimelineKind, typeof StickyNote> = {
@@ -24,14 +24,15 @@ const ICONS: Record<TimelineKind, typeof StickyNote> = {
   contract: FileSignature,
   form: FormInput,
   escalation: ShieldAlert,
+  change: History,
 };
 
 /** Filters offered per record type: only sources that can have items there. */
 const FILTERS: Record<TimelineEntity, TimelineKind[]> = {
-  lead: ['activity', 'email', 'sequence_email', 'email_event', 'task_done', 'form'],
-  contact: ['activity', 'email', 'meeting', 'sequence_email', 'email_event', 'task_done'],
-  company: ['activity', 'email', 'meeting', 'stage_change', 'quote', 'contract', 'escalation'],
-  deal: ['activity', 'email', 'meeting', 'stage_change', 'task_done', 'quote', 'contract'],
+  lead: ['activity', 'email', 'sequence_email', 'email_event', 'task_done', 'form', 'change'],
+  contact: ['activity', 'email', 'meeting', 'sequence_email', 'email_event', 'task_done', 'change'],
+  company: ['activity', 'email', 'meeting', 'stage_change', 'quote', 'contract', 'escalation', 'change'],
+  deal: ['activity', 'email', 'meeting', 'stage_change', 'task_done', 'quote', 'contract', 'change'],
 };
 
 const ABOUT_HREF = { lead: '/app/leads/', contact: '/app/contacts/', deal: '/app/deals/' } as const;
@@ -122,12 +123,10 @@ function TimelineRow({ item: i, onEdit }: { item: TimelineItem; onEdit?: () => v
             </Badge>
           )}
         </p>
-        {i.detail && <p className="line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">{i.detail}</p>}
-        <p className="text-xs text-muted-foreground">
+        {i.detail && <p className={`${i.kind === 'change' ? 'line-clamp-6' : 'line-clamp-3'} whitespace-pre-wrap text-sm text-muted-foreground`}>{i.detail}</p>}
+        <p className="text-xs text-muted-foreground" data-timeline-when>
           {i.actor ? `${i.actor.name} · ` : ''}
-          <time dateTime={i.at} title={new Date(i.at).toLocaleString(t.formatLocale)}>
-            {relativeTime(i.at)}
-          </time>
+          <ExactTime at={i.at} relative />
         </p>
       </div>
       {onEdit && (

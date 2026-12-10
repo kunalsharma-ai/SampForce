@@ -1,6 +1,6 @@
 'use client';
 
-import { ORG_DOCUMENT_CATEGORY_LABELS, type OrgShareRow } from '@dealflow/types';
+import { type OrgShareRow, orgCategoryLabel } from '@dealflow/types';
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
 import { Ban, Building2, CheckCircle2, Clock, ExternalLink, Eye, FileText, Link2, Mail, MessageCircle, Send, Share2 } from 'lucide-react';
 import * as React from 'react';
@@ -10,7 +10,7 @@ import { useIntegrations } from '@/lib/automation';
 import { useT } from '@/lib/i18n';
 import { useOrgDocuments, useOrgMutations, useOrgShares, useOrgOverview } from '@/lib/my-organization';
 import { useCan } from '@/lib/session';
-import { CATEGORY_STYLE, CopyButton, EmptyState, formatDay, formatWhen, TONES } from './parts';
+import { categoryStyle, CopyButton, EmptyState, formatDay, formatWhen, TONES } from './parts';
 
 const DAYS = [1, 3, 7, 14, 30] as const;
 
@@ -188,7 +188,7 @@ export function ShareDialog({ open, profileReady, preselected, onOpenChange, onD
                 ) : (
                   <ul className="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
                     {available.map((d) => {
-                      const style = CATEGORY_STYLE[d.category];
+                      const style = categoryStyle(d.category);
                       return (
                         <li key={d.id}>
                           <Choice
@@ -197,7 +197,7 @@ export function ShareDialog({ open, profileReady, preselected, onOpenChange, onD
                             icon={style.icon}
                             tone={style.tone}
                             title={d.title}
-                            text={t.maybe(ORG_DOCUMENT_CATEGORY_LABELS[d.category])}
+                            text={t.maybe(orgCategoryLabel(d.category))}
                             warn={d.expiry === 'expired' ? t('Expired') : undefined}
                           />
                         </li>

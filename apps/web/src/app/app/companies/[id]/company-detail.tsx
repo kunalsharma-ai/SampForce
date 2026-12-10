@@ -12,6 +12,7 @@ import {
   FileText,
   GitBranch,
   Globe,
+  History,
   Handshake,
   MessagesSquare,
   Mic,
@@ -25,6 +26,8 @@ import {
   Users,
   Wand2,
   ChevronDown,
+  MailOpen,
+  CalendarDays,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { CompanyActionsProvider } from '@/components/crm/company-actions';
@@ -63,7 +66,10 @@ import { SendCompanyButton } from '@/components/sampbidx/send-company';
 import { CompanyCommercial } from '@/components/revenue/record-commercial';
 import { RecordVoiceNotes } from '@/components/voice/voice-note';
 import { SectionTone } from '@/components/crm/section-tone';
+import { RecordHistory } from '@/components/audit/record-history';
+import { CompanyMeetings } from '@/components/meeting-center/company-meetings';
 import { useCompanyEmployees } from '@/lib/company-work';
+import { CompanyEmailHistory } from '@/components/email-insights/company-history';
 import { useRecord } from '@/lib/crm';
 import { useHasFeature } from '@/lib/features';
 import { useT } from '@/lib/i18n';
@@ -194,6 +200,12 @@ export function CompanyDetail({ id }: { id: string }) {
                 />
               </SectionTone>
             )}
+            <SectionTone color="#7c3aed" second="#0891b2" icon={MailOpen} name="email-history">
+              <CompanyEmailHistory companyId={id} />
+            </SectionTone>
+            <SectionTone color="#7c3aed" second="#c026d3" icon={CalendarDays} name="meetings">
+              <CompanyMeetings company={{ id, name: c.name, domain: c.domain, industry: c.industry, country: c.country }} />
+            </SectionTone>
             <SectionTone color="#0891b2" second="#2563eb" icon={MessagesSquare} name="interactions">
               <CompanyInteractions company={ref} employees={people} />
             </SectionTone>
@@ -215,6 +227,12 @@ export function CompanyDetail({ id }: { id: string }) {
             <SectionTone color="#db2777" second="#9333ea" icon={Mic} name="voice-notes">
               <RecordVoiceNotes record={{ type: 'company', id, name: c.name }} />
             </SectionTone>
+            {/* Who added, changed or deleted what on this company, to the second (ADR 0133). */}
+            {!c.restricted && (
+              <SectionTone color="#475569" second="#0891b2" icon={History} name="change-history">
+                <RecordHistory type="company" id={id} />
+              </SectionTone>
+            )}
         </div>
         {/* The rest stays one click away, closed (Kunal, redesign): the quick actions above still open these. */}
         <details id="company-more" data-company-more="" open={moreOpen} onToggle={(e) => rememberMore(e.currentTarget.open)} className="group mt-6 rounded-2xl border border-dashed border-border bg-surface/60 p-4">

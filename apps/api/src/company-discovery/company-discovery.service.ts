@@ -418,9 +418,10 @@ export class CompanyDiscoveryService {
     return this.feedFor(this.ctx(auth), profileId);
   }
 
-  private async feedFor(ctx: Ctx, profileId: string): Promise<DiscoveryFeed> {
+  private async feedFor(ctx: Ctx, profileId: string, removed = false): Promise<DiscoveryFeed> {
     return this.prisma.run(ctx, async (tx) => {
-      const profile = await tx.discoveryProfile.findFirst({ where: { id: profileId, tenantId: ctx.tenantId, userId: ctx.userId, deletedAt: null } });
+      // A profile that was just removed because it is done still answers this one last time.
+      const profile = await tx.discoveryProfile.findFirst({ where: { id: profileId, tenantId: ctx.tenantId, userId: ctx.userId, ...(removed ? {} : { deletedAt: null }) } });
       if (!profile) throw notFound();
       // Companies someone added to the CRM since they were found leave the list on their own.
       let cards: DiscoveredCompany[] = [];
@@ -431,7 +432,7 @@ export class CompanyDiscoveryService {
         for (const [id, company] of inCrm) await tx.discoveredCompany.update({ where: { id }, data: { status: 'IN_CRM', companyId: company.id, decidedAt: new Date() } });
       }
       const eff = this.effective(await this.settingsRow(tx, ctx.tenantId));
-      return { profile: await this.profileRow(tx, profile), cards: cards.map((c) => card(c, null)), usage: await this.usageIn(tx, ctx, eff, profile.sources as DiscoverySource[]) };
+      return { profile: await this.profileRow(tx, profile), cards: cards.map((c) => card(c, null)), usage: await this.usageIn(tx, ctx, eff, profile.sources as DiscoverySource[]), ...(removed ? { profileRemoved: true } : {}) };
     });
   }
 
@@ -457,7 +458,22 @@ export class CompanyDiscoveryService {
       await this.own(tx, auth, profileId);
       await tx.discoveredCompany.updateMany({ where: { id: { in: ids }, tenantId: auth.tenantId, profileId, status: 'NEW' }, data: { status: 'DISMISSED', decidedAt: new Date(), decidedById: auth.userId } });
     });
-    return this.feed(auth, profileId);
+    return this.feedFor(this.ctx(auth), profileId, await this.removeIfDone(this.ctx(auth), profileId));
+  }
+
+  /**
+   * A profile is done once its list is empty and at least one of its companies was converted: it is removed on its
+   * own, like Delete profile (its found companies stay marked, so they are never suggested again). Returns whether it
+   * was removed.
+   */
+  private async removeIfDone(ctx: Ctx, profileId: string): Promise<boolean> {
+    return this.prisma.run(ctx, async (tx) => {
+      const where = { tenantId: ctx.tenantId, profileId };
+      const [waiting, converted] = await Promise.all([tx.discoveredCompany.count({ where: { ...where, status: 'NEW' } }), tx.discoveredCompany.count({ where: { ...where, status: 'CONVERTED' } })]);
+      if (waiting > 0 || converted === 0) return false;
+      const done = await tx.discoveryProfile.updateMany({ where: { id: profileId, tenantId: ctx.tenantId, userId: ctx.userId, deletedAt: null }, data: { deletedAt: new Date(), autoRefill: false, nextRefillAt: null } });
+      return done.count > 0;
+    });
   }
 
   /** Puts Not relevant companies back in the list. */
@@ -521,7 +537,8 @@ export class CompanyDiscoveryService {
         result.failed.push({ id: row.id, message: e.response?.message ?? 'This company could not be created.' });
       }
     }
-    return { ...result, feed: await this.feedFor(ctx, profileId) };
+    const removed = result.converted.length > 0 || result.alreadyInCrm.length > 0 ? await this.removeIfDone(ctx, profileId) : false;
+    return { ...result, feed: await this.feedFor(ctx, profileId, removed) };
   }
 
   // ─── Searching ───

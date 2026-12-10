@@ -135,6 +135,8 @@ export const NOTIFICATION_CATEGORIES = [
   { key: 'recognition', label: 'Employee of the Month targets and awards', types: ['recognition.'] },
   { key: 'pip', label: 'Performance improvement plans', types: ['pip.'] },
   { key: 'learning', label: 'Learning & Development', types: ['learning.'] },
+  // WorkPulse daily work status (ADR 0126): submissions, reviews, reminders and missed deadlines.
+  { key: 'workpulse', label: 'WorkPulse daily work status', types: ['workpulse.'] },
 ] as const;
 export type NotificationCategoryKey = (typeof NOTIFICATION_CATEGORIES)[number]['key'];
 const CATEGORY_KEYS = NOTIFICATION_CATEGORIES.map((c) => c.key) as [NotificationCategoryKey, ...NotificationCategoryKey[]];

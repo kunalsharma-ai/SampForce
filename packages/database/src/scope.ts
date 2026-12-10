@@ -95,6 +95,9 @@ export const LOOKUP_FIELDS = {
   Subscription: { fields: ['providerCustomerId', 'providerSubscriptionId'], extra: {} },
   // Learning certificates (ADR 0097): the public verification page finds a certificate by its code.
   LearningCertificate: { fields: ['code'], extra: {} },
+  // Client Workspace sign-in (ADR 0134): one login page for every organisation, so a username is found before its
+  // organisation is known, and a new username is checked against every organisation's.
+  ClientAccount: { fields: ['usernameKey'], extra: {} },
 } as const;
 export type LookupModel = keyof typeof LOOKUP_FIELDS;
 
@@ -112,6 +115,10 @@ const WORKER_ALL = new Set([
   'CompanyEnrichment',
   // Email Verifier checks (ADR 0110): the worker claims queued addresses across workspaces.
   'EmailCheck',
+  // Email campaigns (ADR 0132): the worker sends due campaign emails and finishes campaigns across workspaces.
+  'EmailCampaign',
+  'EmailCampaignRecipient',
+  'EmailCampaignEvent',
   'ApprovalRequest',
   'DomainEvent',
   'GamificationSettings',
@@ -131,7 +138,9 @@ const WORKER_ALL = new Set([
 // LearningAssignment: learning deadline reminders (ADR 0097) find the workspaces with assignments due; each is sent in its context.
 // OrgIntegration: the website enquiry pull (ADR 0105) finds every organisation's live website connection; each is synced in its own context.
 // DiscoveryProfile: Company Discovery's background refill (ADR 0119) finds profiles whose backlog runs low; each is searched in its own workspace.
-const WORKER_READ = new Set(['DiscoveryProfile', 'OrgIntegration', 'LearningAssignment', 'ChatMessage', 'Contact', 'Contract', 'CrmSettings', 'OrgDocument', 'ProspectImport', 'Rfq', 'Subscription', 'Task', 'Tenant']);
+// WorkPulsePolicy: WorkPulse reminders (ADR 0126) find the organisations that use WorkPulse; each is handled in its context.
+const WORKER_READ = new Set(['WorkPulsePolicy', 'DiscoveryProfile', 'OrgIntegration', 'LearningAssignment', 'ChatMessage', 'Contact', 'Contract', 'CrmSettings', 'OrgDocument', 'ProspectImport', 'Rfq', 'Subscription', 'Task', 'Tenant', 'ClientMeeting']);
+// ClientMeeting: Client Workspace meeting reminders (ADR 0134) find confirmed meetings starting soon; each is sent in its own workspace.
 /** Collections the operator console may read across workspaces (`operator_scan`). */
 const OPERATOR_READ = new Set([
   'Tenant',
@@ -172,10 +181,15 @@ const OPERATOR_READ = new Set([
   // The integration audit log (ADR 0105): what each client connected, tested and disconnected, by whom and when. The
   // summaries never hold keys or tokens.
   'OrgIntegrationEvent',
+  // Billing requests (ADR 0147): the Console's billing queue lists every client's requests and payments waiting for
+  // verification. Quotations, payments and status changes are written in the client's own context.
+  'BillingRequest',
+  'BillingRequestEvent',
+  'BillingPayment',
 ]);
 
 /** Revoked grants: the application may not rewrite these records. */
-const NO_UPDATE = new Set(['OrgIntegrationEvent', 'SubscriptionEvent', 'TaskEvent', 'PerformancePlanEvent', 'AvailabilityEvent', 'AuditLog', 'AiUsage', 'PlatformAuditLog', 'DealStageEvent', 'ForecastSnapshot', 'FormSubmission']);
+const NO_UPDATE = new Set(['WorkReportRevision', 'WorkReportComment', 'OrgIntegrationEvent', 'SubscriptionEvent', 'TaskEvent', 'PerformancePlanEvent', 'AvailabilityEvent', 'AuditLog', 'AiUsage', 'PlatformAuditLog', 'DealStageEvent', 'ForecastSnapshot', 'FormSubmission']);
 const NO_DELETE = new Set(['AuditLog', 'AiUsage', 'PlatformAuditLog', 'DomainEvent', 'Tenant']);
 
 const NONE = '__no_workspace__';

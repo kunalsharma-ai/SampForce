@@ -3,6 +3,27 @@
  * translations (apps/web/src/lib/i18n/phrases), so a module or card has the same name on both.
  */
 export const PHRASES: Readonly<Record<string, readonly [string, string, string, string]>> = {
+  // Email Verifier badges (ADR 0125), same words as the web.
+  'Accepts all': ['Acepta todo', 'Accepte tout', 'Nimmt alles an', 'يقبل الكل'],
+  'Domain OK': ['Dominio correcto', 'Domaine valide', 'Domain in Ordnung', 'النطاق سليم'],
+  'Safe to email: the mailbox exists.': ['Seguro para enviar: el buzón existe.', 'Envoi sûr : la boîte existe.', 'Sicher zu senden: Das Postfach existiert.', 'آمن للإرسال: الصندوق موجود.'],
+  'Do not email: this address cannot receive email.': ['No enviar: esta dirección no puede recibir correo.', 'Ne pas envoyer : cette adresse ne peut pas recevoir d’e-mails.', 'Nicht senden: Diese Adresse kann keine E-Mails empfangen.', 'لا ترسل: هذا العنوان لا يستقبل البريد.'],
+  'Do not email: an email to this address came back.': ['No enviar: un correo a esta dirección fue devuelto.', 'Ne pas envoyer : un e-mail à cette adresse est revenu.', 'Nicht senden: Eine E-Mail an diese Adresse kam zurück.', 'لا ترسل: ارتدّت رسالة إلى هذا العنوان.'],
+  'The company accepts every address, so this one cannot be confirmed. Email with care.': ['La empresa acepta cualquier dirección, así que esta no se puede confirmar. Envía con cuidado.', 'L’entreprise accepte toutes les adresses, celle-ci ne peut donc pas être confirmée. Envoyez avec prudence.', 'Das Unternehmen nimmt jede Adresse an, daher lässt sich diese nicht bestätigen. Vorsichtig senden.', 'تقبل الشركة أي عنوان، لذا لا يمكن تأكيد هذا العنوان. أرسل بحذر.'],
+  'The company domain is real and receives email. The mailbox itself could not be checked from your server.': ['El dominio de la empresa es real y recibe correo. El buzón en sí no se pudo comprobar desde tu servidor.', 'Le domaine de l’entreprise existe et reçoit des e-mails. La boîte elle-même n’a pas pu être vérifiée depuis votre serveur.', 'Die Domain des Unternehmens ist echt und empfängt E-Mails. Das Postfach selbst konnte von Ihrem Server aus nicht geprüft werden.', 'نطاق الشركة حقيقي ويستقبل البريد. تعذّر فحص الصندوق نفسه من خادمك.'],
+  'Email with care: this address may not reach a person.': ['Envía con cuidado: puede que esta dirección no llegue a una persona.', 'Envoyez avec prudence : cette adresse n’atteint peut-être pas une personne.', 'Vorsichtig senden: Diese Adresse erreicht vielleicht keine Person.', 'أرسل بحذر: قد لا يصل هذا العنوان إلى شخص.'],
+  'The mail server would not say. Email with care.': ['El servidor de correo no quiso decirlo. Envía con cuidado.', 'Le serveur n’a pas voulu le dire. Envoyez avec prudence.', 'Der Mailserver wollte es nicht sagen. Vorsichtig senden.', 'لم يُفصح خادم البريد. أرسل بحذر.'],
+  'Checking now. This takes a few seconds.': ['Comprobando ahora. Tarda unos segundos.', 'Vérification en cours. Cela prend quelques secondes.', 'Wird jetzt geprüft. Das dauert einige Sekunden.', 'جارٍ الفحص الآن. يستغرق ذلك بضع ثوانٍ.'],
+  'Valid': ['Válido', 'Valide', 'Gültig', 'صالحة'],
+  'Invalid': ['No válido', 'Non valide', 'Ungültig', 'غير صالح'],
+  'Bounced': ['Rebotado', 'Rejeté', 'Unzustellbar', 'مرتد'],
+  'Risky': ['Arriesgado', 'Risqué', 'Riskant', 'محفوف بالمخاطر'],
+  'Unknown': ['Desconocido', 'Inconnu', 'Unbekannt', 'غير معروف'],
+  'Not checked': ['Sin comprobar', 'Non vérifié', 'Nicht geprüft', 'لم يُتحقق منه'],
+  'Checking…': ['Comprobando…', 'Vérification…', 'Wird geprüft…', 'جارٍ التحقق…'],
+  'Check before emailing': ['Comprueba antes de escribir', 'À vérifier avant envoi', 'Vor dem Senden prüfen', 'تحقق قبل المراسلة'],
+  'Email status': ['Estado del correo', 'Statut de l’e-mail', 'E-Mail-Status', 'حالة البريد الإلكتروني'],
+  'Email status: {status}': ['Estado del correo: {status}', 'État de l’e-mail : {status}', 'E-Mail-Status: {status}', 'حالة البريد: {status}'],
   'Add': ['Añadir', 'Ajouter', 'Hinzufügen', 'إضافة'],
   'Happy birthday, {name}!': ['¡Feliz cumpleaños, {name}!', 'Joyeux anniversaire, {name} !', 'Alles Gute zum Geburtstag, {name}!', 'عيد ميلاد سعيد يا {name}!'],
   'You turn {age} today. Wishing you a wonderful year ahead, from all of us.': ['Hoy cumples {age}. Te deseamos un año maravilloso, de parte de todos.', 'Vous avez {age} ans aujourd’hui. Toute l’équipe vous souhaite une merveilleuse année.', 'Heute werden Sie {age}. Wir alle wünschen Ihnen ein wunderbares neues Lebensjahr.', 'تبلغ اليوم {age} عامًا. نتمنى لك جميعًا عامًا رائعًا.'],

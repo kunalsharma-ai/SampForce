@@ -1,6 +1,6 @@
 'use client';
 
-import { type CertElement, type CertFont, CERT_H, CERT_W, type CertificateRow, type CertificateTemplate, certificateDesign, estimateWidth, type LearningBrand } from '@dealflow/types';
+import { type CertElement, type CertFont, CERT_H, CERT_W, type CertificateRow, type CertificateTemplate, certificateDesign, estimateWidth, type LearningBrand, normaliseHex, secondaryFor, signatureImageUrl } from '@dealflow/types';
 import QRCode from 'qrcode';
 import { useEffect, useId, useMemo, useState } from 'react';
 
@@ -20,14 +20,22 @@ const FONT: Record<CertFont, { family: string; weight: number; style: 'normal' |
   sansBold: { family: 'SF Cert Sans, system-ui, sans-serif', weight: 700, style: 'normal' },
 };
 
+/** What is written on a certificate: an issued one, or a template's sample. */
+export type CertificateArtData = Pick<CertificateRow, 'number' | 'code' | 'recipientName' | 'moduleTitle' | 'category' | 'score' | 'completedAt' | 'issuedAt' | 'issuerName' | 'signatoryName' | 'signatoryTitle' | 'revoked'> & {
+  template: CertificateTemplate;
+} & Partial<Pick<CertificateRow, 'title' | 'certificateType' | 'presentedLine' | 'bodyLine' | 'signatureId' | 'primaryColor' | 'secondaryColor'>>;
+
 export interface CertificateArtProps {
-  c: Pick<CertificateRow, 'number' | 'code' | 'recipientName' | 'moduleTitle' | 'category' | 'score' | 'completedAt' | 'issuedAt' | 'issuerName' | 'signatoryName' | 'signatoryTitle' | 'revoked'> & { template: CertificateTemplate };
+  c: CertificateArtData;
+  /** A signature drawn or uploaded but not saved yet (a data URL), shown in place of the saved one. */
+  signatureUrl?: string | null;
+  signatureRatio?: number | null;
   brand: LearningBrand;
   /** The public check page; the QR code on the certificate opens it. */
   verifyUrl?: string | null;
 }
 
-export function CertificateArt({ c, brand, verifyUrl }: CertificateArtProps) {
+export function CertificateArt({ c, brand, verifyUrl, signatureUrl, signatureRatio }: CertificateArtProps) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const url = verifyUrl ?? (typeof window === 'undefined' ? `/verify/certificate/${c.code}` : `${window.location.origin}/verify/certificate/${c.code}`);
   const [qr, setQr] = useState<string | null>(null);
@@ -41,12 +49,32 @@ export function CertificateArt({ c, brand, verifyUrl }: CertificateArtProps) {
     };
   }, [url]);
 
+  // The signature: one being drawn or uploaded, else the saved one. Its width / height is read from the image.
+  const sigHref = signatureUrl ?? (c.signatureId ? signatureImageUrl(c.signatureId) : null);
+  const [ratio, setRatio] = useState<number | null>(signatureRatio ?? null);
+  useEffect(() => {
+    if (signatureRatio) return setRatio(signatureRatio);
+    if (!sigHref) return setRatio(null);
+    let live = true;
+    const img = new Image();
+    img.onload = () => live && setRatio(img.naturalWidth / Math.max(1, img.naturalHeight));
+    img.onerror = () => live && setRatio(null);
+    img.src = sigHref;
+    return () => {
+      live = false;
+    };
+  }, [sigHref, signatureRatio]);
+  // The template's own colours, else the organisation's brand colours.
+  const own = normaliseHex(c.primaryColor);
+  const primary = own ?? brand.primary;
+  const secondary = own ? (normaliseHex(c.secondaryColor) ?? secondaryFor(own)) : brand.secondary;
+
   const elements = useMemo(
     () =>
       certificateDesign({
         template: c.template,
-        primary: brand.primary,
-        secondary: brand.secondary,
+        primary,
+        secondary,
         organisation: c.issuerName,
         tagline: brand.tagline,
         hasLogo: !!brand.logoUrl,
@@ -63,20 +91,26 @@ export function CertificateArt({ c, brand, verifyUrl }: CertificateArtProps) {
         signatoryTitle: c.signatoryTitle,
         verifyUrl: url,
         revoked: c.revoked,
+        title: c.title,
+        certificateType: c.certificateType,
+        presentedLine: c.presentedLine,
+        bodyLine: c.bodyLine,
+        hasSignature: !!sigHref && !!ratio,
+        signatureRatio: ratio,
       }),
-    [c, brand, url],
+    [c, brand, url, primary, secondary, sigHref, ratio],
   );
 
   return (
     <svg viewBox={`0 0 ${CERT_W} ${CERT_H}`} role="img" aria-label={`${c.issuerName}: certificate ${c.number} for ${c.recipientName}, ${c.moduleTitle}`} data-certificate-art={c.template}>
       {elements.map((el, i) => (
-        <Shape key={i} el={el} id={`${id}-${i}`} logo={brand.logoUrl} qr={qr} />
+        <Shape key={i} el={el} id={`${id}-${i}`} logo={brand.logoUrl} qr={qr} signature={sigHref} />
       ))}
     </svg>
   );
 }
 
-function Shape({ el, id, logo, qr }: { el: CertElement; id: string; logo: string | null; qr: string | null }) {
+function Shape({ el, id, logo, qr, signature }: { el: CertElement; id: string; logo: string | null; qr: string | null; signature: string | null }) {
   const opacity = el.opacity ?? 1;
   switch (el.kind) {
     case 'rect':
@@ -102,9 +136,22 @@ function Shape({ el, id, logo, qr }: { el: CertElement; id: string; logo: string
     case 'path':
       return <path d={el.d} fill={el.fill ?? 'none'} stroke={el.stroke} strokeWidth={el.lw} opacity={opacity} />;
     case 'image': {
-      const href = el.image === 'logo' ? logo : qr;
+      const href = el.image === 'logo' ? logo : el.image === 'qr' ? qr : signature;
       if (!href) return null;
-      return <image href={href} x={el.x} y={el.y} width={el.w} height={el.h} opacity={opacity} preserveAspectRatio="xMidYMid meet" />;
+      if (el.image === 'signatureLight') {
+        // Dark designs: the ink in white (the PDF draws a white copy of the same image).
+        return (
+          <>
+            <defs>
+              <filter id={id}>
+                <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0" />
+              </filter>
+            </defs>
+            <image href={href} x={el.x} y={el.y} width={el.w} height={el.h} opacity={opacity} preserveAspectRatio="xMidYMid meet" filter={`url(#${id})`} data-signature />
+          </>
+        );
+      }
+      return <image href={href} x={el.x} y={el.y} width={el.w} height={el.h} opacity={opacity} preserveAspectRatio="xMidYMid meet" {...(el.image === 'signature' ? { 'data-signature': '' } : {})} />;
     }
     case 'text': {
       const f = FONT[el.font];

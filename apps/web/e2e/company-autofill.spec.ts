@@ -201,7 +201,7 @@ test('Create Company finds the details before saving; the person picks what to u
   await expect(main.getByLabel('Company overview')).toHaveValue(/^Northwind Insights is a global market research company/);
 
   // Through the steps to save; the values are in the form to check on the way.
-  for (let i = 0; i < 7; i++) await main.getByRole('button', { name: 'Next' }).click();
+  for (let i = 0; i < 6; i++) await main.getByRole('button', { name: 'Next' }).click();
   await expect(main).toContainText('Pune');
   await main.getByRole('button', { name: 'Save company' }).click();
   await expect(page).toHaveURL(/\/app\/companies\/[0-9a-f-]{36}$/);
@@ -223,8 +223,8 @@ test('the AI email assistant writes for your own organisation from its sales pro
   test.setTimeout(90_000);
   await signUp(page, 'Insight Panels Showcase');
 
-  // The Super Workspace describes the organisation once, in Settings.
-  await page.goto('/app/settings#sales-profile');
+  // The Super Workspace describes the organisation once, in My Organization > Profile.
+  await page.goto('/app/my-organization?tab=profile#sales-profile');
   const card = page.locator('#sales-profile');
   await expect(card.getByLabel('Services')).toBeEnabled();
   await card.getByLabel('Organisation name in emails').fill('Insight Panels');

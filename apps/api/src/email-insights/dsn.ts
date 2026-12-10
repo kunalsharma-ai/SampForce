@@ -73,3 +73,37 @@ const AUTO_REPLY = /^(auto(matic)?[ -]?(reply|response)|out of (the )?office|ooo
 export function isAutoReply(subject: string): boolean {
   return AUTO_REPLY.test(subject.trim());
 }
+
+/** A spam complaint forwarded by a mailbox provider's feedback loop (RFC 5965 abuse report), as plain text. */
+export interface ArfResult {
+  recipients: string[];
+  originalMessageId: string | null;
+}
+
+/**
+ * Reads an abuse report (Microsoft JMRP/SNDS, Yahoo CFL and other feedback loops send these to the address the sender
+ * registered). Only a report with `Feedback-Type: abuse` counts: a complaint is never guessed from wording.
+ */
+export function parseArf(text: string): ArfResult | null {
+  const body = text.slice(0, 50_000);
+  if (!/^\s*Feedback-Type:\s*abuse\b/im.test(body)) return null;
+  const recipients = new Set<string>();
+  for (const m of body.matchAll(/^\s*(?:Original-Rcpt-To|Removal-Recipient):\s*<?([^\s<>;]+@[^\s<>;]+)>?/gim)) recipients.add(m[1]!.toLowerCase());
+  if (!recipients.size) {
+    // Many reports quote the original headers instead: its To line is the person who complained.
+    const to = /^\s*To:\s*(?:[^<\n]*<)?([^\s<>;,]+@[^\s<>;,]+)>?/im.exec(body);
+    if (to) recipients.add(to[1]!.toLowerCase());
+  }
+  const id = /^\s*Message-ID:\s*<([^>\s]+)>/im.exec(body);
+  return { recipients: [...recipients], originalMessageId: id ? id[1]! : null };
+}
+
+/** An unsubscribe request sent to a List-Unsubscribe mailto: (subject "unsubscribe", as mail apps send it). */
+export function isUnsubscribeRequest(subject: string): boolean {
+  return /^\s*(re:\s*)?unsubscribe\s*$/i.test(subject);
+}
+
+/** A subject that answers an earlier email (Re:, AW:, SV:, Antw:, RE[2]:...). */
+export function looksLikeReply(subject: string): boolean {
+  return /^\s*(re|aw|sv|antw|vs|odp|r)\s*(\[\d+\])?\s*:/i.test(subject);
+}

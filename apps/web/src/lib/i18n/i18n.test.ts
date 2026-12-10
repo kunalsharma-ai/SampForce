@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CALL_OUTCOME_LABELS, CALL_STATUS_LABELS, CALL_WINDOW_LABELS, DIALER_AUTH_LABELS, DIALER_CAPABILITIES, DIALER_CATEGORY_LABELS, DIALER_PLACEHOLDERS, DIALER_PRESETS, DIALER_PROVIDERS, ENQUIRY_CATEGORY_LABELS, ENQUIRY_STATUS_LABELS, ENQUIRY_TYPE_LABELS, METRIC_RULE, OUTCOME_ACTION_LABELS, RANKING_METRIC_LABEL, RECORDING_SOURCE_LABELS, SUPER_TASK_NOTICES_LABEL, TARGET_METRIC_LABEL, TASK_CADENCE_LABEL, TASK_PLAN_DURATION_LABEL, TASK_PLAN_STATUS_LABEL, TASK_STATUS_LABEL, WEEKDAY_SHORT } from '@dealflow/types';
-import { DELIVERY_EVIDENCE_LABELS, EMAIL_INSIGHT_STATUS_HELP, EMAIL_INSIGHT_STATUS_LABELS, EVENT_CERTAINTY_LABELS, EVENT_SOURCE_LABELS, TRACKED_EMAIL_SOURCE_LABELS, TRACKED_EVENT_LABELS, UNCERTAIN_REASON_LABELS } from '@dealflow/types';
+import { DELIVERY_EVIDENCE_LABELS, PROBLEM_STOPPED_BY_LABELS, SUPPRESSION_REASON_LABELS, EMAIL_INSIGHT_STATUS_HELP, EMAIL_INSIGHT_STATUS_LABELS, EVENT_CERTAINTY_LABELS, EVENT_SOURCE_LABELS, TRACKED_EMAIL_SOURCE_LABELS, TRACKED_EVENT_LABELS, UNCERTAIN_REASON_LABELS } from '@dealflow/types';
 import { INTEGRATION_AVAILABILITY_LABELS, INTEGRATION_CATEGORY_LABELS, INTEGRATION_STATUS_LABELS, ORG_INTEGRATION_STATE_LABELS } from '@dealflow/types';
+import { CLIENT_ACCOUNT_STATE_LABELS, CLIENT_ACTIVITY_LABELS, CLIENT_CALENDAR_SYNC_LABELS, CLIENT_CHAT_PRIORITY_LABELS, CLIENT_CHAT_STATUS_LABELS, CLIENT_MEETING_STATUS_LABELS, CLIENT_MEETING_TYPE_LABELS, CLIENT_NOTIFY_LABELS, CLIENT_REACTION_LABELS, CLIENT_SECTION_LABELS, CLIENT_SESSION_HEADER_NOTE, ORG_CLIENT_ACCESS_HELP, ORG_CLIENT_ACCESS_LABELS, ORG_DOCUMENT_STATUS_LABELS, ORG_MEDIA_TYPE_LABELS, ORG_SHOWCASE_ITEM_LABELS, ORG_SHOWCASE_KIND_LABELS } from '@dealflow/types';
 import { ORG_ACTIVITY_LABELS, ORG_COMPLETENESS_FIELDS, ORG_CREDENTIAL_ACCESS_LABELS, ORG_CREDENTIAL_KIND_LABELS, ORG_DOCUMENT_CATEGORY_LABELS, ORG_DOCUMENT_VISIBILITY_LABELS, ORG_SHARE_SECTION_LABELS } from '@dealflow/types';
 import {
   ENRICH_FIELD_LABELS,
@@ -19,6 +20,9 @@ import {
   MOBILE_QUICK_ACTION_DEFS,
   MOBILE_SOUND_CATEGORY_LABELS,
   MOBILE_SOUND_LABELS,
+  OWN_ACTION_SOUNDS,
+  SOUND_EFFECT_LABELS,
+  SOUND_EVENT_INFO,
   ACTIVITY_TYPES,
   DEFAULT_DEPARTMENTS,
   DEFAULT_DESIGNATIONS,
@@ -167,7 +171,7 @@ describe('page phrases', () => {
     ['record intelligence API labels', [...source('../../../../api/src/intelligence/record-intelligence.service.ts').matchAll(/label: tr\('([^']+)'\)/g)].map((m) => m[1]!)],
     ['deal health signals', [...source('../../../../api/src/ai/scoring.ts').matchAll(/risk\('\w+', '([^']+)'/g)].map((m) => m[1]!)],
     // Email Insights (ADR 0115): statuses, their help, event names, certainty, sources and uncertain reasons.
-    ['email insights labels', [...Object.values(EMAIL_INSIGHT_STATUS_LABELS), ...Object.values(EMAIL_INSIGHT_STATUS_HELP), ...Object.values(TRACKED_EVENT_LABELS), ...Object.values(EVENT_CERTAINTY_LABELS), ...Object.values(EVENT_SOURCE_LABELS), ...Object.values(TRACKED_EMAIL_SOURCE_LABELS), ...Object.values(UNCERTAIN_REASON_LABELS), ...Object.values(DELIVERY_EVIDENCE_LABELS)]],
+    ['email insights labels', [...Object.values(EMAIL_INSIGHT_STATUS_LABELS), ...Object.values(EMAIL_INSIGHT_STATUS_HELP), ...Object.values(TRACKED_EVENT_LABELS), ...Object.values(EVENT_CERTAINTY_LABELS), ...Object.values(EVENT_SOURCE_LABELS), ...Object.values(TRACKED_EMAIL_SOURCE_LABELS), ...Object.values(UNCERTAIN_REASON_LABELS), ...Object.values(DELIVERY_EVIDENCE_LABELS), ...Object.values(PROBLEM_STOPPED_BY_LABELS), ...Object.values(SUPPRESSION_REASON_LABELS)]],
     ['fixed forecast columns', ['Overdue', 'Later', 'No close date']],
     // Mobile Configuration Center (ADR 0072): module, field and dashboard card names from the shared mobile config.
     // Company auto-fill (ADR 0076): field and source names, the confidence chips, and why a look-up found nothing.
@@ -178,6 +182,8 @@ describe('page phrases', () => {
     ['mobile configuration labels', [...MOBILE_MODULE_DEFS.flatMap((m) => [m.label, m.description]), ...Object.values(MOBILE_FIELDS).flatMap((fs) => fs.map((f) => f.label)), ...Object.values(MOBILE_DASHBOARD_CARD_DEFS).flatMap((c) => [c.label, c.description]), ...Object.values(MOBILE_LEVEL_LABEL), ...Object.values(MOBILE_NOTIFICATION_LABEL), ...Object.values(MOBILE_PHONE_ACTION_LABEL)]],
     // The app's look, sounds, welcome and quick actions (ADR 0122).
     ['mobile experience labels', [...Object.values(MOBILE_PALETTE_DEFS).map((p) => p.label), ...Object.values(MOBILE_SOUND_LABELS), ...Object.values(MOBILE_SOUND_CATEGORY_LABELS), ...Object.values(MOBILE_QUICK_ACTION_DEFS).map((q) => q.label), ...Object.values(MOBILE_MODE_LABEL), ...Object.values(MOBILE_MOTION_LABEL), ...Object.values(MOBILE_BANNER_TONE_LABEL), ...Object.values(MOBILE_SLIDE_ICON_LABEL)]],
+    // Sound effects (ADR 0143): the library's sounds, each kind of event with its examples, and the own-action list.
+    ['sound effect labels', [...Object.values(SOUND_EFFECT_LABELS), ...Object.values(SOUND_EVENT_INFO).flatMap((i) => [i.label, i.examples]), ...OWN_ACTION_SOUNDS.map((a) => a.what)]],
     // Company-centric CRM (ADR 0060): the starter statuses, designations and departments a workspace gets, shown with
     // t.maybe() until someone renames them, and the CRM configuration checks.
     ['company CRM defaults', [...DEFAULT_STATUSES.COMPANY, ...DEFAULT_STATUSES.EMPLOYEE].map((s) => s.name).concat(DEFAULT_DESIGNATIONS.map((d) => d.name), DEFAULT_DEPARTMENTS)],
@@ -189,7 +195,6 @@ describe('page phrases', () => {
     ['contrast check labels', [...source('../../../../../packages/types/src/appearance.ts').matchAll(/\['([^']+)', '[\w-]+', '[\w-]+', [\d.]+\]/g)].map((m) => m[1]!)],
     ['custom field validation messages', [...source('../../../../../packages/types/src/custom-fields.ts').matchAll(/(?:regex\([^,]+, |message: )'([^']+)'/g)].map((x) => x[1]!)],
     ['CRM administration validation messages', [...source('../../../../../packages/types/src/crm-admin.ts').matchAll(/(?:regex\([^,]+, |min\(1, |message: )'([^']+)'/g)].map((x) => x[1]!)],
-    ['workspace settings validation messages', [...source('../../app/app/settings/workspace-settings.tsx').matchAll(/(?:min|regex|length)\([^,]+, '([^']+)'\)/g)].map((m) => m[1]!)],
     ['territory validation messages', [...source('../../../../../packages/types/src/territories.ts').matchAll(/(?:min|regex)\([^,]+, '([^']+)'\)|refine\([^,]+, '([^']+)'\)/g)].map((m) => (m[1] ?? m[2])!)],
     // Email sequences: shared labels, sequence statuses, the template designer's checks, and AI availability reasons.
     ['email sequence labels', [...Object.values(MERGE_FIELDS), ...Object.values(RULE_ACTION_LABELS), ...Object.values(ENROLLMENT_LABEL), ...Object.values(EMAIL_TONE_LABELS), ...Object.values(EMAIL_BLOCK_LABELS), 'Draft', 'Active', 'Paused', 'Archived']],
@@ -249,6 +254,16 @@ describe('page phrases', () => {
     ],
     // My Organization (ADR 0100): document categories and audiences, credential kinds, shared sections, history and completeness.
     ['my organization labels', [...Object.values(ORG_DOCUMENT_CATEGORY_LABELS), ...Object.values(ORG_DOCUMENT_VISIBILITY_LABELS), ...Object.values(ORG_CREDENTIAL_KIND_LABELS), ...Object.values(ORG_CREDENTIAL_ACCESS_LABELS), ...Object.values(ORG_SHARE_SECTION_LABELS), ...Object.values(ORG_ACTIVITY_LABELS), ...ORG_COMPLETENESS_FIELDS.map((f) => f[1])]],
+    // Client Workspace and the My Organization showcase (ADR 0134): sections, states, activity, reactions, chat, meetings,
+    // calendar sync, notifications, client access levels, document statuses and showcase kinds.
+    [
+      'client workspace labels',
+      [
+        ...[CLIENT_SECTION_LABELS, CLIENT_ACCOUNT_STATE_LABELS, CLIENT_ACTIVITY_LABELS, CLIENT_REACTION_LABELS, CLIENT_CHAT_STATUS_LABELS, CLIENT_CHAT_PRIORITY_LABELS, CLIENT_MEETING_TYPE_LABELS, CLIENT_MEETING_STATUS_LABELS, CLIENT_CALENDAR_SYNC_LABELS, CLIENT_NOTIFY_LABELS].flatMap((m) => Object.values(m) as string[]),
+        ...[ORG_CLIENT_ACCESS_LABELS, ORG_CLIENT_ACCESS_HELP, ORG_DOCUMENT_STATUS_LABELS, ORG_MEDIA_TYPE_LABELS, ORG_SHOWCASE_ITEM_LABELS, ORG_SHOWCASE_KIND_LABELS].flatMap((m) => Object.values(m) as string[]),
+        CLIENT_SESSION_HEADER_NOTE,
+      ],
+    ],
     // Reports, forecasting, revenue and customer success: the report catalogue and the labels the reports API builds
     // from it, the editor's option maps, the explorers' label maps, forecast and churn labels, health signals and the
     // retention plan's cadences and steps.

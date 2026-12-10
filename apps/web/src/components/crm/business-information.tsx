@@ -245,10 +245,10 @@ export function BusinessInformation({ company: c }: { company: CompanyRow }) {
     <ul className="space-y-1">
       {list.map((p) => (
         <li key={p.value} className="flex flex-wrap items-center gap-1.5">
-          {kind === 'mailto' && <EmailStatusIcon email={p.value} />}
           <a className="inline-flex min-h-6 items-center break-all font-medium text-primary hover:underline" href={`${kind}:${p.value}`}>
             {p.value}
           </a>
+          {kind === 'mailto' && <EmailStatusIcon email={p.value} labelled />}
           {p.primary && list.length > 1 && <Badge className="px-1.5 py-0 text-[10px]">{t('primary')}</Badge>}
         </li>
       ))}

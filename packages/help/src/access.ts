@@ -26,6 +26,7 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.announcements': 'workspaces',
   'page.mobileConfiguration': 'mobile',
   'page.myOrganization': 'workspaces',
+  'page.clientWorkspace': 'workspaces',
   'page.team': 'workspaces',
   'page.administration': 'workspaces',
   'page.workspaceSecurity': 'workspaces',
@@ -33,6 +34,8 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.leadRecord': 'crm',
   'page.newCompanyLead': 'crm',
   'page.contacts': 'crm',
+  'page.masterData': 'crm',
+  'page.marketSphere': 'crm',
   'page.contactRecord': 'crm',
   'page.companies': 'crm',
   'page.companyRecord': 'crm',
@@ -50,6 +53,7 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.targets': 'work',
   'page.performance': 'work',
   'page.recognition': 'work',
+  'page.workpulse': 'work',
   'page.teamStatus': 'work',
   'page.achievements': 'work',
   'page.learning': 'work',
@@ -57,9 +61,12 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.learningManage': 'work',
   'page.learningMarking': 'work',
   'page.learningCertificates': 'work',
+  'page.learningCertificateTemplates': 'work',
   'page.learningSettings': 'work',
   'page.approvals': 'work',
   'page.meetings': 'work',
+  'page.meetingDetail': 'work',
+  'page.meetingMom': 'work',
   'page.meetingRecord': 'work',
   'page.communication': 'communication',
   'page.communicationSettings': 'communication',
@@ -112,6 +119,7 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.consoleClient': 'console-clients',
   'page.operatorCreateClient': 'console-clients',
   'page.operatorSubscriptions': 'console-clients',
+  'page.operatorBilling': 'console-clients',
   'page.operatorWorkspace': 'console-clients',
   'page.operatorMobile': 'console-clients',
   'page.operatorPlans': 'console-plans',
@@ -132,8 +140,8 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.operatorSecurity': 'console-security',
 };
 
-/** Pages with help but no guide entry: the Marketplace has not shipped, so the guide must not promise it. */
-export const HIDDEN_GUIDES: readonly HelpId[] = ['page.marketplace'];
+/** Pages with help but no guide entry (none today: the Marketplace page that used this was removed, ADR 0136). */
+export const HIDDEN_GUIDES: readonly HelpId[] = [];
 
 /**
  * Pages that need more than their plan feature: a permission the page itself checks, or a workspace level. A reader
@@ -167,6 +175,8 @@ const GUIDE_RULES: Readonly<Partial<Record<HelpId, { permission?: Permission; le
   'page.prospectList': { permission: 'prospects:read' },
   'page.websiteEnquiries': { permission: 'enquiries:read', feature: 'website_enquiries' },
   'page.companyDiscovery': { permission: 'companies:read', feature: 'company_discovery' },
+  'page.masterData': { permission: 'companies:read' },
+  'page.marketSphere': { permission: 'contacts:read' },
 };
 
 /** The routes each page topic explains (`page.dealRecord` → `/app/deals/[id]`). */

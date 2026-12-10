@@ -38,6 +38,8 @@ export type OnScreenKind =
   | 'sampbidx'
   | 'call-done'
   | 'follow-up'
+  | 'work-status'
+  | 'work-status-final'
   | 'target'
   | 'award'
   | 'pip'
@@ -90,6 +92,13 @@ export function onScreenKindOf(type: string): OnScreenKind {
   if (type.startsWith('recognition.')) return 'award';
   if (type.startsWith('pip.')) return 'pip';
   if (type.startsWith('announcement.')) return 'announcement';
+  // WorkPulse daily work status (ADR 0126): reminders look like a due follow-up, missed days like an overdue task.
+  if (type === 'workpulse.reminder') return 'work-status';
+  if (type === 'workpulse.reminder_final' || type === 'workpulse.missed') return 'work-status-final';
+  if (/^workpulse\.(missed_summary|pending_after_deadline)$/.test(type)) return 'task-overdue';
+  if (type === 'workpulse.reviewed') return 'approval-granted';
+  if (type === 'workpulse.clarification_requested' || type === 'workpulse.correction_requested') return 'task-blocked';
+  if (type.startsWith('workpulse.')) return 'task-updated';
   if (type.startsWith('task.')) return 'task-updated';
   if (/^(inbox|sms|whatsapp|portal)\.(message|received|note)/.test(type) || type === 'support.reply') return 'message';
   return 'general';

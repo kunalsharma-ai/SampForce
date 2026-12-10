@@ -30,7 +30,7 @@ import { API_ENV, type ApiEnv } from '../common/env';
 import { PrismaService } from '../common/prisma.service';
 import { MAIL_NOT_CONFIGURED, MailerService } from '../mail/mailer.service';
 import { inLanguage, requestLanguage, tr } from '../common/request-language';
-import { hiddenSectionsFor } from '@dealflow/types';
+import { hiddenSectionsFor, parseMenuLabels } from '@dealflow/types';
 import { workspaceRulesFor } from '../workspaces/workspace-rules';
 import { type ChangePasswordInput, type ConfirmPasswordInput, type PasswordChanged, type LanguageCode, languageCodeSchema, type PasswordConfirmationIssued } from '@dealflow/types';
 import { authEvents } from '../observability/metrics';
@@ -561,10 +561,12 @@ export class AuthService {
         features: access.features,
         planFeatures: ent.features,
         appliedPlan: ent.appliedPlan,
+        menuLabels: parseMenuLabels(tenant.menuLabels),
       },
+      accessStamp: tenant.accessChangedAt?.toISOString() ?? null,
       role: auth.roleKey,
       permissions: auth.permissions,
-      workspace: { id: access.node.id, level: access.level, name: access.virtual || access.level === 'SUPER' ? tenant.name : access.node.name, designation: access.node.designation, actions: access.actions as Record<string, string[]>, hiddenFields: access.fieldAccess.hidden, lockedFields: access.fieldAccess.locked, hiddenSections: hiddenSectionsFor(access.level, rules) },
+      workspace: { id: access.node.id, level: access.level, name: access.virtual || access.level === 'SUPER' ? tenant.name : access.node.name, designation: access.node.designation, actions: access.actions as Record<string, string[]>, hiddenFields: access.fieldAccess.hidden, lockedFields: access.fieldAccess.locked, hiddenSections: [...new Set([...hiddenSectionsFor(access.level, rules), ...(access.consoleHidden ?? [])])], lockedSections: access.consoleLocked ?? [], sections: access.sections },
       memberships,
       authMethod: auth.authMethod,
       mfaEnabled: !!user.mfaEnabledAt,

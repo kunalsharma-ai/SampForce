@@ -143,7 +143,7 @@ test('two organisations each get certificates in their own logo, name and colour
 
     // On screen: the certificate is drawn in this organisation's branding.
     await exec.goto(`/app/learning/certificates?open=${cert.id}`);
-    const art = exec.locator('[data-certificate-art]');
+    const art = exec.getByRole('dialog').locator('[data-certificate-art]');
     await expect(art).toBeVisible();
     await expect(art).toHaveAttribute('data-certificate-art', org.template);
     await expect(art).toHaveAttribute('aria-label', new RegExp(`^${org.name}: certificate`));
@@ -157,7 +157,7 @@ test('two organisations each get certificates in their own logo, name and colour
     // Wait for the web fonts and images before the picture.
     await exec.evaluate(() => document.fonts.ready);
     await expect.poll(() => art.locator('image').evaluateAll((els) => els.length)).toBeGreaterThan(1);
-    await shot(exec, `org-${slug}-1-certificate-on-screen`, '[data-certificate-art]');
+    await shot(exec, `org-${slug}-1-certificate-on-screen`, '[role="dialog"] [data-certificate-art]');
     await shot(exec, `org-${slug}-2-certificate-dialog`);
 
     // The PDF: the same design with the logo embedded.

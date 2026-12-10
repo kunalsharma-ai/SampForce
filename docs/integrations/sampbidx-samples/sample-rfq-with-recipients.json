@@ -1,0 +1,113 @@
+{
+  "system": "SampForce",
+  "workspace": "Frequent Research Fieldwork Solutions",
+  "transferId": "eda0ec18-7ee5-4106-900e-b3a659067fba",
+  "sentBy": {
+    "id": "9d04f2d9-8cfd-4f31-ad3a-2da97cf42f6e",
+    "name": "Rahul Verma",
+    "email": "rahul@frequentresearch.example",
+    "designation": null
+  },
+  "clientTeam": {
+    "poc": null,
+    "owner": {
+      "id": "9d04f2d9-8cfd-4f31-ad3a-2da97cf42f6e",
+      "name": "Rahul Verma",
+      "email": "rahul@frequentresearch.example",
+      "designation": null
+    },
+    "manager": null
+  },
+  "note": null,
+  "client": {
+    "id": "CL-8DC2BF",
+    "externalId": "6ab86ea0-b96d-4f65-a28b-a5c39c2eaa15"
+  },
+  "contact": {
+    "id": "CT-09FF28",
+    "externalId": "0a77a8c4-2585-4b2a-adb7-09f9aab5c212",
+    "name": "Priya Nair",
+    "email": "priya@northwind.example",
+    "jobTitle": "Research Manager",
+    "phone": "+91 98000 00000"
+  },
+  "recipients": {
+    "primary": [
+      {
+        "externalId": "0a77a8c4-2585-4b2a-adb7-09f9aab5c212",
+        "id": "CT-09FF28",
+        "name": "Priya Nair",
+        "email": "priya@northwind.example",
+        "jobTitle": "Research Manager",
+        "phone": "+91 98000 00000"
+      },
+      {
+        "externalId": "c8d554e5-cdcf-4a9c-871a-97b7dcd355f9",
+        "id": "CT-7B0623",
+        "name": "Omar Haddad",
+        "email": "omar@northwind.example",
+        "jobTitle": "Research Manager",
+        "phone": "+91 98000 00001"
+      }
+    ],
+    "cc": [
+      {
+        "externalId": "241557c6-fdc7-4137-98c8-a00b40126099",
+        "id": "CT-91F6E7",
+        "name": "Lena Fischer",
+        "email": "lena@northwind.example",
+        "jobTitle": "Research Manager",
+        "phone": "+91 98000 00002"
+      }
+    ]
+  },
+  "rfq": {
+    "id": "316b7678-8125-4c92-897a-5985a10ee112",
+    "number": "RFQ-0001",
+    "projectName": "Doctors tracker",
+    "description": null,
+    "status": "RECEIVED",
+    "methodology": "Online survey",
+    "market": "IN",
+    "industry": null,
+    "targetAudience": null,
+    "serviceCategory": null,
+    "service": null,
+    "countries": [
+      "IN"
+    ],
+    "lines": [
+      {
+        "country": "IN",
+        "targetGroup": null,
+        "quota": 300,
+        "loiMinutes": null,
+        "incidenceRatePercent": null,
+        "cpi": null,
+        "description": null
+      }
+    ],
+    "sampleSize": 300,
+    "loiMinutes": null,
+    "incidenceRatePercent": null,
+    "cpi": null,
+    "totalQuotation": null,
+    "currency": "USD",
+    "receivedAt": "2026-12-09T12:51:15.243Z",
+    "deadlineAt": "2026-12-13T12:51:15.160Z",
+    "company": {
+      "id": "6ab86ea0-b96d-4f65-a28b-a5c39c2eaa15",
+      "name": "Northwind Insights",
+      "leadNumber": "FRFS01"
+    },
+    "contact": {
+      "id": "0a77a8c4-2585-4b2a-adb7-09f9aab5c212",
+      "name": "Priya Nair"
+    },
+    "owner": {
+      "name": "Rahul Verma"
+    },
+    "manager": null
+  },
+  "attachments": []
+}

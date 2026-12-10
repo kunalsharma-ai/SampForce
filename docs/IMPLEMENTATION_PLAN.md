@@ -314,7 +314,7 @@ accessibility) and an updated status table. A feature is "Tested" only when its 
 2. The JWKS fetch during SSO is not re-checked against DNS rebinding (discovery and token calls are).
 3. At ten times the load-test size (200,000 deals), the forecast takes about 2.6 s and pipeline flow about 1 s.
 4. Every page is rendered per request because of the CSP nonce; static caching of marketing pages is lost.
-5. The Marketplace module is not scheduled; it is labelled "After launch".
+5. The Marketplace placeholder module was removed from the menu and the app (ADR 0136, 2026-12-09).
 
 ## After Phase 8
 

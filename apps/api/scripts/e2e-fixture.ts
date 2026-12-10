@@ -10,10 +10,18 @@
  *   { "action": "meeting", "tenantId": "...", "userId": "...", "title": "...", "hoursFromNow": 2, "contactId": "...", "attendee": "...", "joinUrl"?: "..." }
  *   { "action": "featureOverride", "tenantId": "...", "feature": "sampbidx_chat", "enabled": true }
  *   { "action": "featureOverrides", "tenantId": "...", "features": { "leads_section": true, "accounts_section": true } }
+ *   { "action": "giveIntegrations", "tenantId": "...", "keys": ["website_enquiries"] }
  *   { "action": "workspaceRules", "tenantId": "...", "override": { "managerHiddenSections": ["quotes"] } | null }
+ *   { "action": "usageLimits", "tenantId": "...", "override": { "company_autofill": { "day": 1 } } | null, "used"?: { "company_autofill": 1 } }
+ *     the Console's usage limits for the client (ADR 0140), and optionally what was used today already.
+ *   { "action": "usagePlans", "tenantId": "...", "plans": [{ "code": "custom_e2e_x", "name": "...", "usage": {...} }], "current": "custom_e2e_x" }
+ *     Console-made plans with usage limits (every feature of Enterprise Plus), and moves the client onto one of them.
  *   { "action": "trackedEmails", "tenantId": "...", "userId": "...", "subject": "...", "emails": [{ "to": "...", "opened"?: true, "clicked"?: "https://...", "replied"?: true, "bounce"?: { "code": "5.1.1", "reason": "..." } }] }
  *     one-off emails as Email Insights (ADR 0115) records them once Gmail accepted them, with what happened next. The
  *     real tracking path (pixel, link, reply and bounce from the synced mailbox) is tested in the API suite.
+ *   { "action": "outlookSent", "tenantId": "...", "userId": "...", "contactId": "...", "to": "...", "subject": "...", "minutesAgo": 5 }
+ *     an email the person sent by hand from Outlook, as the Sent Items sync stores it and marks the contact's first
+ *     email "Sent via Outlook". The real Graph path is tested in the API suite (outlook-sent-sync.e2e.test.ts).
  *   { "action": "legacyInvite", "tenantId": "...", "invitedById": "...", "email": "...", "roleKey": "member" }
  *     prints {"token":"..."}: an invitation into the Super Workspace as companies had before ADR 0112 made it one
  *     person's. The app no longer creates these, but existing ones still join; suites that need a second person at
@@ -21,7 +29,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createPrismaClient, type TenantTx, withDbContext } from '@dealflow/database';
-import { emailInsightStatus, type TrackedDeliveryState } from '@dealflow/types';
+import { emailInsightStatus, type TrackedDeliveryState, usagePeriodKey } from '@dealflow/types';
 import { storeEmail } from '../src/integrations/threading';
 
 type Fixture =
@@ -31,8 +39,12 @@ type Fixture =
   | { action: 'mobileApproved'; tenantId: string }
   | { action: 'featureOverride'; tenantId: string; feature: string; enabled: boolean }
   | { action: 'featureOverrides'; tenantId: string; features: Record<string, boolean> }
+  | { action: 'giveIntegrations'; tenantId: string; keys: string[] }
   | { action: 'backdateWorkSession'; tenantId: string; userId: string; hours: number; breakMinutes: number }
   | { action: 'workspaceRules'; tenantId: string; override: Record<string, unknown> | null }
+  | { action: 'outlookSent'; tenantId: string; userId: string; contactId: string; to: string; subject: string; minutesAgo: number }
+  | { action: 'usageLimits'; tenantId: string; override: Record<string, unknown> | null; used?: Record<string, number> }
+  | { action: 'usagePlans'; tenantId: string; plans: { code: string; name: string; usage: Record<string, unknown> }[]; current: string }
   | { action: 'legacyInvite'; tenantId: string; invitedById: string; email: string; roleKey: string }
   | { action: 'trackedEmails'; tenantId: string; userId: string; subject: string; emails: { to: string; opened?: boolean; clicked?: string; replied?: boolean; bounce?: { code: string; reason: string } }[] };
 
@@ -65,6 +77,21 @@ async function main(): Promise<void> {
           tenantId: f.tenantId, connectionId, providerMessageId: randomUUID(), direction: 'INBOUND', fromAddress: f.from, toAddresses: [MAILBOX], ccAddresses: [],
           subject: f.subject, snippet: f.body.slice(0, 80), bodyText: f.body, sentAt: new Date(), contactId: f.contactId ?? null,
         });
+      });
+    } else if (f.action === 'outlookSent') {
+      await withDbContext(prisma, { tenantId: f.tenantId, userId: f.userId }, async (tx) => {
+        const c = await tx.integrationConnection.upsert({
+          where: { tenantId_userId_provider: { tenantId: f.tenantId, userId: f.userId, provider: 'MICROSOFT' } },
+          create: { tenantId: f.tenantId, userId: f.userId, provider: 'MICROSOFT', accountEmail: MAILBOX, scopes: [], credentialsEncrypted: 'v1.x.y.z' },
+          update: {},
+          select: { id: true },
+        });
+        const at = new Date(Date.now() - f.minutesAgo * 60_000);
+        await storeEmail(tx, {
+          tenantId: f.tenantId, connectionId: c.id, providerMessageId: randomUUID(), direction: 'OUTBOUND', fromAddress: MAILBOX, toAddresses: [f.to], ccAddresses: [],
+          subject: f.subject, snippet: null, bodyText: null, sentAt: at, contactId: f.contactId,
+        });
+        await tx.contact.update({ where: { id: f.contactId }, data: { initialEmailAt: at, initialEmailSource: 'OUTLOOK', cadenceMovesAt: new Date(at.getTime() + 7 * 86_400_000) } });
       });
     } else if (f.action === 'meeting') {
       await withDbContext(prisma, { tenantId: f.tenantId, userId: f.userId }, async (tx) => {
@@ -107,6 +134,13 @@ async function main(): Promise<void> {
           data: { checkedInAt: start, breaks: f.breakMinutes ? [{ start: breakStart.toISOString(), end: new Date(breakStart.getTime() + f.breakMinutes * 60_000).toISOString() }] : [] },
         });
       });
+    } else if (f.action === 'giveIntegrations') {
+      // The Console's "Give to companies" (ADR 0142): only a few integrations are offered without it.
+      await withDbContext(prisma, { tenantId: f.tenantId }, async (tx) => {
+        for (const key of f.keys) {
+          await tx.tenantIntegrationAccess.upsert({ where: { tenantId_key: { tenantId: f.tenantId, key } }, create: { tenantId: f.tenantId, key, mode: 'allow', updatedBy: 'e2e' }, update: { mode: 'allow' } });
+        }
+      });
     } else if (f.action === 'featureOverrides') {
       // Several features at once, in one transaction (signUp switches on the Leads and Accounts pages this way).
       await withDbContext(prisma, { tenantId: f.tenantId }, async (tx) => {
@@ -123,6 +157,24 @@ async function main(): Promise<void> {
       await withDbContext(prisma, { tenantId: f.tenantId }, (tx) =>
         tx.subscription.updateMany({ where: { tenantId: f.tenantId }, data: { workspaceRules: (f.override ?? null) as never } }),
       );
+    } else if (f.action === 'usageLimits') {
+      // The Console's usage limits for the client (ADR 0140) and, for the test, today's use so far.
+      await withDbContext(prisma, { tenantId: f.tenantId }, async (tx) => {
+        await tx.subscription.updateMany({ where: { tenantId: f.tenantId }, data: { usageLimits: (f.override ?? null) as never } });
+        const tenant = await tx.tenant.findFirstOrThrow({ where: { id: f.tenantId }, select: { defaultTimezone: true } });
+        for (const [meter, count] of Object.entries(f.used ?? {})) {
+          const period = usagePeriodKey('day', new Date(), tenant.defaultTimezone || 'UTC');
+          await tx.usageCounter.upsert({ where: { tenantId_scope_meter_period: { tenantId: f.tenantId, scope: 'org', meter, period } }, create: { tenantId: f.tenantId, scope: 'org', meter, period, count }, update: { count } });
+        }
+      });
+    } else if (f.action === 'usagePlans') {
+      const { PLAN_ENTITLEMENTS, FEATURE_CATALOG_VERSION } = await import('@dealflow/types');
+      for (const p of f.plans) {
+        const entitlements = { ...PLAN_ENTITLEMENTS.enterprise_plus, usage: p.usage, catalogVersion: FEATURE_CATALOG_VERSION } as never;
+        const terms = { description: null, priceCents: null, currency: 'USD', billingFrequency: 'MONTH', supportLevel: 'STANDARD', durationMonths: 12, autoRenew: true, upgradeTo: [], available: true } as never;
+        await prisma.plan.upsert({ where: { code: p.code }, create: { code: p.code, name: p.name, custom: true, isPublic: false, entitlements, terms }, update: { name: p.name, entitlements, terms } });
+      }
+      await withDbContext(prisma, { tenantId: f.tenantId }, (tx) => tx.subscription.updateMany({ where: { tenantId: f.tenantId }, data: { planCode: f.current, status: 'ACTIVE' } }));
     } else if (f.action === 'legacyInvite') {
       const token = randomBytes(32).toString('base64url');
       await withDbContext(prisma, { tenantId: f.tenantId }, async (tx) => {
@@ -152,7 +204,7 @@ async function main(): Promise<void> {
           if (e.clicked) events.push({ type: 'clicked', at: later(6), certainty: 'likely', source: 'link', reason: 'browser', url: e.clicked });
           if (e.replied) events.push({ type: 'replied', at: later(30), certainty: 'verified', source: 'mailbox', detail: `Re: ${f.subject}` });
           if (e.bounce) events.push({ type: 'hard_bounce', at: later(1), certainty: 'verified', source: 'mailbox', reason: e.bounce.code, detail: `${e.bounce.code} ${e.bounce.reason}` });
-          await tx.trackedEmail.create({
+          const row = await tx.trackedEmail.create({
             data: {
               tenantId: f.tenantId, senderId: f.userId, connectionId, senderAddress: MAILBOX, source: 'DIRECT', groupId: randomUUID(), toAddress: to, toDomain: domain,
               toName: contact ? `${contact.firstName} ${contact.lastName ?? ''}`.trim() : null, designation: contact?.jobTitle ?? null, contactId: contact?.id ?? null,
@@ -166,6 +218,10 @@ async function main(): Promise<void> {
               events: { create: events.map((ev) => ({ tenantId: f.tenantId, type: ev.type, at: ev.at, certainty: ev.certainty, source: ev.source, reason: ev.reason ?? null, detail: ev.detail ?? null, url: ev.url ?? null })) },
             },
           });
+          // As the tracker does: a hard bounce puts the address on the do-not-email list.
+          if (e.bounce && !(await tx.emailSuppression.findFirst({ where: { tenantId: f.tenantId, email: to } }))) {
+            await tx.emailSuppression.create({ data: { tenantId: f.tenantId, email: to, reason: 'BOUNCED', emailId: row.id, note: `${e.bounce.code} ${e.bounce.reason}`.slice(0, 300) } });
+          }
         }
       });
     } else {

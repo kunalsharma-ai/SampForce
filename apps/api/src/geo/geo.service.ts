@@ -24,6 +24,7 @@ const EDITS_TTL_MS = 30_000;
 export class GeoService {
   private regionsData?: RegionRows;
   private citiesData?: CityRows;
+  private extra?: { regions: RegionRows; cities: CityRows };
   private edits = new Map<string, { at: number; rows: Edit[] }>();
 
   constructor(private readonly prisma: PrismaService) {}
@@ -47,14 +48,29 @@ export class GeoService {
     return (this.cityData()[code] ?? []).some(([n, r]) => n === name && (region === null || r === region));
   }
 
+  /** States and cities from Kunal's profile lists that the shipped data lacks (scripts/master-data, ADR 0128). */
+  private extraData(): { regions: RegionRows; cities: CityRows } {
+    this.extra ??= JSON.parse(gunzipSync(readFileSync(join(DATA_DIR, 'extra-places.json.gz'))).toString('utf8')) as { regions: RegionRows; cities: CityRows };
+    return this.extra;
+  }
+
   private cityData(): CityRows {
-    this.citiesData ??= JSON.parse(gunzipSync(readFileSync(join(DATA_DIR, 'cities.json.gz'))).toString('utf8')) as CityRows;
+    if (!this.citiesData) {
+      const shipped = JSON.parse(gunzipSync(readFileSync(join(DATA_DIR, 'cities.json.gz'))).toString('utf8')) as CityRows;
+      // The extra places have no population, so they come after the shipped ones.
+      for (const [cc, rows] of Object.entries(this.extraData().cities)) shipped[cc] = [...(shipped[cc] ?? []), ...rows];
+      this.citiesData = shipped;
+    }
     return this.citiesData;
   }
 
   regions(country: string): GeoRegion[] {
     const code = this.country(country);
-    this.regionsData ??= JSON.parse(gunzipSync(readFileSync(join(DATA_DIR, 'regions.json.gz'))).toString('utf8')) as RegionRows;
+    if (!this.regionsData) {
+      const shipped = JSON.parse(gunzipSync(readFileSync(join(DATA_DIR, 'regions.json.gz'))).toString('utf8')) as RegionRows;
+      for (const [cc, rows] of Object.entries(this.extraData().regions)) shipped[cc] = [...(shipped[cc] ?? []), ...rows];
+      this.regionsData = shipped;
+    }
     return (this.regionsData[code] ?? []).map(([c, name, type]) => ({ code: c, name, type }));
   }
 

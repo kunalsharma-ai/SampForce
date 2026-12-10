@@ -56,6 +56,14 @@ export default defineConfig({
       env: { LOGO_FIXTURE_PORT: '4310' },
     },
     {
+      // Local stand-in for the SampConnect calendar API (docs/integrations/sampconnect-calendar-api.md).
+      command: 'npx tsx test/fixtures/sampconnect-calendar-server.ts',
+      cwd: '../api',
+      url: 'http://127.0.0.1:4995/health',
+      reuseExistingServer: !process.env.CI,
+      env: { SAMPCONNECT_FIXTURE_PORT: '4995' },
+    },
+    {
       // Local stand-in for DocuSign OAuth and the eSignature REST API.
       command: 'npx tsx test/fixtures/docusign-fixture.ts',
       cwd: '../api',
@@ -109,7 +117,7 @@ export default defineConfig({
       cwd: '../api',
       url: 'http://127.0.0.1:4411/health',
       reuseExistingServer: !process.env.CI,
-      env: { MX_FIXTURE_PORT: '4410' },
+      env: { MX_FIXTURE_PORT: '4410', MX_FIXTURE_MAILBOXES: 'jane.doe@acme.test,ravi.kumar@acme.test,tomas@acme.test' },
     },
     {
       // Local stand-in for the company website's Sampforce API, with a few weeks of made-up enquiries (ADR 0095).

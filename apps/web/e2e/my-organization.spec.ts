@@ -71,16 +71,19 @@ test('sets up My Organization, keeps documents and credentials, and shares appro
 
   // The profile form: identity first.
   await page.getByRole('button', { name: 'Set up profile' }).first().click();
-  await page.getByLabel('Company name').fill('Northwind Fieldwork');
+  await page.getByRole('form', { name: 'Company profile' }).getByLabel('Company name').fill('Northwind Fieldwork');
   await page.getByLabel('Legal name').fill('Northwind Fieldwork Pvt. Ltd.');
   await page.getByLabel('Tagline').fill('Fieldwork you can trust, in 40 countries');
   await page.getByLabel('Founded in').fill('2014');
   await page.getByLabel('Number of employees').fill('180');
   await page.getByLabel('Company description').fill('Market research data collection: online panels, CATI, face-to-face and qualitative fieldwork across Asia, Europe and the Middle East.');
   await page.getByLabel('Registration number').fill('U74999MH2014PTC255001');
-  await page.getByRole('textbox', { name: 'Website', exact: true }).fill('https://northwind-fieldwork.example');
+  await page.getByRole('form', { name: 'Company profile' }).getByRole('textbox', { name: 'Website', exact: true }).fill('https://northwind-fieldwork.example');
   await shot(page, '02-profile-form');
+  // The heading already shows the workspace's name, so wait for the save itself before the API call below.
+  const savedForm = page.waitForResponse((r) => r.url().endsWith('/api/v1/organization/profile') && r.request().method() === 'PUT');
   await page.getByRole('button', { name: 'Save profile' }).click();
+  expect((await savedForm).ok()).toBe(true);
   await expect(page.getByRole('heading', { name: 'Northwind Fieldwork', level: 1 })).toBeVisible();
 
   // The rest of the profile goes in through the same API the form uses, to keep the test short.
@@ -142,11 +145,11 @@ test('sets up My Organization, keeps documents and credentials, and shares appro
   await up.locator('input[type=file]').setInputFiles({ name: 'iso-20252-certificate.pdf', mimeType: 'application/pdf', buffer: pdf('ISO 20252:2019 Certificate') });
   await expect(up.getByLabel('Title *')).toHaveValue('Iso 20252 certificate');
   await up.getByLabel('Title *').fill('ISO 20252 certificate');
-  await up.getByLabel('Category').selectOption('certification');
+  await up.getByLabel('Category', { exact: true }).selectOption('certification');
   await up.getByLabel('Issued by').fill('Bureau Veritas');
   await up.getByLabel('Issue date').fill('2024-03-01');
   await up.getByLabel('Expiry date').fill(day(420));
-  await up.getByLabel('Approved for clients').check();
+  await up.getByRole('radio', { name: /^Available to all clients/ }).check();
   await shot(page, '04-upload-dialog');
   await up.getByRole('button', { name: 'Upload', exact: true }).click();
 
@@ -154,7 +157,7 @@ test('sets up My Organization, keeps documents and credentials, and shares appro
   const detail = page.getByRole('dialog', { name: 'ISO 20252 certificate' });
   await expect(detail).toBeVisible();
   await expect(detail.locator('iframe[title="Preview of ISO 20252 certificate"]')).toBeVisible();
-  await expect(detail.getByText('Approved for clients')).toBeVisible();
+  await expect(detail.getByText('Available to all clients').first()).toBeVisible();
   await page.waitForTimeout(800);
   await shot(page, '05-document-preview');
 
@@ -280,4 +283,19 @@ test('sets up My Organization, keeps documents and credentials, and shares appro
   }
   await shot(page, '12-activity', true);
   await axe(page);
+
+  // Find our details: the company auto-fill engine reads the website, and what is ticked fills the profile.
+  await page.getByRole('tab', { name: 'Company profile' }).click();
+  const finder = page.locator('section', { has: page.getByRole('heading', { name: 'Find our details automatically' }) });
+  await finder.getByLabel('Website').fill('https://northwind-insights.example');
+  await finder.getByRole('button', { name: 'Find details' }).click();
+  await expect(finder.getByText('Market research').first()).toBeVisible({ timeout: 60_000 });
+  await expect(finder.getByText('Replaces what you have').first()).toBeVisible();
+  await shot(page, '13-find-details');
+  await finder.getByRole('button', { name: /^Add \d+ to my organization$/ }).click();
+  await expect(finder.getByRole('status')).toContainText('Clients see them in the Client Workspace.');
+  const after = (await (await page.request.get('/api/v1/organization')).json()) as { profile: { industry: string | null; foundedYear: number } };
+  expect(after.profile.industry).toBe('Market research');
+  // Values already there are kept unless ticked.
+  expect(after.profile.foundedYear).toBe(2014);
 });

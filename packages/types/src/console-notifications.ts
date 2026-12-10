@@ -16,6 +16,8 @@ export const OPERATOR_NOTIFICATION_TYPES = [
   'provider.check_failed',
   'signin.unusual',
   'feature.changed',
+  'billing.request',
+  'billing.payment_submitted',
 ] as const;
 export type OperatorNotificationType = (typeof OPERATOR_NOTIFICATION_TYPES)[number];
 
@@ -42,6 +44,8 @@ export const OPERATOR_NOTIFICATION_DEFS: Record<OperatorNotificationType, Operat
   'provider.check_failed': { type: 'provider.check_failed', label: 'Provider check failed', description: 'A connection test to a provider (email, payments, AI and others) fails.', permission: 'providers.manage', emailByDefault: true, urgent: true },
   'signin.unusual': { type: 'signin.unusual', label: 'Unusual sign-in', description: 'An operator signs in after several failures or from a new address.', permission: 'security.manage', emailByDefault: true, urgent: true },
   'feature.changed': { type: 'feature.changed', label: 'Features changed', description: 'An operator changes a plan’s features or a client’s feature overrides.', permission: 'features.manage', emailByDefault: false, urgent: false },
+  'billing.request': { type: 'billing.request', label: 'Billing request', description: 'A client asks to upgrade, extend a limit or add features, accepts a quotation or writes on a request.', permission: 'billing.view', emailByDefault: true, urgent: false },
+  'billing.payment_submitted': { type: 'billing.payment_submitted', label: 'Payment to verify', description: 'A client reports a payment that the billing team must verify.', permission: 'billing.manage', emailByDefault: true, urgent: true },
 };
 
 export interface OperatorNotificationRow {

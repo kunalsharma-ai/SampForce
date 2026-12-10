@@ -1,3 +1,4 @@
+import { parseUsageLimits, type UsageLimits } from './usage-limits';
 import { defaultPlanFeatures, FEATURE_CATALOG_VERSION, FEATURES, type FeatureKey, normaliseFeatures } from './features';
 
 /**
@@ -20,6 +21,8 @@ export interface PlanLimits {
 export interface PlanEntitlements extends PlanLimits {
   /** What the plan includes (ADR 0057). Custom roles and API access are features too. */
   features: FeatureKey[];
+  /** Usage limits per counted action and period (ADR 0140); a missing meter or period has no limit. */
+  usage: UsageLimits;
 }
 
 const LIMITS: Record<PlanCode, PlanLimits> = {
@@ -37,7 +40,7 @@ const LIMITS: Record<PlanCode, PlanLimits> = {
  * these apply only where a row has no value (a new deployment before migration, or a key a later release added).
  */
 export const PLAN_ENTITLEMENTS: Record<PlanCode, PlanEntitlements> = Object.fromEntries(
-  PLAN_CODES.map((c) => [c, { ...LIMITS[c], features: defaultPlanFeatures(c) }]),
+  PLAN_CODES.map((c) => [c, { ...LIMITS[c], features: defaultPlanFeatures(c), usage: {} }]),
 ) as Record<PlanCode, PlanEntitlements>;
 
 /** Reads a stored `plans.entitlements` value, filling anything missing or malformed from the shipped definition. */
@@ -52,7 +55,10 @@ function storedFeatures(code: string, list: unknown[], version: unknown): Featur
   const keys = list.filter((f): f is string => typeof f === 'string');
   if (saved < FEATURE_CATALOG_VERSION) {
     const defaults = new Set(isPlanCode(code) ? defaultPlanFeatures(code) : []);
-    for (const f of FEATURES) if ((f.since ?? 1) > saved && defaults.has(f.key)) keys.push(f.key);
+    // Sections every organisation had before they joined the catalogue (ADR 0140) stay in Console-made plans too.
+    // A subfeature among them only joins with its feature (email campaigns in batches needs Campaigns).
+    const custom = !isPlanCode(code);
+    for (const f of FEATURES) if ((f.since ?? 1) > saved && (defaults.has(f.key) || (custom && f.everyPlan && (!f.parent || keys.includes(f.parent))))) keys.push(f.key);
   }
   return normaliseFeatures(keys);
 }
@@ -66,7 +72,7 @@ export function isPlanCode(code: string): code is PlanCode {
 export const CUSTOM_PLAN_PREFIX = 'custom_';
 
 /** What a Console-made plan falls back to for anything missing from its stored definition: Free's limits, no features. */
-const CUSTOM_PLAN_DEFAULTS: PlanEntitlements = { ...LIMITS.free, features: [] };
+const CUSTOM_PLAN_DEFAULTS: PlanEntitlements = { ...LIMITS.free, features: [], usage: {} };
 
 export function parsePlanEntitlements(code: string, stored: unknown): PlanEntitlements {
   const d = isPlanCode(code) ? PLAN_ENTITLEMENTS[code] : CUSTOM_PLAN_DEFAULTS;
@@ -81,6 +87,7 @@ export function parsePlanEntitlements(code: string, stored: unknown): PlanEntitl
     features: Array.isArray(s.features) ? storedFeatures(code, s.features, s.catalogVersion) : d.features,
     maxManagerWorkspaces: 'maxManagerWorkspaces' in s ? workspaceCap(s.maxManagerWorkspaces, d.maxManagerWorkspaces) : d.maxManagerWorkspaces,
     maxExecutiveWorkspaces: 'maxExecutiveWorkspaces' in s ? workspaceCap(s.maxExecutiveWorkspaces, d.maxExecutiveWorkspaces) : d.maxExecutiveWorkspaces,
+    usage: 'usage' in s ? parseUsageLimits(s.usage) : d.usage,
   };
 }
 

@@ -344,7 +344,7 @@ function HistoryActivity({ rows, scope, onLog, onPick, onEdit, onRecording }: Ro
                         {c.outcome ? <OutcomeChip outcome={c.outcome} /> : <StatusBadge c={c} />}
                       </p>
                       <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                        <span>{new Date(c.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
+                        <span>{new Date(c.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span>
                         <PhoneNumber number={c.number} link={callDialLink(c)} className="font-mono" />
                         <span className="inline-flex items-center gap-1">
                           <Timer aria-hidden className="size-3" /> {talkTime(c.durationSec)}

@@ -1,21 +1,23 @@
 'use client';
 
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Skeleton } from '@dealflow/ui';
-import type { EmailInsightsOverview, EmailTrackingSettingsRow, InsightInterval, InsightSenderOption } from '@dealflow/types';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, Search, Settings2 } from 'lucide-react';
+import { Button, cn, Input, Skeleton } from '@dealflow/ui';
+import type { EmailInsightsOverview, InsightInterval, InsightSenderOption } from '@dealflow/types';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { InsightsDeliverability, InsightsReports, InsightsSettings, InsightsSuppression } from '@/components/email-insights/admin-views';
 import { InsightsCampaigns } from '@/components/email-insights/campaigns';
 import { InsightsCompanies } from '@/components/email-insights/companies';
 import { InsightsEmails } from '@/components/email-insights/emails-table';
 import { InsightsOverview } from '@/components/email-insights/overview';
 import { useInsightParams } from '@/components/email-insights/parts';
 import { PersonSheet } from '@/components/email-insights/person-sheet';
+import { InsightsBounces, InsightsEngagement, InsightsReplies } from '@/components/email-insights/views';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
 
-const TABS = ['overview', 'companies', 'emails', 'campaigns'] as const;
+const TABS = ['overview', 'campaigns', 'emails', 'bounces', 'engagement', 'replies', 'companies', 'deliverability', 'suppression', 'reports', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 const localDay = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
@@ -27,8 +29,8 @@ export function EmailInsightsWorkspace() {
   const tab = (TABS as readonly string[]).includes(get('tab')) ? (get('tab') as Tab) : 'overview';
   const [interval, setInterval_] = useState<InsightInterval>('day');
   const [typed, setTyped] = useState(get('q'));
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const team = useCan('marketing:manage');
+  const canExport = useCan('reports:write');
 
   useEffect(() => {
     const id = setTimeout(() => typed.trim() !== get('q') && set({ q: typed.trim() }), 350);
@@ -46,39 +48,52 @@ export function EmailInsightsWorkspace() {
   const senders = useQuery({ queryKey: ['email-insights', 'senders'], queryFn: () => api<InsightSenderOption[]>('/email-insights/senders'), enabled: team, staleTime: 300_000 });
 
   const today = new Date();
-  const preset = (days: number) => ({ from: localDay(new Date(today.getTime() - (days - 1) * 86_400_000)), to: localDay(today) });
+  const day = (offset: number) => localDay(new Date(today.getTime() - offset * 86_400_000));
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const prevStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+  const prevEnd = new Date(today.getFullYear(), today.getMonth(), 0);
   const presets: { key: string; label: string; range: { from: string; to: string } }[] = [
-    { key: '7', label: t('Last 7 days'), range: preset(7) },
-    { key: '30', label: t('Last 30 days'), range: preset(30) },
-    { key: '90', label: t('Last 90 days'), range: preset(90) },
-    { key: 'year', label: t('Last 12 months'), range: preset(365) },
+    { key: 'today', label: t('Today'), range: { from: day(0), to: day(0) } },
+    { key: 'yesterday', label: t('Yesterday'), range: { from: day(1), to: day(1) } },
+    { key: '7', label: t('Last 7 days'), range: { from: day(6), to: day(0) } },
+    { key: '30', label: t('Last 30 days'), range: { from: day(29), to: day(0) } },
+    { key: 'month', label: t('This month'), range: { from: localDay(monthStart), to: day(0) } },
+    { key: 'prev', label: t('Previous month'), range: { from: localDay(prevStart), to: localDay(prevEnd) } },
+    { key: '90', label: t('Last 90 days'), range: { from: day(89), to: day(0) } },
   ];
-  const from = get('from') || preset(30).from;
-  const to = get('to') || preset(30).to;
+  const from = get('from') || day(29);
+  const to = get('to') || day(0);
   const activePreset = presets.find((p) => p.range.from === from && p.range.to === to)?.key ?? 'custom';
+  const labels: Record<Tab, string> = {
+    overview: t('Overview'),
+    campaigns: t('Campaigns'),
+    emails: t('Every email'),
+    bounces: t('Bounces'),
+    engagement: t('Opens and clicks'),
+    replies: t('Replies'),
+    companies: t('Companies'),
+    deliverability: t('Deliverability'),
+    suppression: t('Suppression'),
+    reports: t('Reports'),
+    settings: t('Settings'),
+  };
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label={t('Period')}
-            className="h-9 rounded-md border border-input bg-surface px-2 text-sm"
-            value={activePreset}
-            onChange={(e) => {
-              const p = presets.find((x) => x.key === e.target.value);
-              if (p) set(p.range);
-            }}
-          >
+          <div className="flex flex-wrap gap-1" role="group" aria-label={t('Period')}>
             {presets.map((p) => (
-              <option key={p.key} value={p.key}>
+              <Button key={p.key} size="sm" variant={activePreset === p.key ? 'outline' : 'ghost'} aria-pressed={activePreset === p.key} onClick={() => set(p.range)}>
                 {p.label}
-              </option>
+              </Button>
             ))}
-            <option value="custom" disabled>
-              {t('Custom dates')}
-            </option>
-          </select>
+            {activePreset === 'custom' && (
+              <Button size="sm" variant="outline" aria-pressed disabled>
+                {t('Custom dates')}
+              </Button>
+            )}
+          </div>
           <label className="flex items-center gap-1 text-xs text-muted-foreground">
             {t('From')}
             <Input type="date" className="h-9 w-[9.5rem]" value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value, to })} />
@@ -107,9 +122,6 @@ export function EmailInsightsWorkspace() {
           <Button variant="ghost" size="icon" aria-label={t('Refresh')} onClick={() => qc.invalidateQueries({ queryKey: ['email-insights'] })}>
             <RefreshCw className={cn('size-4', overview.isFetching && 'animate-spin')} aria-hidden />
           </Button>
-          <Button variant="ghost" size="icon" aria-label={t('Tracking settings')} onClick={() => setSettingsOpen(true)}>
-            <Settings2 className="size-4" aria-hidden />
-          </Button>
         </div>
       </div>
 
@@ -121,9 +133,9 @@ export function EmailInsightsWorkspace() {
             type="button"
             aria-selected={tab === k}
             className={cn('-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium', tab === k ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
-            onClick={() => set({ tab: k === 'overview' ? null : k, company: null, sort: null })}
+            onClick={() => set({ tab: k === 'overview' ? null : k, company: null, campaign: null, sort: null, status: null, open: null, clicked: null, replied: null, bounce: null, delivery: null, reply: null, unsubscribed: null, spam: null })}
           >
-            {{ overview: t('Overview'), companies: t('Companies'), emails: t('Every email'), campaigns: t('Campaigns') }[k]}
+            {labels[k]}
           </button>
         ))}
       </div>
@@ -133,72 +145,17 @@ export function EmailInsightsWorkspace() {
         {tab === 'companies' && <InsightsCompanies />}
         {tab === 'emails' && <InsightsEmails />}
         {tab === 'campaigns' && <InsightsCampaigns />}
+        {tab === 'bounces' && <InsightsBounces />}
+        {tab === 'engagement' && <InsightsEngagement />}
+        {tab === 'replies' && <InsightsReplies />}
+        {tab === 'deliverability' && <InsightsDeliverability />}
+        {tab === 'suppression' && <InsightsSuppression canManage={team} />}
+        {tab === 'reports' && <InsightsReports canExport={canExport} />}
+        {tab === 'settings' && <InsightsSettings canChange={team} />}
       </div>
       {overview.data?.scope === 'own' && tab === 'overview' && <p className="text-xs text-muted-foreground">{t('You see the emails you sent. People who manage marketing see the whole team.')}</p>}
 
       <PersonSheet />
-      <TrackingSettings open={settingsOpen} onOpenChange={setSettingsOpen} canChange={team} />
     </div>
-  );
-}
-
-function TrackingSettings({ open, onOpenChange, canChange }: { open: boolean; onOpenChange: (o: boolean) => void; canChange: boolean }) {
-  const t = useT();
-  const qc = useQueryClient();
-  const settings = useQuery({ queryKey: ['email-insights', 'settings'], queryFn: () => api<EmailTrackingSettingsRow>('/email-insights/settings'), enabled: open });
-  const [draft, setDraft] = useState<EmailTrackingSettingsRow | null>(null);
-  useEffect(() => {
-    if (settings.data) setDraft(settings.data);
-  }, [settings.data]);
-  const save = useMutation({
-    mutationFn: (body: Omit<EmailTrackingSettingsRow, 'updatedAt'>) => api<EmailTrackingSettingsRow>('/email-insights/settings', { method: 'PUT', json: body }),
-    onSuccess: (s) => {
-      qc.setQueryData(['email-insights', 'settings'], s);
-      onOpenChange(false);
-    },
-  });
-  const rows: { key: 'trackOpens' | 'trackClicks' | 'skipInternal'; label: string; help: string }[] = [
-    { key: 'trackOpens', label: t('Track opens'), help: t('Adds a tiny invisible image to one-off and Mail emails. Sequences have their own setting.') },
-    { key: 'trackClicks', label: t('Track link clicks'), help: t('Links go through SampForce first, then straight on to the page.') },
-    { key: 'skipInternal', label: t('Leave colleagues out'), help: t('Emails to your own company’s domain are not tracked or counted.') },
-  ];
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <div className="space-y-4 p-6">
-          <DialogTitle className="text-lg font-semibold">{t('Tracking settings')}</DialogTitle>
-          <DialogDescription className="text-sm text-muted-foreground">{t('Applies to everyone in this workspace.')}</DialogDescription>
-          {!draft ? (
-            <Skeleton className="h-32" />
-          ) : (
-            <ul className="space-y-3">
-              {rows.map((r) => (
-                <li key={r.key}>
-                  <label className="flex items-start gap-3">
-                    <input type="checkbox" className="mt-1 size-4" checked={draft[r.key]} disabled={!canChange} onChange={(e) => setDraft({ ...draft, [r.key]: e.target.checked })} />
-                    <span>
-                      <span className="block text-sm font-medium">{r.label}</span>
-                      <span className="block text-xs text-muted-foreground">{r.help}</span>
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
-          {!canChange && <p className="text-xs text-muted-foreground">{t('Only people who manage marketing can change these.')}</p>}
-          {save.isError && <p className="text-sm text-critical">{t('Could not save. Try again.')}</p>}
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
-              {t('Cancel')}
-            </Button>
-            {canChange && (
-              <Button disabled={!draft || save.isPending} onClick={() => draft && save.mutate({ trackOpens: draft.trackOpens, trackClicks: draft.trackClicks, skipInternal: draft.skipInternal })}>
-                {t('Save')}
-              </Button>
-            )}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

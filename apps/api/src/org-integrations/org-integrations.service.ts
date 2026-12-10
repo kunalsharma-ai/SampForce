@@ -29,7 +29,7 @@ import { SECRET_BOX, type SecretBox } from '../common/crypto';
 import { API_ENV, type ApiEnv } from '../common/env';
 import { PrismaService } from '../common/prisma.service';
 import { inSuperWorkspace } from '../crm/super-workspace';
-import { accessOf, type LiveCatalogue, loadCatalogue } from './catalogue';
+import { accessOf, connectedKeys, type LiveCatalogue, loadCatalogue } from './catalogue';
 import { IntegrationRunner } from './runner';
 import { apiKeyRow, appRow, catalogueRow, communicationRow, dialerRow, mailboxRow, overviewOf, webhookRow } from './connections-overview';
 
@@ -47,6 +47,8 @@ export interface OrgContext {
   planCode: string | null;
   features: Set<string>;
   access: Map<string, ReturnType<typeof accessOf>>;
+  /** Catalogue keys the organisation already has a live connection for: these keep working (ADR 0142). */
+  connected: Set<string>;
 }
 
 /** Splits submitted values into checked non-secret settings and secrets, using the entry's fields only. */
@@ -110,18 +112,19 @@ export class OrgIntegrationsService {
   }
 
   async context(tx: TenantTx, tenantId: string): Promise<OrgContext> {
-    const [catalogue, sub, ent, access] = await Promise.all([
+    const [catalogue, sub, ent, access, live] = await Promise.all([
       loadCatalogue(tx),
       tx.subscription.findUnique({ where: { tenantId }, select: { planCode: true } }),
       entitlementsFor(tx, tenantId),
       tx.tenantIntegrationAccess.findMany({ where: { tenantId } }),
+      connectedKeys(tx, tenantId),
     ]);
-    return { catalogue, planCode: sub?.planCode ?? null, features: new Set(ent.features), access: new Map(access.map((a) => [a.key, accessOf(a)])) };
+    return { catalogue, planCode: sub?.planCode ?? null, features: new Set(ent.features), access: new Map(access.map((a) => [a.key, accessOf(a)])), connected: live };
   }
 
   availability(ctx: OrgContext, entry: IntegrationEntry): IntegrationAvailability {
     const feature = entry.builtIn?.feature;
-    return integrationAvailability(entry, ctx.catalogue.settings(entry.key), ctx.access.get(entry.key) ?? null, ctx.planCode, feature ? ctx.features.has(feature) : true);
+    return integrationAvailability(entry, ctx.catalogue.settings(entry.key), ctx.access.get(entry.key) ?? null, ctx.planCode, feature ? ctx.features.has(feature) : true, ctx.connected.has(entry.key));
   }
 
   entry(ctx: OrgContext, key: string): IntegrationEntry {
@@ -141,6 +144,7 @@ export class OrgIntegrationsService {
         blocked: `${entry.name} is not available for your organisation. Contact your administrator.`,
         add_on: `${entry.name} is not included in your current plan. Contact your administrator.`,
         not_in_plan: `${entry.name} is not included in your current plan. Contact your administrator.`,
+        not_offered: `${entry.name} has not been given to your organisation. Ask SampForce to add it for you.`,
       };
       throw new ForbiddenException({ code: 'INTEGRATION_NOT_AVAILABLE', message: why[a.state] ?? `${entry.name} is not available.` });
     }

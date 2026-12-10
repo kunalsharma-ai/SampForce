@@ -5,6 +5,7 @@ import {
   type EmailHolder,
   type EmailLookupResult,
   type EmailPattern,
+  type EmailServerCheck,
   type EmailStatus,
   type EmailStatusInfo,
   type EmailVerifierCounts,
@@ -13,28 +14,37 @@ import {
   type EmailVerifierRow,
   type EmailVerifyInput,
   type EmailVerifyQueued,
+  EMAIL_CHECK_REASON_LABELS,
+  EMAIL_STATE_NAMES,
+  type EmailVerifierExportQuery,
+  type EmailVerifierFilter,
+  isDomainOnly,
   isVerifierStatus,
 } from '@dealflow/types';
-import type { AuthContext } from '../common/auth-context';
+import { AuditService } from '../audit/audit.service';
+import { featureNotIncluded, hasFeature } from '../billing/entitlements';
+import { type ExportFile, toWorkbook } from '../crm/company-export.service';
+import { MAX_EXPORT_ROWS } from '../crm/import-export.service';
+import type { AuthContext, RequestMeta } from '../common/auth-context';
 import { PrismaService } from '../common/prisma.service';
-import { claimDue, errorMessage } from '../worker/queue';
+import { claimDue, errorMessage, scan } from '../worker/queue';
 import { canSeeDetails, companyScope, contactScope, leadScope, visibility } from '../crm/visibility';
 import { type CheckOutcome, EmailChecker } from './email-checker';
 import { isDisposableDomain, isFreeMailbox, isRoleAddress, splitAddress } from './rules';
 
 /** Records read when listing a workspace's addresses; far above any real workspace. */
 const SCAN_LIMIT = 100_000;
-/** Addresses the worker claims per pass. */
-const BATCH = 60;
-/** Domains checked at the same time. Addresses of one domain are always checked one conversation at a time. */
-const PARALLEL_DOMAINS = 4;
+/** Addresses claimed per pass. */
+const BATCH = 300;
+/** Domains checked at the same time (each domain's own addresses share its look-ups and conversations). */
+const PARALLEL_DOMAINS = 12;
 /** How long a claimed address is held before another worker may take it. */
 const LEASE_MS = 5 * 60_000;
-/** A temporary answer (greylisting) is tried again after this long, once. */
-const RETRY_MS = 10 * 60_000;
+/** A temporary answer (greylisting) is tried again after this long, once. Greylisting usually lifts within minutes. */
+const RETRY_MS = 4 * 60_000;
 const MAX_ATTEMPTS = 2;
 /** How often the worker looks for addresses that entered the CRM since its last look. */
-const DISCOVER_EVERY_MS = 30_000;
+const DISCOVER_EVERY_MS = 10_000;
 /** Looks back a little further than the last look, so a record saved during it is not missed. */
 const DISCOVER_OVERLAP_MS = 2 * 60_000;
 
@@ -59,7 +69,8 @@ function info(row: CheckRow | undefined, fallback: string | null | undefined, em
     status: isVerifierStatus(status) ? status : null,
     reason: (row?.reason as EmailCheckReason | null) ?? (status === 'bounced' ? 'bounced' : null),
     checkedAt: row?.checkedAt?.toISOString() ?? null,
-    queued: !!row?.queuedAt,
+    // Waiting or being checked now. An address waiting to be asked again after greylisting keeps its last answer.
+    queued: !!row?.queuedAt && row.attempts === 0,
     guessed: row?.guessed ?? false,
     guessPattern: (row?.guessPattern as EmailPattern | null) ?? null,
     guessFrom: row?.guessFrom ?? null,
@@ -82,10 +93,13 @@ export class EmailVerifierService {
   /** Per workspace: when the worker last looked for new addresses. Empty after a restart, so the first look reads all. */
   private readonly discoveredAt = new Map<string, Date>();
   private lastDiscovery = 0;
+  private draining = false;
+  private drainAgain = false;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly checker: EmailChecker,
+    private readonly audit: AuditService,
   ) {}
 
   /** New addresses are queued by themselves (EMAIL_VERIFIER_AUTO, on by default). */
@@ -99,17 +113,17 @@ export class EmailVerifierService {
     const [contacts, companies, leads] = await Promise.all([
       tx.contact.findMany({
         where: { tenantId: auth.tenantId, ...LIVE, ...contactScope(v) },
-        select: { id: true, firstName: true, lastName: true, email: true, emails: true, emailStatus: true, ownerId: true, companyId: true },
+        select: { id: true, firstName: true, lastName: true, email: true, emails: true, emailStatus: true, ownerId: true, companyId: true, jobTitle: true, phone: true },
         take: SCAN_LIMIT,
       }),
       tx.company.findMany({
         where: { tenantId: auth.tenantId, ...LIVE, ...companyScope(v) },
-        select: { id: true, name: true, primaryEmail: true, emails: true, ownerId: true },
+        select: { id: true, name: true, primaryEmail: true, emails: true, ownerId: true, primaryPhone: true },
         take: SCAN_LIMIT,
       }),
       tx.lead.findMany({
         where: { tenantId: auth.tenantId, ...LIVE, ...leadScope(v) },
-        select: { id: true, fullName: true, email: true, emailStatus: true, ownerId: true, companyName: true },
+        select: { id: true, fullName: true, email: true, emailStatus: true, ownerId: true, companyName: true, jobTitle: true, phone: true },
         take: SCAN_LIMIT,
       }),
     ]);
@@ -128,14 +142,14 @@ export class EmailVerifierService {
     };
     for (const c of contacts) {
       if (!canSeeDetails(v, c.ownerId)) continue;
-      const holder: EmailHolder = { type: 'contact', id: c.id, name: [c.firstName, c.lastName].filter(Boolean).join(' '), companyId: c.companyId, companyName: c.companyId ? (companyNames.get(c.companyId) ?? null) : null };
+      const holder: EmailHolder = { type: 'contact', id: c.id, name: [c.firstName, c.lastName].filter(Boolean).join(' '), companyId: c.companyId, companyName: c.companyId ? (companyNames.get(c.companyId) ?? null) : null, jobTitle: c.jobTitle, phone: c.phone };
       const primary = norm(c.email);
       add(primary, holder, c.emailStatus);
       for (const e of pointValues(c.emails)) if (e !== primary) add(e, holder);
     }
     for (const c of companies) {
       if (!canSeeDetails(v, c.ownerId)) continue;
-      const holder: EmailHolder = { type: 'company', id: c.id, name: c.name, companyId: c.id, companyName: c.name };
+      const holder: EmailHolder = { type: 'company', id: c.id, name: c.name, companyId: c.id, companyName: c.name, phone: c.primaryPhone };
       add(norm(c.primaryEmail), holder);
       for (const e of pointValues(c.emails)) add(e, holder);
     }
@@ -150,9 +164,31 @@ export class EmailVerifierService {
     }
     for (const l of leads) {
       if (!canSeeDetails(v, l.ownerId)) continue;
-      add(norm(l.email), { type: 'lead', id: l.id, name: l.fullName, companyId: null, companyName: l.companyName }, l.emailStatus);
+      add(norm(l.email), { type: 'lead', id: l.id, name: l.fullName, companyId: null, companyName: l.companyName, jobTitle: l.jobTitle, phone: l.phone }, l.emailStatus);
     }
     return out;
+  }
+
+  /** Where one address is kept, among the records the person can see (the Edit address action, ADR 0125). */
+  async holdersOf(auth: AuthContext, email: string): Promise<EmailHolder[]> {
+    const e = norm(email);
+    if (!e) return [];
+    return this.prisma.run(auth, async (tx) => (await this.holders(tx, auth)).get(e)?.holders ?? []);
+  }
+
+  /** Whether this server can ask mail servers about mailboxes (outgoing port 25), tested now when `fresh`. */
+  async serverCheck(fresh: boolean): Promise<EmailServerCheck> {
+    const r = await this.checker.smtpReach(fresh);
+    const heloLooksWrong = /(^|\.)localhost$|\.local$|\.test$|^[\d.]+$/i.test(r.helo);
+    if (fresh && r.state === 'open') {
+      // The port works now: addresses that could not be checked before are checked again by themselves.
+      await scan(() => this.prisma.emailCheck.updateMany({ where: { reason: 'smtp_blocked', queuedAt: null }, data: { queuedAt: new Date(), nextRunAt: new Date(), attempts: 0 } }))
+        .then((u) => {
+          if (u.count) this.kick();
+        })
+        .catch(() => null);
+    }
+    return { ...r, heloLooksWrong };
   }
 
   private async checksFor(tx: TenantTx, tenantId: string, emails: string[] | null): Promise<Map<string, CheckRow>> {
@@ -162,32 +198,77 @@ export class EmailVerifierService {
     return new Map(rows.map((r) => [r.email, r]));
   }
 
+  /** Every address the person can see with its state, the counts by state, and the rows the filters keep. */
+  private async filtered(tx: TenantTx, auth: AuthContext, q: EmailVerifierExportQuery): Promise<{ shown: EmailVerifierRow[]; counts: EmailVerifierCounts; unreachable: number }> {
+    const held = await this.holders(tx, auth);
+    const checks = await this.checksFor(tx, auth.tenantId, null);
+    const all: EmailVerifierRow[] = [...held.entries()].map(([email, h]) => {
+      const row = checks.get(email);
+      return { ...info(row, h.fallback, email), email, domain: domainOf(email), holders: h.holders, mx: row?.mx ?? null, smtpCode: row?.smtpCode ?? null, smtpMessage: row?.smtpMessage ?? null };
+    });
+    const counts: EmailVerifierCounts = { all: all.length, valid: 0, invalid: 0, catch_all: 0, unknown: 0, risky: 0, bounced: 0, needs_verification: 0, domain_ok: 0, unchecked: 0, queued: 0, guessed: 0 };
+    let unreachable = 0;
+    for (const r of all) {
+      if (isDomainOnly(r)) counts.domain_ok += 1;
+      else if (r.status) counts[r.status] += 1;
+      else counts.unchecked += 1;
+      if (r.queued) counts.queued += 1;
+      if (r.guessed) counts.guessed += 1;
+      if (r.reason === 'smtp_unreachable' || r.reason === 'smtp_blocked') unreachable += 1;
+    }
+    const needle = q.search?.toLowerCase();
+    const shown = all
+      .filter((r) => !q.status || (q.status === 'unchecked' ? !r.status : q.status === 'domain_ok' ? isDomainOnly(r) : r.status === q.status && !isDomainOnly(r)))
+      .filter((r) => !q.source || r.holders.some((h) => h.type === q.source))
+      .filter((r) => q.guessed === undefined || r.guessed === (q.guessed === 'true'))
+      .filter((r) => !needle || r.email.includes(needle) || r.holders.some((h) => h.name.toLowerCase().includes(needle) || h.companyName?.toLowerCase().includes(needle)))
+      .sort((a, b) => a.domain.localeCompare(b.domain) || a.email.localeCompare(b.email));
+    return { shown, counts, unreachable };
+  }
+
   async list(auth: AuthContext, q: EmailVerifierQuery): Promise<EmailVerifierPage> {
     return this.prisma.run(auth, async (tx) => {
-      const held = await this.holders(tx, auth);
-      const checks = await this.checksFor(tx, auth.tenantId, null);
-      const all: EmailVerifierRow[] = [...held.entries()].map(([email, h]) => {
-        const row = checks.get(email);
-        return { ...info(row, h.fallback, email), email, domain: domainOf(email), holders: h.holders, mx: row?.mx ?? null, smtpCode: row?.smtpCode ?? null, smtpMessage: row?.smtpMessage ?? null };
-      });
-      const counts: EmailVerifierCounts = { all: all.length, valid: 0, invalid: 0, catch_all: 0, unknown: 0, risky: 0, bounced: 0, needs_verification: 0, unchecked: 0, queued: 0, guessed: 0 };
-      let unreachable = 0;
-      for (const r of all) {
-        if (r.status) counts[r.status] += 1;
-        else counts.unchecked += 1;
-        if (r.queued) counts.queued += 1;
-        if (r.guessed) counts.guessed += 1;
-        if (r.reason === 'smtp_unreachable') unreachable += 1;
-      }
-      const needle = q.search?.toLowerCase();
-      const shown = all
-        .filter((r) => !q.status || (q.status === 'unchecked' ? !r.status : r.status === q.status))
-        .filter((r) => !q.source || r.holders.some((h) => h.type === q.source))
-        .filter((r) => q.guessed === undefined || r.guessed === (q.guessed === 'true'))
-        .filter((r) => !needle || r.email.includes(needle) || r.holders.some((h) => h.name.toLowerCase().includes(needle) || h.companyName?.toLowerCase().includes(needle)))
-        .sort((a, b) => a.domain.localeCompare(b.domain) || a.email.localeCompare(b.email));
+      const { shown, counts, unreachable } = await this.filtered(tx, auth, q);
       const start = (q.page - 1) * q.pageSize;
       return { rows: shown.slice(start, start + q.pageSize), total: shown.length, page: q.page, pageSize: q.pageSize, counts, smtp: { enabled: this.checker.smtpEnabled, unreachable } };
+    });
+  }
+
+  /**
+   * The list as an Excel workbook (ADR 0125): one row per address and record that keeps it, with the person's name,
+   * designation, company and phone, plus a Summary sheet with the count of each status.
+   */
+  async exportXlsx(auth: AuthContext, q: EmailVerifierExportQuery, meta: RequestMeta): Promise<ExportFile> {
+    return this.prisma.run(auth, async (tx) => {
+      if (!(await hasFeature(tx, auth.tenantId, 'excel_export'))) throw featureNotIncluded('excel_export');
+      const { shown, counts } = await this.filtered(tx, auth, q);
+      const KIND: Record<EmailHolder['type'], string> = { contact: 'Employee', company: 'Company', lead: 'Inbound contact' };
+      const stateOf = (r: EmailVerifierRow) => (r.queued ? 'queued' : isDomainOnly(r) ? 'domain_ok' : (r.status ?? 'unchecked'));
+      const rows: unknown[][] = [];
+      for (const r of shown) {
+        const base = [
+          r.email, EMAIL_STATE_NAMES[stateOf(r)], r.reason ? EMAIL_CHECK_REASON_LABELS[r.reason] : null,
+        ];
+        const tail = [
+          r.checkedAt ? new Date(r.checkedAt) : null, r.domain, r.mx, r.smtpCode ? `${r.smtpCode} ${r.smtpMessage ?? ''}`.trim().slice(0, 300) : null,
+          r.role ? 'Yes' : 'No', r.free ? 'Yes' : 'No', r.guessed ? 'Yes' : 'No',
+        ];
+        const holders = r.holders.length ? r.holders : [null];
+        for (const h of holders) rows.push([...base, h?.name ?? null, h ? KIND[h.type] : null, h?.jobTitle ?? null, h?.companyName ?? null, h?.phone ?? null, ...tail]);
+        if (rows.length >= MAX_EXPORT_ROWS) break;
+      }
+      const headers = ['Email', 'Status', 'What it means', 'Name', 'Kept on', 'Designation', 'Company', 'Phone', 'Checked at', 'Domain', 'Mail server', 'Mail server reply', 'Shared mailbox', 'Free email provider', 'Built from a pattern'];
+      const order: (keyof EmailVerifierCounts)[] = ['valid', 'invalid', 'bounced', 'catch_all', 'domain_ok', 'risky', 'unknown', 'needs_verification', 'unchecked'];
+      const summary = { name: 'Summary', headers: ['Status', 'Addresses'], rows: [...order.map((k) => [EMAIL_STATE_NAMES[k as EmailVerifierFilter], counts[k]]), ['All addresses', counts.all], ['Exported on', new Date()]] };
+      const label = q.status ? EMAIL_STATE_NAMES[q.status] : 'All';
+      await this.audit.record(tx, {
+        tenantId: auth.tenantId, actorUserId: auth.userId, action: 'data.exported', entityType: 'email_addresses',
+        metadata: { format: 'xlsx', status: q.status ?? 'all', rows: rows.length, filtered: !!(q.status || q.source || q.search || q.guessed) }, meta,
+      });
+      const day = new Date().toISOString().slice(0, 10);
+      const filename = `sampforce-emails-${label.toLowerCase().replace(/[^a-z]+/g, '-')}-${day}.xlsx`;
+      const data = await toWorkbook([{ name: `${label} emails`, headers, rows }, summary]);
+      return { data, rows: rows.length, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', extension: 'xlsx', filename };
     });
   }
 
@@ -213,6 +294,7 @@ export class EmailVerifierService {
         if (inCrm.length) {
           const queued = await this.prisma.run(auth, (t) => this.queueNew(t, auth.tenantId, inCrm, auth.userId)).catch(() => []);
           for (const e of queued) result[e] = { ...result[e]!, queued: true };
+          if (queued.length) this.kick();
         }
       }
       return result;
@@ -322,6 +404,7 @@ export class EmailVerifierService {
     });
     if (!emails.length) return { queued: 0 };
     await this.prisma.run(auth, (tx) => this.enqueue(tx, auth, emails));
+    this.kick();
     return { queued: emails.length };
   }
 
@@ -346,6 +429,8 @@ export class EmailVerifierService {
         data: { queuedAt: now, nextRunAt: now, attempts: 0, requestedById: auth.userId, ...(guess ? { guessed: true, guessPattern: guess.pattern, guessFrom: guess.from } : {}) },
       });
     }
+    // Checked within seconds, once the caller's transaction is saved.
+    this.kick(400);
   }
 
   /** Records that the pattern builder made these addresses, without queuing them. */
@@ -482,6 +567,34 @@ export class EmailVerifierService {
   /** Waits for checks still running (worker shutdown). */
   async settle(): Promise<void> {
     await this.inFlight;
+  }
+
+  /**
+   * Starts checking queued addresses in this process straight away (ADR 0125), instead of waiting for the worker's
+   * next pass: a new or edited address gets its answer within seconds. Claims are leased, so the worker and every API
+   * instance can do this at the same time without checking an address twice. Runs after the caller's transaction.
+   */
+  kick(delayMs = 150): void {
+    if (!this.checker.instant) return;
+    if (this.draining) {
+      this.drainAgain = true;
+      return;
+    }
+    this.draining = true;
+    setTimeout(() => {
+      void (async () => {
+        try {
+          do {
+            this.drainAgain = false;
+            while ((await this.runDue(new Date(), true)) > 0);
+          } while (this.drainAgain);
+        } catch (err) {
+          this.log.warn(`Checking queued addresses failed: ${errorMessage(err)}`);
+        } finally {
+          this.draining = false;
+        }
+      })();
+    }, delayMs).unref?.();
   }
 
   private async checkGroup(group: { tenantId: string; email: string; domain: string; attempts: number }[]): Promise<void> {

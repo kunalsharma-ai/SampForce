@@ -1,7 +1,7 @@
 'use client';
 
 import { Badge, Button, Card, Input, Skeleton } from '@dealflow/ui';
-import { INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, type IntegrationCatalogueRow, UNAVAILABLE_INTEGRATION_MESSAGE } from '@dealflow/types';
+import { INTEGRATION_CATEGORIES, INTEGRATION_CATEGORY_LABELS, type IntegrationCatalogueRow } from '@dealflow/types';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Code2, Search } from 'lucide-react';
 import Link from 'next/link';
@@ -10,11 +10,11 @@ import { PageHeader } from '@/components/page-header';
 import { ErrorText } from '@/components/revenue/tabs';
 import { api } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { CATEGORY_TILE, connectHref, initials } from '@/lib/org-integrations';
+import { addable, CATEGORY_TILE, connectHref, customAllowed, initials } from '@/lib/org-integrations';
 
 /**
- * Add integration (ADR 0105): only what SampForce has granted this organisation, grouped by category, with search.
- * Anything else is listed on the Integrations tab under "Not in your plan".
+ * Add integration (ADR 0105, ADR 0142): only what SampForce has given this organisation, grouped by category. Nothing
+ * else is listed: a new tool is added and given in the Console first.
  */
 export default function IntegrationCataloguePage() {
   const t = useT();
@@ -24,7 +24,7 @@ export default function IntegrationCataloguePage() {
   const groups = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const permitted = (rows.data ?? []).filter(
-      (e) => e.availability.state === 'available' && e.status !== 'coming_soon' && (!needle || `${e.name} ${e.description} ${INTEGRATION_CATEGORY_LABELS[e.category]}`.toLowerCase().includes(needle)),
+      (e) => addable(e) && (!needle || `${e.name} ${e.description} ${INTEGRATION_CATEGORY_LABELS[e.category]}`.toLowerCase().includes(needle)),
     );
     return INTEGRATION_CATEGORIES.map((c) => ({ category: c, items: permitted.filter((e) => e.category === c) })).filter((g) => g.items.length > 0);
   }, [rows.data, q]);
@@ -34,23 +34,25 @@ export default function IntegrationCataloguePage() {
       <Link href="/app/integrations" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft aria-hidden className="size-4" /> {t('API & Integrations')}
       </Link>
-      <PageHeader title="Add an integration" description="Everything your plan includes, by category. Pick one and press Connect." />
+      <PageHeader title="Add an integration" description="The integrations SampForce has given your organisation. Pick one and press Connect." />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full max-w-sm">
           <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search integrations')} aria-label={t('Search integrations')} className="ps-9" />
         </div>
-        <Button asChild variant="outline">
-          <Link href="/app/integrations/connect/custom_rest">
-            <Code2 aria-hidden className="size-4" /> {t('Add custom integration')}
-          </Link>
-        </Button>
+        {customAllowed(rows.data) && (
+          <Button asChild variant="outline">
+            <Link href="/app/integrations/connect/custom_rest">
+              <Code2 aria-hidden className="size-4" /> {t('Add custom integration')}
+            </Link>
+          </Button>
+        )}
       </div>
       {rows.error && <ErrorText error={rows.error} />}
       {rows.isPending ? (
         <Skeleton className="h-96" />
       ) : groups.length === 0 ? (
-        <Card className="p-6 text-center text-sm text-muted-foreground">{q ? t('Nothing matches. Try another word, or add a custom integration.') : t.maybe(UNAVAILABLE_INTEGRATION_MESSAGE)}</Card>
+        <Card className="p-6 text-center text-sm text-muted-foreground">{q ? t('Nothing matches. Try another word.') : t('SampForce has not given your organisation any integrations yet.')}</Card>
       ) : (
         groups.map((g) => (
           <section key={g.category} aria-labelledby={`cat-${g.category}`} className="space-y-2">
@@ -83,7 +85,7 @@ export default function IntegrationCataloguePage() {
           </section>
         ))
       )}
-      <p className="text-sm text-muted-foreground">{t('Don’t see what you need? It may not be in your plan: contact your administrator, or add a custom integration.')}</p>
+      <p className="text-sm text-muted-foreground">{t('Need another tool? SampForce adds it for your organisation, then it appears here. Ask your SampForce contact.')}</p>
     </div>
   );
 }

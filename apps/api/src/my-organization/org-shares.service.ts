@@ -7,6 +7,7 @@ import { signToken, verifyToken } from '../common/crypto';
 import { API_ENV, type ApiEnv } from '../common/env';
 import { PrismaService } from '../common/prisma.service';
 import { MyOrganizationService, names, ORG_ENTITY } from './my-organization.service';
+import { readVersion, type StoredFile } from './org-files';
 import { orgAccessOf, visibleAudiences } from './org-access';
 
 interface ShareClaims {
@@ -15,14 +16,14 @@ interface ShareClaims {
 }
 
 /** Profile fields that belong to each section a client may be shown. */
-const SECTION_FIELDS: Record<OrgShareSection, (keyof OrgProfile)[]> = {
-  overview: ['legalName', 'tagline', 'description', 'businessActivities', 'companyType', 'companySize', 'employeeCount', 'foundedYear', 'brandColors'],
+export const SECTION_FIELDS: Record<OrgShareSection, (keyof OrgProfile)[]> = {
+  overview: ['legalName', 'tagline', 'description', 'businessActivities', 'companyType', 'companySize', 'employeeCount', 'foundedYear', 'brandColors', 'overview', 'mission', 'vision', 'coreValues', 'highlights', 'specialization', 'industry', 'geographicPresence'],
   services: ['services', 'products', 'industriesServed', 'certifications'],
   contact: ['phones', 'emails'],
   addresses: ['registeredAddress', 'offices'],
   links: ['website', 'websiteLinks', 'socialLinks'],
   registration: ['registrationNumber', 'registrationAuthority', 'incorporationDate', 'incorporationCountry'],
-  tax: ['taxIds'],
+  tax: ['taxIds', 'gstNumber', 'cinNumber'],
   key_contacts: ['keyContacts'],
 };
 
@@ -158,9 +159,11 @@ export class OrgSharesService {
   }
 
   /** Approved documents of a share, as they are now: a document withdrawn from clients or deleted is left out. */
-  private sharedDocs(tx: TenantTx, tenantId: string, ids: string[]) {
-    if (!ids.length) return Promise.resolve([]);
-    return tx.orgDocument.findMany({ where: { tenantId, id: { in: ids }, clientShareable: true }, orderBy: { title: 'asc' } });
+  private async sharedDocs(tx: TenantTx, tenantId: string, ids: string[]) {
+    if (!ids.length) return [];
+    // Drafts, archived documents and links (no file) are not part of a share link.
+    const rows = await tx.orgDocument.findMany({ where: { tenantId, id: { in: ids }, clientShareable: true }, orderBy: { title: 'asc' } });
+    return rows.filter((d) => (d.status ?? 'ACTIVE') === 'ACTIVE' && d.currentVersion > 0);
   }
 
   view(token: string): Promise<OrgSharedView> {
@@ -191,14 +194,14 @@ export class OrgSharesService {
     });
   }
 
-  file(token: string, documentId: string): Promise<{ name: string; contentType: string; data: Buffer }> {
+  file(token: string, documentId: string): Promise<StoredFile> {
     return this.open(token, async (tx, share) => {
       if (!share.documentIds.includes(documentId)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
       const [d] = await this.sharedDocs(tx, share.tenantId, [documentId]);
       if (!d) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
       const v = await tx.orgDocumentVersion.findFirst({ where: { tenantId: share.tenantId, documentId: d.id, version: d.currentVersion } });
       if (!v) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
-      return { name: v.fileName, contentType: v.contentType, data: Buffer.from(v.data) };
+      return { name: v.fileName, contentType: v.contentType, size: v.sizeBytes, read: (start, end) => this.prisma.run({ tenantId: share.tenantId }, (t2) => readVersion(t2, v, start, end)) };
     });
   }
 

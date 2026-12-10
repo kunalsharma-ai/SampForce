@@ -2,6 +2,16 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, ParseUUID
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import {
+  type CertificateAwardInput,
+  certificateAwardSchema,
+  type CertificateEditInput,
+  certificateEditSchema,
+  type CertificateTemplateInput,
+  certificateTemplateInputSchema,
+  type CertificateTemplateUpdate,
+  certificateTemplateUpdateSchema,
+  type SignatureInput,
+  signatureInputSchema,
   CONTENT_LANGUAGES,
   type ContentLanguage,
   type CourseTranslationInput,
@@ -58,6 +68,7 @@ import { Auth, type AuthContext, Meta, OwnHierarchyRules, Public, type RequestMe
 import { ConfirmPassword, NoPasswordConfirmation } from '../common/password-confirmation/password-confirmation.decorator';
 import { ZodPipe } from '../common/zod.pipe';
 import { contentDisposition } from '../portal/portal-documents';
+import { LearningCertificateTemplatesService } from './certificate-templates.service';
 import { LearningCertificatesService } from './certificates.service';
 import { type FileCreateInput, fileCreateSchema, LearningFilesService, parseRange } from './files.service';
 import { LearningLearnerService } from './learner.service';
@@ -96,6 +107,7 @@ export class LearningController {
     private readonly learner: LearningLearnerService,
     private readonly manage: LearningManageService,
     private readonly certificates: LearningCertificatesService,
+    private readonly templates: LearningCertificateTemplatesService,
   ) {}
 
   // ───────────── Learner ─────────────
@@ -170,6 +182,71 @@ export class LearningController {
   @Get('certificates')
   teamCertificates(@Auth() auth: AuthContext) {
     return this.certificates.team(auth);
+  }
+
+  /** People who passed a course and have no certificate for it yet (ADR 0127). */
+  @Get('certificates/candidates')
+  certificateCandidates(@Auth() auth: AuthContext) {
+    return this.certificates.candidates(auth);
+  }
+
+  /** Gives a certificate by hand to someone who passed (ADR 0127). */
+  @Post('certificates/award')
+  awardCertificate(@Auth() auth: AuthContext, @Body(new ZodPipe(certificateAwardSchema)) body: CertificateAwardInput) {
+    return this.certificates.award(auth, body);
+  }
+
+  /** Changes one issued certificate: template, words, signatory, signature or the name on it (ADR 0127). */
+  @Patch('certificates/:id')
+  editCertificate(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(certificateEditSchema)) body: CertificateEditInput, @Meta() meta: RequestMeta) {
+    return this.certificates.edit(auth, id, body, meta);
+  }
+
+  // ───────────── Certificate templates (ADR 0127) ─────────────
+
+  @Get('certificate-templates')
+  certificateTemplates(@Auth() auth: AuthContext) {
+    return this.templates.list(auth);
+  }
+
+  @Post('certificate-templates')
+  createCertificateTemplate(@Auth() auth: AuthContext, @Body(new ZodPipe(certificateTemplateInputSchema)) body: CertificateTemplateInput, @Meta() meta: RequestMeta) {
+    return this.templates.create(auth, body, meta);
+  }
+
+  @Patch('certificate-templates/:id')
+  updateCertificateTemplate(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(certificateTemplateUpdateSchema)) body: CertificateTemplateUpdate, @Meta() meta: RequestMeta) {
+    return this.templates.update(auth, id, body, meta);
+  }
+
+  @NoPasswordConfirmation('A template is only taken out of use: certificates issued with it keep their design, words and signature')
+  @Delete('certificate-templates/:id')
+  @HttpCode(204)
+  deleteCertificateTemplate(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.templates.archive(auth, id, meta);
+  }
+
+  @Get('certificate-templates/:id/sample.pdf')
+  async certificateTemplateSample(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Res() res: Response): Promise<void> {
+    const file = await this.certificates.samplePdf(auth, id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', contentDisposition(file.name).replace(/^attachment/, 'inline'));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+    res.send(file.data);
+  }
+
+  /** A drawn or uploaded signature, kept as a see-through PNG. */
+  @Post('signatures')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  uploadSignature(@Auth() auth: AuthContext, @Body(new ZodPipe(signatureInputSchema)) body: SignatureInput, @Meta() meta: RequestMeta) {
+    return this.templates.uploadSignature(auth, body, meta);
+  }
+
+  @Get('signatures/:id')
+  async signature(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Res() res: Response): Promise<void> {
+    sendPng(res, await this.templates.signature(auth, id), 'private, max-age=31536000, immutable');
   }
 
   @Get('certificates/:id')

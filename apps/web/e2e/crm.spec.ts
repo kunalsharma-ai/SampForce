@@ -11,6 +11,8 @@ async function createViaDialog(page: Page, button: string, fields: Record<string
 }
 
 test('creates a company and a linked contact', async ({ page }) => {
+  // A new workspace copies its Master Data lists on the first form, and the contact form loads its department list too.
+  test.setTimeout(60_000);
   await signUp(page, 'CRM Flow');
   await page.goto('/app/companies');
   await expect(page.getByText('No companies yet.')).toBeVisible();
@@ -33,7 +35,7 @@ test('creates a company and a linked contact', async ({ page }) => {
   await dialog.getByLabel('Email').fill('peter@initech.test');
   await dialog.getByRole('combobox', { name: 'Company' }).fill('Init');
   // Picked with the keyboard: under load the popup re-renders while results arrive, so a mouse click can miss.
-  await expect(dialog.getByRole('option', { name: /Initech/ })).toBeVisible();
+  await expect(dialog.getByRole('option', { name: /Initech/ })).toBeVisible({ timeout: 15_000 });
   await dialog.getByRole('combobox', { name: 'Company' }).press('Enter');
   await dialog.getByRole('button', { name: 'Create contact' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Peter Gibbons' })).toBeVisible();

@@ -11,12 +11,12 @@ import { PrismaService } from '../common/prisma.service';
 import { ActivitiesService } from '../crm/activities.service';
 import { assertRefs, notFound } from '../crm/crm-helpers';
 import { IntegrationsService, matchPeople } from './integrations.service';
-import { ProviderError, ReauthRequiredError } from './providers';
+import { ProviderError, ReauthRequiredError, SAMPFORCE_REF_HEADER } from './providers';
 import { EmailTracker, type TrackRequest } from '../email-insights/email-tracker.service';
 import { buildTrackedBody } from '../email-insights/tracked-body';
 
 /** How Email Insights tracks a send (ADR 0115); `false` for emails that are not to a recipient (test sends). */
-export type TrackOptions = Pick<TrackRequest, 'source' | 'templateId' | 'campaignId' | 'sequence' | 'tracking'> | false;
+export type TrackOptions = Pick<TrackRequest, 'source' | 'templateId' | 'campaignId' | 'campaignName' | 'emailCampaignId' | 'sequence' | 'tracking'> | false;
 
 export interface EmailQuery {
   contactId?: string;
@@ -142,10 +142,18 @@ export class CommunicationService {
           contactId: links.contactId, leadId: links.leadId,
         })
       : null;
+    // The do-not-email list (hard bounce, spam complaint, unsubscribe, added by hand): recorded, never sent.
+    if (tracked?.suppressed.includes(mail.to.trim().toLowerCase())) {
+      throw new ConflictException({ code: 'SUPPRESSED', message: 'This address is on the do-not-email list.' });
+    }
     if (tracked && !mail.html && tracked.source !== 'SEQUENCE') {
       const built = buildTrackedBody(mail.body, { trackOpens: tracked.trackOpens, trackClicks: tracked.trackClicks, openUrl: this.tracker.openUrl(tracked.token), clickUrl: (u) => this.tracker.clickUrl(tracked.token, u) });
       if (built.html) mail = { ...mail, html: built.html };
     }
+    // Outlook's send gives no message id: the reference header lets the Sent Items sync recognise this email later
+    // instead of storing it a second time (2026-12-09).
+    const ref = randomUUID();
+    mail = { ...mail, headers: { ...mail.headers, [SAMPFORCE_REF_HEADER]: ref } };
     let result: { providerMessageId: string | null; threadId: string | null; response?: string | null };
     try {
       const providerThread = links.threadKey && !links.threadKey.startsWith('msg:') ? links.threadKey : undefined;
@@ -174,7 +182,7 @@ export class CommunicationService {
         {
           tenantId: auth.tenantId,
           connectionId: conn.id,
-          providerMessageId: result.providerMessageId ?? `dealflow:${randomUUID()}`,
+          providerMessageId: result.providerMessageId ?? `dealflow:${ref}`,
           // Replies from an inbox conversation are stored in it even when the provider (Graph) cannot thread them.
           threadId: links.threadKey ?? result.threadId,
           direction: 'OUTBOUND',

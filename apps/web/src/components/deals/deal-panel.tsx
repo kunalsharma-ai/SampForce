@@ -1,5 +1,6 @@
 'use client';
 
+import { ExactTime } from '@/components/exact-time';
 import { Badge, Button, cn, Dialog, DialogContent, DialogTitle, Field, Input, Skeleton } from '@dealflow/ui';
 import { DEAL_PRIORITIES, type DealHistoryItem, type DealInput, type DealPriority, type DealRow } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -463,7 +464,7 @@ function HistoryTab({ id }: { id: string }) {
           <li key={h.id} className="rounded-md border border-border p-3 text-sm">
             <p>
               <span className="font-medium">{h.actorName ?? t('System')}</span> · {ACTION_LABEL[h.action] ? t(ACTION_LABEL[h.action]!) : h.action}
-              <span className="text-muted-foreground"> · {relativeTime(h.createdAt)}</span>
+              <span className="text-muted-foreground"> · <ExactTime at={h.createdAt} relative /></span>
             </p>
             {stage?.to && (
               <p className="mt-1 text-muted-foreground">

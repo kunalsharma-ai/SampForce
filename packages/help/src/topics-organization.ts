@@ -26,6 +26,30 @@ export const organizationHelp = {
       'يحتفظ استبدال الملف بكل الإصدارات السابقة. تذكّرك المستندات ذات تاريخ الانتهاء قبل 30 يومًا و7 أيام. بيانات الدخول مشفّرة وتحتاج كلمة مرورك لكشفها ولا تُشارك أبدًا. يسجل سجل النشاط كل تغيير ومشاركة.',
     ],
   },
+  'page.clientWorkspace': {
+    title: 'Client Workspace',
+    what: [
+      'Client sign-ins to a read-only page of My Organization. See what they open and download, answer comments, chat and take meeting bookings.',
+      'Accesos de clientes a una página de solo lectura de Mi organización. Ve qué abren y descargan, responde comentarios, chatea y recibe reservas.',
+      'Accès clients à une page en lecture seule de Mon organisation. Voyez ce qu’ils ouvrent et téléchargent, répondez, discutez et recevez leurs réservations.',
+      'Kundenzugänge zu einer schreibgeschützten Seite von Meine Organisation. Sehen, was sie öffnen und laden, Kommentare beantworten, chatten, Buchungen annehmen.',
+      'دخول العملاء إلى صفحة للقراءة فقط من مؤسستي. شاهد ما يفتحونه ويحمّلونه، ورد على التعليقات، ودردش معهم واستقبل الحجوزات.',
+    ],
+    how: [
+      'Add a client: copy the generated password once or send a one-time link. Untick sections they should not see, set an end date and pick who looks after them.',
+      'Añade un cliente: copia la contraseña generada una vez o envía un enlace de un solo uso. Desmarca secciones, pon fecha de fin y elige quién lo atiende.',
+      'Ajoutez un client : copiez le mot de passe généré une fois ou envoyez un lien unique. Décochez des sections, fixez une date de fin et choisissez qui le suit.',
+      'Kunden anlegen: erzeugtes Passwort einmal kopieren oder Einmal-Link senden. Bereiche abwählen, Enddatum setzen und Betreuer wählen.',
+      'أضف عميلًا: انسخ كلمة المرور المولّدة مرة واحدة أو أرسل رابطًا لمرة واحدة. ألغِ تحديد الأقسام، وحدد تاريخ انتهاء واختر من يتابعه.',
+    ],
+    where: [
+      'Calendar: clients see only free slots in your booking hours. Busy times, days off and SampConnect events close slots; one slot is never booked twice. Scrolling is not tracked.',
+      'Calendario: los clientes solo ven huecos libres en tu horario. Horas ocupadas, días libres y SampConnect cierran huecos; un hueco nunca se reserva dos veces.',
+      'Calendrier : les clients ne voient que les créneaux libres. Créneaux occupés, congés et SampConnect ferment des créneaux ; jamais deux réservations du même.',
+      'Kalender: Kunden sehen nur freie Termine. Belegte Zeiten, freie Tage und SampConnect sperren Termine; ein Termin wird nie doppelt gebucht.',
+      'التقويم: لا يرى العملاء إلا المواعيد المتاحة. الأوقات المشغولة والعطلات وSampConnect تغلق المواعيد؛ ولا يُحجز موعد مرتين أبدًا.',
+    ],
+  },
   'page.team': {
     title: 'Workspace creation',
     what: [
@@ -269,18 +293,18 @@ export const organizationHelp = {
   'page.billing': {
     title: 'Billing',
     what: [
-      'Your plan, seats, usage against your plan’s allowances, checkout and invoices.',
-      'Tu plan, puestos, uso frente a los límites del plan, pago y facturas.',
-      'Votre offre, vos sièges, l’usage par rapport aux quotas, le paiement et les factures.',
-      'Ihr Tarif, Plätze, Nutzung im Vergleich zu den Kontingenten, Bezahlung und Rechnungen.',
-      'خطتك ومقاعدك واستخدامك مقابل حدود الخطة والدفع والفواتير.',
+      'Your subscription in full: plan, dates, every feature and limit Sampledge gave you, usage, workspace slots, requests to Sampledge, payments, invoices and the policies written for your account.',
+      'Tu suscripción completa: plan, fechas, cada función y límite que te dio Sampledge, uso, plazas de espacios, solicitudes a Sampledge, pagos, facturas y las políticas escritas para tu cuenta.',
+      'Votre abonnement en entier : offre, dates, chaque fonction et limite données par Sampledge, utilisation, espaces, demandes à Sampledge, paiements, factures et politiques rédigées pour votre compte.',
+      'Ihr Abo vollständig: Tarif, Daten, jede Funktion und jedes Limit von Sampledge, Nutzung, Arbeitsbereiche, Anfragen an Sampledge, Zahlungen, Rechnungen und die für Ihr Konto geschriebenen Richtlinien.',
+      'اشتراكك كاملًا: الخطة والتواريخ وكل ميزة وحد منحتك إياه Sampledge، والاستخدام، وخانات مساحات العمل، والطلبات إلى Sampledge، والمدفوعات والفواتير والسياسات المكتوبة لحسابك.',
     ],
     how: [
-      'Compare plans, change seats, and pay by card or invoice. Download past invoices from the list.',
-      'Compara planes, cambia puestos y paga con tarjeta o factura. Descarga facturas anteriores de la lista.',
-      'Comparez les offres, modifiez les sièges et payez par carte ou sur facture. Téléchargez les anciennes factures depuis la liste.',
-      'Vergleichen Sie Tarife, ändern Sie Plätze und zahlen Sie per Karte oder Rechnung. Frühere Rechnungen laden Sie aus der Liste.',
-      'قارن الخطط، وغيّر المقاعد، وادفع بالبطاقة أو بالفاتورة. نزّل الفواتير السابقة من القائمة.',
+      'Ask for an upgrade, a higher limit, more workspaces or a feature. Sampledge replies with a quotation; accept it, pay, and submit the transaction reference. The change is applied once the billing team verifies the payment.',
+      'Pide una mejora, un límite mayor, más espacios o una función. Sampledge responde con un presupuesto; acéptalo, paga y envía la referencia. El cambio se aplica cuando el equipo de facturación verifica el pago.',
+      'Demandez une évolution, une limite plus haute, des espaces ou une fonction. Sampledge répond par un devis ; acceptez-le, payez et indiquez la référence. Le changement s’applique après vérification du paiement.',
+      'Fragen Sie ein Upgrade, ein höheres Limit, Arbeitsbereiche oder eine Funktion an. Sampledge antwortet mit einem Angebot; nehmen Sie es an, zahlen Sie und geben Sie die Referenz an. Die Änderung gilt, sobald die Zahlung geprüft ist.',
+      'اطلب ترقية أو حدًا أعلى أو مساحات أو ميزة. ترد Sampledge بعرض سعر؛ اقبله وادفع وأرسل مرجع العملية. يُطبّق التغيير بعد أن يتحقق فريق الفوترة من الدفعة.',
     ],
     where: [
       'Use it when adding people, when you reach a plan limit, or when finance asks for an invoice.',
@@ -291,7 +315,7 @@ export const organizationHelp = {
     ],
   },
   'billing.usage': {
-    title: 'Usage this month',
+    title: 'Usage and limits',
     what: [
       'How much of each allowance you have used: seats, records, AI credits and more.',
       'Cuánto has usado de cada límite: puestos, registros, créditos de IA y más.',
@@ -434,30 +458,6 @@ export const organizationHelp = {
       'لا يمكن تغييره إلا من مساحة العمل الرئيسية. تستخدم مساحات المديرين والتنفيذيين الملف نفسه، فتتحدث الرسائل دائمًا باسم مؤسستك.',
     ],
   },
-  'settings.workspace': {
-    title: 'Workspace',
-    what: [
-      'Your workspace name, web address, currency and time zone.',
-      'El nombre, la dirección web, la moneda y la zona horaria de tu espacio.',
-      'Le nom, l’adresse web, la devise et le fuseau horaire de votre espace.',
-      'Name, Webadresse, Währung und Zeitzone Ihres Arbeitsbereichs.',
-      'اسم مساحة العمل وعنوانها على الويب وعملتها ومنطقتها الزمنية.',
-    ],
-    how: [
-      'Edit the fields and save. The currency is used for totals and reports.',
-      'Edita los campos y guarda. La moneda se usa en totales e informes.',
-      'Modifiez les champs et enregistrez. La devise sert aux totaux et rapports.',
-      'Bearbeiten Sie die Felder und speichern Sie. Die Währung gilt für Summen und Berichte.',
-      'عدّل الحقول واحفظ. تُستخدم العملة في الإجماليات والتقارير.',
-    ],
-    where: [
-      'Set it once when the workspace is created.',
-      'Configúralo una vez al crear el espacio.',
-      'Réglez-le une fois à la création de l’espace.',
-      'Einmalig beim Anlegen des Arbeitsbereichs.',
-      'اضبطه مرة واحدة عند إنشاء مساحة العمل.',
-    ],
-  },
   'settings.regional': {
     title: 'Language & region',
     what: [
@@ -480,30 +480,6 @@ export const organizationHelp = {
       'Changez-la quand vous préférez une autre langue ; elle vous suit sur tous vos appareils.',
       'Ändern Sie sie jederzeit; die Einstellung gilt auf allen Ihren Geräten.',
       'غيّرها متى فضّلت لغة أخرى؛ فهي تتبعك على كل أجهزتك.',
-    ],
-  },
-  'settings.appearance': {
-    title: 'Appearance & motion',
-    what: [
-      'Your theme, density and how much animation SampForce uses.',
-      'Tu tema, la densidad y cuánta animación usa SampForce.',
-      'Votre thème, la densité et le niveau d’animation de SampForce.',
-      'Ihr Design, die Dichte und wie viel Animation SampForce nutzt.',
-      'مظهرك والكثافة ومقدار الحركة الذي يستخدمه SampForce.',
-    ],
-    how: [
-      'Choose light, dark or system, and set motion to Reduced or Off if animations bother you. Open the Theme Studio for more.',
-      'Elige claro, oscuro o sistema y pon el movimiento en Reducido o Desactivado si te molestan las animaciones. Abre Theme Studio para más.',
-      'Choisissez clair, sombre ou système, et réglez les animations sur Réduites ou Désactivées si elles vous gênent. Ouvrez le Theme Studio pour aller plus loin.',
-      'Wählen Sie hell, dunkel oder System und stellen Sie Bewegung auf Reduziert oder Aus, falls Animationen stören. Mehr im Theme Studio.',
-      'اختر الفاتح أو الداكن أو النظام، واضبط الحركة على مخفّضة أو متوقفة إن أزعجتك. افتح Theme Studio للمزيد.',
-    ],
-    where: [
-      'Use it to make SampForce comfortable for your eyes and your device.',
-      'Úsalo para que SampForce sea cómodo para tu vista y tu dispositivo.',
-      'Utilisez-le pour rendre SampForce confortable pour vos yeux et votre appareil.',
-      'Nutzen Sie es, damit SampForce angenehm für Augen und Gerät ist.',
-      'استخدمه لتجعل SampForce مريحًا لعينيك ولجهازك.',
     ],
   },
   'page.themeStudio': {
@@ -770,6 +746,30 @@ export const organizationHelp = {
       'يتصرف Super Workspace للجميع ويضع القواعد؛ ويتصرف المدير لتنفيذييه بقدر ما تسمح القواعد؛ ويرى التنفيذي هدفه وخططه في لوحته.',
     ],
   },
+  'page.workpulse': {
+    title: 'WorkPulse',
+    what: [
+      'Each person’s daily work status: the day’s activities and notes, submitted to the people they report to. Unrecorded time is never counted as inactivity.',
+      'El estado de trabajo diario de cada persona: actividades y notas del día, enviadas a sus responsables. El tiempo no registrado nunca cuenta como inactividad.',
+      'Le statut de travail quotidien de chacun : activités et notes du jour, envoyées à ses responsables. Le temps non consigné n’est jamais compté comme inactivité.',
+      'Der tägliche Arbeitsstatus jeder Person: Aktivitäten und Notizen des Tages, an die Vorgesetzten gesendet. Nicht erfasste Zeit zählt nie als Untätigkeit.',
+      'حالة العمل اليومية لكل شخص: أنشطة اليوم وملاحظاته، تُرسل إلى من يتبعهم. الوقت غير المسجل لا يُحتسب خمولًا أبدًا.',
+    ],
+    how: [
+      'Add activities with +, write the notes, save a draft and submit. After that it is read-only; an amendment keeps the original. Reviewers comment, ask, or mark it reviewed.',
+      'Añade actividades con +, escribe las notas, guarda un borrador y envía. Después es de solo lectura; una modificación conserva el original. Los revisores comentan, preguntan o lo marcan revisado.',
+      'Ajoutez des activités avec +, rédigez les notes, enregistrez un brouillon et envoyez. Ensuite il est en lecture seule ; un amendement garde l’original. Les examinateurs commentent ou valident.',
+      'Aktivitäten mit + hinzufügen, Notizen schreiben, Entwurf speichern und einreichen. Danach schreibgeschützt; eine Korrektur behält das Original. Prüfende kommentieren, fragen nach oder bestätigen.',
+      'أضف الأنشطة بزر +، واكتب الملاحظات، واحفظ مسودة ثم أرسل. بعدها يصبح للقراءة فقط؛ والتعديل يحتفظ بالأصل. يعلّق المراجعون أو يسألون أو يعتمدونه.',
+    ],
+    where: [
+      'Executives see their own days; managers their team; the Super Workspace everyone, and it sets office hours, deadline, reminders, holidays and leave.',
+      'Los ejecutivos ven sus días; los responsables, su equipo; el Super Workspace, a todos, y fija horario, fecha límite, recordatorios, festivos y permisos.',
+      'Les commerciaux voient leurs jours ; les managers leur équipe ; le Super Workspace tout le monde, et il fixe horaires, échéance, rappels, jours fériés et congés.',
+      'Mitarbeiter sehen ihre Tage, Manager ihr Team, der Super Workspace alle; er legt Bürozeiten, Frist, Erinnerungen, Feiertage und Urlaub fest.',
+      'يرى التنفيذيون أيامهم، والمديرون فرقهم، وSuper Workspace الجميع، وهو يحدد ساعات العمل والموعد النهائي والتذكيرات والعطل والإجازات.',
+    ],
+  },
   'page.teamStatus': {
     title: 'Team status',
     what: [
@@ -936,6 +936,30 @@ export const organizationHelp = {
       'Un certificat n’est délivré qu’après une vraie réussite. L’espace Super peut le révoquer ; la vérification indique alors qu’il n’est plus valide.',
       'Ein Zertifikat gibt es nur bei tatsächlich bestandenem Test. Der Super-Arbeitsbereich kann es widerrufen; die Prüfung zeigt es dann als ungültig.',
       'لا تصدر الشهادة إلا عند النجاح الفعلي في التقييم. يمكن للمساحة الرئيسية إلغاؤها، فتُظهر صفحة التحقّق أنها لم تعد صالحة.',
+    ],
+  },
+  'page.learningCertificateTemplates': {
+    title: 'Certificate templates',
+    what: [
+      'The certificates your people get for passing a course: twelve designs, each with its own title, certificate type, wording, issuer, signatory, signature and colours, for managers, executives or everyone.',
+      'Los certificados que recibe tu equipo al aprobar un curso: doce diseños, cada uno con su título, tipo, texto, emisor, firmante, firma y colores, para responsables, ejecutivos o todos.',
+      'Les certificats que reçoivent vos équipes en réussissant un cours : douze designs, chacun avec son titre, son type, son texte, son émetteur, son signataire, sa signature et ses couleurs, pour les managers, les exécutifs ou tout le monde.',
+      'Die Zertifikate für bestandene Kurse: zwölf Designs, jeweils mit eigenem Titel, Zertifikatsart, Text, Aussteller, Unterzeichner, Unterschrift und Farben, für Manager, Executives oder alle.',
+      'الشهادات التي يحصل عليها فريقك عند اجتياز دورة: اثنا عشر تصميمًا، لكل منها عنوانه ونوعه ونصه وجهة إصداره وموقّعه وتوقيعه وألوانه، للمديرين أو التنفيذيين أو الجميع.',
+    ],
+    how: [
+      'Pick a design, write what it says, draw or upload your signature and save. Make it the default for managers or executives, or choose it on a course in the marking step.',
+      'Elige un diseño, escribe el texto, dibuja o sube tu firma y guarda. Hazla predeterminada para responsables o ejecutivos, o elígela en un curso, en el paso de calificación.',
+      'Choisissez un design, écrivez le texte, dessinez ou importez votre signature et enregistrez. Faites-en le modèle par défaut des managers ou des exécutifs, ou choisissez-le sur un cours, à l’étape de notation.',
+      'Design wählen, Text schreiben, Unterschrift zeichnen oder hochladen und speichern. Als Standard für Manager oder Executives festlegen oder im Bewertungsschritt eines Kurses wählen.',
+      'اختر تصميمًا واكتب نصه وارسم توقيعك أو ارفعه ثم احفظ. اجعله الافتراضي للمديرين أو التنفيذيين، أو اختره لدورة في خطوة التصحيح.',
+    ],
+    where: [
+      'Only the Super Workspace changes templates. Certificates already issued keep the words and signature they were issued with.',
+      'Solo el espacio Super cambia las plantillas. Los certificados ya emitidos conservan su texto y su firma.',
+      'Seul l’espace Super modifie les modèles. Les certificats déjà délivrés gardent leur texte et leur signature.',
+      'Nur der Super-Arbeitsbereich ändert Vorlagen. Bereits ausgestellte Zertifikate behalten Text und Unterschrift.',
+      'المساحة الرئيسية وحدها تغيّر القوالب. وتحتفظ الشهادات الصادرة بنصها وتوقيعها.',
     ],
   },
   'page.learningSettings': {
@@ -1250,30 +1274,7 @@ export const organizationHelp = {
       'استخدمه عندما تكون جديدًا أو تريد معرفة الغرض من شاشة ما.',
     ],
   },
-  'page.marketplace': {
-    title: 'Marketplace',
-    what: [
-      'A planned catalogue of third-party apps and ready-made templates. It is not available yet.',
-      'Un catálogo previsto de apps de terceros y plantillas listas. Aún no está disponible.',
-      'Un catalogue prévu d’applications tierces et de modèles prêts à l’emploi. Il n’est pas encore disponible.',
-      'Ein geplanter Katalog mit Apps von Drittanbietern und fertigen Vorlagen. Noch nicht verfügbar.',
-      'كتالوج مخطط لتطبيقات الجهات الخارجية والقوالب الجاهزة. غير متاح بعد.',
-    ],
-    how: [
-      'Read the planned capabilities on this page. Until then, use Integrations and Zapier to connect other tools.',
-      'Lee las funciones previstas en esta página. Mientras tanto, usa Integraciones y Zapier para conectar otras herramientas.',
-      'Lisez les fonctions prévues sur cette page. En attendant, utilisez Intégrations et Zapier pour relier d’autres outils.',
-      'Lesen Sie die geplanten Funktionen auf dieser Seite. Bis dahin verbinden Sie andere Tools über Integrationen und Zapier.',
-      'اقرأ الإمكانات المخططة في هذه الصفحة. وحتى ذلك الحين، استخدم التكاملات وZapier لربط أدوات أخرى.',
-    ],
-    where: [
-      'Check back after launch for new apps and templates.',
-      'Vuelve tras el lanzamiento para ver apps y plantillas nuevas.',
-      'Revenez après le lancement pour découvrir de nouvelles applications et modèles.',
-      'Schauen Sie nach dem Start wieder vorbei, um neue Apps und Vorlagen zu entdecken.',
-      'عد بعد الإطلاق لاكتشاف تطبيقات وقوالب جديدة.',
-    ],
-  },
+
 
   // ── Operator console (the people who run this SampForce installation) ──────────────────────────────────────────
   'page.consoleOverview': {
@@ -1538,6 +1539,30 @@ export const organizationHelp = {
       'Les montants demandent le droit Voir la facturation. Les essais sont gratuits et ne comptent pas ; un prix annuel compte pour un douzième.',
       'Beträge brauchen das Recht Abrechnung sehen. Tests sind kostenlos und zählen nicht; ein Jahrespreis zählt als ein Zwölftel.',
       'تتطلب الأرقام المالية صلاحية عرض الفوترة. التجارب مجانية فلا تُحسب، ويُحسب السعر السنوي بقسمته على اثني عشر.',
+    ],
+  },
+  'page.operatorBilling': {
+    title: 'Billing requests',
+    what: [
+      'Requests from client Super Workspaces to upgrade, extend limits, add features or add workspaces, with their quotations, payments to verify, and the billing policies and payment methods each client sees.',
+      'Las solicitudes de los Super Workspaces de los clientes para mejorar el plan, ampliar límites, añadir funciones o espacios, con sus cotizaciones, los pagos por verificar y las políticas y métodos de pago que ve cada cliente.',
+      'Les demandes des Super Workspaces clients pour changer d’offre, étendre des limites, ajouter des fonctions ou des espaces, avec leurs devis, les paiements à vérifier, ainsi que les politiques et moyens de paiement que voit chaque client.',
+      'Anfragen der Super Workspaces der Kunden zu Upgrade, höheren Limits, Funktionen oder Workspaces, mit Angeboten, zu prüfenden Zahlungen sowie den Abrechnungsrichtlinien und Zahlungswegen, die jeder Kunde sieht.',
+      'طلبات مساحات Super لدى العملاء للترقية أو زيادة الحدود أو إضافة ميزات أو مساحات عمل، مع عروض الأسعار والمدفوعات التي تنتظر التحقق، وسياسات الفوترة وطرق الدفع التي يراها كل عميل.',
+    ],
+    how: [
+      'Open a request to assign it, review it, share a quotation, approve, apply the change and add notes. Verify a payment only after the money has really arrived.',
+      'Abre una solicitud para asignarla, revisarla, compartir una cotización, aprobar, aplicar el cambio y añadir notas. Verifica un pago solo cuando el dinero haya llegado de verdad.',
+      'Ouvrez une demande pour l’attribuer, l’examiner, partager un devis, approuver, appliquer le changement et ajouter des notes. Ne vérifiez un paiement qu’une fois l’argent réellement reçu.',
+      'Öffnen Sie eine Anfrage, um sie zuzuweisen, zu prüfen, ein Angebot zu teilen, zu genehmigen, die Änderung anzuwenden und Notizen zu ergänzen. Bestätigen Sie eine Zahlung erst, wenn das Geld wirklich eingegangen ist.',
+      'افتح طلبًا لإسناده ومراجعته ومشاركة عرض سعر والموافقة عليه وتطبيق التغيير وإضافة ملاحظات. لا تؤكد دفعة إلا بعد وصول المال فعلًا.',
+    ],
+    where: [
+      'A client’s own confirmation never marks a payment as successful. Applying a request changes that client’s limits, and every step is kept in the audit log.',
+      'La confirmación del propio cliente nunca marca un pago como correcto. Aplicar una solicitud cambia los límites de ese cliente y cada paso queda en el registro de auditoría.',
+      'La confirmation du client ne marque jamais un paiement comme réussi. Appliquer une demande change les limites de ce client, et chaque étape reste dans le journal d’audit.',
+      'Eine Bestätigung des Kunden markiert eine Zahlung nie als erfolgreich. Das Anwenden einer Anfrage ändert die Limits dieses Kunden, und jeder Schritt steht im Prüfprotokoll.',
+      'تأكيد العميل نفسه لا يجعل الدفعة ناجحة أبدًا. تطبيق الطلب يغيّر حدود ذلك العميل، وتُحفظ كل خطوة في سجل التدقيق.',
     ],
   },
   'page.operatorOperators': {

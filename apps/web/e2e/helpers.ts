@@ -92,6 +92,12 @@ export async function setFeature(page: Page, feature: string, enabled: boolean) 
   await fixture({ action: 'featureOverride', tenantId: me.tenant.id, feature, enabled });
 }
 
+/** Gives integrations to the signed-in organisation, as the Console's "Give to companies" does (ADR 0142). */
+export async function giveIntegrations(page: Page, ...keys: string[]) {
+  const me = await (await page.request.get('/api/v1/auth/me')).json();
+  await fixture({ action: 'giveIntegrations', tenantId: me.tenant.id, keys });
+}
+
 /** Grants (true) or withholds (false) several features at once for the signed-in organisation. */
 export async function setFeatures(page: Page, features: Record<string, boolean>) {
   const me = await (await page.request.get('/api/v1/auth/me')).json();
@@ -102,6 +108,18 @@ export async function setFeatures(page: Page, features: Record<string, boolean>)
 export async function setWorkspaceRules(page: Page, override: Record<string, unknown> | null) {
   const me = await (await page.request.get('/api/v1/auth/me')).json();
   await fixture({ action: 'workspaceRules', tenantId: me.tenant.id, override });
+}
+
+/** Sets the Console's usage limits for the signed-in client (ADR 0140) and, optionally, what it used today already. */
+export async function setUsageLimits(page: Page, override: Record<string, Record<string, number | null>> | null, used?: Record<string, number>) {
+  const me = await (await page.request.get('/api/v1/auth/me')).json();
+  await fixture({ action: 'usageLimits', tenantId: me.tenant.id, override, ...(used ? { used } : {}) });
+}
+
+/** Console-made plans with usage limits (ADR 0140), and the signed-in client moved onto `current`. */
+export async function setUsagePlans(page: Page, plans: { code: string; name: string; usage: Record<string, Record<string, number>> }[], current: string) {
+  const me = await (await page.request.get('/api/v1/auth/me')).json();
+  await fixture({ action: 'usagePlans', tenantId: me.tenant.id, plans, current });
 }
 
 /** Approves the signed-in workspace for the mobile app and switches it on (ADR 0072). */
@@ -117,6 +135,15 @@ export async function approveMobile(page: Page) {
 export async function seedTrackedEmails(page: Page, subject: string, emails: { to: string; opened?: boolean; clicked?: string; replied?: boolean; bounce?: { code: string; reason: string } }[]) {
   const me = await (await page.request.get('/api/v1/auth/me')).json();
   await fixture({ action: 'trackedEmails', tenantId: me.tenant.id, userId: me.user.id, subject, emails });
+}
+
+/**
+ * An email the signed-in person sent by hand from Outlook, as the Outlook Sent Items sync records it (first email "Sent
+ * via Outlook"). The real Microsoft Graph path is tested in the API suite.
+ */
+export async function seedOutlookSent(page: Page, e: { contactId: string; to: string; subject: string; minutesAgo?: number }) {
+  const me = await (await page.request.get('/api/v1/auth/me')).json();
+  await fixture({ action: 'outlookSent', tenantId: me.tenant.id, userId: me.user.id, minutesAgo: 5, ...e });
 }
 
 /** Inserts a calendar meeting as if it had been synced from Google Calendar. */

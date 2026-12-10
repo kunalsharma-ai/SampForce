@@ -853,16 +853,6 @@ export const engagement = {
   'Deal won': ['Oportunidad ganada', 'Opportunité gagnée', 'Verkaufschance gewonnen', 'صفقة مكسوبة'],
   'per won deal': ['por oportunidad ganada', 'par opportunité gagnée', 'pro gewonnener Verkaufschance', 'لكل صفقة مكسوبة'],
   'per 1,000 in the base currency': ['por cada 1.000 en la moneda base', 'par tranche de 1 000 dans la devise de base', 'pro 1.000 in der Basiswährung', 'لكل 1000 بالعملة الأساسية'],
-  'Marketplace': ['Marketplace', 'Marketplace', 'Marktplatz', 'المتجر'],
-  'Third-party apps and templates.': ['Apps y plantillas de terceros.', 'Applications et modèles tiers.', 'Apps und Vorlagen von Drittanbietern.', 'تطبيقات وقوالب من جهات خارجية.'],
-  'Integration listings': ['Catálogo de integraciones', 'Catalogue d’intégrations', 'Integrationsverzeichnis', 'قائمة التكاملات'],
-  'Workflow and dashboard templates': [
-    'Plantillas de flujos de trabajo y paneles',
-    'Modèles de workflows et de tableaux de bord',
-    'Workflow- und Dashboard-Vorlagen',
-    'قوالب سير العمل ولوحات المعلومات',
-  ],
-  'Developer SDK': ['SDK para desarrolladores', 'SDK pour développeurs', 'Entwickler-SDK', 'حزمة تطوير للمطورين'],
   'Projects and their progress': ['Proyectos y su progreso', 'Projets et leur avancement', 'Projekte und ihr Fortschritt', 'المشاريع وتقدّمها'],
   'Open, won and lost deals with the company, shown as a stage and a progress bar. Amounts are not shown.': [
     'Oportunidades abiertas, ganadas y perdidas con la empresa, mostradas como una etapa y una barra de progreso. No se muestran importes.',

@@ -22,13 +22,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PageHeader } from '@/components/page-header';
 import { Tr } from '@/lib/i18n';
-import { AppearanceSettings } from './appearance-settings';
 import { CloseCompanyCard } from './close-company';
-import { RegionalSettings } from './regional-settings';
-import { ContactTimesSettings } from './contact-times-settings';
-import { SalesProfileSettings } from './sales-profile-settings';
 import { SettingsJump } from './settings-jump';
-import { WorkspaceSettings } from './workspace-settings';
 
 export const metadata: Metadata = { title: 'Settings' };
 
@@ -36,8 +31,10 @@ type SettingsLink = { href: string; icon: LucideIcon; title: string; text: strin
 type SettingsSection = { id: string; title: string; text: string; links: SettingsLink[] };
 
 /*
- * Settings in nine sections (workspace redesign W6), each with one sentence on what it is for. The first holds the
- * workspace's own forms; the others lead to the pages that already exist, so every old link keeps working.
+ * Settings in eight sections (workspace redesign W6), each with one sentence on what it is for, leading to the pages
+ * that already exist. The Workspace section (name, currency, sales profile, appearance, language, calling hours) was
+ * removed on 2026-12-09: language and calling hours are on My profile, the sales profile on My Organization, and
+ * appearance in Theme Studio. Stored values keep applying.
  */
 const SECTIONS: SettingsSection[] = [
   {
@@ -114,24 +111,8 @@ const SECTIONS: SettingsSection[] = [
 export default function SettingsPage() {
   return (
     <div className="max-w-3xl space-y-8">
-      <PageHeader title="Settings" description="Everything about your organisation, in nine sections." />
-      <SettingsJump sections={[{ id: 'workspace', title: 'Workspace' }, ...SECTIONS.map(({ id, title }) => ({ id, title }))]} />
-      <section id="workspace" aria-labelledby="settings-workspace" className="scroll-mt-20 space-y-4" data-settings-section="workspace">
-        <div>
-          <h2 id="settings-workspace" className="text-lg font-semibold">
-            <Tr text="Workspace" />
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            <Tr text="Your company’s name and currency, its language and region, and how SampForce looks." />
-          </p>
-        </div>
-        <WorkspaceSettings />
-        <SalesProfileSettings />
-        <AppearanceSettings />
-        <RegionalSettings />
-        <ContactTimesSettings />
-        <CloseCompanyCard />
-      </section>
+      <PageHeader title="Settings" description="Everything about your organisation, in eight sections." />
+      <SettingsJump sections={SECTIONS.map(({ id, title }) => ({ id, title }))} />
       {SECTIONS.map((s) => (
         <Card key={s.id} id={s.id} className="scroll-mt-20" data-settings-section={s.id}>
           <CardHeader>
@@ -160,6 +141,7 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       ))}
+      <CloseCompanyCard />
     </div>
   );
 }

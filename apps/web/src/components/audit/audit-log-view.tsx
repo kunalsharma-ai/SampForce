@@ -1,19 +1,31 @@
 'use client';
 
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Skeleton } from '@dealflow/ui';
-import { AUDIT_CATEGORIES, AUDIT_CATEGORY_LABEL, type AuditCategory, type AuditLogFilters, type AuditLogPage, type AuditLogRow, type AuditOutcome } from '@dealflow/types';
+import {
+  AUDIT_CATEGORIES,
+  AUDIT_CATEGORY_LABEL,
+  AUDIT_VERB_LABEL,
+  AUDIT_VERBS,
+  type AuditCategory,
+  type AuditLogFilters,
+  type AuditLogPage,
+  type AuditLogRow,
+  type AuditOutcome,
+  type AuditVerb,
+  auditRecordTypeLabel,
+} from '@dealflow/types';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Select } from '@/components/crm/select';
 import { InfoTip } from '@/components/info-tip';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, downloadFile } from '@/lib/api';
+import { exactTimeParts, relativeTime, viewerTimeZone } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { fmtLocale } from '@/lib/i18n/locale';
 
 /**
- * The audit log by workspace level (ADR 0071, part 7): the Super Workspace reads its organisation, a manager its own
- * team once the Super Workspace allows it. Each entry says who, what, which record and when. The server decides what
- * the caller may read; the filters only narrow it.
+ * The time log (audit log) by workspace level (ADR 0071, part 7; ADR 0133): the Super Workspace reads its organisation,
+ * a manager its own team once the Super Workspace allows it. Each entry says who, what, which record and exactly when,
+ * to the second, in the viewer's time zone. The server decides what the caller may read; the filters only narrow it.
  */
 
 /** What each recorded action means, in words. Anything not listed is shown by its code. */
@@ -58,6 +70,19 @@ const ACTION_LABEL: Record<string, string> = {
   'recognition.awarded': 'Named an Employee of the Month',
   'recognition.award_revoked': 'Withdrew an Employee of the Month award',
   'recognition.policy_changed': 'Changed the Employee of the Month rules',
+  'workpulse.report_submitted': 'Submitted a daily work status',
+  'workpulse.report_amended': 'Amended a daily work status',
+  'workpulse.report_replied': 'Answered a review of a daily work status',
+  'workpulse.report_comment': 'Commented on a daily work status',
+  'workpulse.report_clarification_request': 'Asked for a clarification on a daily work status',
+  'workpulse.report_correction_request': 'Asked for a correction of a daily work status',
+  'workpulse.report_reviewed': 'Reviewed a daily work status',
+  'workpulse.settings_changed': 'Changed the WorkPulse settings',
+  'workpulse.team_schedule_changed': 'Changed a team’s WorkPulse hours',
+  'workpulse.exception_added': 'Marked leave or an exception in WorkPulse',
+  'workpulse.exception_removed': 'Removed leave or an exception in WorkPulse',
+  'workpulse.category_added': 'Added a work activity category',
+  'workpulse.category_changed': 'Changed a work activity category',
   'pip.assigned': 'Assigned an improvement plan',
   'pip.activated': 'Started an improvement plan',
   'pip.updated': 'Changed an improvement plan',
@@ -91,6 +116,7 @@ const ACTION_LABEL: Record<string, string> = {
   'security.delete_refused': 'Tried to delete without confirming the password',
   'security.password_check_failed': 'Typed a wrong password to confirm a delete',
   'security.workspace_rules_changed': 'SampForce changed the rules for this organisation’s workspaces',
+  'security.usage_limits_changed': 'SampForce changed this organisation’s usage limits',
   'auth.password_reset_requested': 'Asked for a password reset link',
   'auth.password_reset': 'Reset their password',
   'auth.mfa_enabled': 'Turned on two-step sign-in',
@@ -123,31 +149,40 @@ interface Filters {
   category: AuditCategory | '';
   workspaceId: string;
   actorUserId: string;
+  entityType: string;
+  entityId: string;
+  verb: AuditVerb | '';
+  /** A day and time to the second, as a datetime-local input gives it, in the viewer's time zone. */
   from: string;
   to: string;
   outcome: AuditOutcome | '';
 }
-const NO_FILTERS: Filters = { category: '', workspaceId: '', actorUserId: '', from: '', to: '', outcome: '' };
+const NO_FILTERS: Filters = { category: '', workspaceId: '', actorUserId: '', entityType: '', entityId: '', verb: '', from: '', to: '', outcome: '' };
 
 const OUTCOME_LABEL: Record<AuditOutcome, string> = { DONE: 'Done', REFUSED: 'Refused' };
 
-function queryOf(f: Filters, cursor: string | null): string {
-  const p = new URLSearchParams({ limit: '25' });
+function queryOf(f: Filters, tz: string, cursor: string | null, limit = 25): string {
+  const p = new URLSearchParams({ limit: String(limit), tz });
   for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
   if (cursor) p.set('cursor', cursor);
   return p.toString();
 }
 
+const recordTypeLabel = (type: string) => RECORD_LABEL[type] ?? auditRecordTypeLabel(type);
+
 export function AuditLogView() {
   const t = useT();
   const [f, setF] = useState<Filters>(NO_FILTERS);
+  const [recordName, setRecordName] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const tz = useMemo(viewerTimeZone, []);
   const id = useId();
   const set = (patch: Partial<Filters>) => setF((prev) => ({ ...prev, ...patch }));
   const options = useQuery({ queryKey: ['audit-logs', 'filters'], queryFn: () => api<AuditLogFilters>('/audit-logs/filters'), retry: false });
   const log = useInfiniteQuery({
-    queryKey: ['audit-logs', f],
+    queryKey: ['audit-logs', f, tz],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => api<AuditLogPage>(`/audit-logs?${queryOf(f, pageParam)}`),
+    queryFn: ({ pageParam }) => api<AuditLogPage>(`/audit-logs?${queryOf(f, tz, pageParam)}`),
     getNextPageParam: (last) => last.nextCursor,
     retry: false,
   });
@@ -163,22 +198,76 @@ export function AuditLogView() {
   const rows = log.data?.pages.flatMap((p) => p.items) ?? [];
   const scope = log.data?.pages[0]?.scope ?? options.data?.scope;
   const filtered = Object.values(f).some(Boolean);
+  const showRecord = (r: AuditLogRow) => {
+    if (!r.record?.id) return;
+    setRecordName(r.record.label ?? recordTypeLabel(r.record.type));
+    set({ entityType: r.record.type, entityId: r.record.id });
+  };
+  const download = async () => {
+    setDownloading(true);
+    try {
+      const { limit: _l, ...rest } = Object.fromEntries(new URLSearchParams(queryOf(f, tz, null)));
+      await downloadFile(`/audit-logs/export?${new URLSearchParams(rest)}`, 'sampforce-time-log.csv');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <Card data-audit-log data-audit-scope={scope}>
       <CardHeader>
-        <div className="flex items-center gap-1.5">
-          <CardTitle>{t('Audit log')}</CardTitle>
-          <InfoTip topic="admin.auditLog" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <CardTitle>{t('Time log')}</CardTitle>
+            <InfoTip topic="admin.auditLog" />
+          </div>
+          <Button variant="outline" size="sm" onClick={download} disabled={downloading} data-audit-download>
+            {downloading ? t('Preparing…') : t('Download as spreadsheet')}
+          </Button>
         </div>
         <CardDescription>
           {scope === 'TEAM'
             ? t('What the people of your team did, and what was done to your team’s workspaces. Entries cannot be changed or deleted.')
-            : t('Everything your organisation recorded: who did it, what they did, which record it touched and when. Entries cannot be changed or deleted.')}
+            : t('Everything your organisation recorded: who did it, what they did, which record it touched and when. Entries cannot be changed or deleted.')}{' '}
+          {t('Times are to the second, in your time zone ({zone}).', { zone: tz })}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6" role="group" aria-label={t('Filter the audit log')}>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="group" aria-label={t('Filter the audit log')}>
+          <div className="space-y-1 text-sm">
+            <label htmlFor={`${id}-3`} className="block font-medium">{t('Person')}</label>
+            <Select id={`${id}-3`} value={f.actorUserId} onChange={(e) => set({ actorUserId: e.target.value })}>
+              <option value="">{t('Everyone')}</option>
+              {options.data?.people.map((p) => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1 text-sm">
+            <label htmlFor={`${id}-7`} className="block font-medium">{t('Record')}</label>
+            <Select
+              id={`${id}-7`}
+              value={f.entityType}
+              onChange={(e) => {
+                setRecordName(null);
+                set({ entityType: e.target.value, entityId: '' });
+              }}
+            >
+              <option value="">{t('All records')}</option>
+              {options.data?.recordTypes?.map((r) => (
+                <option key={r.type} value={r.type}>{t.maybe(recordTypeLabel(r.type))}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1 text-sm">
+            <label htmlFor={`${id}-8`} className="block font-medium">{t('Action')}</label>
+            <Select id={`${id}-8`} value={f.verb} onChange={(e) => set({ verb: e.target.value as AuditVerb | '' })}>
+              <option value="">{t('All actions')}</option>
+              {AUDIT_VERBS.map((v) => (
+                <option key={v} value={v}>{t.maybe(AUDIT_VERB_LABEL[v])}</option>
+              ))}
+            </Select>
+          </div>
           <div className="space-y-1 text-sm">
             <label htmlFor={`${id}-1`} className="block font-medium">{t('Kind of change')}</label>
             <Select id={`${id}-1`} value={f.category} onChange={(e) => set({ category: e.target.value as AuditCategory | '' })}>
@@ -198,21 +287,12 @@ export function AuditLogView() {
             </Select>
           </div>
           <div className="space-y-1 text-sm">
-            <label htmlFor={`${id}-3`} className="block font-medium">{t('Person')}</label>
-            <Select id={`${id}-3`} value={f.actorUserId} onChange={(e) => set({ actorUserId: e.target.value })}>
-              <option value="">{t('Everyone')}</option>
-              {options.data?.people.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1 text-sm">
             <label htmlFor={`${id}-4`} className="block font-medium">{t('From')}</label>
-            <Input id={`${id}-4`} type="date" value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} />
+            <Input id={`${id}-4`} type="datetime-local" step={1} value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} />
           </div>
           <div className="space-y-1 text-sm">
             <label htmlFor={`${id}-5`} className="block font-medium">{t('To')}</label>
-            <Input id={`${id}-5`} type="date" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} />
+            <Input id={`${id}-5`} type="datetime-local" step={1} value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} />
           </div>
           <div className="space-y-1 text-sm">
             <label htmlFor={`${id}-6`} className="block font-medium">{t('Result')}</label>
@@ -223,10 +303,20 @@ export function AuditLogView() {
             </Select>
           </div>
         </div>
-        {filtered && (
-          <Button variant="outline" size="sm" onClick={() => setF(NO_FILTERS)}>
-            {t('Clear filters')}
-          </Button>
+        {(filtered || f.entityId) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {f.entityId && (
+              <Badge data-audit-record-filter>
+                {t('Only this record: {name}', { name: recordName ?? f.entityId })}
+                <button type="button" className="ms-1.5 underline" onClick={() => { setRecordName(null); set({ entityId: '' }); }}>
+                  {t('Show all')}
+                </button>
+              </Badge>
+            )}
+            <Button variant="outline" size="sm" onClick={() => { setRecordName(null); setF(NO_FILTERS); }}>
+              {t('Clear filters')}
+            </Button>
+          </div>
         )}
 
         <div className="overflow-x-auto">
@@ -235,11 +325,11 @@ export function AuditLogView() {
           ) : rows.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t('Nothing recorded matches these filters.')}</p>
           ) : (
-            <table className="w-full min-w-[760px] text-sm">
+            <table className="w-full min-w-[820px] text-sm">
               <caption className="sr-only">{t('Audit events, newest first')}</caption>
               <thead className="text-start text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="py-2 pe-3 text-start font-medium">{t('When')}</th>
+                  <th scope="col" className="py-2 pe-3 text-start font-medium">{t('Date and time')}</th>
                   <th scope="col" className="py-2 pe-3 text-start font-medium">{t('Who')}</th>
                   <th scope="col" className="py-2 pe-3 text-start font-medium">{t('What')}</th>
                   <th scope="col" className="py-2 pe-3 text-start font-medium">{t('Record')}</th>
@@ -248,7 +338,7 @@ export function AuditLogView() {
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <AuditRow key={r.id} row={r} />
+                  <AuditRow key={r.id} row={r} onRecord={() => showRecord(r)} />
                 ))}
               </tbody>
             </table>
@@ -264,16 +354,16 @@ export function AuditLogView() {
   );
 }
 
-function AuditRow({ row: r }: { row: AuditLogRow }) {
+function AuditRow({ row: r, onRecord }: { row: AuditLogRow; onRecord: () => void }) {
   const t = useT();
-  const when = new Date(r.createdAt);
+  const when = exactTimeParts(r.createdAt, t.formatLocale);
   const label = ACTION_LABEL[r.action];
   return (
     <tr className="border-t border-border align-top" data-audit-entry={r.action} data-audit-outcome={r.outcome}>
-      <td className="py-2.5 pe-3 tabular text-muted-foreground">
-        <time dateTime={r.createdAt}>
-          <span className="block">{when.toLocaleDateString(fmtLocale(), { dateStyle: 'medium' })}</span>
-          <span className="block text-xs">{when.toLocaleTimeString(fmtLocale(), { timeStyle: 'short' })}</span>
+      <td className="whitespace-nowrap py-2.5 pe-3 tabular text-muted-foreground">
+        <time dateTime={r.createdAt} title={relativeTime(r.createdAt)} data-audit-when>
+          <span className="block text-foreground">{when.date}</span>
+          <span className="block text-xs" data-audit-time>{when.time}</span>
         </time>
       </td>
       <td className="py-2.5 pe-3" data-audit-actor>
@@ -288,10 +378,10 @@ function AuditRow({ row: r }: { row: AuditLogRow }) {
       </td>
       <td className="py-2.5 pe-3">
         <span className="flex flex-wrap items-center gap-1.5">
-          <span className="font-medium">{label ? t.maybe(label) : r.action}</span>
+          <span className="font-medium">{t.maybe(label ?? r.summary ?? r.action)}</span>
           {r.category && <Badge>{t(AUDIT_CATEGORY_LABEL[r.category])}</Badge>}
         </span>
-        {label && <span className="block font-mono text-xs text-muted-foreground">{r.action}</span>}
+        <span className="block font-mono text-xs text-muted-foreground">{r.action}</span>
         {r.changes.length > 0 && (
           <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground" data-audit-changes>
             {r.changes.map((c, i) => (
@@ -303,8 +393,14 @@ function AuditRow({ row: r }: { row: AuditLogRow }) {
       <td className="py-2.5 pe-3" data-audit-record>
         {r.record ? (
           <>
-            <span className="block">{r.record.label ? t.maybe(r.record.label) : '—'}</span>
-            {r.record.label !== RECORD_LABEL[r.record.type] && <span className="block text-xs text-muted-foreground">{t.maybe(RECORD_LABEL[r.record.type] ?? r.record.type)}</span>}
+            {r.record.id ? (
+              <button type="button" className="block text-start hover:underline" onClick={onRecord} title={t('Show only this record’s history')}>
+                {r.record.label ? t.maybe(r.record.label) : recordTypeLabel(r.record.type)}
+              </button>
+            ) : (
+              <span className="block">{r.record.label ? t.maybe(r.record.label) : '—'}</span>
+            )}
+            {r.record.label !== RECORD_LABEL[r.record.type] && <span className="block text-xs text-muted-foreground">{t.maybe(recordTypeLabel(r.record.type))}</span>}
           </>
         ) : (
           '—'

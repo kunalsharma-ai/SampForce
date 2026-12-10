@@ -16,7 +16,7 @@ async function axe(page: Page) {
 }
 
 async function chooseLanguage(page: Page, code: string) {
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.getByTestId('regional-settings').getByLabel('Language').selectOption(code);
   await page.getByTestId('regional-settings').getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', code);

@@ -23,7 +23,8 @@ interface OAuthState {
   exp: number;
 }
 
-const SYNC_INTERVAL_MS = 15 * 60_000;
+/** Every 5 minutes, so an email sent by hand from Outlook leaves First Email Pending soon after. */
+const SYNC_INTERVAL_MS = 5 * 60_000;
 const INITIAL_MAIL_WINDOW_MS = 30 * 86_400_000;
 const CALENDAR_PAST_MS = 30 * 86_400_000;
 const CALENDAR_FUTURE_MS = 60 * 86_400_000;
@@ -241,7 +242,11 @@ export class IntegrationsService {
           const now = new Date();
 
           const since = conn.mailCursor ? new Date(Number(conn.mailCursor)) : new Date(now.getTime() - INITIAL_MAIL_WINDOW_MS);
-          const messages = await adapter.listMessages(token, since, conn.accountEmail);
+          const inbox = await adapter.listMessages(token, since, conn.accountEmail);
+          // Outlook keeps sent mail apart: read Sent Items with their own cursor (the first time, the last 30 days).
+          const sentSince = conn.sentCursor ? new Date(Number(conn.sentCursor)) : new Date(now.getTime() - INITIAL_MAIL_WINDOW_MS);
+          const sent = adapter.listSent ? await adapter.listSent(token, sentSince, conn.accountEmail) : [];
+          const messages = [...inbox, ...sent].sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime());
           const events = await adapter.listEvents(token, new Date(now.getTime() - CALENDAR_PAST_MS), new Date(now.getTime() + CALENDAR_FUTURE_MS));
 
           for (const hook of this.inboundHooks) {
@@ -256,6 +261,8 @@ export class IntegrationsService {
 
           let emails = 0;
           for (const m of messages) {
+            // An email SampForce sent through this mailbox comes back from Sent Items: link it, never store it twice.
+            if (m.outbound && (await linkOwnSend(tx, conn.id, m))) continue;
             const hit = [m.from, ...m.to, ...m.cc].map((e) => matches.get(e)).find(Boolean);
             if (!hit) continue;
             const r = await storeEmail(tx, {
@@ -277,7 +284,7 @@ export class IntegrationsService {
             if (r) {
               emails++;
               // The follow-up cadence (ADR 0083): a first email starts it, a reply stops it.
-              await this.cadence.emailStored(tx, { tenantId, userId: conn.userId }, r);
+              await this.cadence.emailStored(tx, { tenantId, userId: conn.userId }, r, mailboxSource(conn.provider));
               if (!m.outbound) {
                 // Automation Studio: "An email arrives from them".
                 await this.audit.publish(tx, {
@@ -315,11 +322,13 @@ export class IntegrationsService {
             meetings++;
           }
 
-          const newest = messages.at(-1)?.sentAt;
+          const newest = inbox.at(-1)?.sentAt;
+          const newestSent = sent.at(-1)?.sentAt;
           await tx.integrationConnection.update({
             where: { id: conn.id },
             data: {
               mailCursor: newest ? String(newest.getTime()) : conn.mailCursor,
+              ...(adapter.listSent ? { sentCursor: newestSent ? String(newestSent.getTime()) : (conn.sentCursor ?? String(sentSince.getTime())) } : {}),
               lastSyncAt: now,
               nextSyncAt: new Date(now.getTime() + SYNC_INTERVAL_MS),
               status: 'CONNECTED',
@@ -427,4 +436,41 @@ export async function matchPeople(tx: TenantTx, tenantId: string, emails: string
   for (const l of leads) if (l.email) out.set(l.email.toLowerCase(), { leadId: l.id });
   for (const c of contacts) if (c.email) out.set(c.email.toLowerCase(), { contactId: c.id });
   return out;
+}
+
+/** Where a first email seen in a synced mailbox came from, for the "Sent via Outlook" badge. */
+export function mailboxSource(provider: string): 'OUTLOOK' | 'GMAIL' | 'MAILBOX' {
+  return provider === 'MICROSOFT' ? 'OUTLOOK' : provider === 'GOOGLE' ? 'GMAIL' : 'MAILBOX';
+}
+
+/** How far apart SampForce's own record and the Sent Items copy of the same email may be, when no reference header came back. */
+const OWN_SEND_WINDOW_MS = 10 * 60_000;
+
+/**
+ * Links a sent message read back from the mailbox to the email SampForce stored when it sent it (Outlook's send gives no
+ * id, so that record carries `dealflow:<ref>`). Matches the X-SampForce-Ref header first; without it, the same
+ * recipients and subject within ten minutes. Returns true when the message was SampForce's own.
+ */
+export async function linkOwnSend(tx: TenantTx, connectionId: string, m: ProviderEmail): Promise<boolean> {
+  let own: { id: string } | null = null;
+  if (m.sampforceRef) {
+    own = await tx.emailMessage.findUnique({ where: { connectionId_providerMessageId: { connectionId, providerMessageId: `dealflow:${m.sampforceRef}` } }, select: { id: true } });
+  }
+  if (!own && m.to.length) {
+    own = await tx.emailMessage.findFirst({
+      where: {
+        connectionId,
+        direction: 'OUTBOUND',
+        providerMessageId: { startsWith: 'dealflow:' },
+        toAddresses: { hasEvery: m.to },
+        subject: m.subject.slice(0, 500),
+        sentAt: { gte: new Date(m.sentAt.getTime() - OWN_SEND_WINDOW_MS), lte: new Date(m.sentAt.getTime() + OWN_SEND_WINDOW_MS) },
+      },
+      orderBy: { sentAt: 'asc' },
+      select: { id: true },
+    });
+  }
+  if (!own) return false;
+  await tx.emailMessage.update({ where: { id: own.id }, data: { providerMessageId: m.providerMessageId } });
+  return true;
 }

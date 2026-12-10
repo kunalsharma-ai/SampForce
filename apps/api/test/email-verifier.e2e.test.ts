@@ -1,6 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
+import { Workbook } from 'exceljs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { API_ENV, type ApiEnv } from '../src/common/env';
+import { EmailChecker } from '../src/email-verifier/email-checker';
 import { EmailVerifierService } from '../src/email-verifier/email-verifier.service';
 import { isRoleAddress, refusalIsPolicy, validSyntax } from '../src/email-verifier/rules';
 import { type MxFixture, startMxFixture } from './fixtures/mx-fixture';
@@ -159,9 +161,14 @@ describe('email verifier and pattern builder', () => {
       'temp@mailinator.com': ['risky', 'disposable'],
     });
     expect(page.smtp).toEqual({ enabled: true, unreachable: 1 });
-    // Greylisting is tried once more later, so it stays queued.
-    expect(page.rows.find((r: { email: string }) => r.email === 'grey@greylist.test').queued).toBe(true);
-    expect(page.counts.queued).toBe(1);
+    // Greylisting is tried once more a few minutes later; meanwhile the address shows its answer, not Checking.
+    expect(page.rows.find((r: { email: string }) => r.email === 'grey@greylist.test').queued).toBe(false);
+    expect(page.counts.queued).toBe(0);
+    const db0 = ownerClient();
+    const grey = await db0.emailCheck.findFirst({ where: { tenantId: owner.tenantId, email: 'grey@greylist.test' } });
+    await db0.$disconnect();
+    expect(grey?.queuedAt).not.toBeNull();
+    expect(grey!.nextRunAt!.getTime()).toBeGreaterThan(Date.now() + 2 * 60_000);
     // Mailbox questions only: nothing was ever sent, and one conversation covered all of acme.test.
     const used = mx.commands.slice(before);
     expect(used.some((c) => /^DATA/i.test(c))).toBe(false);
@@ -263,6 +270,122 @@ describe('email verifier and pattern builder', () => {
       });
     } finally {
       env.EMAIL_VERIFIER_AUTO = false;
+    }
+  });
+
+  it('downloads each status as an Excel file with the person’s name, designation, company and phone', async () => {
+    const res = await http.get('/email-verifier/export?status=valid').buffer(true).parse((r, cb) => {
+      const chunks: Buffer[] = [];
+      r.on('data', (c: Buffer) => chunks.push(c));
+      r.on('end', () => cb(null, Buffer.concat(chunks)));
+    }).expect(200);
+    expect(res.headers['content-type']).toContain('spreadsheetml');
+    expect(res.headers['content-disposition']).toMatch(/sampforce-emails-valid-\d{4}-\d{2}-\d{2}\.xlsx/);
+    const wb = new Workbook();
+    await wb.xlsx.load(res.body as unknown as ArrayBuffer);
+    const sheet = wb.getWorksheet('Valid emails')!;
+    const header = (sheet.getRow(1).values as unknown[]).slice(1);
+    expect(header.slice(0, 8)).toEqual(['Email', 'Status', 'What it means', 'Name', 'Kept on', 'Designation', 'Company', 'Phone']);
+    const rows = sheet.getSheetValues().slice(2).map((r) => (r as unknown[]).slice(1));
+    expect(rows.every((r) => r[1] === 'Valid')).toBe(true);
+    expect(rows).toContainEqual(expect.arrayContaining(['ravi.kumar@acme.test', 'Valid', 'Ravi Kumar', 'Employee', 'Acme Panels']));
+    const summary = wb.getWorksheet('Summary')!;
+    const valid = summary.getSheetValues().find((r) => (r as unknown[] | undefined)?.[1] === 'Valid') as unknown[];
+    expect(valid[2]).toBe(rows.length);
+    // Every status can be downloaded; a filter nobody matches gives an empty sheet, not an error.
+    await http.get('/email-verifier/export?status=bounced').expect(200);
+    await http.get('/email-verifier/export?status=nonsense').expect(400);
+  });
+
+  it('checks a big list of one domain in parallel conversations, asking the made-up address once', async () => {
+    const checker = app.get(EmailChecker);
+    const emails = Array.from({ length: 45 }, (_, i) => `person${i}@acme.test`);
+    mx.mailboxes.add('person7@acme.test');
+    const before = mx.commands.length;
+    const out = await checker.checkDomain('acme.test', emails);
+    expect(out.size).toBe(45);
+    expect(out.get('person7@acme.test')).toMatchObject({ status: 'valid', reason: 'mailbox_ok' });
+    expect(out.get('person8@acme.test')).toMatchObject({ status: 'invalid', reason: 'mailbox_missing' });
+    const used = mx.commands.slice(before);
+    // 45 addresses = three conversations of up to 20; the accept-all test address is asked in the first only.
+    expect(used.filter((c) => /^MAIL FROM/.test(c))).toHaveLength(3);
+    expect(used.filter((c) => /^RCPT TO:<sf-check-/.test(c))).toHaveLength(1);
+  });
+
+  it('says Domain OK at once when this server cannot reach port 25, and checks again once it can', async () => {
+    const checker = app.get(EmailChecker);
+    // Nothing listens on 127.0.0.2: the same as a hosting provider dropping outgoing port 25.
+    env.EMAIL_VERIFIER_PORT_TEST_HOSTS = '127.0.0.2';
+    checker.forgetCaches();
+    try {
+      const test = (await http.get('/email-verifier/server-check?fresh=true').expect(200)).body;
+      expect(test).toMatchObject({ state: 'blocked', host: '127.0.0.2', helo: 'crm.sampforce.test', mailFrom: 'verify@crm.sampforce.test', heloLooksWrong: true });
+      const started = Date.now();
+      const r = (await http.post('/email-verifier/check', { email: 'ravi.kumar@acme.test' }).expect(200)).body;
+      expect(Date.now() - started).toBeLessThan(3000);
+      expect(r).toMatchObject({ status: 'unknown', reason: 'smtp_blocked', mx: '127.0.0.1' });
+      const page = (await http.get('/email-verifier?status=domain_ok').expect(200)).body;
+      expect(page.rows.map((x: { email: string }) => x.email)).toContain('ravi.kumar@acme.test');
+      expect(page.counts.domain_ok).toBe(page.total);
+      expect((await http.get('/email-verifier?status=unknown').expect(200)).body.rows.map((x: { email: string }) => x.email)).not.toContain('ravi.kumar@acme.test');
+    } finally {
+      // The mail server is reachable again: a fresh test re-queues what could not be checked.
+      env.EMAIL_VERIFIER_PORT_TEST_HOSTS = '127.0.0.1';
+    }
+    try {
+      expect((await http.get('/email-verifier/server-check?fresh=true').expect(200)).body).toMatchObject({ state: 'open', host: '127.0.0.1' });
+      expect((await http.post('/email-verifier/lookup', { emails: ['ravi.kumar@acme.test'] }).expect(200)).body['ravi.kumar@acme.test']).toMatchObject({ queued: true });
+      while ((await verifier.runDue(new Date(), true)) > 0);
+      expect((await http.post('/email-verifier/lookup', { emails: ['ravi.kumar@acme.test'] }).expect(200)).body['ravi.kumar@acme.test']).toMatchObject({ status: 'valid', queued: false });
+    } finally {
+      env.EMAIL_VERIFIER_PORT_TEST_HOSTS = undefined;
+      checker.forgetCaches();
+    }
+  });
+
+  it('corrects an address on every record that has it, and checks the new one at once', async () => {
+    mx.mailboxes.add('j.doe@acme.test');
+    const r = (await http.post('/email-verifier/change', { from: 'jane.doe@acme.test', to: 'J.Doe@Acme.test' }).expect(200)).body;
+    expect(r.row).toMatchObject({ email: 'j.doe@acme.test', status: 'valid', reason: 'mailbox_ok', queued: false });
+    expect(r.changed).toEqual([expect.objectContaining({ type: 'contact', id: ids.Jane })]);
+    expect(r.skipped).toEqual([]);
+    const jane = (await http.get(`/contacts/${ids.Jane}`).expect(200)).body;
+    expect(jane.email).toBe('j.doe@acme.test');
+    expect(jane.emailStatus).toBe('valid');
+    expect(jane.emails.map((p: { value: string }) => p.value)).toEqual(['j.doe@acme.test']);
+
+    // A company's main address changes on the company.
+    const c = (await http.post('/email-verifier/change', { from: 'info@acme.test', to: 'sales@acme.test' }).expect(200)).body;
+    expect(c.row).toMatchObject({ email: 'sales@acme.test', status: 'invalid' });
+    expect((await http.get(`/companies/${acmeId}`).expect(200)).body.primaryEmail).toBe('sales@acme.test');
+
+    await http.post('/email-verifier/change', { from: 'j.doe@acme.test', to: 'not an address' }).expect(400);
+    await http.post('/email-verifier/change', { from: 'j.doe@acme.test', to: 'j.doe@acme.test' }).expect(400);
+    await http.post('/email-verifier/change', { from: 'nobody@acme.test', to: 'some@acme.test' }).expect(404);
+    // Someone else's workspace cannot touch the address.
+    const other = api(await registerUser(app, 'Edit Other Org'));
+    await other.post('/email-verifier/change', { from: 'j.doe@acme.test', to: 'x@acme.test' }).expect(404);
+  });
+
+  it('checks a new address within seconds, without waiting for the worker', async () => {
+    env.EMAIL_VERIFIER_AUTO = true;
+    env.EMAIL_VERIFIER_INSTANT = true;
+    try {
+      mx.mailboxes.add('fast.one@acme.test');
+      await http.post('/contacts', { firstName: 'Fast', lastName: 'One', email: 'fast.one@acme.test' }).expect(201);
+      const started = Date.now();
+      // The page's badge asks for the address; that queues it and the API checks it straight away.
+      let info = (await http.post('/email-verifier/lookup', { emails: ['fast.one@acme.test'] }).expect(200)).body['fast.one@acme.test'];
+      expect(info.queued).toBe(true);
+      while (info.queued && Date.now() - started < 5000) {
+        await new Promise((res) => setTimeout(res, 100));
+        info = (await http.post('/email-verifier/lookup', { emails: ['fast.one@acme.test'] }).expect(200)).body['fast.one@acme.test'];
+      }
+      expect(info).toMatchObject({ status: 'valid', reason: 'mailbox_ok', queued: false });
+      expect(Date.now() - started).toBeLessThan(5000);
+    } finally {
+      env.EMAIL_VERIFIER_AUTO = false;
+      env.EMAIL_VERIFIER_INSTANT = false;
     }
   });
 });

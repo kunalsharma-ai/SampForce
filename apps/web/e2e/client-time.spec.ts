@@ -156,7 +156,7 @@ test('a New York company shows its time next to IST, says when to connect, and c
   });
 });
 
-test('an employee’s own location wins, weekends are spotted, and my own zone and the check live in Settings', async ({
+test('an employee’s own location wins, weekends are spotted, and my own zone and the check live in My profile', async ({
   page,
   browser,
   baseURL,
@@ -234,8 +234,8 @@ test('an employee’s own location wins, weekends are spotted, and my own zone a
   const savedDays = await (await page.request.get(`/api/v1/companies/${riyadh.id}`)).json();
   expect(savedDays.workingHours.days).toEqual([0, 1, 2, 3, 4, 6]);
 
-  // Settings: my own zone and the check before contacting.
-  await page.goto('/app/settings');
+  // My profile: my own zone and the check before contacting.
+  await page.goto('/app/profile');
   const settings = page.getByTestId('contact-times-settings');
   await expect(settings.getByLabel('Your time zone')).toHaveValue('Asia/Kolkata');
   await settings.getByLabel('Your time zone').selectOption('Europe/London');

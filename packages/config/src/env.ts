@@ -93,12 +93,22 @@ export const apiEnvSchema = z.object({
    * built from a pattern, from the API) is queued for checking by itself. False: only the Verify buttons check.
    */
   EMAIL_VERIFIER_AUTO: bool.default('true'),
+  /**
+   * True (default): queued addresses are checked straight away by the API that queued them, so a new or edited
+   * address has its answer within seconds (ADR 0125). The worker still checks whatever is left.
+   */
+  EMAIL_VERIFIER_INSTANT: bool.default('true'),
   /** Name the verifier gives mail servers (EHLO). Unset: the host of PUBLIC_WEB_URL. */
   EMAIL_VERIFIER_HELO: z.string().regex(/^[a-z0-9.-]+$/i, 'Use a host name like mail.example.com').optional().or(z.literal('').transform(() => undefined)),
   /** Sender address the verifier gives mail servers (MAIL FROM). Unset: verify@ the EHLO name. */
   EMAIL_VERIFIER_MAIL_FROM: z.string().email().optional().or(z.literal('').transform(() => undefined)),
   /** Mail server port the verifier connects to. Mail servers listen on 25; tests use a local one. */
   EMAIL_VERIFIER_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(25),
+  /**
+   * Mail servers used to test whether this server can reach port 25 at all (comma list). Unset: the mail servers of
+   * gmail.com, outlook.com and yahoo.com. When none answers, mailbox checks say so at once (ADR 0125).
+   */
+  EMAIL_VERIFIER_PORT_TEST_HOSTS: z.string().optional().or(z.literal('').transform(() => undefined)),
   /** Tests only (refused in production): JSON {"domain": ["mx host", ...]} answering the verifier's DNS look-ups. */
   EMAIL_VERIFIER_DNS_FIXTURE: z.string().optional().or(z.literal('').transform(() => undefined)),
   /**

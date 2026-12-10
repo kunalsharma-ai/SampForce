@@ -11,7 +11,7 @@ async function axe(page: Page) {
 
 test('choosing German translates the shell, formats dates and numbers the German way, and follows the account', async ({ page, browser }) => {
   const { email, password } = await signUp(page, 'Sprache GmbH');
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   const card = page.getByTestId('regional-settings');
   await expect(card.getByRole('heading', { name: 'Language & region' })).toBeVisible();
   await card.getByLabel('Language').selectOption('de');
@@ -44,7 +44,7 @@ test('choosing German translates the shell, formats dates and numbers the German
   await p2.getByLabel('Password', { exact: true }).fill(password);
   await p2.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(p2).toHaveURL(/\/app/);
-  await p2.goto('/app/settings');
+  await p2.goto('/app/profile');
   await expect(p2.getByTestId('regional-settings').getByLabel('Formats')).toHaveValue('en-GB');
   await other.close();
 
@@ -55,7 +55,7 @@ test('choosing German translates the shell, formats dates and numbers the German
 
 test('Arabic mirrors the layout right to left and stays accessible', async ({ page }) => {
   await signUp(page, 'Arabic Layout');
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.getByTestId('regional-settings').getByLabel('Language').selectOption('ar');
   await expect(page.getByText('This language reads right to left, so the layout is mirrored.')).toBeVisible();
   await page.getByTestId('regional-settings').getByRole('button', { name: 'Save' }).click();
@@ -79,7 +79,7 @@ test('Arabic mirrors the layout right to left and stays accessible', async ({ pa
 
 test('Spanish translates the Command Center and the lead workflow end to end', async ({ page }) => {
   await signUp(page, 'Ventas Iberia');
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.getByTestId('regional-settings').getByLabel('Language').selectOption('es');
   await page.getByTestId('regional-settings').getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
@@ -119,7 +119,7 @@ test('Spanish translates the Command Center and the lead workflow end to end', a
 
 test('Arabic deals board stays accessible right to left', async ({ page }) => {
   await signUp(page, 'Arabic Deals');
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.getByTestId('regional-settings').getByLabel('Language').selectOption('ar');
   await page.getByTestId('regional-settings').getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
@@ -150,12 +150,14 @@ test('a language picked on the sign-up page carries over to the new account', as
   await expect(page).toHaveURL(/\/app/);
   await expect(page.getByRole('heading', { name: '¿Qué está pasando en toda la organización?', level: 1 })).toBeVisible();
 
-  // The choice was saved to the account, so settings show it and the translated settings page passes axe.
+  // The choice was saved to the account, so the translated settings page and My profile show it and pass axe.
   await page.goto('/app/settings');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'Ajustes', level: 1 })).toBeVisible();
-  await expect(main.getByRole('heading', { name: 'Espacio de trabajo', exact: true }).first()).toBeVisible();
-  await expect(main.getByRole('group', { name: 'Densidad de la interfaz' })).toBeVisible();
+  await axe(page);
+  await page.goto('/app/profile');
+  await expect(page.getByTestId('regional-settings').getByRole('heading', { name: 'Idioma y región' })).toBeVisible();
+  await expect(page.getByTestId('regional-settings').getByLabel('Idioma')).toHaveValue('es');
   await axe(page);
 
   // Activities in Spanish: add a task and complete it.

@@ -310,13 +310,13 @@ function CreateForm({ tree, type, existing, onDone }: { tree: WorkspaceTree; typ
             </Field>
           )}
           {level === 'MANAGER' && (
-            <fieldset className="space-y-1.5 text-sm" data-access-level>
+            <fieldset className="space-y-2 text-sm" data-access-level>
               <legend className="mb-1 font-medium">{t('Access level')}</legend>
-              <label className="flex items-center gap-2">
+              <label className="flex min-h-7 items-center gap-2">
                 <input type="radio" name={`${id}-access`} className="size-4 accent-primary" checked={accessLevel === 'TEAM'} onChange={() => setAccessLevel('TEAM')} />
                 {t('Team: its own records and those of its Executive Workspaces')}
               </label>
-              <label className="flex items-center gap-2">
+              <label className="flex min-h-7 items-center gap-2">
                 <input type="radio" name={`${id}-access`} className="size-4 accent-primary" checked={accessLevel === 'OWN'} onChange={() => setAccessLevel('OWN')} />
                 {t('Standard: only its own records')}
               </label>

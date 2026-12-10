@@ -228,7 +228,7 @@ client**, never create a second one. `Content-Type: application/json`, same `Ide
   than adding a duplicate. Contacts not in the list are **left as they are** (SampForce sends only the ones the
   person ticked).
 - `marketingConsent` is `true`, `false` or `null` (not recorded). Bid number prefix is left to SampBidx.
-- `logoUrl` is always `null` for now: logos are not sent.
+- `logoUrl` is always `null`. Since version 2 the logo itself is in `dashboard.logo` (below).
 - No pricing, tax, PMF, PSF, discount, prepayment, validity or payment terms are ever sent: SampForce has none from
   the client. The bid manager sets them in SampBidx.
 
@@ -279,6 +279,115 @@ If the client fails, the RFQ is not sent: the person sees the reason and **Try a
 
 Sending an RFQ to SampBidx never marks it as won in SampForce. Received, sent to SampBidx, accepted by SampBidx and
 the outcome stay four separate records.
+
+## Version 2 of the client: the whole company dashboard, primary and CC people (ADR 0137)
+
+Since ADR 0137, `PUT /v1/clients/{externalId}` carries the **whole company page** so SampBidx can build the same
+client dashboard, and each picked person is marked **PRIMARY** or **CC**. It is the same call, the same path and
+the same answer. Nothing in version 1 was renamed, removed or changed in meaning, so a SampBidx that reads only the
+version 1 fields keeps working. Full samples, made by the test suite against the stand-in:
+
+- [`sampbidx-samples/sample-client-v2.json`](sampbidx-samples/sample-client-v2.json): a client send
+- [`sampbidx-samples/sample-rfq-with-recipients.json`](sampbidx-samples/sample-rfq-with-recipients.json): the RFQ sent with it
+
+### What is new at the top level
+
+| Field | What |
+| --- | --- |
+| `schemaVersion` | `2`. Missing means version 1. Use it to decide whether `dashboard` and `recipients` are there. |
+| `offices` | Was only the head office. Now the head office **first** (as before), then the company's further addresses, then every branch. Each has the new fields below. |
+| `contacts[]` | Each person gains `role`, `sharedRfq`, `department`, `linkedinUrl`. |
+| `recipients` | `{ "primary": [...], "cc": [...] }`: the same people as `contacts`, split by role, each `{ externalId, id, name, email, jobTitle, phone }`. |
+| `dashboard` | The whole company page (below). |
+
+### People: primary and CC
+
+The person sending picks any number of **primary** people (the client's staff who send RFQs and should get the
+quote) and any number of **CC** people (copied on RFQs and quotes), up to 20 of each. Nobody else at the company is
+sent: no other employees, no internal remarks.
+
+```json
+"contacts": [
+  { "externalId": "0a77…", "id": null, "name": "Priya Nair", "email": "priya@northwind.example", "jobTitle": "Research Manager",
+    "phone": "+91 98000 00000", "country": "IN", "timeZone": "Asia/Kolkata", "mayReceiveQuotes": true, "marketingConsent": false,
+    "role": "PRIMARY", "sharedRfq": true, "department": null, "linkedinUrl": null },
+  { "externalId": "c8d5…", "…": "…", "role": "PRIMARY", "sharedRfq": false },
+  { "externalId": "5e1f…", "…": "…", "role": "CC", "sharedRfq": false }
+]
+```
+
+- `role` is `PRIMARY` or `CC`. A person is never both. Primary people come first; the first primary is the one who
+  shared the RFQ (`sharedRfq: true`), when an RFQ goes with the send.
+- Address quotes **To** every primary person and **Cc** every CC person.
+- A later send can change someone's role: store the role from the latest send. People left out of a send are still
+  left as they are (unchanged from version 1).
+
+### The dashboard
+
+```json
+"dashboard": {
+  "profile": { "name", "legalName", "leadNumber", "status": { "name", "color" }, "operatingStatus", "overview", "aiSummary",
+               "industry", "businessCategory", "specialties", "companyType", "companySize", "employeeCount", "foundedYear",
+               "branchCount", "parentCompany", "ownership", "ceo", "founders": [], "leadership": [{ "name", "title" }],
+               "certifications": [], "wonAt", "createdAt" },
+  "logo": { "contentType": "image/png", "sizeBytes": 401, "width": 128, "sha256": "…", "dataBase64": "iVBORw0…" },
+  "location": { "headquarters", "country", "state", "city", "address", "postalCode", "timeZone", "workingHours": { "days": [1,2,3,4,5], "start": "09:00", "end": "18:00" } },
+  "contactDetails": { "primaryEmail", "primaryPhone", "emails": [{ "value", "label", "primary" }], "phones": [{ "value", "label", "primary" }],
+                      "websites": [], "domain", "contactPageUrl", "linkedin": [] },
+  "socialLinks": [{ "platform": "linkedin", "label": "LinkedIn", "url": "https://…" }],
+  "business": { "services": [], "products": [], "industriesServed": [] },
+  "offices": [ /* the same list as the top-level offices */ ],
+  "moreDetails": [{ "label": "GSTIN", "value": "27AAACN1234F1Z5" }],
+  "customFields": [{ "key": "panel_size", "label": "Panel size", "value": "40,000" }],
+  "performance": { "employees", "employeesContacted", "emailsSent", "responsesReceived", "calls", "meetings",
+                   "rfqsReceived", "rfqsSubmitted", "rfqsWon", "rfqsLost",
+                   "opportunities", "openOpportunities", "wonOpportunities", "lostOpportunities" }
+}
+```
+
+- Any text field can be `null`; lists can be empty. Countries are ISO 3166 codes, time zones IANA names, dates ISO
+  8601 UTC. `status.color` is `#rrggbb`. `workingHours.days` are 0 (Sunday) to 6 (Saturday), times on the company's clock.
+- **Logo**: `dataBase64` is the image itself (PNG, JPEG, WebP, ICO or SVG, at most 1 MB). Store it and check
+  `sha256`; when `sha256` is the same as last time the logo has not changed. `logo` is `null` when the company has
+  none. `company.logoUrl` stays `null` (the image is inline instead of a link SampBidx could not open).
+- **Offices**: each is `{ kind, externalId, label, headOffice, country, state, city, address, postalCode, email, phone,
+  contactPerson, website }`. `kind` is `HEAD_OFFICE`, `OFFICE` (a further address) or `BRANCH`. A branch has
+  SampForce's branch id in `externalId`: update branches by it. The list is complete each time, so a branch missing
+  from a later send was removed in SampForce.
+- **Performance** are counts from the SampForce company page at the moment of sending. No money is in it.
+- `customFields` are only the fields the sender is allowed to see, already written as text.
+
+**Never sent**: internal remarks (`notes`, employees' remarks), lead owner/creator/manager ids (only `sentBy` and
+`clientTeam` as before), where each detail came from, call history, prices, quoted values and revenue, and any
+employee the person did not mark.
+
+### The RFQ sent with the client
+
+`POST /v1/rfqs`, when sent from the same dialog, also has `recipients` with the same primary and CC people, so the
+bid can be addressed to all of them. `contact` is still the one who shared the RFQ.
+
+### The RFQ email and documents sent with the client
+
+The dialog also takes the client's **RFQ subject line**, the **RFQ email** itself and its **documents** (up to 10
+files, 20 MB each, 40 MB in all). Once SampBidx has accepted the client (and the RFQ, if one was picked), SampForce
+sends them as `POST /v1/rfq-emails` with `source: "pasted"` (unchanged format), plus:
+
+- `client`: `{ id, externalId }` of the client just sent
+- `recipients`: the same `{ primary, cc }` people as on the client
+- `email.subject`: the subject line the person typed; `email.text`: the email; `files` parts: the documents, each
+  with its file name; `attachments[]`: name, content type, size and sha256 of each
+
+Sample: [`sampbidx-samples/sample-rfq-email-with-client.json`](sampbidx-samples/sample-rfq-email-with-client.json).
+SampForce refuses the same email text twice (unless the person ticks "send a second copy"), and checks that before
+anything goes, so the client is never sent alone by accident. If the client fails, the email is not sent.
+
+### Building the SampBidx client dashboard
+
+A layout that mirrors SampForce's preview (screenshots in the SampForce project files, `sampforce/sampbidx/screens/`):
+header with logo, name, legal name, status, industry, location and facts (founded, employees, company type);
+the overview; a strip of the `performance` counts; then cards for offices and branches, primary and CC people, business
+information (services, products, industries served, certifications), website/emails/social profiles, leadership and
+ownership, and more details plus custom fields.
 
 ## The client's relationship: won companies (ADR 0099)
 
@@ -440,6 +549,9 @@ that moment, so update SampBidx straight away.
 - [ ] `PUT /v1/clients/{externalId}`: create or update the client by `externalId`, contacts by id, externalId or email; answer with the contact ids
 - [ ] `POST /v1/rfqs` reading `client`, `contact`, `serviceCategory`, `service` and the country `lines` (kept separate)
 - [ ] `PUT /v1/clients/{externalId}` reading `relationship` (won companies)
+- [ ] Version 2 (`schemaVersion: 2`): store `dashboard` (logo, offices and branches, business information, links, counts) and show it as the client dashboard
+- [ ] RFQ email from the company dialog: `POST /v1/rfq-emails` with `client`, `recipients`, subject, text and `files` parts; link it to the client
+- [ ] Version 2: keep each contact's `role` (PRIMARY / CC); address quotes To the primary people and Cc the CC people (`recipients` on clients and RFQs)
 - [ ] `PUT /v1/deals/{externalId}`: create or update the deal by `externalId`, linked to the client; answer with its id
 - [ ] Same `Idempotency-Key` → same record, answered with the same id
 - [ ] Readable error messages in `{"error": {"message": "…"}}`

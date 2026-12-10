@@ -11,22 +11,25 @@ import {
   type EmailVerifyQueued,
 } from '@dealflow/types';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Building2, ChevronLeft, ChevronRight, Info, Mail, RotateCcw, Search, ServerOff, Sparkles, UserRound, Users } from 'lucide-react';
+import { BadgeCheck, Building2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, Info, Loader2, Mail, Pencil, RotateCcw, Search, Sparkles, UserRound, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { EMAIL_STATE_LOOK, EmailStateChip, EmailStatusIcon } from '@/components/email/email-status-icon';
-import { api } from '@/lib/api';
+import { EditAddress, EMAIL_STATE_LOOK, EmailStateChip, EmailStatusIcon } from '@/components/email/email-status-icon';
+import { ServerCheckPanel } from '@/components/email/server-check-panel';
+import { api, downloadFile } from '@/lib/api';
 import { primeEmailStatuses, refreshEmailStatuses } from '@/lib/email-status';
 import { relativeTime } from '@/lib/format';
 import { type MessageKey, useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
+import { UsageLimitNote, useUsageLock } from '@/components/usage/usage-limit';
 
 const TILES: { key: EmailVerifierFilter | 'all'; label: MessageKey }[] = [
   { key: 'all', label: 'All addresses' },
   { key: 'valid', label: 'Valid' },
   { key: 'invalid', label: 'Invalid' },
-  { key: 'catch_all', label: 'Accept-all' },
+  { key: 'catch_all', label: 'Accepts all' },
+  { key: 'domain_ok', label: 'Domain OK' },
   { key: 'unknown', label: 'Unknown' },
   { key: 'risky', label: 'Risky' },
   { key: 'bounced', label: 'Bounced' },
@@ -48,6 +51,9 @@ export function EmailVerifierWorkspace() {
   const qc = useQueryClient();
   const params = useSearchParams();
   const canCheck = useCan('contacts:write');
+  // Usage limits (ADR 0140): checking locks once the Console's limit is used up, until it resets.
+  const usage = useUsageLock('email_verifications', canCheck);
+  const locked = usage.locked;
   const [status, setStatus] = useState<EmailVerifierFilter | ''>((params.get('status') as EmailVerifierFilter) ?? '');
   const [source, setSource] = useState<EmailHolderType | ''>('');
   const [guessedOnly, setGuessedOnly] = useState(false);
@@ -56,6 +62,9 @@ export function EmailVerifierWorkspace() {
   const [page, setPage] = useState(1);
   const [single, setSingle] = useState('');
   const [note, setNote] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   // Search as the person types, a moment after they stop.
   useEffect(() => {
@@ -76,7 +85,7 @@ export function EmailVerifierWorkspace() {
     queryFn: () => api<EmailVerifierPage>(`/email-verifier?${query.toString()}`),
     placeholderData: keepPreviousData,
     // While checks are running the page follows them.
-    refetchInterval: (q) => (q.state.data?.counts.queued ? 4000 : false),
+    refetchInterval: (q) => (q.state.data?.counts.queued ? 2000 : false),
   });
   const data = list.data;
   const queued = data?.counts.queued ?? 0;
@@ -91,6 +100,26 @@ export function EmailVerifierWorkspace() {
     if (wasQueued > 0 && queued === 0) void refreshEmailStatuses(qc);
     setWasQueued(queued);
   }, [queued, wasQueued, qc]);
+
+  // The Excel file of one status (a card's download button) or of what the list shows now, with every page.
+  const download = async (which: string, withFilters = false) => {
+    const q = new URLSearchParams();
+    if (which) q.set('status', which);
+    if (withFilters) {
+      if (source) q.set('source', source);
+      if (guessedOnly) q.set('guessed', 'true');
+      if (search) q.set('search', search);
+    }
+    setDownloading(which);
+    setDownloadError(null);
+    try {
+      await downloadFile(`/email-verifier/export?${q.toString()}`, 'sampforce-emails.xlsx');
+    } catch (e) {
+      setDownloadError(e instanceof Error ? e.message : t('Could not download the file.'));
+    } finally {
+      setDownloading(null);
+    }
+  };
 
   const done = () => {
     void qc.invalidateQueries({ queryKey: ['email-verifier'] });
@@ -109,15 +138,18 @@ export function EmailVerifierWorkspace() {
   return (
     <div className="space-y-5">
       {/* Counts by state: each tile filters the list. */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8" role="group" aria-label={t('Addresses by status')}>
+      <ServerCheckPanel />
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9" role="group" aria-label={t('Addresses by status')}>
         {TILES.map((tile) => {
           const look = tile.key === 'all' ? null : EMAIL_STATE_LOOK[tile.key];
           const Icon = look?.icon ?? Mail;
+          const accent = look?.disc.split(' ')[0] ?? 'bg-foreground';
           const count = data ? data.counts[tile.key] : null;
           const active = (status || 'all') === tile.key;
           return (
+            <div key={tile.key} className="relative">
             <button
-              key={tile.key}
               type="button"
               aria-pressed={active}
               onClick={() => {
@@ -125,16 +157,30 @@ export function EmailVerifierWorkspace() {
                 setPage(1);
               }}
               className={cn(
-                'flex min-h-[4.5rem] flex-col justify-between rounded-xl border bg-surface p-3 text-start transition hover:border-primary/50 hover:shadow-sm',
+                'relative flex h-full min-h-[5rem] w-full flex-col justify-between overflow-hidden rounded-xl border bg-surface p-3 text-start transition hover:-translate-y-0.5 hover:shadow-md',
                 active ? 'border-primary ring-2 ring-primary/30' : 'border-border',
               )}
             >
-              <span className={cn('flex items-center gap-1.5 text-xs font-medium', look?.tone.replace('/70', '') ?? 'text-foreground')}>
-                <Icon aria-hidden className="size-4 shrink-0" />
+              <span aria-hidden className={cn('absolute inset-x-0 top-0 h-1', accent)} />
+              <span className={cn('flex items-center gap-1.5 text-xs font-semibold', look?.tone ?? 'text-foreground')}>
+                <span aria-hidden className={cn('inline-flex size-5 shrink-0 items-center justify-center rounded-full', look?.disc ?? 'bg-foreground text-background')}>
+                  <Icon aria-hidden className={cn('size-3', tile.key === 'unchecked' && 'size-4')} />
+                </span>
                 <span className="truncate">{t(tile.label)}</span>
               </span>
-              <span className="text-2xl font-semibold tabular-nums">{count ?? '–'}</span>
+              <span className="text-2xl font-bold tabular-nums">{count ?? '–'}</span>
             </button>
+            <button
+              type="button"
+              title={t('Download as Excel')}
+              aria-label={t('Download {status} emails as Excel', { status: t(tile.label) })}
+              disabled={!count || downloading !== null}
+              onClick={() => void download(tile.key === 'all' ? '' : tile.key)}
+              className="absolute bottom-2 end-2 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+            >
+              {downloading === (tile.key === 'all' ? '' : tile.key) ? <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> : <FileSpreadsheet aria-hidden className="size-4" />}
+            </button>
+            </div>
           );
         })}
       </div>
@@ -144,13 +190,13 @@ export function EmailVerifierWorkspace() {
         <CardContent className="flex flex-wrap items-center gap-3 p-4">
           {canCheck && (
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => verify.mutate({ scope: 'all' })} disabled={verify.isPending || !data?.counts.all}>
+              <Button onClick={() => verify.mutate({ scope: 'all' })} disabled={verify.isPending || locked || !data?.counts.all} data-usage-button="email_verifications">
                 <BadgeCheck aria-hidden /> {t('Verify all')}
               </Button>
-              <Button variant="outline" onClick={() => verify.mutate({ scope: 'unchecked' })} disabled={verify.isPending || !data?.counts.unchecked}>
+              <Button variant="outline" onClick={() => verify.mutate({ scope: 'unchecked' })} disabled={verify.isPending || locked || !data?.counts.unchecked}>
                 {t('Verify not checked ({count})', { count: data?.counts.unchecked ?? 0 })}
               </Button>
-              <Button variant="outline" onClick={() => verify.mutate({ scope: 'retry' })} disabled={verify.isPending || !((data?.counts.unknown ?? 0) + (data?.counts.catch_all ?? 0))}>
+              <Button variant="outline" onClick={() => verify.mutate({ scope: 'retry' })} disabled={verify.isPending || locked || !((data?.counts.unknown ?? 0) + (data?.counts.catch_all ?? 0))}>
                 <RotateCcw aria-hidden /> {t('Check unknown again')}
               </Button>
             </div>
@@ -164,14 +210,15 @@ export function EmailVerifierWorkspace() {
               }}
             >
               <Input aria-label={t('Check any address')} placeholder={t('Check any address')} type="email" className="h-9 min-w-0 flex-1 sm:w-64" value={single} onChange={(e) => setSingle(e.target.value)} />
-              <Button type="submit" variant="accent" size="sm" className="h-9" disabled={checkOne.isPending || !single.trim()}>
+              <Button type="submit" variant="accent" size="sm" className="h-9" disabled={checkOne.isPending || locked || !single.trim()}>
                 {checkOne.isPending ? t('Checking…') : t('Check')}
               </Button>
             </form>
           )}
+          {canCheck && <UsageLimitNote meter="email_verifications" status={usage.status} className={usage.status?.blocked ? 'w-full space-y-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-sm' : 'w-full text-xs text-muted-foreground'} />}
           {checkOne.data && (
             <div role="status" className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
-              <EmailStateChip info={checkOne.data} />
+              <EmailStateChip info={checkOne.data} size="lg" />
               <span className="break-all font-medium">{checkOne.data.email}</span>
               {checkOne.data.reason && <span className="text-muted-foreground">{t.maybe(EMAIL_CHECK_REASON_LABELS[checkOne.data.reason])}</span>}
             </div>
@@ -200,15 +247,6 @@ export function EmailVerifierWorkspace() {
         </CardContent>
       </Card>
 
-      {data && !data.smtp.enabled && (
-        <Notice icon={Info}>{t('Mailbox checks are switched off on this server (EMAIL_VERIFIER_SMTP=false), so SampForce checks spelling, domains and mail servers only. Mailboxes show as Unknown.')}</Notice>
-      )}
-      {data && data.smtp.enabled && data.smtp.unreachable > 0 && (
-        <Notice icon={ServerOff} tone="warning">
-          {t('Addresses whose mail server could not be reached from this server: {count}.', { count: data.smtp.unreachable })}{' '}
-          {t('Many hosting providers block outgoing port 25. Ask your host to open it for this server, or run SampForce on a server that allows it; these addresses then get a real answer on the next check.')}
-        </Notice>
-      )}
       <Notice icon={Info}>
         {t('Accept-all and Unknown are honest answers: some mail servers (often Google Workspace and Microsoft 365) accept every address or refuse to say, so a mailbox there cannot be confirmed without sending an email.')}
       </Notice>
@@ -247,6 +285,15 @@ export function EmailVerifierWorkspace() {
           <Sparkles aria-hidden className="size-3.5 text-accent" />
           {t('Built from a pattern ({count})', { count: data?.counts.guessed ?? 0 })}
         </label>
+        <Button variant="outline" className="h-9 sm:ms-auto" disabled={!data?.total || downloading !== null} onClick={() => void download(status, true)}>
+          {downloading === status ? <Loader2 aria-hidden className="motion-safe:animate-spin" /> : <Download aria-hidden />}
+          {t('Download Excel ({count})', { count: data?.total ?? 0 })}
+        </Button>
+        {downloadError && (
+          <p role="alert" className="w-full text-sm text-critical">
+            {t.maybe(downloadError)}
+          </p>
+        )}
       </div>
 
       {/* The list */}
@@ -288,15 +335,21 @@ export function EmailVerifierWorkspace() {
                   {data.rows.map((r) => (
                     <tr key={r.email} className="align-top hover:bg-muted/30" data-email-row={r.email}>
                       <td className="px-3 py-2.5">
-                        <EmailStateChip info={r} />
+                        <EmailStateChip info={checkOne.isPending && checkOne.variables === r.email ? { ...r, queued: true } : r} />
                       </td>
                       <td className="max-w-[18rem] px-3 py-2.5">
+                        {editing === r.email ? (
+                          <div className="w-64 max-w-full">
+                            <EditAddress email={r.email} onDone={() => { setEditing(null); done(); }} />
+                          </div>
+                        ) : (
                         <span className="flex min-w-0 items-start gap-1.5">
                           <EmailStatusIcon email={r.email} info={r} className="mt-px" />
                           <a href={`mailto:${r.email}`} className="min-w-0 break-all font-medium text-foreground hover:text-primary hover:underline">
                             {r.email}
                           </a>
                         </span>
+                        )}
                         <span className="mt-1 flex flex-wrap gap-1 ps-6">
                           {r.guessed && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-1.5 py-px text-[11px] text-foreground" title={r.guessPattern ? t.maybe(EMAIL_PATTERN_LABELS[r.guessPattern]) : undefined}>
@@ -337,10 +390,13 @@ export function EmailVerifierWorkspace() {
                             size="sm"
                             variant="ghost"
                             aria-label={t('Verify {email}', { email: r.email })}
-                            disabled={checkOne.isPending && checkOne.variables === r.email}
+                            disabled={locked || (checkOne.isPending && checkOne.variables === r.email)}
                             onClick={() => checkOne.mutate(r.email)}
                           >
                             <BadgeCheck aria-hidden /> {checkOne.isPending && checkOne.variables === r.email ? t('Checking…') : t('Verify')}
+                          </Button>
+                          <Button size="sm" variant="ghost" aria-label={t('Edit {email}', { email: r.email })} onClick={() => setEditing(r.email)}>
+                            <Pencil aria-hidden /> {t('Edit')}
                           </Button>
                         </td>
                       )}

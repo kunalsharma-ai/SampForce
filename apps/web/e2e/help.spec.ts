@@ -25,7 +25,6 @@ test('every page title has an i button that explains the page, by mouse and by k
     ['/app/quotes', 'page.quotes', 'Quotes & Proposals'],
     ['/app/reports', 'page.reports', 'Reports & Analytics'],
     ['/app/settings', 'page.settings', 'Settings'],
-    ['/app/marketplace', 'page.marketplace', 'Marketplace'],
   ] as const) {
     await page.goto(path);
     const button = infoButton(page.locator('main'), topic);
@@ -75,11 +74,11 @@ test('section headings have their own i buttons, and a record page explains itse
   await signUp(page, 'Help Sections');
   await page.goto('/app/billing');
   await infoButton(page, 'billing.usage').click();
-  await expect(page.getByRole('dialog', { name: 'Usage this month' })).toContainText('How much of each allowance you have used');
+  await expect(page.getByRole('dialog', { name: 'Usage and limits' })).toContainText('How much of each allowance you have used');
   await page.keyboard.press('Escape');
 
   // The heading's accessible name stays the heading text: the button sits next to it, not inside it.
-  await expect(page.getByRole('heading', { name: 'Usage this month', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Usage and limits', exact: true })).toBeVisible();
 
   // A lead record: the page button picks the record topic from the route.
   await page.goto('/app/leads');
@@ -97,7 +96,7 @@ test('section headings have their own i buttons, and a record page explains itse
 
 test('help text follows the language, including Arabic right to left', async ({ page }) => {
   await signUp(page, 'Help Languages');
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.getByTestId('regional-settings').getByLabel('Language').selectOption('es');
   await page.getByTestId('regional-settings').getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
@@ -112,7 +111,7 @@ test('help text follows the language, including Arabic right to left', async ({ 
   await expect(es).toContainText('Las oportunidades son ventas posibles con un valor, una etapa y una fecha de cierre.');
   await page.keyboard.press('Escape');
 
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.getByTestId('regional-settings').getByLabel('Idioma').selectOption('ar');
   await page.getByTestId('regional-settings').getByRole('button', { name: 'Guardar' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

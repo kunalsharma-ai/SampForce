@@ -5,6 +5,7 @@ import { ENRICH_FIELDS, type EnrichField, type EnrichmentPreview, FIELD_SOURCES 
 import { type ClientHealthSummary, HEALTH_BANDS } from './console-health';
 import type { OperatorPermission } from './console-security';
 import { FEATURE_KEYS, type FeatureKey, featureKeySchema } from './features';
+import { type UsageLimits, usageLimitsSchema } from './usage-limits';
 import { type ActionGrants, actionGrantsSchema, type WorkspaceLevel } from './workspaces';
 
 /**
@@ -67,6 +68,8 @@ export const consolePlanCreateSchema = z
     name: z.string().trim().min(2).max(80),
     features: z.array(featureKeySchema).max(FEATURE_KEYS.length),
     limits: consolePlanLimitsSchema,
+    /** Usage limits per counted action and period (ADR 0140); left out = no limits. */
+    usage: usageLimitsSchema.default({}),
     terms: consolePlanTermsSchema,
     reason,
   })
@@ -79,11 +82,19 @@ export const consolePlanUpdateSchema = z
     name: z.string().trim().min(2).max(80).optional(),
     features: z.array(featureKeySchema).max(FEATURE_KEYS.length).optional(),
     limits: consolePlanLimitsSchema.optional(),
+    /** Replaces the plan's usage limits as a whole; left out = unchanged. */
+    usage: usageLimitsSchema.optional(),
     terms: consolePlanTermsSchema.partial().optional(),
     reason,
   })
   .strict();
 export type ConsolePlanUpdateInput = z.infer<typeof consolePlanUpdateSchema>;
+
+/** POST /operator/console-plans/:code/duplicate (ADR 0140). */
+export const consolePlanDuplicateSchema = z.object({ name: z.string().trim().min(2).max(80), reason }).strict();
+export type ConsolePlanDuplicateInput = z.infer<typeof consolePlanDuplicateSchema>;
+/** DELETE /operator/console-plans/:code (ADR 0140): Console-made plans with no clients only. */
+export const consolePlanDeleteSchema = z.object({ reason }).strict();
 
 export interface ConsolePlanTerms {
   description: string | null;
@@ -104,6 +115,8 @@ export interface ConsolePlanRow {
   custom: boolean;
   features: FeatureKey[];
   limits: z.infer<typeof consolePlanLimitsSchema>;
+  /** Usage limits per counted action and period (ADR 0140). */
+  usage: UsageLimits;
   terms: ConsolePlanTerms;
   /** Client organisations on the plan now. */
   clients: number;
