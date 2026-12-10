@@ -6535,6 +6535,8 @@ model LearningModule {
   dueAt              DateTime? @map("due_at")
   dueInDays          Int?      @map("due_in_days")
   certificate        Boolean   @default(true)
+  /// The certificate template this module awards (ADR 0127); null = the organisation's default for the person.
+  certificateTemplateId String? @map("certificate_template_id")
   showAnswers        Boolean   @default(true) @map("show_answers")
   shuffleQuestions   Boolean   @default(false) @map("shuffle_questions")
   /// DRAFT, PUBLISHED or ARCHIVED.
@@ -6789,13 +6791,77 @@ model LearningCertificate {
   issuerName     String    @map("issuer_name")
   signatoryName  String?   @map("signatory_name")
   signatoryTitle String?   @map("signatory_title")
+  /// The design (CERTIFICATE_TEMPLATES): CLASSIC, MODERN, EXECUTIVE, ROYAL ... (ADR 0127).
   template       String    @default("CLASSIC")
   accentColor    String    @default("#2563eb") @map("accent_color")
   revokedAt      DateTime? @map("revoked_at")
+  /// What the certificate template said when it was issued or last edited (ADR 0127); null = the standard wording.
+  templateId     String?   @map("template_id")
+  title          String?
+  certificateType String?  @map("certificate_type")
+  presentedLine  String?   @map("presented_line")
+  bodyLine       String?   @map("body_line")
+  signatureId    String?   @map("signature_id")
+  /// Colours chosen on the template; null = the organisation's brand colours.
+  primaryColor   String?   @map("primary_color")
+  secondaryColor String?   @map("secondary_color")
+  /// The person's workspace when it was issued, so their manager still sees it after the course is deleted.
+  workspaceNodeId String?  @map("workspace_node_id")
+  /// Given by hand (ADR 0127) rather than issued the moment the course was passed.
+  awardedById    String?   @map("awarded_by_id")
+  editedAt       DateTime? @map("edited_at")
 
   @@unique([tenantId, number])
   @@index([tenantId, userId, issuedAt(sort: Desc)])
   @@map("learning_certificates")
+}
+
+/// A certificate template (ADR 0127): a design plus the words, issuer, signatory and signature on it, and who it is for.
+model LearningCertificateTemplate {
+  id              String    @id @default(uuid()) @map("_id")
+  tenantId        String    @map("tenant_id")
+  name            String
+  /// The design (CERTIFICATE_TEMPLATES).
+  design          String    @default("CLASSIC")
+  title           String    @default("Certificate")
+  certificateType String    @default("of Completion") @map("certificate_type")
+  presentedLine   String    @map("presented_line")
+  bodyLine        String    @map("body_line")
+  /// null = the learning settings' issuer, else My Organization's name.
+  issuerName      String?   @map("issuer_name")
+  signatoryName   String?   @map("signatory_name")
+  signatoryTitle  String?   @map("signatory_title")
+  signatureId     String?   @map("signature_id")
+  /// null = My Organization's brand colours.
+  primaryColor    String?   @map("primary_color")
+  secondaryColor  String?   @map("secondary_color")
+  /// EVERYONE, MANAGERS or EXECUTIVES: whose certificates it is the default for.
+  awardTo         String    @default("EVERYONE") @map("award_to")
+  isDefault       Boolean   @default(false) @map("is_default")
+  archivedAt      DateTime? @map("archived_at")
+  createdById     String?   @map("created_by_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, archivedAt])
+  @@map("learning_certificate_templates")
+}
+
+/// A signature drawn or uploaded for certificates (ADR 0127), as a trimmed PNG with a see-through background. Never
+/// changed: a new signature is a new row, so certificates issued with the old one keep it.
+model LearningSignature {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @map("tenant_id")
+  png         Bytes
+  width       Int
+  height      Int
+  /// DRAWN or UPLOADED.
+  source      String
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId])
+  @@map("learning_signatures")
 }
 
 /// A playlist: courses in order, sent together and followed together (ADR 0109).
@@ -6867,6 +6933,8 @@ model LearningSettings {
   creatorWorkspaceIds String[] @map("creator_workspace_ids")
   moduleCounter       Int      @default(0) @map("module_counter")
   certificateCounter  Int      @default(0) @map("certificate_counter")
+  /// When the saved certificate design was first turned into a template (ADR 0127).
+  templatesSeededAt   DateTime? @map("templates_seeded_at")
 
   @@map("learning_settings")
 }

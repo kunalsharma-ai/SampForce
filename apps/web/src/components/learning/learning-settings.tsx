@@ -1,9 +1,9 @@
 'use client';
 
-import { CERTIFICATE_TEMPLATE_LABEL, CERTIFICATE_TEMPLATES, type CertificateTemplate, type LearningBrand, type LearningSettingsView, secondaryFor } from '@dealflow/types';
+import { type LearningBrand, type LearningSettingsView, secondaryFor } from '@dealflow/types';
 import { Button, Input, Label, Skeleton } from '@dealflow/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Building2, Check, ExternalLink, GraduationCap, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, Building2, Check, ExternalLink, GraduationCap, Palette, Plus, Save, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useT } from '@/lib/i18n';
@@ -147,18 +147,15 @@ function SettingsForm({ v }: { v: LearningSettingsView }) {
   };
   return (
     <form onSubmit={save} className="space-y-6" data-learning-settings>
-      <section className="lrn-tile space-y-4">
-        <h3 className="font-semibold">{t('Certificate design')}</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5"><Label htmlFor="s-issuer">{t('Issued by')}</Label><Input id="s-issuer" value={f.issuerName} onChange={(e) => set('issuerName', e.target.value)} required minLength={2} maxLength={120} /></div>
-          <div className="space-y-1.5"><Label htmlFor="s-tpl">{t('Design')}</Label>
-            <select id="s-tpl" value={f.template} onChange={(e) => set('template', e.target.value as CertificateTemplate)} className="h-10 w-full rounded-md border bg-surface px-2 text-sm">
-              {CERTIFICATE_TEMPLATES.map((x) => <option key={x} value={x}>{t.maybe(CERTIFICATE_TEMPLATE_LABEL[x])}</option>)}
-            </select>
+      <section className="lrn-tile space-y-4" data-certificate-settings>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="font-semibold">{t('Certificate design')}</h3>
+            <p className="text-sm text-muted-foreground">{t('Designs, wording, signatory and signature now live in certificate templates: one for managers, one for executives, or one per course.')}</p>
           </div>
-          <div className="space-y-1.5"><Label htmlFor="s-sig">{t('Signed by')}</Label><Input id="s-sig" value={f.signatoryName} onChange={(e) => set('signatoryName', e.target.value)} maxLength={120} /></div>
-          <div className="space-y-1.5"><Label htmlFor="s-sigt">{t('Their title')}</Label><Input id="s-sigt" value={f.signatoryTitle} onChange={(e) => set('signatoryTitle', e.target.value)} maxLength={120} /></div>
+          <Button asChild variant="outline" data-open-templates><Link href="/app/learning/certificates/templates"><Palette className="size-4" aria-hidden />{t('Certificate templates')}</Link></Button>
         </div>
+        <div className="max-w-md space-y-1.5"><Label htmlFor="s-issuer">{t('Issued by')}</Label><Input id="s-issuer" value={f.issuerName} onChange={(e) => set('issuerName', e.target.value)} required minLength={2} maxLength={120} /><p className="text-xs text-muted-foreground">{t('Used on templates that do not name their own issuer.')}</p></div>
         <BrandPanel brand={v.brand} />
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={f.useBrandColors} onChange={(e) => set('useBrandColors', e.target.checked)} className="mt-0.5 size-4" data-use-brand-colors />
@@ -170,7 +167,6 @@ function SettingsForm({ v }: { v: LearningSettingsView }) {
           </div>
         )}
         <CertificateView c={sample} brand={brand} />
-        <p className="text-xs text-muted-foreground">{t('This is the certificate people download: your logo, name and colours, the module, the score and a QR code that opens the verification page.')}</p>
       </section>
       <section className="lrn-tile space-y-4">
         <h3 className="font-semibold">{t('Defaults for new modules')}</h3>

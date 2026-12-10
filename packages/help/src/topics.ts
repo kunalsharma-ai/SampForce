@@ -52,6 +52,7 @@ export const PAGE_HELP: Readonly<Record<string, HelpId>> = {
   '/app/learning/marking': 'page.learningMarking',
   '/app/learning/marking/[id]': 'page.learningMarking',
   '/app/learning/certificates': 'page.learningCertificates',
+  '/app/learning/certificates/templates': 'page.learningCertificateTemplates',
   '/app/learning/settings': 'page.learningSettings',
   '/app/rfqs': 'page.rfqs',
   '/app/chat': 'page.chat',

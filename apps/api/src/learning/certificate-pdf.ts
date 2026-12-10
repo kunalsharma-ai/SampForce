@@ -4,6 +4,7 @@ import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import { type CertElement, type CertFont, CERT_H, CERT_W, type CertificateTemplate, certificateDesign } from '@dealflow/types';
 import { hasArabic, latin1, PdfText } from '../commercial/pdf-text';
+import { lightSignature } from './signature-image';
 
 /*
  * The certificate of completion as a PDF (ADR 0097, branded in ADR 0103). The design itself is certificateDesign in
@@ -33,6 +34,15 @@ export interface CertificatePdfData {
   logoRatio: number | null;
   verifyUrl: string;
   revoked: boolean;
+  /** The template's words (ADR 0127); null = the standard wording. */
+  title?: string | null;
+  certificateType?: string | null;
+  presentedLine?: string | null;
+  bodyLine?: string | null;
+  /** The signature as a see-through PNG, its white version for dark designs, and its width / height. */
+  signaturePng?: Buffer | null;
+  signatureLightPng?: Buffer | null;
+  signatureRatio?: number | null;
 }
 
 const FONT_DIR = join(__dirname, '..', '..', 'assets', 'fonts');
@@ -73,9 +83,15 @@ export async function renderCertificatePdf(c: CertificatePdfData): Promise<Buffe
     signatoryTitle: c.signatoryTitle,
     verifyUrl: c.verifyUrl,
     revoked: c.revoked,
+    title: c.title,
+    certificateType: c.certificateType,
+    presentedLine: c.presentedLine,
+    bodyLine: c.bodyLine,
+    hasSignature: !!c.signaturePng,
+    signatureRatio: c.signatureRatio ?? null,
   });
 
-  const unicode = hasArabic(JSON.stringify([c.recipientName, c.moduleTitle, c.issuerName, c.tagline, c.signatoryName, c.signatoryTitle, c.category]));
+  const unicode = hasArabic(JSON.stringify([c.recipientName, c.moduleTitle, c.issuerName, c.tagline, c.signatoryName, c.signatoryTitle, c.category, c.title, c.certificateType, c.presentedLine, c.bodyLine]));
   const doc = new PDFDocument({
     size: [CERT_W, CERT_H],
     margin: 0,
@@ -88,12 +104,13 @@ export async function renderCertificatePdf(c: CertificatePdfData): Promise<Buffe
   const arabic = unicode ? new PdfText(doc, { rtl: false, unicode: true, family: 'serif' }) : null;
   const qr = await QRCode.toBuffer(c.verifyUrl, { margin: 0, width: 360, errorCorrectionLevel: 'M', color: { dark: '#0f172a', light: '#ffffff' } });
 
-  for (const el of elements) draw(doc, el, { logo: c.logoPng, qr, arabic });
+  const signatureLight = c.signaturePng && !c.signatureLightPng ? await lightSignature(c.signaturePng) : (c.signatureLightPng ?? null);
+  for (const el of elements) draw(doc, el, { logo: c.logoPng, qr, arabic, signature: c.signaturePng ?? null, signatureLight });
   doc.end();
   return done;
 }
 
-function draw(doc: PDFKit.PDFDocument, el: CertElement, ctx: { logo: Buffer | null; qr: Buffer; arabic: PdfText | null }): void {
+function draw(doc: PDFKit.PDFDocument, el: CertElement, ctx: { logo: Buffer | null; qr: Buffer; arabic: PdfText | null; signature: Buffer | null; signatureLight: Buffer | null }): void {
   doc.save();
   const op = el.opacity ?? 1;
   doc.fillOpacity(op).strokeOpacity(op);
@@ -140,7 +157,7 @@ function draw(doc: PDFKit.PDFDocument, el: CertElement, ctx: { logo: Buffer | nu
       break;
     }
     case 'image': {
-      const img = el.image === 'logo' ? ctx.logo : ctx.qr;
+      const img = el.image === 'logo' ? ctx.logo : el.image === 'signature' ? ctx.signature : el.image === 'signatureLight' ? ctx.signatureLight : ctx.qr;
       if (img) doc.image(img, el.x, el.y, { width: el.w, height: el.h });
       break;
     }

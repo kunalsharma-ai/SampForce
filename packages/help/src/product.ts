@@ -107,7 +107,7 @@ export const PRODUCT_BRIEFS: readonly ProductBrief[] = [
       ['Targets shared from the Super Workspace down to each person', 'Objetivos repartidos desde el espacio Super hasta cada persona', 'Objectifs répartis de l’espace Super jusqu’à chaque personne', 'Ziele vom Super-Arbeitsbereich bis zu jeder Person verteilt', 'أهداف موزعة من مساحة المدير الأعلى حتى كل شخص'],
       ['Approvals and manager instructions with acknowledgement', 'Aprobaciones e instrucciones del manager con confirmación', 'Validations et consignes du manager avec accusé de lecture', 'Freigaben und Manager-Anweisungen mit Bestätigung', 'الموافقات وتعليمات المدير مع تأكيد الاستلام'],
     ]),
-  b('learning', 'feature', 'work', { icon: 'graduation-cap', tone: 5 }, ['learning'], ['page.learning', 'page.learningManage', 'page.learningCertificates'],
+  b('learning', 'feature', 'work', { icon: 'graduation-cap', tone: 5 }, ['learning'], ['page.learning', 'page.learningManage', 'page.learningCertificates', 'page.learningCertificateTemplates'],
     ['Learning & Development', 'Aprendizaje y desarrollo', 'Formation et développement', 'Lernen & Entwicklung', 'التعلّم والتطوير'],
     ['Train the team and prove it', 'Forma al equipo y demuéstralo', 'Formez l’équipe et prouvez-le', 'Das Team schulen und es belegen', 'درّب الفريق وأثبت ذلك'],
     [

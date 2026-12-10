@@ -35,6 +35,8 @@ export async function createApp(): Promise<INestApplication> {
   app.use('/api/v1/imports', json({ limit: '4mb' }));
   // Mail with attachments (ADR 0111): up to 15 MB of files, sent as base64.
   app.use('/api/v1/mail/send', json({ limit: '22mb' }));
+  // A signature for certificates (ADR 0127): a photo or scan of up to 3 MB, sent as a base64 data URL.
+  app.use('/api/v1/learning/signatures', json({ limit: '5mb' }));
   // SampBidx chat messages (ADR 0078) carry their files inline, base64 encoded (20 MB at most). The signature covers
   // the exact bytes, so the raw body is kept as on every other route.
   app.use('/api/v1/apps/sampbidx/callbacks', json({ limit: '28mb', verify: (req, _res, buf) => void ((req as { rawBody?: Buffer }).rawBody = Buffer.from(buf)) }));
