@@ -41,14 +41,15 @@ export function useMarkContributor() {
   });
 }
 
-export function useSampbidxCompanyPreview(companyId: string, q: { contactId: string | null; rfqId: string | null; extra: string[] }, enabled: boolean) {
+export function useSampbidxCompanyPreview(companyId: string, q: { contactId: string | null; rfqId: string | null; extra: string[]; cc?: string[] }, enabled: boolean) {
   const qs = new URLSearchParams();
   if (q.contactId) qs.set('contactId', q.contactId);
   if (q.rfqId) qs.set('rfqId', q.rfqId);
   if (q.extra.length) qs.set('contactIds', q.extra.join(','));
+  if (q.cc?.length) qs.set('ccContactIds', q.cc.join(','));
   return useQuery({
     enabled,
-    queryKey: ['sampbidx-company', companyId, q.contactId, q.rfqId, q.extra.join(',')],
+    queryKey: ['sampbidx-company', companyId, q.contactId, q.rfqId, q.extra.join(','), (q.cc ?? []).join(',')],
     queryFn: () => api<SampbidxCompanyPreview>(`/apps/sampbidx/companies/${companyId}/preview?${qs}`),
     placeholderData: (prev) => prev,
   });

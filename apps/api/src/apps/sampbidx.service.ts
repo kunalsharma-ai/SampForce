@@ -37,6 +37,8 @@ import {
   type sampbidxSendCompanySchema,
   contributorStatus,
   type z,
+  SAMPBIDX_MAX_CONTACTS_PER_ROLE,
+  sampbidxContactRoles,
 } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
 import { hasFeature } from '../billing/entitlements';
@@ -45,8 +47,9 @@ import { SECRET_BOX, type SecretBox } from '../common/crypto';
 import { API_ENV, type ApiEnv } from '../common/env';
 import { PrismaService } from '../common/prisma.service';
 import { CompanyWorkService } from '../crm/company-work.service';
+import { CustomFieldsService } from '../crm/custom-fields.service';
 import { EmployeeStagesService } from '../crm/employee-stages.service';
-import { clientPayload, missingContactFields, previewContact, rfqLinesOut, value, website } from './sampbidx-company';
+import { clientPayload, companyDashboard, missingContactFields, previewContact, recipients, rfqLinesOut, value, website } from './sampbidx-company';
 import { personRefs } from '../crm/visibility';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AppError, AppsService } from './apps.service';
@@ -73,6 +76,7 @@ export class SampbidxService {
     private readonly work: CompanyWorkService,
     private readonly stages: EmployeeStagesService,
     private readonly notifications: NotificationsService,
+    private readonly customFields: CustomFieldsService,
     @Inject(SECRET_BOX) private readonly box: SecretBox,
     @Inject(API_ENV) private readonly env: ApiEnv,
     @Optional() private readonly achievements?: AchievementsService,
@@ -376,7 +380,7 @@ export class SampbidxService {
    * address sent it; it is never linked on a guess, and no company or contact is created. It is logged on the
    * company as an "RFQ received" interaction unless the person turns that off.
    */
-  async sendPastedEmail(auth: AuthContext, input: SampbidxPastedEmail, meta: RequestMeta): Promise<SampbidxTransferRow> {
+  async sendPastedEmail(auth: AuthContext, input: SampbidxPastedEmail, meta: RequestMeta, people?: { primaryIds: string[]; ccIds: string[] }): Promise<SampbidxTransferRow> {
     const conn = await this.usableConnection(auth.tenantId);
     const parsed = parsePastedEmail(input.text);
     const from = input.from?.trim() || parsed.from;
@@ -420,6 +424,8 @@ export class SampbidxService {
           attachmentIds: files.map((f) => f.id),
           files: files.map((f) => ({ name: f.name, sizeBytes: f.sizeBytes })),
           note: input.note ?? null,
+          // Sent from the company dialog (ADR 0137): the primary and CC people go with the email.
+          ...(people ? { sentPayload: { withClient: true, primaryIds: people.primaryIds, ccIds: people.ccIds } as Prisma.InputJsonValue } : {}),
           createdById: auth.userId,
         },
       });
@@ -558,10 +564,10 @@ export class SampbidxService {
    * The preview of "Send to SampBidx" on a company: the client, the employees to pick from (RFQ contributors first),
    * the chosen employee(s) as SampBidx contacts, the chosen RFQ with its country rows, and what still blocks sending.
    */
-  async companyPreview(auth: AuthContext, companyId: string, q: { contactId?: string; rfqId?: string; contactIds?: string }): Promise<SampbidxCompanyPreview> {
+  async companyPreview(auth: AuthContext, companyId: string, q: { contactId?: string; rfqId?: string; contactIds?: string; ccContactIds?: string }): Promise<SampbidxCompanyPreview> {
     await this.work.assertEditable(auth, companyId);
-    const extra = (q.contactIds ?? '').split(',').map((x) => x.trim()).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
-    const ctx = await this.companyContext(auth, companyId, q.contactId ?? null, extra);
+    const ids = (v: string | undefined) => (v ?? '').split(',').map((x) => x.trim()).filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, SAMPBIDX_MAX_CONTACTS_PER_ROLE);
+    const ctx = await this.companyContext(auth, companyId, q.contactId ?? null, ids(q.contactIds), ids(q.ccContactIds));
     const conn = await this.prisma.run(auth, (tx) => tx.appConnection.findUnique({ where: { tenantId_provider: { tenantId: auth.tenantId, provider: 'SAMPBIDX' } } }));
     const tid = auth.tenantId;
     const { company, link, employees, chosen } = ctx;
@@ -584,7 +590,7 @@ export class SampbidxService {
         const k = contributorOf(e);
         const st = e.stageId ? stageRows.find((s) => s.id === e.stageId) : undefined;
         return {
-          id: e.id, name: [e.firstName, e.lastName].filter(Boolean).join(' '), jobTitle: e.jobTitle, email: e.email, contributor: k.status, rfqCount: k.rfqCount,
+          id: e.id, name: [e.firstName, e.lastName].filter(Boolean).join(' '), jobTitle: e.jobTitle, email: e.email, phone: e.phone, contributor: k.status, rfqCount: k.rfqCount,
           stage: st ? { name: st.name, color: st.color, key: st.key, phase: st.phase ?? 'NEW' } : null,
         };
       })
@@ -611,7 +617,7 @@ export class SampbidxService {
     }
     const blockers: string[] = [];
     if (!conn || conn.status === 'DISCONNECTED') blockers.push('SampBidx is not connected. A workspace admin connects it in Integrations.');
-    if (!chosen.length) blockers.push('Pick the employee who shared the RFQ.');
+    if (!chosen.some((p) => p.role === 'PRIMARY')) blockers.push('Pick at least one primary contact: the employee who shared the RFQ.');
     for (const p of chosen) for (const f of missingContactFields(p)) blockers.push(`${p.name.value || 'An employee'}: ${CONTACT_FIELD_LABEL[f]} is required by SampBidx.`);
     if (rfq?.missing.length) blockers.push(`${rfq.number} is missing ${rfq.missing.map((m) => RFQ_FIELD_LABEL[m]).join(', ')}. Fill these in on the RFQ.`);
     return {
@@ -625,6 +631,7 @@ export class SampbidxService {
         logoUrl: null,
         office: { label: 'Head office', country: value(company.country, false), city: value(company.city, false), address: value(company.address, false) },
       },
+      dashboard: await this.dashboardFor(auth, company, false),
       client: link ? { remoteId: link.remoteId, remoteUrl: link.remoteUrl, lastSyncedAt: link.lastSyncedAt?.toISOString() ?? null } : null,
       employees: employeeRows,
       contacts: chosen,
@@ -643,9 +650,10 @@ export class SampbidxService {
   async sendCompany(auth: AuthContext, input: z.output<typeof sampbidxSendCompanySchema>, meta: RequestMeta): Promise<SampbidxCompanySendResult> {
     const conn = await this.usableConnection(auth.tenantId);
     await this.work.assertEditable(auth, input.companyId, input.rfqId ?? null);
-    const contactIds = [...new Set([input.contactId, ...input.extraContactIds])];
+    const roles = sampbidxContactRoles(input);
+    const contactIds = [...roles.primary, ...roles.cc];
     await this.saveCompletion(auth, input, contactIds, meta);
-    const ctx = await this.companyContext(auth, input.companyId, input.contactId, input.extraContactIds);
+    const ctx = await this.companyContext(auth, input.companyId, input.contactId, roles.primary.slice(1), roles.cc);
     if (ctx.chosen.length !== contactIds.length) throw new BadRequestException({ code: 'INVALID_CONTACT', message: 'One of the chosen employees is not at this company.' });
     const gaps = ctx.chosen.flatMap((p) => missingContactFields(p).map((f) => ({ path: `contacts.${p.id}.${f}`, message: 'is required' })));
     if (gaps.length) throw new BadRequestException({ code: 'SAMPBIDX_INCOMPLETE', message: 'Fill in the details SampBidx requires before sending.', details: gaps });
@@ -655,6 +663,18 @@ export class SampbidxService {
       const missing = missingFields(rfq);
       if (missing.length) throw new BadRequestException({ code: 'SAMPBIDX_INCOMPLETE', message: 'Fill in the missing RFQ details before sending it to SampBidx.', details: missing.map((m) => ({ path: `rfq.${m}`, message: 'is required' })) });
       await this.prisma.run(auth, (tx) => this.assertNotDuplicate(tx, auth.tenantId, { rfqId: rfq!.id, kind: 'RFQ' }, input.resend, `${rfq!.number} is already with SampBidx. Send it again only if SampBidx should get a second copy.`));
+    }
+    // The RFQ email and its documents (ADR 0137) are checked before anything goes, so the client never goes alone by mistake.
+    const email = input.rfqEmail ?? null;
+    if (email) {
+      const hash = createHash('sha256').update(pastedEmailKey(email.text)).digest('hex');
+      const ids = [...new Set(email.attachmentIds)];
+      await this.prisma.run(auth, async (tx) => {
+        await this.assertNotDuplicate(tx, auth.tenantId, { kind: 'PASTED_EMAIL', emailTextHash: hash }, input.resend, 'This RFQ email is already with SampBidx. Send it again only if SampBidx should get a second copy.');
+        const files = ids.length ? await tx.sampbidxAttachment.findMany({ where: { tenantId: auth.tenantId, id: { in: ids }, createdById: auth.userId, transferId: null }, select: { id: true, name: true, sizeBytes: true } }) : [];
+        if (files.length !== ids.length) throw new BadRequestException({ code: 'INVALID_FILE', message: 'One of the documents was already sent or removed. Add it again.' });
+        checkFileLimits(files);
+      });
     }
     const companyName = ctx.company.name;
     const clientTransfer = await this.prisma.run(auth, async (tx) => {
@@ -667,15 +687,25 @@ export class SampbidxService {
           contactId: input.contactId,
           rfqId: input.rfqId ?? null,
           note: input.note ?? null,
-          sentPayload: { contactIds, mayReceiveQuotes: input.mayReceiveQuotes } as Prisma.InputJsonValue,
+          sentPayload: { contactIds, primaryIds: roles.primary, ccIds: roles.cc, mayReceiveQuotes: input.mayReceiveQuotes } as Prisma.InputJsonValue,
           createdById: auth.userId,
         },
       });
-      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'sampbidx.client_sent', entityType: 'company', entityId: input.companyId, metadata: { transferId: t.id, contacts: contactIds.length, rfqId: input.rfqId ?? null }, meta });
+      await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'sampbidx.client_sent', entityType: 'company', entityId: input.companyId, metadata: { transferId: t.id, contacts: contactIds.length, primary: roles.primary.length, cc: roles.cc.length, rfqId: input.rfqId ?? null }, meta });
       return t;
     });
     const client = await this.deliver(auth, conn, clientTransfer);
-    if (client.delivery !== 'SENT' || !rfq) return { client, rfq: null };
+    if (client.delivery !== 'SENT') return { client, rfq: null, email: null };
+    const sendEmail = () =>
+      email
+        ? this.sendPastedEmail(
+            auth,
+            { companyId: input.companyId, contactId: input.contactId, attachmentIds: email.attachmentIds, source: { type: 'company', id: input.companyId }, rfqId: input.rfqId ?? null, text: email.text, subject: email.subject, note: input.note ?? null, logInteraction: true, resend: input.resend },
+            meta,
+            { primaryIds: roles.primary, ccIds: roles.cc },
+          )
+        : Promise.resolve(null);
+    if (!rfq) return { client, rfq: null, email: await sendEmail() };
     // The RFQ goes with the employee the person picked as the one who shared it.
     if (rfq.contact?.id !== input.contactId) {
       await this.work.updateRfq(auth, rfq.id, { contactId: input.contactId }, meta);
@@ -698,14 +728,15 @@ export class SampbidxService {
           fileIds: files.map((f) => f.id),
           files: files.map((f) => ({ name: f.name, sizeBytes: f.sizeBytes })),
           note: input.note ?? null,
-          sentPayload: { withClient: true } as Prisma.InputJsonValue,
+          sentPayload: { withClient: true, primaryIds: roles.primary, ccIds: roles.cc } as Prisma.InputJsonValue,
           createdById: auth.userId,
         },
       });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'sampbidx.rfq_sent', entityType: 'rfq', entityId: rfq!.id, metadata: { transferId: t.id, files: files.length, withClient: true }, meta });
       return t;
     });
-    return { client, rfq: await this.deliver(auth, conn, rfqTransfer) };
+    const rfqRow = await this.deliver(auth, conn, rfqTransfer);
+    return { client, rfq: rfqRow, email: await sendEmail() };
   }
 
   /** Saves what the person typed on the preview into the company and employee records (audited like any edit). */
@@ -741,7 +772,7 @@ export class SampbidxService {
   }
 
   /** The company, its link to a SampBidx client, its employees, and the chosen ones as SampBidx contacts. */
-  async companyContext(auth: AuthContext, companyId: string, contactId: string | null, extra: string[]) {
+  async companyContext(auth: AuthContext, companyId: string, contactId: string | null, extra: string[], cc: string[] = []) {
     return this.prisma.run(auth, async (tx) => {
       const company = await tx.company.findFirst({ where: { id: companyId, tenantId: auth.tenantId, deletedAt: null } });
       if (!company) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Company not found.' });
@@ -750,11 +781,14 @@ export class SampbidxService {
         tx.contact.findMany({ where: { tenantId: auth.tenantId, companyId, deletedAt: null }, orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }], take: 1000 }),
       ]);
       const remote = new Map(((link?.contacts as { contactId: string; remoteId: string }[] | null) ?? []).map((c) => [c.contactId, c.remoteId]));
-      const ids = [...new Set([contactId, ...extra].filter((x): x is string => !!x))];
-      const chosen: SampbidxPreviewContact[] = ids
-        .map((id) => employees.find((e) => e.id === id))
-        .filter((e): e is (typeof employees)[number] => !!e)
-        .map((e) => previewContact(e, company, remote.get(e.id) ?? null));
+      const primary = [...new Set([contactId, ...extra].filter((x): x is string => !!x))];
+      const copied = [...new Set(cc)].filter((id) => !primary.includes(id));
+      const pick = (list: string[], role: 'PRIMARY' | 'CC') =>
+        list
+          .map((id) => employees.find((e) => e.id === id))
+          .filter((e): e is (typeof employees)[number] => !!e)
+          .map((e) => previewContact(e, company, remote.get(e.id) ?? null, role, role === 'PRIMARY' && e.id === contactId));
+      const chosen: SampbidxPreviewContact[] = [...pick(primary, 'PRIMARY'), ...pick(copied, 'CC')];
       return { company, link, employees, chosen };
     });
   }
@@ -917,13 +951,14 @@ export class SampbidxService {
     // sentBy is the person who sent it (also on a retry by someone else); clientTeam is who looks after the client.
     const source = { system: 'SampForce', workspace: tenant.name, transferId: t.id, sentBy: team.sentBy, clientTeam: team.clientTeam, note: t.note };
     if (t.kind === 'CLIENT') {
-      const saved = (t.sentPayload ?? {}) as { contactIds?: string[]; mayReceiveQuotes?: boolean };
-      const ids = saved.contactIds ?? (t.contactId ? [t.contactId] : []);
-      const ctx = await this.companyContext(auth, t.companyId!, ids[0] ?? null, ids.slice(1));
+      const saved = (t.sentPayload ?? {}) as { contactIds?: string[]; primaryIds?: string[]; ccIds?: string[]; mayReceiveQuotes?: boolean };
+      // Sends from before ADR 0137 have no roles: everyone in them is a primary contact.
+      const primary = saved.primaryIds ?? saved.contactIds ?? (t.contactId ? [t.contactId] : []);
+      const ctx = await this.companyContext(auth, t.companyId!, primary[0] ?? null, primary.slice(1), saved.ccIds ?? []);
       const gap = ctx.chosen.find((p) => missingContactFields(p).length);
       if (gap) throw new SampbidxError('invalid_local', `${gap.name.value || 'An employee'} is missing ${missingContactFields(gap).map((f) => CONTACT_FIELD_LABEL[f as keyof typeof CONTACT_FIELD_LABEL]).join(', ')}.`);
       return this.client.upsertClient(keys, t.companyId!, t.id, {
-        ...clientPayload({ workspace: tenant.name, transferId: t.id, company: ctx.company, contacts: ctx.chosen, mayReceiveQuotes: saved.mayReceiveQuotes ?? true }),
+        ...clientPayload({ workspace: tenant.name, transferId: t.id, company: ctx.company, contacts: ctx.chosen, mayReceiveQuotes: saved.mayReceiveQuotes ?? true, dashboard: await this.dashboardFor(auth, ctx.company, true) }),
         relationship: await this.relationship(auth, ctx.company),
         sentBy: team.sentBy,
         clientTeam: team.clientTeam,
@@ -967,7 +1002,10 @@ export class SampbidxService {
       const files = await this.prisma.run(auth, (tx) => tx.companyFile.findMany({ where: { tenantId: auth.tenantId, id: { in: t.fileIds }, rfqId: t.rfqId }, orderBy: { createdAt: 'asc' } }));
       const parts: Part[] = files.map((f) => ({ name: 'files', filename: f.name, contentType: f.contentType || 'application/octet-stream', data: Buffer.from(f.data) }));
       const withClient = await this.clientRefs(auth, rfq.company.id, t.contactId ?? rfq.contact?.id ?? null);
-      return this.client.sendRfq(keys, t.id, { ...source, ...withClient, rfq: rfqPayload(rfq), attachments: files.map((f) => ({ name: f.name, contentType: f.contentType, sizeBytes: f.sizeBytes, sha256: f.sha256 })) }, parts);
+      // Sent with the client (ADR 0137): the primary and CC people picked then, so the quote reaches all of them.
+      const saved = (t.sentPayload ?? {}) as { primaryIds?: string[]; ccIds?: string[] };
+      const people = saved.primaryIds?.length ? (await this.companyContext(auth, rfq.company.id, saved.primaryIds[0]!, saved.primaryIds.slice(1), saved.ccIds ?? [])).chosen : null;
+      return this.client.sendRfq(keys, t.id, { ...source, ...withClient, ...(people ? { recipients: recipients(people) } : {}), rfq: rfqPayload(rfq), attachments: files.map((f) => ({ name: f.name, contentType: f.contentType, sizeBytes: f.sizeBytes, sha256: f.sha256 })) }, parts);
     }
     const links = await this.linkPayload(auth, t);
     if (t.kind === 'MAILBOX_EMAIL') {
@@ -990,12 +1028,22 @@ export class SampbidxService {
         ]),
       );
       if (files.length !== t.attachmentIds.length) throw new SampbidxError('gone', 'An attachment of this RFQ email is no longer stored. Send the email again with its files.');
+      // From the company dialog (ADR 0137): the client and its primary and CC people, as on the client itself.
+      const saved = (t.sentPayload ?? {}) as { primaryIds?: string[]; ccIds?: string[] };
+      const withPeople =
+        saved.primaryIds?.length && t.companyId
+          ? {
+              client: (await this.clientRefs(auth, t.companyId, null)).client,
+              recipients: recipients((await this.companyContext(auth, t.companyId, saved.primaryIds[0]!, saved.primaryIds.slice(1), saved.ccIds ?? [])).chosen),
+            }
+          : {};
       return this.client.sendEmail(
         keys,
         t.id,
         {
           ...source,
           ...links,
+          ...withPeople,
           source: 'pasted',
           sourceReference: this.sourceReference(t, email?.conversationId ?? null),
           contact: contact ? { id: contact.id, name: [contact.firstName, contact.lastName].filter(Boolean).join(' '), email: contact.email } : null,
@@ -1015,6 +1063,37 @@ export class SampbidxService {
   }
 
   // ─── Helpers ───
+
+  /** The whole company page for SampBidx (ADR 0137); with the logo bytes only for the real request. */
+  private async dashboardFor(auth: AuthContext, company: Prisma.CompanyGetPayload<object>, withLogoData: boolean) {
+    const [extra, kpis] = await Promise.all([
+      this.prisma.run(auth, async (tx) => {
+        const [status, parent, branches, logo, access] = await Promise.all([
+          company.statusId ? tx.crmStatus.findFirst({ where: { id: company.statusId, tenantId: auth.tenantId }, select: { name: true, color: true } }) : null,
+          company.parentCompanyId ? tx.company.findFirst({ where: { id: company.parentCompanyId, tenantId: auth.tenantId, deletedAt: null }, select: { name: true } }) : null,
+          tx.companyBranch.findMany({ where: { tenantId: auth.tenantId, companyId: company.id }, orderBy: { createdAt: 'asc' }, take: 200 }),
+          tx.companyLogo.findFirst({ where: { tenantId: auth.tenantId, companyId: company.id }, select: { contentType: true, data: withLogoData, sizeBytes: true, width: true, status: true } }),
+          this.customFields.accessFor(tx, auth, 'COMPANY'),
+        ]);
+        return { status, parent, branches, logo, defs: access.defs.filter((d) => d.access.view && d.type !== 'FILE') };
+      }),
+      this.work.dashboard(auth, company.id).catch(() => null),
+    ]);
+    const logo = extra.logo && extra.logo.status === 'FOUND' ? extra.logo : null;
+    const d = companyDashboard({
+      company,
+      status: extra.status,
+      parentName: extra.parent?.name ?? null,
+      branches: extra.branches,
+      // The preview reads no bytes; the size still says there is a logo.
+      logo: logo ? { contentType: logo.contentType, data: withLogoData ? logo.data : Buffer.alloc(0), sizeBytes: logo.sizeBytes, width: logo.width } : null,
+      customFieldDefs: extra.defs,
+      kpis,
+      withLogoData,
+    });
+    if (!withLogoData && d.logo) delete d.logo.dataBase64;
+    return d;
+  }
 
   /** A won company's win, so SampBidx knows the client is a customer (ADR 0099). Null while it is not won. */
   private async relationship(auth: AuthContext, company: { wonAt: Date | null; wonDealId: string | null }) {
