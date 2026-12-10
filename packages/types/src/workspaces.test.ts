@@ -53,22 +53,25 @@ describe('feature catalogue (ADR 0071)', () => {
     // Version 8 (ADR 0140) added the sections every organisation already had; every list saved before it gets them.
     const v8 = FEATURES.filter((f) => f.since === 8 && f.defaultFrom === 'free').map((f) => f.key);
     const v2 = parsePlanEntitlements('free', { features: ['rfqs'], catalogVersion: 2 });
-    expect(v2.features).toEqual(expect.arrayContaining(['rfqs', 'company_enrichment', 'rfq_contributors', 'learning', 'company_discovery', ...v8]));
-    expect(v2.features).toHaveLength(5 + v8.length);
+    expect(v2.features).toEqual(expect.arrayContaining(['rfqs', 'company_enrichment', 'rfq_contributors', 'learning', 'company_discovery', 'website_enquiries', ...v8]));
+    expect(v2.features).toHaveLength(6 + v8.length);
     // Version 5 added RFQ contributors (ADR 0080), version 6 Learning & Development (ADR 0097), version 7 Company Discovery (ADR 0119).
     const v4 = parsePlanEntitlements('free', { features: ['rfqs'], catalogVersion: 4 });
-    expect([...v4.features].sort()).toEqual(['company_discovery', 'learning', 'rfq_contributors', 'rfqs', ...v8].sort());
+    expect([...v4.features].sort()).toEqual(['company_discovery', 'learning', 'rfq_contributors', 'rfqs', 'website_enquiries', ...v8].sort());
     const v5 = parsePlanEntitlements('free', { features: ['rfqs'], catalogVersion: 5 });
-    expect([...v5.features].sort()).toEqual(['company_discovery', 'learning', 'rfqs', ...v8].sort());
+    expect([...v5.features].sort()).toEqual(['company_discovery', 'learning', 'rfqs', 'website_enquiries', ...v8].sort());
     const v6 = parsePlanEntitlements('free', { features: ['rfqs'], catalogVersion: 6 });
-    expect([...v6.features].sort()).toEqual(['company_discovery', 'rfqs', ...v8].sort());
+    expect([...v6.features].sort()).toEqual(['company_discovery', 'rfqs', 'website_enquiries', ...v8].sort());
     const v7 = parsePlanEntitlements('free', { features: ['rfqs'], catalogVersion: 7 });
-    expect([...v7.features].sort()).toEqual(['rfqs', ...v8].sort());
+    expect([...v7.features].sort()).toEqual(['rfqs', 'website_enquiries', ...v8].sort());
     // Console-made plans keep them too, without the shipped plans' other defaults; a subfeature only with its feature.
     const topLevel = FEATURES.filter((f) => f.since === 8 && !f.parent).map((f) => f.key);
-    expect([...parsePlanEntitlements('custom_gold', { features: ['rfqs'], catalogVersion: 7 }).features].sort()).toEqual(['rfqs', ...topLevel].sort());
+    expect([...parsePlanEntitlements('custom_gold', { features: ['rfqs'], catalogVersion: 7 }).features].sort()).toEqual(['rfqs', 'website_enquiries', ...topLevel].sort());
     expect(parsePlanEntitlements('custom_gold', { features: ['learning'], catalogVersion: 7 }).features).toContain('certificates');
-    const fresh = parsePlanEntitlements('free', { features: ['rfqs'], catalogVersion: 8 });
+    // Version 9 put Website Enquiry back in every plan (ADR 0149), shipped and Console-made.
+    expect([...parsePlanEntitlements('free', { features: ['rfqs'], catalogVersion: 8 }).features].sort()).toEqual(['rfqs', 'website_enquiries']);
+    expect([...parsePlanEntitlements('custom_gold', { features: ['rfqs'], catalogVersion: 8 }).features].sort()).toEqual(['rfqs', 'website_enquiries']);
+    const fresh = parsePlanEntitlements('free', { features: ['rfqs'], catalogVersion: 9 });
     expect(fresh.features).toEqual(['rfqs']);
   });
 });

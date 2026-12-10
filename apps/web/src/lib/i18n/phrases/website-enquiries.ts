@@ -25,6 +25,7 @@ export const websiteEnquiries = {
   Spam: ['Spam', 'Spam', 'Spam', 'رسائل مزعجة'],
   // The top of the page
   'Live from your website': ['En directo desde tu sitio web', 'En direct depuis votre site web', 'Live von Ihrer Website', 'مباشرة من موقعك'],
+  'Connect the website': ['Conectar el sitio web', 'Connecter le site web', 'Website verbinden', 'ربط الموقع'],
   'Not connected to the website yet': ['Aún no está conectado al sitio web', 'Pas encore connecté au site web', 'Noch nicht mit der Website verbunden', 'غير متصل بالموقع بعد'],
   'new enquiry waiting': ['consulta nueva en espera', 'nouvelle demande en attente', 'neue Anfrage wartet', 'استفسار جديد بانتظارك'],
   'new enquiries waiting': ['consultas nuevas en espera', 'nouvelles demandes en attente', 'neue Anfragen warten', 'استفسارات جديدة بانتظارك'],

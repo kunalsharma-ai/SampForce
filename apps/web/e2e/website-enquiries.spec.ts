@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { giveIntegrations, signUp } from './helpers';
+import { signUp } from './helpers';
 
 /** Set PREVIEW_DIR to save screenshots of the new screens (used for previews). */
 const PREVIEW_DIR = process.env.PREVIEW_DIR;
@@ -37,20 +37,27 @@ function signed(event: string, data: unknown) {
 test('the website is connected by the Super Workspace, enquiries arrive, and one is followed up and converted', async ({ page }) => {
   test.setTimeout(120_000);
   await signUp(page, 'Frequent Research');
-  // Website enquiries reaches a company once the Console gives it (ADR 0142).
-  await giveIntegrations(page, 'website_enquiries');
-
   // Website Visitors is gone.
   expect((await page.request.get('/api/v1/visitors/settings')).status()).toBe(404);
   await page.goto('/app/website-visitors');
   await expect(page.getByRole('heading', { level: 1, name: 'Website Visitors' })).toBeHidden();
 
-  // The organisation's Super Workspace connects its own website under API & Integrations (ADR 0105).
-  await page.goto('/app/integrations');
+  // Website Enquiry is in the menu for every organisation (ADR 0149), before anything is connected.
+  await page.goto('/app');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Website Enquiry' }).first().click();
   const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 1, name: 'Website Enquiry' })).toBeVisible();
+  await expect(main.getByText('Not connected to the website yet')).toBeVisible();
+  await shot(page, 'website-enquiry-not-connected', true);
+
+  // Website enquiries is offered to every company under API & Integrations (ADR 0149): no Console grant needed.
+  await page.goto('/app/integrations');
   // Add a connection opens the list of what the plan includes (ADR 0110); Website enquiries opens its own page.
   await main.locator('[data-integrations-hub]').getByRole('button', { name: 'Add a connection' }).first().click();
-  await page.getByRole('dialog').locator('[data-add-connection] [data-integration="website_enquiries"]').getByRole('link', { name: 'Connect Website enquiries' }).click();
+  await expect(page.getByRole('dialog').locator('[data-add-connection] [data-integration="website_enquiries"]').getByRole('link', { name: 'Connect Website enquiries' })).toBeVisible();
+  // The section's own Connect the website button opens the same form.
+  await page.goto('/app/website-enquiries');
+  await main.getByRole('link', { name: 'Connect the website' }).click();
   await expect(main.getByRole('heading', { level: 1, name: 'Connect Website enquiries' })).toBeVisible();
   await main.getByLabel('Website API address').fill(SITE);
   await main.getByLabel(/^API key/).fill(KEY);

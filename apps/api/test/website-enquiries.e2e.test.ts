@@ -7,7 +7,7 @@ import { API_ENV } from '../src/common/env';
 import { PasswordService } from '../src/auth/password.service';
 import { WebsiteEnquirySync } from '../src/website-enquiries/website-enquiry-sync.service';
 import { delivery, startWebsiteFixture, WEBSITE_KEY, WEBSITE_SECRET, type WebsiteFixture } from './fixtures/website-fixture';
-import { api, appClient, asTenant, giveIntegrations, inviteMember, ORIGIN, registerUser, startApp, type TestUser } from './helpers';
+import { api, appClient, asTenant, inviteMember, ORIGIN, registerUser, setPlan, startApp, type TestUser } from './helpers';
 
 /**
  * Website Enquiry (ADR 0095) against a stand-in of the company website's Sampforce API: the signed webhook, the pull
@@ -52,9 +52,7 @@ describe('Website Enquiry', () => {
     app = await startApp();
     owner = await registerUser(app, 'Frequent Research');
     other = await registerUser(app, 'Somebody Else');
-    // ADR 0142: Website enquiries reach a company only when the Console gives it.
-    await giveIntegrations(owner.tenantId, 'website_enquiries');
-    await giveIntegrations(other.tenantId, 'website_enquiries');
+    // ADR 0149: Website enquiries is offered to every company and the section is in every plan; nothing is given.
   });
 
   afterAll(async () => {
@@ -67,8 +65,8 @@ describe('Website Enquiry', () => {
   it('the old Website Visitors API is gone, and the Super Workspace connects its own website', async () => {
     await api(owner).get('/visitors/settings').expect(404);
     await request(app.getHttpServer()).get('/api/v1/public/track/script.js').expect(404);
-    // Not connected yet: the section is refused as outside the plan.
-    expect((await api(owner).get('/website-enquiries/summary').expect(403)).body.error.code).toBe('FEATURE_NOT_IN_PLAN');
+    // Not connected yet: the section is there (ADR 0149) and says the website is not connected.
+    expect((await api(owner).get('/website-enquiries/summary').expect(200)).body).toMatchObject({ connected: false, total: 0 });
     // A wrong key is refused by the website's /ping and nothing is saved.
     const refused = await api(owner).post('/org-integrations', { key: 'website_enquiries', label: 'Company website', values: { base_url: site.url, api_key: 'sfk_wrong_key_123456' } }).expect(400);
     expect(refused.body.error.code).toBe('TEST_FAILED');
@@ -76,8 +74,8 @@ describe('Website Enquiry', () => {
     connection = made.id;
     expect(made).toMatchObject({ state: 'connected', account: 'Sampforce production', webhookUrl: `https://crm.sampforce.test/api/v1/hooks/website-enquiries/${made.id}` });
     expect(JSON.stringify(made)).not.toContain(WEBSITE_KEY);
-    // Connecting switched the section on for this organisation only.
-    expect((await api(other).get('/website-enquiries/summary').expect(403)).body.error.code).toBe('FEATURE_NOT_IN_PLAN');
+    // The connection is this organisation's only: the other one has the section but no website.
+    expect((await api(other).get('/website-enquiries/summary').expect(200)).body).toMatchObject({ connected: false, total: 0 });
     const s = await summary();
     expect(s).toMatchObject({ connected: true, total: 0, unread: 0, sync: { configured: true, lastDelivery: null } });
   });
@@ -331,5 +329,93 @@ describe('Website enquiries set up in the Console before ADR 0105', () => {
     const seen = ((await agent.get(`/api/v1/operator/clients/${owner.tenantId}/integrations`).expect(200)).body as { key: string; connections: { state: string }[] }[]).find((r) => r.key === 'website_enquiries')!;
     expect(seen.connections[0]).toMatchObject({ state: 'connected' });
     expect(JSON.stringify(seen)).not.toContain(WEBSITE_KEY);
+  });
+});
+
+describe('Website Enquiry is on for every organisation and the Console switches it (ADR 0149)', () => {
+  let app: INestApplication;
+  let site: WebsiteFixture;
+  let restore: () => void;
+  let ops: ReturnType<typeof request.agent>;
+  const email = `web-on-${randomUUID().slice(0, 8)}@platform.test`;
+  const password = 'operator-password-1';
+  const op = {
+    put: (url: string, body: object) => ops.put(`/api/v1/operator${url}`).set('origin', ORIGIN).send(body),
+    post: (url: string, body: object) => ops.post(`/api/v1/operator${url}`).set('origin', ORIGIN).send(body),
+  };
+  const features = async (u: TestUser) => ((await api(u).get('/auth/me').expect(200)).body as { tenant: { features: string[] } }).tenant.features;
+  const offer = async (u: TestUser) => ((await api(u).get('/org-integrations/catalogue').expect(200)).body as { key: string; availability: { state: string } }[]).find((r) => r.key === 'website_enquiries')!.availability.state;
+
+  beforeAll(async () => {
+    site = await startWebsiteFixture();
+    await resetSync();
+    restore = setEnv({ OPERATOR_JWT_SECRET: 'operator-secret-that-is-at-least-32-chars', PUBLIC_WEB_URL: 'https://crm.sampforce.test', WEBSITE_API_BASE_URL: undefined, WEBSITE_API_KEY: undefined, WEBSITE_WEBHOOK_SECRET: undefined, WEBSITE_ENQUIRY_WORKSPACE: undefined });
+    const db = appClient();
+    await db.platformOperator.create({ data: { email, name: 'Web On Admin', passwordHash: await new PasswordService().hash(password), role: 'ADMIN' } });
+    await db.platformIntegration.deleteMany({ where: { key: 'website_enquiries' } });
+    await db.$disconnect();
+    app = await startApp();
+    ops = request.agent(app.getHttpServer());
+    await ops.post('/api/v1/operator/login').set('origin', ORIGIN).send({ email, password }).expect(200);
+  });
+
+  afterAll(async () => {
+    const db = appClient();
+    await db.platformIntegration.deleteMany({ where: { key: 'website_enquiries' } });
+    await db.$disconnect();
+    await app?.close();
+    await site.close();
+    await resetSync();
+    restore();
+  });
+
+  it('is in the menu and offered to connect without the Console giving anything', async () => {
+    const owner = await registerUser(app, 'Frequent Research');
+    expect(await features(owner)).toContain('website_enquiries');
+    expect(await offer(owner)).toBe('available');
+    expect((await api(owner).get('/website-enquiries/summary').expect(200)).body).toMatchObject({ connected: false });
+    // Connecting adds nothing to the Console's choices: no feature override is written.
+    await api(owner).post('/org-integrations', { key: 'website_enquiries', label: 'Company website', values: { base_url: site.url, api_key: WEBSITE_KEY } }).expect(201);
+    expect(await asTenant(owner.tenantId, (tx) => tx.tenantFeatureOverride.findMany({ where: { tenantId: owner.tenantId, feature: 'website_enquiries' } }))).toEqual([]);
+    expect((await api(owner).get('/website-enquiries/summary').expect(200)).body).toMatchObject({ connected: true });
+  });
+
+  it('the Console switches the section off and on again for one client', async () => {
+    const owner = await registerUser(app, 'Client Switched Off');
+    const other = await registerUser(app, 'Client Left On');
+    await op.post(`/tenants/${owner.tenantId}/features`, { overrides: { website_enquiries: false }, reason: 'Switched off for this client' }).expect(200);
+    expect(await features(owner)).not.toContain('website_enquiries');
+    expect((await api(owner).get('/website-enquiries/summary').expect(403)).body.error.code).toBe('FEATURE_NOT_IN_PLAN');
+    expect(await features(other)).toContain('website_enquiries');
+    // Connecting the website does not switch the section back on over the Console's choice.
+    await api(owner).post('/org-integrations', { key: 'website_enquiries', label: 'Company website', values: { base_url: site.url, api_key: WEBSITE_KEY } }).expect(201);
+    expect(await features(owner)).not.toContain('website_enquiries');
+    await op.post(`/tenants/${owner.tenantId}/features`, { overrides: { website_enquiries: null }, reason: 'Back to the plan' }).expect(200);
+    expect(await features(owner)).toContain('website_enquiries');
+  });
+
+  it('the Console takes the section out of a plan, and switches the connection off for everyone', async () => {
+    const owner = await registerUser(app, 'Plan Client');
+    await setPlan(owner.tenantId, 'free');
+    const plans = (await ops.get('/api/v1/operator/plans').expect(200)).body as { code: string; features: string[]; limits: Record<string, unknown> }[];
+    const free = plans.find((p) => p.code === 'free')!;
+    const limits = { maxUsers: free.limits.maxUsers, maxPipelines: free.limits.maxPipelines, monthlyAiCredits: free.limits.monthlyAiCredits, automationRunsPerMonth: free.limits.automationRunsPerMonth };
+    expect(free.features).toContain('website_enquiries');
+    await op.put('/plans/free', { features: free.features.filter((f) => f !== 'website_enquiries'), limits, reason: 'Not on Free for now' }).expect(200);
+    try {
+      expect(await features(owner)).not.toContain('website_enquiries');
+    } finally {
+      await op.put('/plans/free', { features: free.features, limits, reason: 'Back on Free' }).expect(200);
+    }
+    expect(await features(owner)).toContain('website_enquiries');
+
+    await op.put('/integrations/website_enquiries/permission', { enabled: false, plans: null }).expect(200);
+    try {
+      expect(await offer(owner)).toBe('off');
+      expect((await api(owner).post('/org-integrations', { key: 'website_enquiries', label: 'Company website', values: { base_url: site.url, api_key: WEBSITE_KEY } })).status).toBe(403);
+    } finally {
+      await op.put('/integrations/website_enquiries/permission', { enabled: true, plans: null }).expect(200);
+    }
+    expect(await offer(owner)).toBe('available');
   });
 });

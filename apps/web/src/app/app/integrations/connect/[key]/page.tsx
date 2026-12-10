@@ -173,7 +173,7 @@ export default function ConnectIntegrationPage() {
         ? api<OrgIntegrationDetail>(`/org-integrations/${id}`, { method: 'PATCH', json: { label, ...body() } })
         : api<OrgIntegrationDetail>('/org-integrations', { method: 'POST', json: { key, label, ...body() } }),
     onSuccess: async (d) => {
-      await Promise.all([qc.invalidateQueries({ queryKey: ['org-integrations'] }), qc.invalidateQueries({ queryKey: ['me'] })]);
+      await Promise.all([qc.invalidateQueries({ queryKey: ['org-integrations'] }), qc.invalidateQueries({ queryKey: ['me'] }), qc.invalidateQueries({ queryKey: ['website-enquiries'] })]);
       router.push(`/app/integrations?open=org:${d.id}&saved=1`);
     },
   });

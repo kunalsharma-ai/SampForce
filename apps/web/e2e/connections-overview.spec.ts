@@ -28,8 +28,8 @@ test('a connected email server shows in Your connections, set up and managed wit
   // Settings. The older panel form (?open=smtp) still works for links made before.
   await hub.getByRole('button', { name: 'Add a connection' }).first().click();
   const panel = page.getByRole('dialog');
-  await expect(panel.locator('[data-add-connection] [data-integration]')).toHaveCount(4);
-  for (const key of ['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp']) await expect(panel.locator(`[data-integration="${key}"]`)).toBeVisible();
+  await expect(panel.locator('[data-add-connection] [data-integration]')).toHaveCount(5);
+  for (const key of ['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp', 'website_enquiries']) await expect(panel.locator(`[data-integration="${key}"]`)).toBeVisible();
   await expect(panel.getByRole('searchbox', { name: 'Search integrations' })).toHaveCount(0);
   await shot(page, '02-add-a-connection');
   await panel.getByRole('link', { name: 'Connect Email (SMTP)' }).click();

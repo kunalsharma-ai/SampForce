@@ -884,8 +884,9 @@ export type IntegrationAvailabilityState = 'available' | 'add_on' | 'not_in_plan
  * SampConnect, the SampConnect calendar and Email (SMTP). Everything else in the catalogue, shipped or added in the
  * Console, reaches a client only when the Console gives it to that client (Enabled on the client's page) or ticks it
  * for a plan. The company dialer stays offered too: it is part of Calls and is set up there, not on this page.
+ * Website enquiries joined the list on 2026-12-10 (ADR 0149): each company connects its own website's Sampforce API.
  */
-export const OFFERED_BY_DEFAULT = ['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp'] as const;
+export const OFFERED_BY_DEFAULT = ['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp', 'website_enquiries'] as const;
 /** Offered by default, but set up in its own module, so the Integrations page does not list it to add. */
 export const OFFERED_ELSEWHERE = ['cloud_dialer'] as const;
 
