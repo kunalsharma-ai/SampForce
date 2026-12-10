@@ -32,8 +32,12 @@ export function discoveryNet(opts: { fixtureUrl?: string | undefined; allowPriva
       } catch (err) {
         if (err instanceof UnsafeTargetError) throw new SourceError(err.message);
         const e = err as { name?: string; cause?: { code?: string } };
-        if (e.name === 'TimeoutError' || e.name === 'AbortError') throw new SourceError('The service did not answer in time.');
-        throw new SourceError(e.cause?.code === 'ENOTFOUND' ? 'The address could not be found.' : 'The service could not be reached.');
+        // Name the host and the reason, so a server without internet access (or behind a firewall) is plain to see.
+        const host = target.host;
+        if (e.name === 'TimeoutError' || e.name === 'AbortError') throw new SourceError(`${host} did not answer in time. Check that this server can reach the internet.`);
+        const code = e.cause?.code;
+        if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') throw new SourceError(`${host} could not be found (DNS). Check this server's DNS and internet access.`);
+        throw new SourceError(`${host} could not be reached${code ? ` (${code})` : ''}. Check that this server can reach the internet.`);
       }
       if (res.status === 429) throw new SourceError('The service asked to slow down (too many requests). Try again later.');
       if (res.status === 401 || res.status === 403) throw new SourceError('The service refused the request. Check the key or address.');
