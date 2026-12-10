@@ -1,33 +1,160 @@
 'use client';
 
 import { CLIENT_PASSWORD_MIN, CLIENT_SESSION_HEADER_NOTE } from '@dealflow/types';
-import { Button, Field, Input } from '@dealflow/ui';
-import { CheckCircle2, Eye, EyeOff, KeyRound, LifeBuoy, Loader2, LogIn, Presentation, ShieldCheck } from 'lucide-react';
+import { Button, cn, Field, Input } from '@dealflow/ui';
+import { CalendarDays, CheckCircle2, Eye, EyeOff, FileText, KeyRound, LifeBuoy, Loader2, Lock, LogIn, MessagesSquare, Presentation, ShieldCheck, Sparkles, User } from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
+import { LogoMark } from '@/components/logo';
 import { CopyButton } from '@/components/my-organization/parts';
+import { AnimatedMark } from '@/components/sign-in/sign-in-scene';
 import { openPasswordLink, usePortalMutations } from '@/lib/client-workspace';
 import { useT } from '@/lib/i18n';
+import './portal-login.css';
 
-/** A calm card on a soft gradient: the frame of the client's sign-in, password link and reset pages. */
-export function PortalCard({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle?: string }) {
+/** Deterministic "random" numbers, so the server and the browser draw the same sparks. */
+function rnd(n: number) {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return Math.round((x - Math.floor(x)) * 1000) / 1000;
+}
+
+const SPARKS = Array.from({ length: 26 }, (_, i) => ({
+  left: `${(rnd(i + 1) * 100).toFixed(1)}%`,
+  top: `${(rnd(i + 40) * 70).toFixed(1)}%`,
+  size: 2 + Math.round(rnd(i + 80) * 3),
+  d: `${(2.4 + rnd(i + 120) * 3).toFixed(1)}s`,
+  delay: `${(rnd(i + 160) * 4).toFixed(1)}s`,
+}));
+
+/** The ember night sky behind every client page before sign-in: drifting glows, sparks and a glowing grid floor. */
+function SceneBackdrop() {
+  return (
+    <div aria-hidden data-testid="cwl-backdrop">
+      <div className="cwl-blob cwl-blob-a" />
+      <div className="cwl-blob cwl-blob-b" />
+      <div className="cwl-blob cwl-blob-c" />
+      <div className="cwl-grid" />
+      {SPARKS.map((s, i) => (
+        <span key={i} className="cwl-star" style={{ left: s.left, top: s.top, width: s.size, height: s.size, ['--cwl-d' as string]: s.d, ['--cwl-delay' as string]: s.delay }} />
+      ))}
+    </div>
+  );
+}
+
+/** The SampForce wordmark in white and the logo's red-to-amber, for the dark sign-in sky. */
+function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={cn('inline-flex items-center gap-2.5', className)}>
+      <LogoMark className="size-10 drop-shadow-[0_0_14px_rgba(224,36,36,0.55)]" />
+      <span className="leading-none">
+        <span className="block text-xl font-extrabold tracking-tight" translate="no">
+          <span className="text-white">Samp</span>
+          <span className="cwl-gradient-text cwl-shine">Force</span>
+        </span>
+        <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.24em] text-white/75">by Sampledge</span>
+      </span>
+    </span>
+  );
+}
+
+const FEATURES = [
+  { icon: FileText, label: 'Documents & case studies' },
+  { icon: CalendarDays, label: 'Book meetings' },
+  { icon: MessagesSquare, label: 'Chat with the team' },
+  { icon: Sparkles, label: 'Live updates' },
+] as const;
+
+/** The bolt at the centre of rings, with what a client can do here circling it. */
+function OrbitStage() {
   const t = useT();
   return (
-    <div className="relative flex min-h-[80vh] items-center justify-center px-4 py-10">
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -start-24 -top-24 size-96 rounded-full bg-violet-500/15 blur-3xl" />
-        <div className="absolute -bottom-24 -end-24 size-96 rounded-full bg-primary/15 blur-3xl" />
+    <div className="cwl-stage mx-auto" aria-hidden data-testid="cwl-stage">
+      <div className="cwl-ring" />
+      <div className="cwl-ring cwl-ring-2" />
+      <div className="cwl-ring cwl-ring-3" />
+      <span className="cwl-pulse absolute inset-[30%] rounded-full border border-[#FFC857]/40" />
+      <div className="absolute inset-[26%] grid place-items-center">
+        <AnimatedMark className="size-full" />
       </div>
-      <div className="relative w-full max-w-md space-y-5 rounded-3xl border border-border bg-surface/95 p-7 shadow-xl backdrop-blur">
-        <div className="space-y-2 text-center">
-          <span className="mx-auto inline-flex size-12 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-700 dark:text-violet-300">
-            <Presentation className="size-6" aria-hidden />
+      <div className="cwl-orbit">
+        {FEATURES.map((f, i) => (
+          <span key={f.label} className={cn('cwl-planet cwl-pop', `cwl-planet-${i}`)} style={{ ['--cwl-delay' as string]: `${1.2 + i * 0.18}s` }}>
+            <span className="cwl-planet-inner">
+              <span className="cwl-planet-icon">
+                <f.icon className="size-3.5" />
+              </span>
+              {t(f.label)}
+            </span>
           </span>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t('Client Workspace')}</p>
-          <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
-          {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
-        </div>
-        {children}
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The frame of every client page before sign-in (ADR 0150): the SampForce logo, an animated ember scene with what the
+ * Client Workspace offers, and the card on a ring of light. On a phone the scene folds into a row of chips above the card.
+ */
+export function PortalCard({ children, title, subtitle, wide = true }: { children: React.ReactNode; title: string; subtitle?: string; wide?: boolean }) {
+  const t = useT();
+  return (
+    <div className="cwl-root" data-testid="client-sign-in">
+      <SceneBackdrop />
+      <div className="relative mx-auto flex min-h-screen max-w-6xl flex-col px-4 py-6 sm:px-6 lg:py-8">
+        <header className="cwl-rise flex items-center justify-between gap-3">
+          <Wordmark />
+          <span className="hidden items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-white/85 backdrop-blur sm:inline-flex">
+            <Lock className="size-3.5" aria-hidden /> {t('Private and encrypted')}
+          </span>
+        </header>
+        <main className={cn('grid flex-1 items-center gap-8 py-8 lg:gap-12', wide && 'lg:grid-cols-[1.1fr_minmax(0,28rem)]')}>
+          {wide && (
+            <section className="space-y-6 text-center lg:text-start" aria-labelledby="cwl-hero">
+              <p className="cwl-rise inline-flex items-center gap-2 rounded-full border border-[#FFC857]/35 bg-[#FFC857]/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-[#FFD98A]" style={{ ['--cwl-delay' as string]: '0.15s' }}>
+                <Presentation className="size-3.5" aria-hidden /> {t('Client Workspace')}
+              </p>
+              <p id="cwl-hero" className="cwl-rise text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl" style={{ ['--cwl-delay' as string]: '0.3s' }}>
+                <span className="block">{t('Your private window')}</span>
+                <span className="cwl-gradient-text block pb-1">{t('into our work together')}</span>
+              </p>
+              <p className="cwl-rise mx-auto max-w-md text-base text-white/80 lg:mx-0" style={{ ['--cwl-delay' as string]: '0.45s' }}>
+                {t('Documents, case studies, meetings and a direct line to the team, prepared just for you.')}
+              </p>
+              <div className="hidden pt-8 lg:block">
+                <OrbitStage />
+              </div>
+              <ul className="flex flex-wrap justify-center gap-2 lg:hidden" aria-label={t('What you can do here')}>
+                {FEATURES.map((f, i) => (
+                  <li key={f.label} className="cwl-pop inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/90" style={{ ['--cwl-delay' as string]: `${0.5 + i * 0.1}s` }}>
+                    <f.icon className="size-3.5 text-[#FFC857]" aria-hidden /> {t(f.label)}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <div className={cn('cwl-rise w-full', !wide && 'mx-auto max-w-md')} style={{ ['--cwl-delay' as string]: '0.25s' }}>
+            <div className="cwl-card-ring">
+              <div className="cwl-card space-y-5 bg-surface/95 p-6 text-foreground shadow-xl backdrop-blur-xl sm:p-7">
+                <div className="space-y-2 text-center">
+                  <span className="relative mx-auto inline-flex size-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#E02424] via-[#F05A28] to-[#FFC857] text-white shadow-lg shadow-red-500/30">
+                    <ShieldCheck className="size-7" aria-hidden />
+                  </span>
+                  <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
+                  {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+                </div>
+                {children}
+              </div>
+            </div>
+          </div>
+        </main>
+        <footer className="cwl-rise flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-white/70" style={{ ['--cwl-delay' as string]: '0.8s' }}>
+          <span>{t('Powered by SampForce')}</span>
+          <span aria-hidden>·</span>
+          <span className="inline-flex items-center gap-1">
+            <Lock className="size-3" aria-hidden /> {t('Your sign-in was made for you by the team that invited you')}
+          </span>
+        </footer>
       </div>
     </div>
   );
@@ -62,15 +189,22 @@ export function ClientLogin() {
     <PortalCard title={mode === 'forgot' ? t('Forgot your password?') : mode === 'help' ? t('Need help?') : t('Welcome back')} subtitle={mode === 'login' ? t('Sign in with the username and password you were given.') : undefined}>
       {mode === 'login' && (
         <form onSubmit={login} className="space-y-4" noValidate>
-          <Field id="cl-username" label={t('Username')}>
-            <Input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus required />
-          </Field>
+          <div className="space-y-2">
+            <label htmlFor="cl-username" className="text-sm font-medium">
+              {t('Username')}
+            </label>
+            <div className="relative">
+              <User className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input id="cl-username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus required className="h-11 rounded-xl ps-9 focus-visible:ring-orange-500" />
+            </div>
+          </div>
           <div className="space-y-2">
             <label htmlFor="cl-password" className="text-sm font-medium">
               {t('Password')}
             </label>
             <div className="relative">
-              <Input id="cl-password" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required className="pe-10" />
+              <Lock className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input id="cl-password" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required className="h-11 rounded-xl pe-10 ps-9 focus-visible:ring-orange-500" />
               <button type="button" onClick={() => setShow((v) => !v)} className="absolute end-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground" aria-label={show ? t('Hide password') : t('Show password')}>
                 {show ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
               </button>
@@ -81,11 +215,11 @@ export function ClientLogin() {
               {error}
             </p>
           )}
-          <Button type="submit" className="w-full" disabled={m.login.isPending || !username || !password}>
+          <Button type="submit" className="h-11 w-full rounded-xl border-0 bg-gradient-to-r from-[#C81E1E] via-[#C2410C] to-[#B45309] text-base font-semibold text-white shadow-lg shadow-red-600/30 transition hover:brightness-110" disabled={m.login.isPending || !username || !password}>
             {m.login.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <LogIn className="size-4" aria-hidden />} {t('Sign in')}
           </Button>
           <div className="flex justify-between text-sm">
-            <button type="button" className="text-primary hover:underline" onClick={() => { setMode('forgot'); setError(null); }}>
+            <button type="button" className="font-medium text-orange-700 hover:underline dark:text-orange-300" onClick={() => { setMode('forgot'); setError(null); }}>
               {t('Forgot password?')}
             </button>
             <button type="button" className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground" onClick={() => setMode('help')}>

@@ -193,7 +193,7 @@ export function usePortalMutations() {
     send: useMutation({ mutationFn: (body: string) => api<ClientMessageRow>(`${C}/messages`, { method: 'POST', json: { body } }), ...opts }),
     sendFile: useMutation({ mutationFn: ({ file, body }: { file: File; body?: string }) => rawUpload<ClientMessageRow>(`${C}/messages/files${qs({ name: file.name, body })}`, file), ...opts }),
     requestAccess: useMutation({ mutationFn: ({ id, note }: { id: string; note?: string }) => api<{ requested: true }>(`${C}/documents/${id}/access`, { method: 'POST', json: note ? { note } : {} }), ...opts }),
-    requestMeeting: useMutation({ mutationFn: (input: { type: string; subject: string; description?: string | null; preferredContact?: string | null; startAt: string; timeZone: string }) => api<ClientMeetingRow>(`${C}/meetings`, { method: 'POST', json: input }), ...opts }),
+    requestMeeting: useMutation({ mutationFn: (input: { type: string; subject: string; description?: string | null; agenda?: string | null; preferredContact?: string | null; startAt: string; timeZone: string }) => api<ClientMeetingRow>(`${C}/meetings`, { method: 'POST', json: input }), ...opts }),
     cancelMeeting: useMutation({ mutationFn: (id: string) => api<ClientMeetingRow>(`${C}/meetings/${id}/cancel`, { method: 'POST' }), ...opts }),
   };
 }

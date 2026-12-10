@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { signUp } from './helpers';
+import { expectCleanLayout } from './layout-check';
 
 /*
  * Client Workspace (ADR 0134): the Super Workspace fills My Organization's showcase, creates a client sign-in, marks a
@@ -15,7 +16,10 @@ const TZ = 'Asia/Kolkata';
 test.use({ reducedMotion: 'reduce', viewport: { width: 1440, height: 1000 }, deviceScaleFactor: PREVIEW_DIR ? 2 : 1, timezoneId: TZ });
 
 async function shot(page: Page, name: string, fullPage = false) {
-  if (PREVIEW_DIR) await page.screenshot({ path: `${PREVIEW_DIR}/${name}.png`, fullPage });
+  if (!PREVIEW_DIR) return;
+  // From the top, so the sticky header is drawn once in a full-page picture.
+  if (fullPage) await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: `${PREVIEW_DIR}/${name}.png`, fullPage });
 }
 
 async function axe(page: Page, scope = 'main') {
@@ -164,12 +168,16 @@ test('a client signs in to the Client Workspace, reacts, comments, books a free 
   await shot(page, '05-calendar-busy', true);
 
   // The client signs in, in their own browser.
-  const clientCtx = await browser.newContext({ timezoneId: TZ, viewport: { width: 1440, height: 1000 }, deviceScaleFactor: PREVIEW_DIR ? 2 : 1, reducedMotion: 'reduce' });
+  // The client is in London: the booking reads their zone from the browser and shows India time beside it.
+  const clientCtx = await browser.newContext({ timezoneId: 'Europe/London', viewport: { width: 1440, height: 1000 }, deviceScaleFactor: PREVIEW_DIR ? 2 : 1, reducedMotion: 'reduce' });
   const client = await clientCtx.newPage();
   await client.goto('/client-workspace');
   await expect(client.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await expect(client.getByText(/are recorded and visible to the team that invited you/)).toBeVisible();
+  await expect(client.getByText('Your private window')).toBeVisible();
+  await expect(client.getByTestId('cwl-stage')).toBeVisible();
   await axe(client, 'body');
+  await expectCleanLayout(client);
   await shot(client, '06-client-sign-in');
   await client.getByLabel('Username').fill(username);
   await client.getByLabel('Password', { exact: true }).fill('wrong-password-1');
@@ -221,14 +229,56 @@ test('a client signs in to the Client Workspace, reacts, comments, books a free 
     expect(start < blockEnd && start + slots.slotMinutes * 60_000 > blockStart, `slot ${s} overlaps the busy time`).toBe(false);
   }
   await client.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Schedule a meeting' }).click();
-  await expect(client.getByRole('listbox', { name: 'Free times', exact: true })).toBeVisible();
+  // Step 1: a month calendar; only days with free times can be picked.
+  const calendar = client.getByTestId('booking-calendar');
+  await expect(calendar).toBeVisible();
+  await expect(client.getByText(/Your time zone: London/)).toBeVisible();
+  await expect(calendar.getByRole('button', { name: /not available/ }).first()).toBeDisabled();
+  await expectCleanLayout(client, 'main');
+  await axe(client);
+  await shot(client, '10a-client-booking-calendar', true);
+  await calendar.getByRole('button', { name: /free times$/ }).first().click();
+  // Step 2: the chosen date, the free times in London and India time, then what the meeting is about.
+  await expect(client.getByTestId('chosen-date')).toBeVisible();
   await client.getByRole('listbox', { name: 'Free times', exact: true }).getByRole('option').first().click();
-  await client.getByLabel('Subject *').fill('B2B panel feasibility for India');
-  await client.getByLabel('What would you like to discuss?').fill('Feasibility and costs for 1,500 IT decision makers.');
-  await shot(client, '10-client-booking', true);
+  await expect(client.getByTestId('time-pair')).toContainText('IST');
+  await expect(client.getByTestId('time-pair')).toContainText('GMT');
+  await client.getByLabel('Meeting title *').fill('B2B panel feasibility for India');
+  await client.getByLabel('Meeting subject *').fill('IT decision makers survey');
+  await client.getByLabel('Discussion points').fill('Feasibility for 1,500 IT decision makers.\nCost per complete.');
+  await expectCleanLayout(client, 'main');
+  await axe(client);
+  await shot(client, '10b-client-booking-details', true);
   await client.getByRole('button', { name: 'Request this meeting' }).click();
+  // Step 3: sent, with both times.
+  await expect(client.getByText('Meeting request sent')).toBeVisible();
   await expect(client.getByText(/The team confirms it here and by email/)).toBeVisible();
   await expect(client.getByText('B2B panel feasibility for India')).toBeVisible();
+  await shot(client, '10c-client-booking-sent', true);
+
+  // The same pages on a phone: nothing overlaps and nothing scrolls sideways.
+  const phoneCtx = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: PREVIEW_DIR ? 2 : 1, reducedMotion: 'reduce' });
+  const phone = await phoneCtx.newPage();
+  await phone.goto('/client-workspace');
+  await expect(phone.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await expect(phone.getByRole('list', { name: 'What you can do here' })).toBeVisible();
+  await expectCleanLayout(phone);
+  await shot(phone, '06b-client-sign-in-phone', true);
+  await phone.getByLabel('Username').fill(username);
+  await phone.getByLabel('Password', { exact: true }).fill(password);
+  await phone.getByRole('button', { name: 'Sign in' }).click();
+  await expect(phone.getByText('Prepared for Binary Insights')).toBeVisible();
+  await phone.getByRole('button', { name: 'Sections' }).click();
+  await phone.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Schedule a meeting' }).click();
+  await expect(phone.getByTestId('booking-calendar')).toBeVisible();
+  await expectCleanLayout(phone, 'main');
+  await shot(phone, '10d-client-booking-calendar-phone', true);
+  await phone.getByTestId('booking-calendar').getByRole('button', { name: /free times$/ }).first().click();
+  await phone.getByRole('listbox', { name: 'Free times', exact: true }).getByRole('option').first().click();
+  await expect(phone.getByTestId('time-pair')).toContainText('IST');
+  await expectCleanLayout(phone, 'main');
+  await shot(phone, '10e-client-booking-details-phone', true);
+  await phoneCtx.close();
 
   // Chat with the team.
   await client.getByRole('banner').getByRole('button', { name: 'Chat with us' }).click();
@@ -257,6 +307,8 @@ test('a client signs in to the Client Workspace, reacts, comments, books a free 
 
   await page.getByRole('tab', { name: /Meetings/ }).click();
   await expect(page.getByText('B2B panel feasibility for India')).toBeVisible();
+  await expect(page.getByText('IT decision makers survey')).toBeVisible();
+  await expect(page.getByText(/Cost per complete\./)).toBeVisible();
   await page.getByRole('button', { name: 'Confirm' }).first().click();
   await page.getByRole('dialog').getByLabel('Meeting link').fill('https://teams.example/meet/binary');
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm the meeting' }).click();

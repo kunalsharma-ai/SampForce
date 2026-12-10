@@ -87,6 +87,12 @@ export function MeetingsPanel() {
                       {mt.clientTimeZone !== tz && <span className="text-xs text-muted-foreground">({t('client: {time} {zone}', { time: formatTimeIn(mt.startAt, mt.clientTimeZone, t.formatLocale), zone: mt.clientTimeZone })})</span>}
                     </p>
                     {mt.description && <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">{mt.description}</p>}
+                    {mt.agenda && (
+                      <div className="mt-1 text-sm">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('Discussion points')}</p>
+                        <p className="line-clamp-4 whitespace-pre-wrap">{mt.agenda}</p>
+                      </div>
+                    )}
                     {mt.preferredContact && <p className="text-xs text-muted-foreground">{t('Preferred contact: {value}', { value: mt.preferredContact })}</p>}
                     {mt.meetingLink && (
                       <a href={mt.meetingLink} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-sm text-primary hover:underline">

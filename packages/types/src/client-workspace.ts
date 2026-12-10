@@ -464,8 +464,12 @@ export const DEFAULT_CLIENT_AVAILABILITY: ClientAvailability = {
 export const clientMeetingRequestSchema = z
   .object({
     type: z.enum(CLIENT_MEETING_TYPES),
-    subject: z.string().trim().min(1, 'Give the meeting a subject').max(200),
+    /** The meeting's title (shown everywhere as the meeting's name). */
+    subject: z.string().trim().min(1, 'Give the meeting a title').max(200),
+    /** What the meeting is about, in a line or two. */
     description: text(3000),
+    /** The points the client wants to discuss (ADR 0150): kept as the meeting's agenda, so Meetings and SampConnect show it. */
+    agenda: text(5000),
     preferredContact: text(200),
     startAt: z.string().datetime(),
     timeZone: z.string().trim().min(1).max(64),
@@ -488,6 +492,8 @@ export interface ClientMeetingRow {
   type: ClientMeetingType;
   subject: string;
   description: string | null;
+  /** Discussion points (the meeting's agenda). */
+  agenda: string | null;
   preferredContact: string | null;
   startAt: string;
   endAt: string;

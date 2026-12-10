@@ -1,0 +1,210 @@
+/*
+ * Client Workspace sign-in (ADR 0150): an ember night sky in the SampForce logo's red, ember and amber. Every moving
+ * part runs a set number of times and then rests, so a tab left open on the sign-in stays quiet (idle CPU, PR #190).
+ * Reduced motion shows the finished scene with nothing moving.
+ */
+.cwl-root {
+  --cwl-red: 0 84% 58%;
+  --cwl-ember: 18 100% 58%;
+  --cwl-amber: 41 100% 67%;
+  --cwl-spark: 46 100% 80%;
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+  color: #fff;
+  background:
+    radial-gradient(120% 80% at 15% 0%, hsl(350 70% 16%) 0%, transparent 60%),
+    radial-gradient(90% 70% at 100% 100%, hsl(18 80% 14%) 0%, transparent 60%),
+    linear-gradient(160deg, hsl(350 55% 7%) 0%, hsl(345 60% 5%) 55%, hsl(15 50% 6%) 100%);
+}
+
+.cwl-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: -1;
+}
+.cwl-blob-a { inset-inline-start: -10rem; top: -8rem; width: 34rem; height: 34rem; background: radial-gradient(circle, hsl(var(--cwl-red) / 0.75), transparent 65%); }
+.cwl-blob-b { inset-inline-end: -12rem; bottom: -10rem; width: 38rem; height: 38rem; background: radial-gradient(circle, hsl(var(--cwl-ember) / 0.6), transparent 65%); }
+.cwl-blob-c { inset-inline-end: 20%; top: 10%; width: 18rem; height: 18rem; background: radial-gradient(circle, hsl(var(--cwl-amber) / 0.35), transparent 65%); }
+
+/* A perspective grid floor that glows toward the horizon. */
+.cwl-grid {
+  position: absolute;
+  inset-inline: -50%;
+  bottom: -2rem;
+  height: 45%;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(hsl(var(--cwl-ember) / 0.22) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--cwl-ember) / 0.22) 1px, transparent 1px);
+  background-size: 56px 56px;
+  transform: perspective(520px) rotateX(62deg);
+  transform-origin: 50% 100%;
+  mask-image: linear-gradient(to top, #000 10%, transparent 85%);
+  -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 85%);
+}
+
+.cwl-star {
+  position: absolute;
+  border-radius: 9999px;
+  background: hsl(var(--cwl-spark));
+  box-shadow: 0 0 8px 2px hsl(var(--cwl-amber) / 0.55);
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* "Force" in the logo's red-to-amber; the line of the headline in one gradient. */
+.cwl-gradient-text {
+  background: linear-gradient(100deg, hsl(var(--cwl-red)), hsl(var(--cwl-ember)) 45%, hsl(var(--cwl-amber)) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* The glass sign-in card with a ring of light around it. */
+.cwl-card-ring {
+  position: relative;
+  border-radius: 1.75rem;
+  padding: 1.5px;
+  background: linear-gradient(140deg, hsl(var(--cwl-amber) / 0.9), hsl(var(--cwl-red) / 0.35) 40%, hsl(var(--cwl-ember) / 0.15) 60%, hsl(var(--cwl-amber) / 0.8));
+  box-shadow: 0 30px 80px -30px hsl(var(--cwl-red) / 0.65), 0 0 0 1px hsl(0 0% 100% / 0.04);
+}
+.cwl-card {
+  border-radius: calc(1.75rem - 1.5px);
+}
+
+/* Orbit stage: the bolt in the middle, rings and the four things a client can do circling it. */
+.cwl-stage { position: relative; width: min(24rem, 100%); aspect-ratio: 1; }
+.cwl-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1px solid hsl(var(--cwl-ember) / 0.28);
+}
+.cwl-ring-2 { inset: 14%; border-style: dashed; border-color: hsl(var(--cwl-amber) / 0.3); }
+.cwl-ring-3 { inset: 30%; border-color: hsl(var(--cwl-red) / 0.35); box-shadow: 0 0 60px 10px hsl(var(--cwl-red) / 0.18), inset 0 0 40px hsl(var(--cwl-red) / 0.25); }
+.cwl-orbit { position: absolute; inset: 0; }
+.cwl-planet {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  border-radius: 9999px;
+  padding: 0.4rem 0.75rem 0.4rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #fff;
+  background: hsl(350 45% 12% / 0.85);
+  border: 1px solid hsl(var(--cwl-amber) / 0.35);
+  box-shadow: 0 8px 24px -10px hsl(var(--cwl-red) / 0.8);
+  backdrop-filter: blur(6px);
+}
+.cwl-planet-icon {
+  display: inline-flex;
+  width: 1.6rem;
+  height: 1.6rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, hsl(var(--cwl-red)), hsl(var(--cwl-ember)));
+}
+/* The labels sit at the four compass points of the orbit; the counter-spin keeps them upright. */
+.cwl-planet-0 { top: 0; left: 50%; translate: -50% -50%; }
+.cwl-planet-1 { top: 50%; right: 0; translate: 50% -50%; }
+.cwl-planet-2 { bottom: 0; left: 50%; translate: -50% 50%; }
+.cwl-planet-3 { top: 50%; left: 0; translate: -50% -50%; }
+
+@keyframes cwl-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(6%, 8%, 0) scale(1.12); }
+}
+@keyframes cwl-twinkle {
+  0%, 100% { opacity: 0.15; transform: scale(0.6); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+@keyframes cwl-rise {
+  from { opacity: 0; transform: translateY(18px); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes cwl-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  70% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes cwl-spin { to { transform: rotate(360deg); } }
+@keyframes cwl-spin-rev { to { transform: rotate(-360deg); } }
+@keyframes cwl-shine {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@keyframes cwl-grid-move {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 0 56px, 0 0; }
+}
+@keyframes cwl-ring-glow {
+  0%, 100% { box-shadow: 0 30px 80px -30px hsl(var(--cwl-red) / 0.65), 0 0 0 1px hsl(0 0% 100% / 0.04); }
+  50% { box-shadow: 0 30px 90px -20px hsl(var(--cwl-ember) / 0.85), 0 0 30px 0 hsl(var(--cwl-amber) / 0.25); }
+}
+@keyframes cwl-pulse {
+  0% { transform: scale(0.85); opacity: 0.7; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+@keyframes cwl-check {
+  from { stroke-dashoffset: 40; }
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cwl-blob-a { animation: cwl-drift 16s ease-in-out 4 alternate both; }
+  .cwl-blob-b { animation: cwl-drift 20s ease-in-out -6s 3 alternate-reverse both; }
+  .cwl-blob-c { animation: cwl-drift 12s ease-in-out -3s 5 alternate both; }
+  .cwl-grid { animation: cwl-grid-move 3s linear 20; }
+  .cwl-star { animation: cwl-twinkle var(--cwl-d, 3s) ease-in-out var(--cwl-delay, 0s) 8 both; }
+  .cwl-rise { animation: cwl-rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) var(--cwl-delay, 0s) both; }
+  .cwl-pop { animation: cwl-pop 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) var(--cwl-delay, 0s) both; }
+  .cwl-orbit { animation: cwl-spin 40s linear 3; }
+  .cwl-orbit .cwl-planet-inner { display: inline-flex; align-items: center; gap: 0.4rem; animation: cwl-spin-rev 40s linear 3; }
+  .cwl-ring-2 { animation: cwl-spin-rev 60s linear 2; }
+  .cwl-card-ring { animation: cwl-ring-glow 4s ease-in-out 1s 6; }
+  .cwl-shine {
+    background-image: linear-gradient(100deg, hsl(var(--cwl-red)), hsl(var(--cwl-ember)) 30%, hsl(var(--cwl-spark)) 50%, hsl(var(--cwl-ember)) 70%, hsl(var(--cwl-amber)));
+    background-size: 200% 100%;
+    animation: cwl-shine 4s linear 1s 4 both;
+  }
+  .cwl-pulse { animation: cwl-pulse 1.8s ease-out 6; }
+  .cwl-check-path { stroke-dasharray: 40; animation: cwl-check 0.6s ease-out 0.2s both; }
+  .cwl-stage:hover .cwl-orbit, .cwl-stage:hover .cwl-orbit .cwl-planet-inner, .cwl-stage:hover .cwl-ring-2 { animation-iteration-count: infinite; }
+}
+.cwl-planet-inner { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+/* Booking calendar (ADR 0150): the selected day and the free days in the logo's colours. */
+.cwb-free {
+  background: linear-gradient(160deg, hsl(18 100% 58% / 0.12), hsl(0 84% 58% / 0.08));
+  border-color: hsl(18 100% 58% / 0.45);
+}
+.cwb-free:hover { background: linear-gradient(160deg, hsl(18 100% 58% / 0.22), hsl(0 84% 58% / 0.14)); }
+.cwb-selected {
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(140deg, hsl(0 76% 46%), hsl(16 92% 50%) 60%, hsl(36 100% 48%));
+  box-shadow: 0 10px 24px -10px hsl(0 76% 46% / 0.8);
+}
+.cwb-hero {
+  background:
+    radial-gradient(80% 120% at 0% 0%, hsl(0 84% 58% / 0.18), transparent 60%),
+    radial-gradient(80% 120% at 100% 100%, hsl(41 100% 67% / 0.2), transparent 60%);
+}
+.cwb-date-tile {
+  background: linear-gradient(150deg, hsl(0 76% 46%), hsl(16 92% 48%) 55%, hsl(36 100% 45%));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cwb-in { animation: cwl-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) var(--cwl-delay, 0s) both; }
+  .cwb-pop { animation: cwl-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+}

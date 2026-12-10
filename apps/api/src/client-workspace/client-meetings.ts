@@ -14,6 +14,7 @@ export async function meetingRows(tx: TenantTx, tenantId: string, rows: MeetingR
     type: r.type as ClientMeetingType,
     subject: r.subject,
     description: r.description,
+    agenda: r.agenda ?? null,
     preferredContact: r.preferredContact,
     startAt: r.startAt.toISOString(),
     endAt: r.endAt.toISOString(),
