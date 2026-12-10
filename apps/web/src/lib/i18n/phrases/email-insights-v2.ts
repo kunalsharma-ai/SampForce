@@ -99,7 +99,6 @@ export const emailInsightsV2 = {
   'Any delivery problem': ['Cualquier problema de entrega', 'Tout problème de remise', 'Jedes Zustellproblem', 'أي مشكلة تسليم'],
   'Stopped by': ['Detenido por', 'Arrêté par', 'Gestoppt von', 'أوقفه'],
   'What to do': ['Qué hacer', 'Que faire', 'Was tun', 'ما يجب فعله'],
-  'Suppressed': ['Suprimido', 'Bloqué', 'Gesperrt', 'محظور'],
 
   // Engagement view
   'Privacy protection or scanners': ['Protección de privacidad o escáneres', 'Protection de la vie privée ou scanners', 'Datenschutz oder Scanner', 'حماية الخصوصية أو الماسحات'],

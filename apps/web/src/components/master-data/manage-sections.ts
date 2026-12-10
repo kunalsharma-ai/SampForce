@@ -42,6 +42,8 @@ export const MASTER_PANEL_LINKS: ManageSection[] = [
   { slug: 'designations', kind: 'DESIGNATION', group: 'Contacts', icon: Briefcase, label: 'Designations', description: 'Standard designations, each linked to one or more departments. Picking one fills the department.' },
   { slug: 'job-titles', kind: 'JOB_TITLE', group: 'Contacts', icon: Users, label: 'Job titles', description: 'Titles as people write them (BDM, VP Sales) and the designation each means. Used to sort contacts automatically.' },
   { slug: 'email-patterns', kind: 'EMAIL_PATTERN', group: 'Contacts', icon: Mail, label: 'Email patterns', description: 'How companies build addresses, like {first}.{last}. Add the ones your companies use.' },
+  // WorkPulse owns its activity categories (ADR 0126); Master Data links to them.
+  { slug: 'workpulse-categories', href: '/app/workpulse?tab=settings#categories', group: 'Other', icon: Tag, label: 'Work activity categories', description: 'The categories people pick for each activity. Hidden ones stay on old reports.' },
   { slug: 'custom-fields', href: '/app/settings/crm?section=fields', group: 'Other', icon: SlidersHorizontal, label: 'Custom fields', description: 'Your own fields on companies and contacts: text, number, dropdown, date, year and more.' },
 ];
 

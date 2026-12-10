@@ -295,7 +295,7 @@ export const FEATURES: FeatureDef[] = [
   { key: 'client_workspace', group: 'Revenue', label: 'Client Workspace', description: 'Sign-ins for your clients’ own people, with what they may see, and the shared SampConnect calendar.', defaultFrom: 'free', paths: ['/app/client-workspace'], api: ['/client-workspace-admin'], since: 8, everyPlan: true },
   { key: 'campaign_batches', group: 'Engage', label: 'Email campaigns in batches', description: 'Send a campaign email to many people in batches through your mail server or Outlook, with each send tracked.', defaultFrom: 'launch', paths: [], api: ['/email-campaigns'], parent: 'campaigns', since: 8, everyPlan: true },
   { key: 'menu_section_controls', group: 'Administration', label: 'Menu sections for workspaces', description: 'Show, lock, hide, remove and rename menu sections for every Manager and Executive Workspace on one screen.', defaultFrom: 'free', paths: [], api: ['/workspaces/sections', '/workspaces/menu-labels'], apiReadsElsewhere: true, parent: 'permission_management', since: 8, everyPlan: true },
-  { key: 'meetings', group: 'Engage', label: 'Meetings', description: 'The Meetings page: upcoming and past meetings with their attendees and notes.', defaultFrom: 'free', paths: ['/app/meetings'], since: 8, everyPlan: true },
+  { key: 'meetings', group: 'Engage', label: 'Meetings', description: 'The Meetings page: upcoming and past meetings with their attendees and notes.', defaultFrom: 'free', paths: ['/app/meetings'], api: ['/meeting-center'], apiReadsElsewhere: true, since: 8, everyPlan: true },
 ];
 
 /** The catalogue version this release writes with every plan list it saves (see FeatureDef.since). */

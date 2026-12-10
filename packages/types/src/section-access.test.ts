@@ -18,14 +18,15 @@ describe('menu sections handed down (ADR 0135)', () => {
     expect(sectionFeature('calls')).toBe('interactions');
     expect(sectionFeature('team')).toBe('workspace_management');
     expect(sectionFeature('leads')).toBe('leads_section');
-    expect(sectionFeature('approvals')).toBeNull();
+    expect(sectionFeature('approvals')).toBe('team_approvals');
     expect(sectionFeature('home')).toBeNull();
   });
 
   it('only locks sections that have something to refuse', () => {
     expect(sectionLockable('deals')).toBe(true);
     expect(sectionLockable('recognition')).toBe(true);
-    expect(sectionLockable('meetings')).toBe(false);
+    expect(sectionLockable('meetings')).toBe(true);
+    expect(sectionLockable('settings')).toBe(false);
     expect(sectionLockable('home')).toBe(false);
   });
 

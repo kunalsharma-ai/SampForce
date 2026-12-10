@@ -49,6 +49,10 @@ describe('time-log entries for routes that record nothing themselves (ADR 0133)'
     expect(isQuietRoute('/api/v1/auth/confirm-password')).toBe(true);
     expect(isQuietRoute('/api/v1/email-templates/preview')).toBe(true);
     expect(isQuietRoute('/api/v1/chat/conversations/:id/typing')).toBe(true);
+    expect(isQuietRoute('/api/v1/market-sphere/audience')).toBe(true);
+    expect(isQuietRoute('/api/v1/meeting-center/conflicts')).toBe(true);
+    expect(isQuietRoute('/api/v1/billing/requests/:id/quotation/seen')).toBe(true);
+    expect(isQuietRoute('/api/v1/meeting-center/sync')).toBe(false);
     expect(isQuietRoute('/api/v1/companies')).toBe(false);
   });
 });

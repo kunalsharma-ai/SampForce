@@ -10,7 +10,6 @@ export const marketSphere = {
   "Select every contact on this page": ["Seleccionar todos los contactos de esta página", "Sélectionner tous les contacts de cette page", "Alle Kontakte auf dieser Seite auswählen", "تحديد كل جهات الاتصال في هذه الصفحة"],
   "Email and phone": ["Correo y teléfono", "E-mail et téléphone", "E-Mail und Telefon", "البريد والهاتف"],
   "Owner and status": ["Responsable y estado", "Responsable et statut", "Verantwortlich und Status", "المسؤول والحالة"],
-  "Last updated": ["Última actualización", "Dernière mise à jour", "Zuletzt aktualisiert", "آخر تحديث"],
   "No contacts match.": ["Ningún contacto coincide.", "Aucun contact ne correspond.", "Keine Kontakte passen.", "لا توجد جهات اتصال مطابقة."],
   "Rows per page": ["Filas por página", "Lignes par page", "Zeilen pro Seite", "صفوف لكل صفحة"],
   "Unclassified": ["Sin clasificar", "Non classé", "Nicht zugeordnet", "غير مصنّف"],

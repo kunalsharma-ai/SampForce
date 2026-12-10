@@ -122,6 +122,11 @@ const QUIET: RegExp[] = [
   /^\/billing\/portal$/,
   /\/questions\/review$/,
   /^\/notifications\/(wait|seen|read-all)$/,
+  // Read-only POSTs added by the 2026-12 modules (a body that does not fit a query string, or a 'seen' mark).
+  /^\/(market-sphere|email-campaigns)\/audience$/,
+  /^\/meeting-center\/conflicts$/,
+  /^\/billing\/requests\/:[^/]+\/quotation\/seen$/,
+  /^\/client-workspace\/heartbeat$/,
 ];
 
 export function isQuietRoute(path: string): boolean {
