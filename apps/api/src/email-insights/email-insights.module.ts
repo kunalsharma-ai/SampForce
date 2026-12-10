@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AutomationModule } from '../automation/automation.module';
 import { EmailInsightsController, EmailInsightsTrackingController } from './email-insights.controller';
 import { EmailInsightsService } from './email-insights.service';
+import { InsightsReportsService } from './insights-reports.service';
 
 /**
  * ADR 0115: Email Insights. The tracker itself (EmailTracker) lives with the senders in AutomationModule, because
@@ -10,7 +11,7 @@ import { EmailInsightsService } from './email-insights.service';
 @Module({
   imports: [AutomationModule],
   controllers: [EmailInsightsController, EmailInsightsTrackingController],
-  providers: [EmailInsightsService],
-  exports: [EmailInsightsService],
+  providers: [EmailInsightsService, InsightsReportsService],
+  exports: [EmailInsightsService, InsightsReportsService],
 })
 export class EmailInsightsModule {}

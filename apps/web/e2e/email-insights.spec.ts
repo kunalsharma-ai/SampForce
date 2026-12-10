@@ -97,3 +97,103 @@ test('tracks emails per company and employee, with opens, clicks, replies and bo
   await expect(page.getByTestId('insight-campaigns').getByRole('button', { name: 'One-off emails' })).toBeVisible();
   await shot(page, '06-campaigns');
 });
+
+/*
+ * The dashboard (2026-12-09 upgrade): headline cards with a click to the records behind them, the four donuts, the
+ * activity and bounce charts, the bounce records with who stopped each email and what to do, the do-not-email list a
+ * hard bounce adds to, deliverability, downloads, alert settings and the company page's email history.
+ */
+test('dashboard cards and charts open the records behind them; bounces, suppression, deliverability, reports and settings', async ({ page }) => {
+  test.setTimeout(180_000);
+  await signUp(page, 'Insights Dashboard Co');
+  const tag = Math.random().toString(36).slice(2, 7);
+  const domain = `nova-${tag}.test`;
+  const nova = await post(page, '/companies', { name: 'Nova Steel', website: `https://www.${domain}` });
+  const people = [
+    { first: 'Asha', last: 'Rao', job: 'CFO' },
+    { first: 'Ben', last: 'Cole', job: 'Buyer' },
+    { first: 'Cara', last: 'Diaz', job: 'Engineer' },
+    { first: 'Dev', last: 'Mehta', job: 'Planner' },
+  ];
+  for (const p of people) await post(page, '/contacts', { firstName: p.first, lastName: p.last, jobTitle: p.job, email: `${p.first.toLowerCase()}@${domain}`, companyId: nova.id });
+  await seedTrackedEmails(page, `Steel quote ${tag}`, [
+    { to: `asha@${domain}`, opened: true, clicked: 'https://example.com/quote', replied: true },
+    { to: `ben@${domain}`, opened: true },
+    { to: `cara@${domain}` },
+    { to: `dev@${domain}`, bounce: { code: '5.1.1', reason: `<dev@${domain}>: Recipient address rejected: User unknown` } },
+  ]);
+
+  await page.goto('/app/email-insights');
+  const kpis = page.getByTestId('insight-kpis');
+  await expect(kpis.getByTestId('kpi-sent')).toContainText('4');
+  await expect(kpis.getByTestId('kpi-opened')).toContainText('2');
+  await expect(kpis.getByTestId('kpi-replied')).toContainText('1');
+  await expect(kpis.getByTestId('kpi-hard')).toContainText('1');
+  for (const id of ['donut-delivery', 'donut-opens', 'donut-clicks', 'donut-replies']) await expect(page.getByTestId(id)).toBeVisible();
+  await expect(page.getByText('Daily email activity')).toBeVisible();
+  await expect(page.getByText('Bounce and rejection trends')).toBeVisible();
+  await shot(page, '10-dashboard');
+  expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
+
+  // A card opens exactly the emails behind it.
+  await kpis.getByTestId('kpi-opened').click();
+  await expect(page).toHaveURL(/tab=emails.*open=opened|open=opened.*tab=emails/);
+  await expect(page.getByTestId('insight-emails').getByRole('row')).toHaveCount(3);
+
+  // The hard bounce: who stopped it, the code and what to do.
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await page.getByTestId('kpi-hard').click();
+  await expect(page.getByRole('tab', { name: 'Bounces' })).toHaveAttribute('aria-selected', 'true');
+  const bounce = page.getByTestId('insight-emails').getByRole('row', { name: /Dev Mehta/ });
+  await expect(bounce).toContainText('The receiving mail server');
+  await expect(bounce).toContainText('5.1.1');
+  await expect(bounce).toContainText('do-not-email list');
+  await shot(page, '11-bounces');
+
+  // The hard bounce put the address on the do-not-email list; it can be taken off with a reason.
+  await page.getByRole('tab', { name: 'Suppression' }).click();
+  const list = page.getByTestId('insight-suppression');
+  await expect(list.getByRole('row', { name: new RegExp(`dev@${domain}`) })).toContainText('Hard bounce');
+  await list.getByLabel('Addresses', { exact: true }).fill(`old@${domain}`);
+  await list.getByRole('button', { name: 'Add to the list' }).click();
+  await expect(list.getByRole('row', { name: new RegExp(`old@${domain}`) })).toContainText('Added by hand');
+  await shot(page, '12-suppression');
+
+  // Engagement and replies keep opens apart from delivery.
+  await page.getByRole('tab', { name: 'Opens and clicks' }).click();
+  await expect(page.getByText('Automatic opens only').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Replies' }).click();
+  await page.getByRole('button', { name: 'Replied', exact: true }).click();
+  await expect(page.getByTestId('insight-emails').getByRole('row')).toHaveCount(2);
+  await shot(page, '13-replies');
+
+  // Deliverability shows sending accounts and never claims inbox placement.
+  await page.getByRole('tab', { name: 'Deliverability' }).click();
+  await expect(page.getByTestId('insight-deliverability')).toContainText('cannot be known from sending');
+  await shot(page, '14-deliverability');
+
+  // Reports download for the current filters.
+  await page.getByRole('tab', { name: 'Reports' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Every email CSV' }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.csv$/);
+  await shot(page, '15-reports');
+
+  // Alert settings are saved.
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  const settings = page.getByTestId('insight-settings');
+  await settings.getByLabel('A client clicks a link').check();
+  await settings.getByRole('button', { name: 'Save' }).click();
+  await expect(settings.getByText('Saved.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('insight-settings').getByLabel('A client clicks a link')).toBeChecked();
+  await shot(page, '16-settings');
+
+  // The company page shows its email history.
+  await page.goto(`/app/companies/${nova.id}`);
+  const history = page.getByTestId('company-email-history');
+  await expect(history).toContainText('Email Communication & Engagement History');
+  await expect(history.getByRole('row', { name: /Asha Rao/ })).toContainText('Replied');
+  await history.scrollIntoViewIfNeeded();
+  if (PREVIEW_DIR) await history.screenshot({ path: `${PREVIEW_DIR}/17-company-history.png` });
+});

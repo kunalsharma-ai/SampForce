@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CALL_OUTCOME_LABELS, CALL_STATUS_LABELS, CALL_WINDOW_LABELS, DIALER_AUTH_LABELS, DIALER_CAPABILITIES, DIALER_CATEGORY_LABELS, DIALER_PLACEHOLDERS, DIALER_PRESETS, DIALER_PROVIDERS, ENQUIRY_CATEGORY_LABELS, ENQUIRY_STATUS_LABELS, ENQUIRY_TYPE_LABELS, METRIC_RULE, OUTCOME_ACTION_LABELS, RANKING_METRIC_LABEL, RECORDING_SOURCE_LABELS, SUPER_TASK_NOTICES_LABEL, TARGET_METRIC_LABEL, TASK_CADENCE_LABEL, TASK_PLAN_DURATION_LABEL, TASK_PLAN_STATUS_LABEL, TASK_STATUS_LABEL, WEEKDAY_SHORT } from '@dealflow/types';
-import { DELIVERY_EVIDENCE_LABELS, EMAIL_INSIGHT_STATUS_HELP, EMAIL_INSIGHT_STATUS_LABELS, EVENT_CERTAINTY_LABELS, EVENT_SOURCE_LABELS, TRACKED_EMAIL_SOURCE_LABELS, TRACKED_EVENT_LABELS, UNCERTAIN_REASON_LABELS } from '@dealflow/types';
+import { DELIVERY_EVIDENCE_LABELS, PROBLEM_STOPPED_BY_LABELS, SUPPRESSION_REASON_LABELS, EMAIL_INSIGHT_STATUS_HELP, EMAIL_INSIGHT_STATUS_LABELS, EVENT_CERTAINTY_LABELS, EVENT_SOURCE_LABELS, TRACKED_EMAIL_SOURCE_LABELS, TRACKED_EVENT_LABELS, UNCERTAIN_REASON_LABELS } from '@dealflow/types';
 import { INTEGRATION_AVAILABILITY_LABELS, INTEGRATION_CATEGORY_LABELS, INTEGRATION_STATUS_LABELS, ORG_INTEGRATION_STATE_LABELS } from '@dealflow/types';
 import { ORG_ACTIVITY_LABELS, ORG_COMPLETENESS_FIELDS, ORG_CREDENTIAL_ACCESS_LABELS, ORG_CREDENTIAL_KIND_LABELS, ORG_DOCUMENT_CATEGORY_LABELS, ORG_DOCUMENT_VISIBILITY_LABELS, ORG_SHARE_SECTION_LABELS } from '@dealflow/types';
 import {
@@ -170,7 +170,7 @@ describe('page phrases', () => {
     ['record intelligence API labels', [...source('../../../../api/src/intelligence/record-intelligence.service.ts').matchAll(/label: tr\('([^']+)'\)/g)].map((m) => m[1]!)],
     ['deal health signals', [...source('../../../../api/src/ai/scoring.ts').matchAll(/risk\('\w+', '([^']+)'/g)].map((m) => m[1]!)],
     // Email Insights (ADR 0115): statuses, their help, event names, certainty, sources and uncertain reasons.
-    ['email insights labels', [...Object.values(EMAIL_INSIGHT_STATUS_LABELS), ...Object.values(EMAIL_INSIGHT_STATUS_HELP), ...Object.values(TRACKED_EVENT_LABELS), ...Object.values(EVENT_CERTAINTY_LABELS), ...Object.values(EVENT_SOURCE_LABELS), ...Object.values(TRACKED_EMAIL_SOURCE_LABELS), ...Object.values(UNCERTAIN_REASON_LABELS), ...Object.values(DELIVERY_EVIDENCE_LABELS)]],
+    ['email insights labels', [...Object.values(EMAIL_INSIGHT_STATUS_LABELS), ...Object.values(EMAIL_INSIGHT_STATUS_HELP), ...Object.values(TRACKED_EVENT_LABELS), ...Object.values(EVENT_CERTAINTY_LABELS), ...Object.values(EVENT_SOURCE_LABELS), ...Object.values(TRACKED_EMAIL_SOURCE_LABELS), ...Object.values(UNCERTAIN_REASON_LABELS), ...Object.values(DELIVERY_EVIDENCE_LABELS), ...Object.values(PROBLEM_STOPPED_BY_LABELS), ...Object.values(SUPPRESSION_REASON_LABELS)]],
     ['fixed forecast columns', ['Overdue', 'Later', 'No close date']],
     // Mobile Configuration Center (ADR 0072): module, field and dashboard card names from the shared mobile config.
     // Company auto-fill (ADR 0076): field and source names, the confidence chips, and why a look-up found nothing.

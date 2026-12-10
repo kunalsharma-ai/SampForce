@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import {
@@ -12,21 +12,36 @@ import {
   emailInsightsOverviewQuerySchema,
   type EmailTrackingSettingsInput,
   emailTrackingSettingsSchema,
+  type EmailInsightsExportQuery,
+  emailInsightsExportQuerySchema,
+  type SuppressionAddInput,
+  suppressionAddSchema,
+  type SuppressionQuery,
+  suppressionQuerySchema,
+  type UnmatchedAssignInput,
+  unmatchedAssignSchema,
 } from '@dealflow/types';
 import { z } from 'zod';
 import { Auth, type AuthContext, Meta, Public, type RequestMeta, RequirePermissions } from '../common/auth-context';
+import { NoPasswordConfirmation } from '../common/password-confirmation';
 import { ZodPipe } from '../common/zod.pipe';
 import { EmailInsightsService } from './email-insights.service';
 import { EmailTracker } from './email-tracker.service';
+import { InsightsReportsService } from './insights-reports.service';
 import { hitOf } from './hit';
 
 const uuid = new ParseUUIDPipe();
 const personQuery = z.object({ address: z.string().trim().toLowerCase().email().max(254) });
+const removeSuppression = z.object({ reason: z.string().trim().max(300).optional() });
+const freshQuery = z.object({ fresh: z.enum(['1', '0']).optional() });
 
 /** Email Insights reports (ADR 0115). Everyone sees their own emails; marketing:manage sees the whole workspace. */
 @Controller('email-insights')
 export class EmailInsightsController {
-  constructor(private readonly insights: EmailInsightsService) {}
+  constructor(
+    private readonly insights: EmailInsightsService,
+    private readonly reports: InsightsReportsService,
+  ) {}
 
   @Get('overview')
   @RequirePermissions('contacts:read')
@@ -50,6 +65,76 @@ export class EmailInsightsController {
   @RequirePermissions('contacts:read')
   campaigns(@Auth() auth: AuthContext, @Query(new ZodPipe(emailInsightsFilterSchema)) q: EmailInsightsFilter) {
     return this.insights.campaigns(auth, q);
+  }
+
+  @Get('campaigns/:key')
+  @RequirePermissions('contacts:read')
+  campaign(@Auth() auth: AuthContext, @Param('key') key: string, @Query(new ZodPipe(emailInsightsOverviewQuerySchema)) q: EmailInsightsOverviewQuery) {
+    return this.reports.campaign(auth, decodeURIComponent(key).slice(0, 200), q);
+  }
+
+  @Get('emails/:id/conversation')
+  @RequirePermissions('contacts:read')
+  conversation(@Auth() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.reports.conversation(auth, id);
+  }
+
+  @Get('unmatched-replies')
+  @RequirePermissions('contacts:read')
+  unmatched(@Auth() auth: AuthContext) {
+    return this.reports.unmatched(auth);
+  }
+
+  @Post('unmatched-replies/:id/assign')
+  @HttpCode(200)
+  @RequirePermissions('contacts:read')
+  assignUnmatched(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(unmatchedAssignSchema)) body: UnmatchedAssignInput, @Meta() meta: RequestMeta) {
+    return this.reports.assignUnmatched(auth, id, body.emailId, meta);
+  }
+
+  @NoPasswordConfirmation('Hides one unmatched reply from the queue; the email itself stays in the mailbox')
+  @Post('unmatched-replies/:id/dismiss')
+  @HttpCode(200)
+  @RequirePermissions('contacts:read')
+  dismissUnmatched(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.reports.dismissUnmatched(auth, id, meta);
+  }
+
+  @Get('suppressions')
+  @RequirePermissions('contacts:read')
+  suppressions(@Auth() auth: AuthContext, @Query(new ZodPipe(suppressionQuerySchema)) q: SuppressionQuery) {
+    return this.reports.suppressions(auth, q);
+  }
+
+  @Post('suppressions')
+  @HttpCode(200)
+  @RequirePermissions('marketing:manage')
+  addSuppressions(@Auth() auth: AuthContext, @Body(new ZodPipe(suppressionAddSchema)) body: SuppressionAddInput, @Meta() meta: RequestMeta) {
+    return this.reports.addSuppressions(auth, body, meta);
+  }
+
+  @NoPasswordConfirmation('Lets an address receive email again; nothing is deleted')
+  @Post('suppressions/:email/remove')
+  @HttpCode(204)
+  @RequirePermissions('marketing:manage')
+  removeSuppression(@Auth() auth: AuthContext, @Param('email') email: string, @Body(new ZodPipe(removeSuppression)) body: z.infer<typeof removeSuppression>, @Meta() meta: RequestMeta) {
+    return this.reports.removeSuppression(auth, decodeURIComponent(email).slice(0, 254), body.reason, meta);
+  }
+
+  @Get('deliverability')
+  @RequirePermissions('contacts:read')
+  deliverability(@Auth() auth: AuthContext, @Query(new ZodPipe(emailInsightsOverviewQuerySchema.merge(freshQuery))) q: EmailInsightsOverviewQuery & z.infer<typeof freshQuery>) {
+    return this.reports.deliverability(auth, q, q.fresh === '1');
+  }
+
+  @Get('export')
+  @RequirePermissions('reports:write')
+  async export(@Auth() auth: AuthContext, @Query(new ZodPipe(emailInsightsExportQuerySchema)) q: EmailInsightsExportQuery, @Meta() meta: RequestMeta, @Res() res: Response): Promise<void> {
+    const file = await this.reports.export(auth, q, meta);
+    res.setHeader('content-type', file.type);
+    res.setHeader('content-disposition', `attachment; filename="${file.filename}"`);
+    res.setHeader('cache-control', 'no-store');
+    res.send(file.body);
   }
 
   @Get('emails')

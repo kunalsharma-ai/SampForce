@@ -180,7 +180,7 @@ async function main(): Promise<void> {
           if (e.clicked) events.push({ type: 'clicked', at: later(6), certainty: 'likely', source: 'link', reason: 'browser', url: e.clicked });
           if (e.replied) events.push({ type: 'replied', at: later(30), certainty: 'verified', source: 'mailbox', detail: `Re: ${f.subject}` });
           if (e.bounce) events.push({ type: 'hard_bounce', at: later(1), certainty: 'verified', source: 'mailbox', reason: e.bounce.code, detail: `${e.bounce.code} ${e.bounce.reason}` });
-          await tx.trackedEmail.create({
+          const row = await tx.trackedEmail.create({
             data: {
               tenantId: f.tenantId, senderId: f.userId, connectionId, senderAddress: MAILBOX, source: 'DIRECT', groupId: randomUUID(), toAddress: to, toDomain: domain,
               toName: contact ? `${contact.firstName} ${contact.lastName ?? ''}`.trim() : null, designation: contact?.jobTitle ?? null, contactId: contact?.id ?? null,
@@ -194,6 +194,10 @@ async function main(): Promise<void> {
               events: { create: events.map((ev) => ({ tenantId: f.tenantId, type: ev.type, at: ev.at, certainty: ev.certainty, source: ev.source, reason: ev.reason ?? null, detail: ev.detail ?? null, url: ev.url ?? null })) },
             },
           });
+          // As the tracker does: a hard bounce puts the address on the do-not-email list.
+          if (e.bounce && !(await tx.emailSuppression.findFirst({ where: { tenantId: f.tenantId, email: to } }))) {
+            await tx.emailSuppression.create({ data: { tenantId: f.tenantId, email: to, reason: 'BOUNCED', emailId: row.id, note: `${e.bounce.code} ${e.bounce.reason}`.slice(0, 300) } });
+          }
         }
       });
     } else {
