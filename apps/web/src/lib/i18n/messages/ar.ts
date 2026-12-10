@@ -60,6 +60,8 @@ export const ar: Messages = {
   'module.finder': 'البحث عن البريد',
   'module.email-verifier': 'مدقق البريد',
   'module.company-discovery': 'اكتشاف الشركات',
+  'module.master-data': 'البيانات الرئيسية',
+  'module.market-sphere': 'MarketSphere',
   'count.discoveryAdded_zero': 'لم تُضف أي شركة جديدة.',
   'count.discoveryAdded_one': 'أُضيفت شركة جديدة واحدة إلى قائمة الانتظار.',
   'count.discoveryAdded_two': 'أُضيفت شركتان جديدتان إلى قائمة الانتظار.',

@@ -18,7 +18,9 @@ export type FieldType =
   // Form library controls (design spec Part 7).
   | 'country' | 'currency' | 'money' | 'percent' | 'timezone' | 'priority'
   // Deals redesign (ADR 0096): a source with suggestions, a list of names, the company's RFQ, a follow-up date.
-  | 'source' | 'list' | 'rfq' | 'followUp';
+  | 'source' | 'list' | 'rfq' | 'followUp'
+  // Master Data pickers (ADR 0136): department, then a designation narrowed to it.
+  | 'department' | 'designation';
 
 /** Labels, hints, placeholders and option labels are catalogue phrases, so every one is translated. */
 export interface FieldSpec {
@@ -79,7 +81,8 @@ export const FIELDS: Record<CrmEntity, FieldSpec[]> = {
     { name: 'lastName', label: 'Last name', type: 'text' },
     { name: 'email', label: 'Email', type: 'email' },
     { name: 'phone', label: 'Phone', type: 'tel' },
-    { name: 'jobTitle', label: 'Job title', type: 'text' },
+    { name: 'department', label: 'Department', type: 'department' },
+    { name: 'jobTitle', label: 'Job title', type: 'designation' },
     { name: 'companyId', label: 'Company', type: 'company' },
     country,
     { name: 'timezone', label: 'Time zone', type: 'timezone' },

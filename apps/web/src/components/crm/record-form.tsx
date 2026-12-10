@@ -21,6 +21,7 @@ import { type PickerValue, RecordPicker } from './record-picker';
 import { useHiddenKeys, useLockedKeys } from '@/lib/session';
 import { useRfqs } from '@/lib/company-work';
 import { Select, Textarea } from './select';
+import { DesignationSelect, MasterSelect } from '@/components/master-data/master-pickers';
 
 interface Props {
   entity: CrmEntity;
@@ -259,6 +260,18 @@ function FieldControl({ spec, id, values, set, error }: { spec: FieldSpec; id: s
               </option>
             ))}
           </Select>
+        </Field>
+      );
+    case 'department':
+      return (
+        <Field id={id} label={label} error={error} hint={hint}>
+          <MasterSelect kind="DEPARTMENT" value={str} onChange={(x) => set(spec.name, x)} />
+        </Field>
+      );
+    case 'designation':
+      return (
+        <Field id={id} label={label} error={error} hint={hint}>
+          <DesignationSelect department={String(values.department ?? '')} value={str} onChange={(x) => set(spec.name, x)} onDepartment={(x) => set('department', x)} />
         </Field>
       );
     case 'owner':

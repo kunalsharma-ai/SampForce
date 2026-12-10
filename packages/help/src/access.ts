@@ -33,6 +33,8 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.leadRecord': 'crm',
   'page.newCompanyLead': 'crm',
   'page.contacts': 'crm',
+  'page.masterData': 'crm',
+  'page.marketSphere': 'crm',
   'page.contactRecord': 'crm',
   'page.companies': 'crm',
   'page.companyRecord': 'crm',
@@ -169,6 +171,8 @@ const GUIDE_RULES: Readonly<Partial<Record<HelpId, { permission?: Permission; le
   'page.prospectList': { permission: 'prospects:read' },
   'page.websiteEnquiries': { permission: 'enquiries:read', feature: 'website_enquiries' },
   'page.companyDiscovery': { permission: 'companies:read', feature: 'company_discovery' },
+  'page.masterData': { permission: 'companies:read' },
+  'page.marketSphere': { permission: 'contacts:read' },
 };
 
 /** The routes each page topic explains (`page.dealRecord` → `/app/deals/[id]`). */

@@ -355,6 +355,18 @@ function normalise(input: Partial<CompanyInput>, before?: Prisma.CompanyGetPaylo
   sync('phones', 'primaryPhone');
   sync('websites', 'website');
   sync('linkedinUrls', 'linkedinUrl');
+  // Many industries / categories (ADR 0128): the first stays in the single field older screens and reports read.
+  const mirror = (list: 'industries' | 'businessCategories', one: 'industry' | 'businessCategory') => {
+    if (input[list] !== undefined) {
+      if (input[one] === undefined) out[one] = input[list]![0] ?? null;
+      else if (input[one] && !input[list]!.some((v) => v.toLowerCase() === input[one]!.toLowerCase())) out[list] = [input[one], ...input[list]!];
+    } else if (input[one] !== undefined) {
+      const rest = (before?.[list] ?? []).filter((v) => v.toLowerCase() !== (before?.[one] ?? '').toLowerCase() && v.toLowerCase() !== (input[one] ?? '').toLowerCase());
+      out[list] = input[one] ? [input[one], ...rest] : rest;
+    }
+  };
+  mirror('industries', 'industry');
+  mirror('businessCategories', 'businessCategory');
   if (input.addresses !== undefined) out.addresses = input.addresses as unknown as Prisma.InputJsonValue;
   // Hours typed through the API or a form are the user's, whatever source the request named (null clears them).
   if (input.workingHours) out.workingHours = { ...input.workingHours, source: 'user' };
@@ -491,6 +503,9 @@ function toRow(r: CompanyWith, ctx: RowContext): CompanyRow {
     headquarters: r.headquarters,
     specialties: hide(r.specialties, null),
     businessCategory: r.businessCategory,
+    industries: r.industries?.length ? r.industries : r.industry ? [r.industry] : [],
+    businessCategories: r.businessCategories?.length ? r.businessCategories : r.businessCategory ? [r.businessCategory] : [],
+    emailPattern: r.emailPattern ?? null,
     state: r.state,
     city: r.city,
     address: hide(r.address, null),

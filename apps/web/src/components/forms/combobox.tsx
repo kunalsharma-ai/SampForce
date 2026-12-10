@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@dealflow/ui';
-import { Check, ChevronsUpDown, X } from 'lucide-react';
+import { Check, ChevronsUpDown, Plus, X } from 'lucide-react';
 import * as React from 'react';
 import { fuzzyFilter } from '@/lib/fuzzy';
 
@@ -12,6 +12,8 @@ export interface ComboOption {
   keywords?: string;
   /** Shown to the right of the label. */
   hint?: string;
+  /** Shown before the label, in the list and in the field when picked (a flag, a colour dot). */
+  icon?: React.ReactNode;
 }
 
 const MAX_SHOWN = 60;
@@ -60,6 +62,13 @@ export function Combobox({
   clearable = true,
   disabled,
   className,
+  freeText,
+  onTextChange,
+  onCreate,
+  createLabel = 'Add “{value}”',
+  pinned,
+  pinnedLabel = 'Frequently used',
+  restLabel = 'All',
   ...aria
 }: AriaProps & {
   options: ComboOption[];
@@ -69,15 +78,38 @@ export function Combobox({
   clearable?: boolean;
   disabled?: boolean;
   className?: string;
+  /** Show a value that is not one of the options as typed (a place typed before the list knew it). */
+  freeText?: boolean;
+  /** Called as the person types (to fetch more options from the server). */
+  onTextChange?: (text: string) => void;
+  /** Offer "+ Add" for typed text that matches no option. */
+  onCreate?: (text: string) => void;
+  /** Label of the add row, with {value}. */
+  createLabel?: string;
+  /** Option values shown first, under their own heading, while nothing is typed. */
+  pinned?: string[];
+  pinnedLabel?: string;
+  restLabel?: string;
 }) {
   const listId = React.useId();
   const selected = options.find((o) => o.value === value) ?? null;
   const [text, setText] = React.useState<string | null>(null); // null = not editing
   const [open, setOpen] = React.useState(false);
-  const shown = React.useMemo(
-    () => (text ? fuzzyFilter(options, text, (o) => `${o.label} ${o.keywords ?? ''}`) : options).slice(0, MAX_SHOWN),
-    [options, text],
-  );
+  const pinnedCount = React.useMemo(() => (!text && pinned?.length ? options.filter((o) => pinned.includes(o.value)).length : 0), [options, pinned, text]);
+  const shown = React.useMemo(() => {
+    let list: ComboOption[];
+    if (text) list = fuzzyFilter(options, text, (o) => `${o.label} ${o.keywords ?? ''}`);
+    else if (pinnedCount) {
+      const order = new Map(pinned!.map((v, i) => [v, i]));
+      const first = options.filter((o) => order.has(o.value)).sort((a, b) => order.get(a.value)! - order.get(b.value)!);
+      list = [...first, ...options.filter((o) => !order.has(o.value))];
+    } else list = options;
+    list = list.slice(0, MAX_SHOWN + pinnedCount);
+    const typed = text?.trim();
+    if (onCreate && typed && !options.some((o) => o.label.toLowerCase() === typed.toLowerCase() || o.value.toLowerCase() === typed.toLowerCase()))
+      list = [...list, { value: `\u0000create`, label: createLabel.replace('{value}', typed) }];
+    return list;
+  }, [options, text, pinned, pinnedCount, onCreate, createLabel]);
   const nav = useListNav(shown.length, open);
   const blur = useDeferredBlur();
   const listRef = React.useRef<HTMLUListElement>(null);
@@ -86,7 +118,8 @@ export function Combobox({
   }, [nav.active]);
 
   const pick = (o: ComboOption) => {
-    onChange(o.value);
+    if (o.value === '\u0000create') onCreate?.(text?.trim() ?? '');
+    else onChange(o.value);
     setText(null);
     setOpen(false);
   };
@@ -108,11 +141,14 @@ export function Combobox({
         autoComplete="off"
         disabled={disabled}
         placeholder={placeholder}
-        value={text ?? selected?.label ?? ''}
+        value={text ?? selected?.label ?? (freeText ? value : '')}
         onChange={(e) => {
           setText(e.target.value);
           setOpen(true);
           nav.setActive(0);
+          onTextChange?.(e.target.value);
+          // A free-text field keeps what is typed, as a plain input did; picking an option replaces it.
+          if (freeText) onChange(e.target.value);
         }}
         onFocus={(e) => {
           blur.cancel();
@@ -147,8 +183,16 @@ export function Combobox({
             setText(null);
           }
         }}
-        className="flex h-control w-full rounded-md border border-input bg-surface py-2 ps-3 pe-14 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-critical"
+        className={cn(
+          'flex h-control w-full rounded-md border border-input bg-surface py-2 pe-14 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-critical',
+          selected?.icon && text === null ? 'ps-10' : 'ps-3',
+        )}
       />
+      {selected?.icon && text === null && (
+        <span className="pointer-events-none absolute start-3 top-1/2 flex -translate-y-1/2 items-center" aria-hidden>
+          {selected.icon}
+        </span>
+      )}
       <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden>
         <ChevronsUpDown className="size-4" />
       </span>
@@ -165,27 +209,38 @@ export function Combobox({
       {open && (
         <ul ref={listRef} id={listId} role="listbox" aria-label={aria['aria-label']} className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-popover p-1 shadow-lg">
           {shown.length === 0 ? (
-            <li role="presentation" className="px-2 py-1.5 text-sm text-muted-foreground">
+            // An option (not a bare note) so the listbox always has the children its role needs.
+            <li role="option" aria-selected={false} aria-disabled="true" className="px-2 py-1.5 text-sm text-muted-foreground">
               No matches
             </li>
           ) : (
-            shown.map((o, i) => (
-              <li
-                key={o.value}
-                id={`${listId}-${i}`}
-                data-index={i}
-                role="option"
-                aria-selected={o.value === value}
-                onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => nav.setActive(i)}
-                onClick={() => pick(o)}
-                className={cn('flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm', i === nav.active && 'bg-muted')}
-              >
-                <Check className={cn('size-3.5 shrink-0', o.value === value ? 'opacity-100' : 'opacity-0')} aria-hidden />
-                <span className="truncate">{o.label}</span>
-                {o.hint && <span className="ms-auto shrink-0 text-xs text-muted-foreground">{o.hint}</span>}
-              </li>
-            ))
+            shown.map((o, i) => {
+              const create = o.value === '\u0000create';
+              return (
+                <React.Fragment key={o.value}>
+                  {pinnedCount > 0 && (i === 0 || i === pinnedCount) && (
+                    <li role="presentation" className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      {i === 0 ? pinnedLabel : restLabel}
+                    </li>
+                  )}
+                  <li
+                    id={`${listId}-${i}`}
+                    data-index={i}
+                    role="option"
+                    aria-selected={o.value === value}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => nav.setActive(i)}
+                    onClick={() => pick(o)}
+                    className={cn('flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm', i === nav.active && 'bg-muted', create && 'mt-1 border-t border-border font-medium text-primary')}
+                  >
+                    {create ? <Plus className="size-3.5 shrink-0" aria-hidden /> : <Check className={cn('size-3.5 shrink-0', o.value === value ? 'opacity-100' : 'opacity-0')} aria-hidden />}
+                    {o.icon && <span className="flex shrink-0 items-center" aria-hidden>{o.icon}</span>}
+                    <span className="truncate">{o.label}</span>
+                    {o.hint && <span className="ms-auto shrink-0 text-xs text-muted-foreground">{o.hint}</span>}
+                  </li>
+                </React.Fragment>
+              );
+            })
           )}
         </ul>
       )}

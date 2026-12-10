@@ -14,6 +14,8 @@ async function signIn(page: Page, email: string, password: string) {
 }
 
 test('favourites are saved to the account and show in the sidebar and search; visited pages are never recorded', async ({ page, browser }) => {
+  // Two sign-ins (a second browser) and 4 s of deliberate waits: 30 s is too tight on a busy CI machine.
+  test.setTimeout(60_000);
   const { email, password } = await signUp(page, 'Fav Org');
   await expect(section(page, 'favourites')).toHaveCount(0);
 
@@ -75,7 +77,8 @@ test('the menu can be reordered and modules hidden; hidden modules are still fou
 
   await page.reload();
   const workspace = section(page, 'modules').first().getByRole('link');
-  await expect(workspace.nth(2)).toHaveText('Deals');
+  // Two places up from after Companies, Master Data, MarketSphere and Contacts.
+  await expect(workspace.nth(4)).toHaveText('Deals');
   await expect(section(page, 'modules').getByRole('link', { name: 'Meetings' })).toHaveCount(0);
 
   await page.keyboard.press('Control+k');

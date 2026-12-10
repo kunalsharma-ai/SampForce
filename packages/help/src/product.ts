@@ -47,7 +47,7 @@ const b = (
 
 export const PRODUCT_BRIEFS: readonly ProductBrief[] = [
   // ── Features ───────────────────────────────────────────────────────────────────────────────────────────────────
-  b('crm', 'feature', 'crm', { icon: 'building-2', tone: 1 }, ['account_management', 'contact_management', 'lead_management', 'lead_transfers', 'record_timeline'], ['page.companies', 'page.contacts', 'page.leads'],
+  b('crm', 'feature', 'crm', { icon: 'building-2', tone: 1 }, ['account_management', 'contact_management', 'lead_management', 'lead_transfers', 'record_timeline'], ['page.companies', 'page.contacts', 'page.leads', 'page.masterData', 'page.marketSphere'],
     ['Companies and contacts', 'Empresas y contactos', 'Entreprises et contacts', 'Unternehmen und Kontakte', 'الشركات وجهات الاتصال'],
     ['One place for every client relationship', 'Un solo lugar para cada relación con clientes', 'Un seul endroit pour chaque relation client', 'Ein Ort für jede Kundenbeziehung', 'مكان واحد لكل علاقة مع العملاء'],
     [

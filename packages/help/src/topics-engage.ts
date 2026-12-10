@@ -338,6 +338,54 @@ export const engageHelp = {
       'الشركات الموجودة في CRM والشركات التي اقتُرحت من قبل لا تظهر مرة أخرى. يضبط مسؤول مساحة العمل الرئيسية الحدود اليومية في الحدود والمصادر، حتى أقصى ما يسمح به كل مصدر مجاني.',
     ],
   },
+  'page.masterData': {
+    title: 'Master Data',
+    what: [
+      'The shared lists behind every dropdown of the company and employee forms: countries, states, cities, industries, business categories, company types and sizes, departments, designations, job titles and email patterns.',
+      'Las listas compartidas detrás de cada desplegable de los formularios de empresa y empleado: países, estados, ciudades, industrias, categorías, tipos y tamaños de empresa, departamentos, cargos, títulos y patrones de correo.',
+      'Les listes partagées derrière chaque menu des formulaires entreprise et employé : pays, États, villes, secteurs, catégories, types et tailles d’entreprise, services, fonctions, intitulés et modèles d’e-mail.',
+      'Die gemeinsamen Listen hinter jeder Auswahl der Firmen- und Mitarbeiterformulare: Länder, Bundesländer, Städte, Branchen, Kategorien, Firmentypen und -größen, Abteilungen, Positionen, Titel und E-Mail-Muster.',
+      'القوائم المشتركة خلف كل قائمة منسدلة في نماذج الشركات والموظفين: الدول والولايات والمدن والقطاعات والفئات وأنواع الشركات وأحجامها والأقسام والمسميات والمسميات الوظيفية وأنماط البريد.',
+    ],
+    how: [
+      'Pick a list on the left. Add, rename, turn off or delete values, see how many records use each, and import from Excel or CSV with a preview before anything is saved.',
+      'Elige una lista a la izquierda. Añade, renombra, desactiva o elimina valores, mira cuántos registros usan cada uno e importa desde Excel o CSV con una vista previa antes de guardar.',
+      'Choisissez une liste à gauche. Ajoutez, renommez, désactivez ou supprimez des valeurs, voyez combien de fiches utilisent chacune et importez depuis Excel ou CSV avec un aperçu avant l’enregistrement.',
+      'Wählen Sie links eine Liste. Werte hinzufügen, umbenennen, abschalten oder löschen, sehen, wie viele Datensätze sie nutzen, und aus Excel oder CSV mit Vorschau importieren, bevor etwas gespeichert wird.',
+      'اختر قائمة على اليسار. أضف القيم أو أعد تسميتها أو عطّلها أو احذفها، وشاهد عدد السجلات التي تستخدم كل قيمة، واستورد من Excel أو CSV مع معاينة قبل الحفظ.',
+    ],
+    where: [
+      'A value added here is offered at once to everyone in the workspace, in the forms and in MarketSphere. A renamed value is renamed on the records too; a used value can only be turned off.',
+      'Un valor añadido aquí se ofrece al instante a todo el espacio de trabajo, en los formularios y en MarketSphere. Un valor renombrado cambia también en los registros; uno en uso solo se puede desactivar.',
+      'Une valeur ajoutée ici est proposée aussitôt à tout l’espace de travail, dans les formulaires et dans MarketSphere. Une valeur renommée l’est aussi sur les fiches ; une valeur utilisée ne peut qu’être désactivée.',
+      'Ein hier hinzugefügter Wert steht sofort allen im Workspace zur Verfügung, in den Formularen und in MarketSphere. Ein umbenannter Wert wird auch in den Datensätzen umbenannt; ein benutzter Wert kann nur abgeschaltet werden.',
+      'القيمة المضافة هنا تظهر فورًا للجميع في مساحة العمل، في النماذج وفي MarketSphere. إعادة تسمية القيمة تغيّرها في السجلات أيضًا؛ والقيمة المستخدمة يمكن تعطيلها فقط.',
+    ],
+  },
+  'page.marketSphere': {
+    title: 'MarketSphere',
+    what: [
+      'Every contact you can see, sorted by industry, department and job title from Master Data, with counts of who can be emailed.',
+      'Cada contacto que puedes ver, ordenado por industria, departamento y cargo según Datos maestros, con el recuento de a quién se puede escribir.',
+      'Chaque contact que vous voyez, classé par secteur, service et intitulé selon les Données de référence, avec le nombre de personnes joignables par e-mail.',
+      'Jeder Kontakt, den Sie sehen dürfen, nach Branche, Abteilung und Berufsbezeichnung aus den Stammdaten, mit der Zahl der per E-Mail erreichbaren Personen.',
+      'كل جهة اتصال يمكنك رؤيتها، مرتبة حسب القطاع والقسم والمسمى الوظيفي من البيانات الرئيسية، مع عدد من يمكن مراسلتهم.',
+    ],
+    how: [
+      'Open an industry card, then a department, then a job title to reach the people. Tick several cards to open them together. From any level, download the people, save them as a segment, or create a campaign.',
+      'Abre una tarjeta de industria, luego un departamento y luego un cargo para llegar a las personas. Marca varias tarjetas para abrirlas juntas. Desde cualquier nivel, descarga las personas, guárdalas como segmento o crea una campaña.',
+      'Ouvrez une carte de secteur, puis un service, puis un intitulé pour atteindre les personnes. Cochez plusieurs cartes pour les ouvrir ensemble. À chaque niveau, téléchargez les personnes, enregistrez-les en segment ou créez une campagne.',
+      'Öffnen Sie eine Branche, dann eine Abteilung, dann eine Berufsbezeichnung, bis zu den Personen. Mehrere Karten lassen sich zusammen öffnen. Auf jeder Ebene: herunterladen, als Segment speichern oder Kampagne erstellen.',
+      'افتح بطاقة قطاع ثم قسمًا ثم مسمى وظيفيًا للوصول إلى الأشخاص. حدّد عدة بطاقات لفتحها معًا. من أي مستوى، نزّل الأشخاص أو احفظهم كشريحة أو أنشئ حملة.',
+    ],
+    where: [
+      'Create campaign only hands the people who can be emailed to Campaigns, which sends. To add an industry, department or job title, use Master Data.',
+      'Crear campaña solo pasa a Campañas las personas a las que se puede escribir; Campañas es quien envía. Para añadir una industria, departamento o cargo, usa Datos maestros.',
+      'Créer une campagne transmet seulement les personnes joignables par e-mail à Campagnes, qui envoie. Pour ajouter un secteur, un service ou un intitulé, passez par les Données de référence.',
+      'Kampagne erstellen übergibt nur die per E-Mail erreichbaren Personen an Kampagnen, das versendet. Branchen, Abteilungen oder Berufsbezeichnungen fügen Sie in den Stammdaten hinzu.',
+      'إنشاء حملة يسلّم فقط من يمكن مراسلتهم إلى الحملات التي تتولى الإرسال. لإضافة قطاع أو قسم أو مسمى وظيفي استخدم البيانات الرئيسية.',
+    ],
+  },
   'enquiries.convert': {
     title: 'Convert into a company and employee',
     what: [

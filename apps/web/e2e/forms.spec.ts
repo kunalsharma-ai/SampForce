@@ -34,7 +34,9 @@ test('the lead form uses searchable country and currency pickers, a phone field 
   await expect(dialog.getByText('£', { exact: true })).toBeVisible();
 
   // Phone: an incomplete number is explained, then fixed.
-  await dialog.getByLabel('Calling code').selectOption('GB');
+  await dialog.getByRole('combobox', { name: 'Calling code' }).fill('united kingdom');
+  await dialog.getByRole('combobox', { name: 'Calling code' }).press('Enter');
+  await expect(dialog.getByRole('combobox', { name: 'Calling code' })).toHaveValue('+44');
   await dialog.getByLabel('Phone', { exact: true }).fill('020 7946');
   // Tags: Enter and comma both add chips; Backspace removes the last one.
   const tags = dialog.getByRole('combobox', { name: 'Tags' });

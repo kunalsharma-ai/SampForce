@@ -157,6 +157,11 @@ export const companyInputSchema = z.object({
   headquarters: optionalText(200),
   specialties: optionalText(1000),
   businessCategory: optionalText(120),
+  /** Every industry and business category the company is in (ADR 0128); the first is mirrored to the single fields. */
+  industries: textList(120),
+  businessCategories: textList(120),
+  /** The address pattern its people use, such as {first}.{last}@{domain} (ADR 0128). */
+  emailPattern: optionalText(160),
   state: optionalText(120),
   city: optionalText(120),
   address: optionalText(500),
@@ -244,6 +249,9 @@ export interface CompanyRow {
   headquarters: string | null;
   specialties: string | null;
   businessCategory: string | null;
+  industries: string[];
+  businessCategories: string[];
+  emailPattern: string | null;
   state: string | null;
   city: string | null;
   address: string | null;
@@ -422,12 +430,19 @@ export interface CompanyLeadResult {
   employeeIds: string[];
 }
 
-/** The steps of the lead form, in order. */
-export const LEAD_FORM_STEPS = ['company', 'location', 'business', 'employees', 'ownership', 'status', 'remarks', 'review'] as const;
+/**
+ * The steps of the company form, in order (ADR 0128: seven steps). Drafts saved by the eight-step form (before
+ * 'ownership' and 'status' became one step and 'remarks' became 'extra') carry no `v: 2` in their data; the form maps
+ * their step number with LEGACY_LEAD_STEP.
+ */
+export const LEAD_FORM_STEPS = ['company', 'location', 'business', 'employees', 'ownership', 'extra', 'review'] as const;
+/** Step index of the eight-step form → step index of the seven-step form. */
+export const LEGACY_LEAD_STEP = [0, 1, 2, 3, 4, 4, 5, 6] as const;
 export type LeadFormStep = (typeof LEAD_FORM_STEPS)[number];
 
 export const leadDraftSchema = z.object({
-  step: z.number().int().min(0).max(LEAD_FORM_STEPS.length - 1).default(0),
+  // Old drafts may hold step 7 (the eight-step form's review); the form maps it.
+  step: z.number().int().min(0).max(LEGACY_LEAD_STEP.length - 1).default(0),
   /** What was typed so far, as the form keeps it. Not validated until the lead is saved. */
   data: z
     .record(z.string(), z.unknown())
