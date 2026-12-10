@@ -87,6 +87,11 @@ export interface IntegrationField {
   options?: string[];
   /** For select fields: the value used when nothing is chosen. */
   defaultValue?: string;
+  /**
+   * For a webhook signing secret: SampForce makes one when it is left empty and shows it, with the webhook address,
+   * on the connection page so the admin copies both into the other system (SampConnect calendar, ADR 0148).
+   */
+  generated?: boolean;
 }
 
 /** How SampForce signs in to the provider. Values are templates: `{field}` is replaced by that field's value. */
@@ -747,23 +752,24 @@ export const INTEGRATION_CATALOGUE: IntegrationEntry[] = [
   // connection of its own: the SampConnect entry below stays as it is.
   connect({
     key: 'sampconnect_calendar', name: 'SampConnect calendar', category: 'sampledge', tier: 'all',
-    description: 'Your SampConnect calendar for client meetings: booked meetings appear in SampConnect, and anything already in SampConnect closes those times for clients.',
+    description: 'Your SampConnect calendar for meetings: meetings and blocked time from SampForce appear in SampConnect, meetings made in SampConnect appear in SampForce, and busy times close booking slots.',
     baseUrl: '{base_url}', auth: { type: 'bearer', token: '{api_key}' },
     fields: [
-      f('base_url', 'SampConnect calendar API address', 'url', { placeholder: 'https://connect.example.com/api', help: 'From SampConnect > Settings > Integrations > SampForce calendar.' }),
-      f('api_key', 'API key', 'secret'),
-      f('calendar', 'Calendar to use', 'text', { required: false, help: 'The SampConnect calendar (or the person’s email) that holds client meetings. Empty = the company calendar.' }),
-      f('webhook_secret', 'Webhook signing secret', 'secret', { required: false, help: 'Optional. Set the same secret in SampConnect with the webhook address shown after you connect, so changes there arrive at once.' }),
+      f('base_url', 'SampConnect calendar API address', 'url', { placeholder: 'https://connect.example.com/api', help: 'From SampConnect > Admin > Integrations > SampForce calendar.' }),
+      f('api_key', 'API key (sc_live_... or sc_test_...)', 'secret', { help: 'Created in SampConnect > Admin > Integrations > SampForce calendar. SampConnect shows it once.' }),
+      f('calendar', 'Company calendar', 'text', { required: false, help: 'Optional: the email of the person whose SampConnect calendar is the company calendar. Empty = the SampConnect organisation owner.' }),
+      f('invitations', 'Who emails attendees', 'select', { options: ['SampForce', 'SampConnect'], defaultValue: 'SampForce', help: 'For meetings booked in SampForce. SampForce: SampForce emails the calendar invitation with the SampConnect join link. SampConnect: SampForce sends none, so set the same choice in SampConnect. Meetings made in SampConnect are always emailed by SampConnect.' }),
+      f('webhook_secret', 'Webhook signing secret', 'secret', { required: false, generated: true, help: 'Leave empty: SampForce makes one and shows it after you connect, with the webhook address, to paste into SampConnect.' }),
     ],
     test: { method: 'GET', path: '/v1/calendar/health', accountPath: 'calendar.name' },
     setup: [
-      'In SampConnect open Settings > Integrations and create a key for the SampForce calendar.',
-      'Paste the API address and the key below and press Test & save.',
-      'Optional: copy the webhook address shown after connecting into SampConnect, with a signing secret, so changes made in SampConnect arrive within seconds. Without it SampForce reads SampConnect every few minutes and whenever a client opens the booking page.',
+      'In SampConnect open Admin > Integrations > SampForce calendar and create an API key.',
+      'Paste the API address and the key below and press Test & save. SampForce checks them with SampConnect.',
+      'SampForce then shows its webhook address and signing secret. Paste both into SampConnect, press Save, then Test connection: SampConnect sends a signed ping and SampForce answers.',
     ],
-    afterConnect: { href: '/app/client-workspace?tab=calendar', label: 'Open the booking calendar' },
+    afterConnect: { href: '/app/meetings', label: 'Open Meetings' },
     webhook: '/api/v1/hooks/sampconnect-calendar/{id}',
-    limitation: 'SampConnect must offer the calendar API in docs/integrations/sampconnect-calendar-api.md. Only the company booking calendar is read; one calendar per organisation.',
+    limitation: 'Contract: docs/integrations/sampconnect-calendar-api.md. One company calendar per organisation; meetings up to 12 hours, blocks up to 62 days.',
   }),
 
   // ───── Webhooks & developer ─────
@@ -1270,6 +1276,8 @@ export interface OrgIntegrationUsageRow {
 }
 
 export interface OrgIntegrationDetail extends OrgIntegrationRow {
+  /** A signing secret SampForce made (a field with `generated`), shown only to the Super Workspace to copy into the other system. */
+  sharedSecret: { label: string; value: string } | null;
   events: OrgIntegrationEventRow[];
   usage: OrgIntegrationUsageRow[];
 }

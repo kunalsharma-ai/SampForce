@@ -6,6 +6,12 @@ import type { PhraseTable } from './types';
  * company dialer, and the new connection states.
  */
 export const integrationsSimple = {
+  'SampForce made this secret. Paste it into the other system with the address above. To change it, press Edit and type a new one.': [
+    'SampForce creó este secreto. Pégalo en el otro sistema junto con la dirección de arriba. Para cambiarlo, pulsa Editar y escribe uno nuevo.',
+    'SampForce a créé ce secret. Collez-le dans l’autre système avec l’adresse ci-dessus. Pour le changer, appuyez sur Modifier et saisissez-en un nouveau.',
+    'SampForce hat dieses Geheimnis erstellt. Fügen Sie es zusammen mit der Adresse oben im anderen System ein. Zum Ändern auf Bearbeiten drücken und ein neues eingeben.',
+    'أنشأ SampForce هذا السر. الصقه في النظام الآخر مع العنوان أعلاه. لتغييره اضغط تعديل واكتب سرًا جديدًا.',
+  ],
   // Tabs
   'My mailbox & calendar': ['Mi buzón y calendario', 'Ma boîte mail et mon agenda', 'Mein Postfach & Kalender', 'بريدي وتقويمي'],
   'Apps & servers': ['Apps y servidores', 'Applications et serveurs', 'Apps & Server', 'التطبيقات والخوادم'],

@@ -3,7 +3,7 @@
 import { Badge, Button, Card, cn, Skeleton } from '@dealflow/ui';
 import { INTEGRATION_CATEGORY_LABELS, ORG_INTEGRATION_STATE_LABELS, type IntegrationCatalogueRow, type IntegrationTestResult, type OrgIntegrationDetail } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, ArrowLeft, ArrowRight, CheckCircle2, Copy, LogIn, Pencil, PlugZap, RefreshCw, ShieldCheck, Unplug, XCircle } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, CheckCircle2, Copy, Eye, EyeOff, LogIn, Pencil, PlugZap, RefreshCw, ShieldCheck, Unplug, XCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -40,6 +40,8 @@ export function ConnectionDetailView({ id, embedded = false }: { id: string; emb
     onSuccess: ({ url }) => window.location.assign(url),
   });
   const [copied, setCopied] = useState(false);
+  const [showSecret, setShowSecret] = useState(false);
+  const [secretCopied, setSecretCopied] = useState(false);
   const disconnect = useMutation({
     mutationFn: () => api<OrgIntegrationDetail>(`/org-integrations/${id}/disconnect`, { method: 'POST', json: {} }),
     onSuccess: async () => {
@@ -164,6 +166,27 @@ export function ConnectionDetailView({ id, embedded = false }: { id: string; emb
               <Copy aria-hidden className="size-3.5" /> {copied ? t('Copied') : t('Copy')}
             </Button>
           </div>
+          {c.sharedSecret && (
+            <div className="space-y-1 pt-1" data-shared-secret>
+              <p className="text-xs font-medium">{t.maybe(c.sharedSecret.label)}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="min-w-0 flex-1 break-all rounded bg-muted px-2 py-1.5 text-xs">{showSecret ? c.sharedSecret.value : '•'.repeat(24)}</code>
+                <Button size="sm" variant="outline" onClick={() => setShowSecret((x) => !x)}>
+                  {showSecret ? <EyeOff aria-hidden className="size-3.5" /> : <Eye aria-hidden className="size-3.5" />} {showSecret ? t('Hide') : t('Show')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(c.sharedSecret!.value).then(() => setSecretCopied(true));
+                  }}
+                >
+                  <Copy aria-hidden className="size-3.5" /> {secretCopied ? t('Copied') : t('Copy')}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">{t('SampForce made this secret. Paste it into the other system with the address above. To change it, press Edit and type a new one.')}</p>
+            </div>
+          )}
         </Card>
       )}
       {!result && (c.state === 'error' || c.state === 'reauth') && c.lastError && !returnedError && (

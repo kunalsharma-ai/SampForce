@@ -15,9 +15,12 @@ import {
   CLIENT_TYPE_OF_KIND,
   isOpenMeeting,
   isZoneName,
+  MAX_MEETING_HOURS,
   MEETING_KIND_LABELS,
   type MeetingKind,
+  zonedInstant,
 } from '@dealflow/types';
+import { createHash } from 'node:crypto';
 import { meetingEvent, nextReference, whenIn } from '../meeting-center/meeting-shared';
 import { z } from 'zod';
 import { SECRET_BOX, type SecretBox } from '../common/crypto';
@@ -48,6 +51,8 @@ export interface SampConnectTarget {
   apiKey: string;
   calendar: string | null;
   webhookSecret: string | null;
+  /** Who emails attendees of meetings booked in SampForce (handover guide 6.1): SampForce unless set to SampConnect. */
+  invitations: 'sampforce' | 'sampconnect';
 }
 
 const LIVE = ['CONNECTED', 'UNTESTED', 'ERROR'] as const;
@@ -57,6 +62,9 @@ const FRESH_MS = 60_000;
 /** The worker re-reads busy times this often for every connected organisation. */
 export const CALENDAR_REFRESH_MS = 5 * 60_000;
 const MAX_ATTEMPTS = 8;
+/** SampConnect's limits (handover guide, 2026-12-10). */
+const MAX_BLOCK_DAYS = 62;
+const MAX_BUSY_DAYS = 398;
 
 const busySchema = z.object({
   busy: z
@@ -69,6 +77,10 @@ const busySchema = z.object({
         allDay: z.boolean().optional(),
         /** Set on events SampForce itself sent: those are SampForce's own meetings, already counted. */
         sampforceId: z.string().max(100).optional().nullable(),
+        /** Set on blocks SampForce itself sent (PUT /v1/calendar/blocks): already counted as SampForce's own. */
+        sampforceBlockId: z.string().max(100).optional().nullable(),
+        /** With a calendar list of people's emails: whose busy time it is. */
+        person: z.string().max(320).optional().nullable(),
       }),
     )
     .max(5_000),
@@ -89,15 +101,19 @@ const deliverySchema = z.object({
  * `revision` is SampConnect's counter for the event; `sampforceRevision` echoes the SampForce revision a change came
  * from, so SampForce can tell its own change coming back from a real one.
  */
+const eventStatus = z
+  .enum(['tentative', 'confirmed', 'cancelled', 'declined'])
+  .transform((v) => (v === 'declined' ? 'cancelled' : v));
 const eventChangeSchema = z
   .object({
-    sampforceId: z.string().uuid().optional().nullable(),
+    sampforceId: z.string().trim().min(1).max(100).optional().nullable(),
     eventId: z.string().trim().min(1).max(200).optional().nullable(),
     start: z.string().datetime({ offset: true }).optional(),
     end: z.string().datetime({ offset: true }).optional(),
-    status: z.enum(['tentative', 'confirmed', 'cancelled']).optional(),
+    status: eventStatus.optional(),
     joinUrl: z.string().url().max(2000).optional().nullable(),
     title: z.string().trim().max(300).optional().nullable(),
+    media: z.enum(['video', 'audio']).optional().nullable(),
     revision: z.number().int().min(0).optional(),
     sampforceRevision: z.number().int().min(0).optional().nullable(),
     changedBy: z.enum(['sampforce', 'sampconnect']).optional(),
@@ -111,14 +127,15 @@ const attendeeSchema = z.object({
 /** calendar.event.created: a meeting made in SampConnect itself. */
 const eventCreatedSchema = z.object({
   eventId: z.string().trim().min(1).max(200),
-  sampforceId: z.string().uuid().optional().nullable(),
+  sampforceId: z.string().trim().min(1).max(100).optional().nullable(),
   title: z.string().trim().min(1).max(300),
   description: z.string().max(5000).optional().nullable(),
   start: z.string().datetime({ offset: true }),
   end: z.string().datetime({ offset: true }),
   timeZone: z.string().max(64).optional().nullable(),
-  status: z.enum(['tentative', 'confirmed', 'cancelled']).optional(),
+  status: eventStatus.optional(),
   joinUrl: z.string().url().max(2000).optional().nullable(),
+  media: z.enum(['video', 'audio']).optional().nullable(),
   attendees: z.array(attendeeSchema).max(100).optional(),
   company: z.object({ name: z.string().max(300).optional().nullable(), domain: z.string().max(253).optional().nullable() }).optional().nullable(),
   revision: z.number().int().min(0).optional(),
@@ -138,7 +155,40 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const domainOf = (email: string) => email.split('@')[1]!.toLowerCase();
 const bareDomain = (d: string) => d.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]!;
 
-export class CalendarCallError extends Error {}
+/** A call to SampConnect that did not work; `status` is SampConnect's HTTP status, when it answered. */
+export class CalendarCallError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null = null,
+  ) {
+    super(message);
+  }
+  /** A 400 will not work by trying the same body again (handover guide: "fix the request; don't retry as is"). */
+  get final(): boolean {
+    return this.status === 400;
+  }
+}
+
+/** SampConnect's error body: {"error": {"code": "...", "message": "..."}}. */
+function errorOf(json: unknown): { code: string | null; message: string | null } {
+  const e = (json as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+  return {
+    code: typeof e?.code === 'string' ? e.code.slice(0, 60) : null,
+    message: typeof e?.message === 'string' ? e.message.slice(0, 300) : null,
+  };
+}
+/** SampForce meeting kinds as SampConnect's meeting types (Demo, Discovery, Sales meeting, Follow-up...). */
+const SAMPCONNECT_TYPES: Partial<Record<MeetingKind, string>> = {
+  discovery: 'Discovery',
+  demo: 'Demo',
+  follow_up: 'Follow-up',
+  business: 'Sales meeting',
+  commercial: 'Sales meeting',
+  negotiation: 'Sales meeting',
+};
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const hashOf = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 32);
+
 
 @Injectable()
 export class SampConnectCalendar {
@@ -147,6 +197,8 @@ export class SampConnectCalendar {
   private readonly reading = new Map<string, Promise<void>>();
   /** Meeting sends under way: a newer change waits for the one being sent, so SampConnect always ends on the latest. */
   private readonly sending = new Map<string, Promise<boolean>>();
+  /** Block syncs under way per organisation: one at a time, so a block is never sent twice. */
+  private readonly blockRuns = new Map<string, Promise<{ sent: number; failed: number }>>();
   private lastPrune = 0;
 
   constructor(
@@ -176,6 +228,7 @@ export class SampConnectCalendar {
       apiKey: secrets.api_key,
       calendar: config.calendar?.trim() || null,
       webhookSecret: secrets.webhook_secret || null,
+      invitations: config.invitations === 'SampConnect' ? 'sampconnect' : 'sampforce',
     };
   }
 
@@ -237,46 +290,66 @@ export class SampConnectCalendar {
     });
   }
 
-  private async call(
+  /**
+   * One call to SampConnect. 409 (the same event being changed by another call) is tried again after a second, 429
+   * after its Retry-After (at most 10 seconds here; longer waits are left to the worker). SampConnect's error message
+   * goes into the error, so the sync log says what to fix.
+   */
+  async call(
     t: SampConnectTarget,
     method: 'GET' | 'PUT' | 'DELETE',
     path: string,
     body?: unknown,
   ): Promise<{ status: number; json: unknown }> {
-    let res: Response;
-    try {
-      res = await workspaceFetch(this.env, `${t.baseUrl}${path}`, {
-        method,
-        headers: {
-          authorization: `Bearer ${t.apiKey}`,
-          accept: 'application/json',
-          ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-        },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-    } catch (err) {
-      const e = err as { name?: string; message?: string };
-      throw new CalendarCallError(
-        e?.name === 'TimeoutError' || e?.name === 'AbortError'
-          ? `SampConnect did not answer within ${TIMEOUT_MS / 1000} seconds.`
-          : `SampConnect could not be reached (${(e?.message ?? 'network error').slice(0, 160)}).`,
-      );
+    for (let attempt = 0; ; attempt++) {
+      let res: Response;
+      try {
+        res = await workspaceFetch(this.env, `${t.baseUrl}${path}`, {
+          method,
+          headers: {
+            authorization: `Bearer ${t.apiKey}`,
+            accept: 'application/json',
+            ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+          },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+      } catch (err) {
+        const e = err as { name?: string; message?: string };
+        throw new CalendarCallError(
+          e?.name === 'TimeoutError' || e?.name === 'AbortError'
+            ? `SampConnect did not answer within ${TIMEOUT_MS / 1000} seconds.`
+            : `SampConnect could not be reached (${(e?.message ?? 'network error').slice(0, 160)}).`,
+        );
+      }
+      const text = (await res.text().catch(() => '')).slice(0, 2_000_000);
+      let json: unknown = null;
+      try {
+        json = text ? JSON.parse(text) : null;
+      } catch {
+        json = null;
+      }
+      if ((res.status === 409 || res.status === 429) && attempt < 2) {
+        const after = Number(res.headers.get('retry-after'));
+        const wait = res.status === 409 ? 1_000 : Number.isFinite(after) && after > 0 ? after * 1_000 : 2_000;
+        if (wait <= 10_000) {
+          await sleep(wait);
+          continue;
+        }
+      }
+      const e = errorOf(json);
+      const said = e.message ? `: ${e.message}` : '.';
+      if (res.status === 401 || res.status === 403)
+        throw new CalendarCallError(
+          `SampConnect refused the key (HTTP ${res.status}${e.code ? ` ${e.code}` : ''}). Create a new key in SampConnect and enter it in the SampConnect calendar connection.`,
+          res.status,
+        );
+      if (res.status === 429)
+        throw new CalendarCallError(`SampConnect is busy (HTTP 429, too many calls). SampForce tries again shortly.`, 429);
+      if (res.status >= 400 && !(method === 'DELETE' && res.status === 404))
+        throw new CalendarCallError(`SampConnect answered HTTP ${res.status}${e.code ? ` ${e.code}` : ''}${said}`, res.status);
+      return { status: res.status, json };
     }
-    const text = (await res.text().catch(() => '')).slice(0, 2_000_000);
-    let json: unknown = null;
-    try {
-      json = text ? JSON.parse(text) : null;
-    } catch {
-      json = null;
-    }
-    if (res.status === 401 || res.status === 403)
-      throw new CalendarCallError(
-        `SampConnect refused the key (HTTP ${res.status}). Check the SampConnect calendar connection.`,
-      );
-    if (res.status >= 400 && !(method === 'DELETE' && res.status === 404))
-      throw new CalendarCallError(`SampConnect answered HTTP ${res.status}.`);
-    return { status: res.status, json };
   }
 
   private q(t: SampConnectTarget, extra: Record<string, string> = {}): string {
@@ -318,7 +391,7 @@ export class SampConnectCalendar {
     const tenantId = t.tenantId;
     const { availability } = await this.prisma.run({ tenantId }, (tx) => settingsOf(tx, tenantId));
     const from = new Date(Date.now() - 86_400_000);
-    const to = new Date(Date.now() + (availability.daysAhead + 2) * 86_400_000);
+    const to = new Date(Date.now() + Math.min(availability.daysAhead + 2, MAX_BUSY_DAYS) * 86_400_000);
     try {
       const { json } = await this.call(
         t,
@@ -339,8 +412,16 @@ export class SampConnectCalendar {
           )
         ).map((m) => m.externalEventId!),
       );
+      // SampForce's own meetings (sampforceId) and blocks (sampforceBlockId) are already counted in SampForce.
+      const persons = [...new Set(parsed.data.busy.map((b) => b.person?.trim().toLowerCase()).filter((x): x is string => !!x && EMAIL_RE.test(x)))];
+      const people = persons.length
+        ? await this.prisma.run({ tenantId }, (tx) =>
+            tx.membership.findMany({ where: { tenantId, status: 'ACTIVE', user: { email: { in: persons } } }, select: { userId: true, user: { select: { email: true } } } }),
+          )
+        : [];
+      const userOf = new Map(people.map((p) => [p.user.email.toLowerCase(), p.userId]));
       const rows = parsed.data.busy
-        .filter((b) => !b.sampforceId && !(b.id && imported.has(b.id)))
+        .filter((b) => !b.sampforceId && !b.sampforceBlockId && !(b.id && imported.has(b.id)))
         .map((b) => ({ start: new Date(b.start), end: new Date(b.end), b }))
         .filter((x) => x.end > x.start);
       await this.prisma.run({ tenantId }, async (tx) => {
@@ -354,6 +435,7 @@ export class SampConnectCalendar {
               startAt: start,
               endAt: end,
               allDay: b.allDay ?? false,
+              userId: (b.person && userOf.get(b.person.trim().toLowerCase())) || null,
               externalId: b.id ?? null,
             })),
           });
@@ -453,24 +535,49 @@ export class SampConnectCalendar {
           })
         : null;
       const company = meeting.companyId
-        ? await tx.company.findFirst({ where: { tenantId, id: meeting.companyId }, select: { name: true } })
+        ? await tx.company.findFirst({ where: { tenantId, id: meeting.companyId }, select: { name: true, domain: true } })
         : null;
       const people = meeting.assignedUserIds.length
         ? await tx.user.findMany({
             where: { id: { in: meeting.assignedUserIds } },
-            select: { name: true, email: true },
+            select: { id: true, name: true, email: true },
           })
         : [];
-      return { meeting, account, people, companyName: account?.companyName ?? company?.name ?? null };
+      return { meeting, account, people, company, companyName: account?.companyName ?? company?.name ?? null };
     });
     if (!m) return false;
-    const { meeting, account, people, companyName } = m;
-    // Client-side participants of a meeting made in Meetings (ADR 0146); internal notes never leave SampForce.
-    const others = (Array.isArray(meeting.participants) ? (meeting.participants as { name?: string; email?: string | null; role?: string }[]) : [])
-      .filter((p) => p.email && p.email !== account?.email && !people.some((x) => x.email === p.email))
-      .map((p) => ({ name: p.name ?? p.email!, email: p.email!, role: p.role === 'internal' ? 'team' : 'client' }));
-    const fromMeetings = meeting.origin !== 'CLIENT_WORKSPACE';
+    const { meeting, account, people, company, companyName } = m;
     const live = isOpenMeeting(meeting.status);
+    // SampConnect holds meetings of up to 12 hours; a longer one (made before the limit) is not sent, with a clear reason.
+    if (live && meeting.endAt.getTime() - meeting.startAt.getTime() > MAX_MEETING_HOURS * 3_600_000) {
+      const message = `SampConnect holds meetings of up to ${MAX_MEETING_HOURS} hours. Shorten this meeting to send it.`;
+      await this.prisma.run({ tenantId }, (tx) =>
+        tx.clientMeeting.update({ where: { id: meeting.id }, data: { syncState: 'FAILED', syncError: message, syncAttempts: MAX_ATTEMPTS } }),
+      );
+      await this.logSync(tenantId, { meetingId: meeting.id, direction: 'OUT', action: meeting.externalEventId ? 'update' : 'create', status: 'FAILED', message, externalEventId: meeting.externalEventId });
+      return false;
+    }
+    // Handover guide 5.3: organizer = the meeting's owner, team = the other team members, client = everyone else.
+    // Internal notes never leave SampForce.
+    const owner = people.find((p) => p.id === meeting.ownerId) ?? null;
+    const known = new Set(people.map((p) => p.email.toLowerCase()));
+    const participants = Array.isArray(meeting.participants) ? (meeting.participants as { name?: string; email?: string | null; role?: string }[]) : [];
+    const attendees: { name: string; email: string; role: 'organizer' | 'team' | 'client' }[] = [];
+    const add = (name: string, email: string, role: 'organizer' | 'team' | 'client') => {
+      const e = email.trim().toLowerCase();
+      if (!EMAIL_RE.test(e) || attendees.some((a) => a.email === e)) return;
+      attendees.push({ name: name || e, email: e, role });
+    };
+    if (owner) add(owner.name, owner.email, 'organizer');
+    for (const p of people) add(p.name, p.email, 'team');
+    if (account?.email) add(account.contactName ?? account.companyName, account.email, 'client');
+    for (const p of participants)
+      if (p.email && !known.has(p.email.toLowerCase())) add(p.name ?? p.email, p.email, p.role === 'internal' ? 'team' : 'client');
+    const fromMeetings = meeting.origin !== 'CLIENT_WORKSPACE';
+    const kindLabel =
+      (meeting.meetingType ? (SAMPCONNECT_TYPES[meeting.meetingType as MeetingKind] ?? MEETING_KIND_LABELS[meeting.meetingType as MeetingKind]) : null) ??
+      CLIENT_MEETING_TYPE_LABELS[meeting.type as ClientMeetingType] ??
+      meeting.type;
     let action: string | null = null;
     try {
       let externalId = meeting.externalEventId;
@@ -483,42 +590,30 @@ export class SampConnectCalendar {
           'PUT',
           `/v1/calendar/events/${encodeURIComponent(meeting.id)}${this.q(target)}`,
           {
-            calendar: target.calendar,
-            title: companyName ? `${meeting.subject} (${companyName})` : meeting.subject,
+            ...(target.calendar ? { calendar: target.calendar } : {}),
+            title: meeting.subject,
             description: [
-              (meeting.meetingType ? MEETING_KIND_LABELS[meeting.meetingType as MeetingKind] : null) ??
-                CLIENT_MEETING_TYPE_LABELS[meeting.type as ClientMeetingType] ??
-                meeting.type,
               meeting.description ?? '',
+              meeting.agenda ? `Agenda:\n${meeting.agenda}` : '',
               meeting.preferredContact ? `Asked to meet: ${meeting.preferredContact}` : '',
             ]
               .filter(Boolean)
-              .join('\n'),
+              .join('\n\n'),
             start: meeting.startAt.toISOString(),
             end: meeting.endAt.toISOString(),
             timeZone: meeting.clientTimeZone,
             status: meeting.status === 'REQUESTED' ? 'tentative' : 'confirmed',
-            location: meeting.meetingLink,
-            url: this.notifier.absolute(fromMeetings ? `/app/meetings/${meeting.id}` : `/app/client-workspace?tab=meetings&meeting=${meeting.id}`),
-            attendees: [
-              ...(account?.email
-                ? [
-                    {
-                      name: account.contactName ?? account.companyName,
-                      email: account.email,
-                      role: 'client',
-                    },
-                  ]
-                : []),
-              ...others,
-              ...people.map((p) => ({ name: p.name, email: p.email, role: 'team' })),
-            ],
-            ...(meeting.agenda ? { agenda: meeting.agenda } : {}),
-            ...(meeting.referenceNo ? { reference: meeting.referenceNo } : {}),
-            source: { app: 'sampforce', type: fromMeetings ? 'meeting' : 'client_meeting', id: meeting.id },
-            // v2: SampConnect's own id when the event was made there, and SampForce's change counter.
-            eventId: meeting.externalEventId,
+            attendees,
+            link: this.notifier.absolute(fromMeetings ? `/app/meetings/${meeting.id}` : `/app/client-workspace?tab=meetings&meeting=${meeting.id}`),
+            ...(meeting.referenceNo ? { mtgRef: meeting.referenceNo } : {}),
+            ...(companyName ? { company: { name: companyName, ...(company?.domain ? { domain: company.domain } : {}) } } : {}),
+            type: kindLabel,
+            // A SampConnect room needs no place; another platform or a link the team typed is shown as the place.
+            location:
+              meeting.platform === 'SAMPCONNECT' ? '' : [meeting.platformName, meeting.meetingLink].filter(Boolean).join(' · '),
+            media: meeting.media === 'audio' ? 'audio' : 'video',
             revision: meeting.syncRevision,
+            ...(meeting.externalEventId ? { eventId: meeting.externalEventId } : {}),
           },
         );
         const answer = eventAnswerSchema.safeParse(json);
@@ -533,7 +628,9 @@ export class SampConnectCalendar {
           `/v1/calendar/events/${encodeURIComponent(meeting.id)}${this.q(target, meeting.externalEventId ? { eventId: meeting.externalEventId } : {})}`,
         );
       }
-      await this.prisma.run({ tenantId }, (tx) =>
+      // The SampConnect room's join link: a meeting on SampConnect follows it; an external one keeps its own link.
+      const link = joinUrl && (meeting.platform === 'SAMPCONNECT' || !meeting.meetingLink) ? joinUrl : meeting.meetingLink;
+      const saved = await this.prisma.run({ tenantId }, (tx) =>
         tx.clientMeeting.update({
           where: { id: meeting.id },
           data: {
@@ -542,7 +639,7 @@ export class SampConnectCalendar {
             syncedAt: new Date(),
             syncAttempts: 0,
             externalEventId: live ? externalId : null,
-            ...(joinUrl && !meeting.meetingLink ? { meetingLink: joinUrl } : {}),
+            ...(link !== meeting.meetingLink ? { meetingLink: link } : {}),
           },
         }),
       );
@@ -555,16 +652,18 @@ export class SampConnectCalendar {
           message: action === 'delete' ? 'Removed from SampConnect' : `Sent to SampConnect (revision ${meeting.syncRevision})`,
           externalEventId: live ? externalId : meeting.externalEventId,
         });
+      await this.invite(target, saved, attendees, companyName);
       return true;
     } catch (err) {
       const message =
         err instanceof CalendarCallError
           ? err.message
           : 'Sending the meeting to SampConnect failed.';
+      const final = err instanceof CalendarCallError && err.final;
       await this.prisma.run({ tenantId }, (tx) =>
         tx.clientMeeting.update({
           where: { id: meeting.id },
-          data: { syncState: 'FAILED', syncError: message, syncAttempts: { increment: 1 } },
+          data: { syncState: 'FAILED', syncError: message, syncAttempts: final ? MAX_ATTEMPTS : { increment: 1 } },
         }),
       );
       await this.logSync(tenantId, {
@@ -572,11 +671,199 @@ export class SampConnectCalendar {
         direction: 'OUT',
         action: action ?? (live ? 'update' : 'delete'),
         status: 'FAILED',
-        message: `${message} (try ${meeting.syncAttempts + 1} of ${MAX_ATTEMPTS})`,
+        message: final ? `${message} Not tried again until it is changed or Sync now is pressed.` : `${message} (try ${meeting.syncAttempts + 1} of ${MAX_ATTEMPTS})`,
         externalEventId: meeting.externalEventId,
       });
       return false;
     }
+  }
+
+  /**
+   * Invitations for a meeting booked in SampForce (handover guide 6.1, decided by Kunal): SampForce emails the calendar
+   * invitation, with SampConnect's join link, to the client-side attendees, and an update when the time, title or
+   * link changes, and a cancellation when it is cancelled. Not when the connection says SampConnect emails attendees,
+   * and never for meetings made in SampConnect (SampConnect sends those). Client Workspace bookings keep their own
+   * emails to the client login. Runs after SampConnect took the change, so the join link is in the invitation.
+   */
+  private async invite(
+    t: SampConnectTarget,
+    m: { id: string; tenantId: string; origin: string; subject: string; description: string | null; agenda: string | null; startAt: Date; endAt: Date; meetingLink: string | null; status: string; referenceNo: string | null; clientTimeZone: string; inviteHash: string | null; inviteSequence: number },
+    attendees: { name: string; email: string; role: string }[],
+    companyName: string | null,
+  ): Promise<void> {
+    if (t.invitations !== 'sampforce' || m.origin !== 'MEETINGS') return;
+    const to = attendees.filter((a) => a.role === 'client').map((a) => a.email);
+    const live = isOpenMeeting(m.status);
+    if (!live && !m.inviteHash) return;
+    if (live && !to.length) return;
+    const hash = live ? hashOf([m.subject, m.startAt.toISOString(), m.endAt.toISOString(), m.meetingLink, [...to].sort()]) : 'cancelled';
+    if (hash === m.inviteHash) return;
+    const tenantId = m.tenantId;
+    const org = (await this.prisma.run({ tenantId }, (tx) => tx.tenant.findFirst({ where: { id: tenantId }, select: { name: true } })))?.name ?? 'SampForce';
+    const sequence = m.inviteHash ? m.inviteSequence + 1 : 0;
+    const when = whenIn(m.startAt, m.clientTimeZone);
+    const subject = !live
+      ? `Cancelled: ${m.subject}, ${when}`
+      : m.inviteHash
+        ? `Updated invitation: ${m.subject}, ${when} (${m.clientTimeZone})`
+        : `Invitation: ${m.subject}, ${when} (${m.clientTimeZone})`;
+    const text = [
+      live ? `${org} invites you to ${m.subject}${companyName ? ` (${companyName})` : ''}.` : `${org} cancelled ${m.subject}.`,
+      `When: ${when} (${m.clientTimeZone})`,
+      live && m.meetingLink ? `Join: ${m.meetingLink}` : '',
+      live && m.agenda ? `Agenda:\n${m.agenda}` : '',
+      m.referenceNo ? `Reference: ${m.referenceNo}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    const ics = meetingIcs({ id: m.id, subject: m.subject, description: m.agenda ?? m.description, startAt: m.startAt, endAt: m.endAt, meetingLink: m.meetingLink, status: live ? m.status : 'CANCELLED' }, org, sequence);
+    const out = await this.notifier.invite(tenantId, to, { subject, text, ics, cancel: !live });
+    if (out.sent.length)
+      await this.prisma.run({ tenantId }, async (tx) => {
+        await tx.clientMeeting.update({ where: { id: m.id }, data: { inviteHash: hash, inviteSequence: sequence } });
+        await meetingEvent(tx, tenantId, m.id, {
+          kind: 'invitation',
+          source: 'system',
+          summary: `${!live ? 'Cancellation' : m.inviteHash ? 'Updated invitation' : 'Invitation'} emailed to ${out.sent.join(', ')}`,
+          detail: { sequence, joinLink: !!m.meetingLink },
+        });
+      });
+    if (out.error)
+      await this.logSync(tenantId, { meetingId: m.id, direction: 'OUT', action: 'invitation', status: 'FAILED', message: `Invitation not sent to ${to.length - out.sent.length} of ${to.length}: ${out.error}` });
+  }
+
+  // ───── Blocked time (handover guide 5.3 "Block time") ─────
+
+  /** What SampConnect should hold: marked busy time and the booking settings' blocked dates, from now on. */
+  private async wantedBlocks(tx: TenantTx, tenantId: string): Promise<Map<string, { endAt: Date; payload: { start: string; end: string; title: string; allDay: boolean; person: string } }>> {
+    const now = new Date();
+    const out = new Map<string, { endAt: Date; payload: { start: string; end: string; title: string; allDay: boolean; person: string } }>();
+    const manual = await tx.clientCalendarBlock.findMany({ where: { tenantId, source: 'MANUAL', endAt: { gt: now } }, take: 2000, orderBy: { startAt: 'asc' } });
+    const users = await tx.user.findMany({ where: { id: { in: [...new Set(manual.map((b) => b.userId).filter((x): x is string => !!x))] } }, select: { id: true, email: true } });
+    const email = new Map(users.map((u) => [u.id, u.email]));
+    for (const b of manual)
+      out.set(`blk_${b.id}`, {
+        endAt: b.endAt,
+        payload: { start: b.startAt.toISOString(), end: b.endAt.toISOString(), title: b.title?.trim() || 'Busy', allDay: b.allDay, person: (b.userId && email.get(b.userId)) || '' },
+      });
+    const { availability: a } = await settingsOf(tx, tenantId);
+    for (const day of a.blockedDates) {
+      const [y, mo, d] = day.split('-').map(Number) as [number, number, number];
+      const next = new Date(Date.UTC(y, mo - 1, d + 1));
+      const start = zonedInstant(a.timeZone, y, mo, d, 0);
+      const end = zonedInstant(a.timeZone, next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0);
+      if (end <= now) continue;
+      out.set(`day_${day}`, { endAt: end, payload: { start: start.toISOString(), end: end.toISOString(), title: 'Blocked day', allDay: true, person: '' } });
+    }
+    return out;
+  }
+
+  /**
+   * Brings SampConnect's copy of SampForce's blocked time up to date: new and changed blocks are PUT, removed ones
+   * DELETEd, unchanged ones left alone. Safe to call often; never throws.
+   */
+  async syncBlocks(tenantId: string): Promise<{ sent: number; failed: number }> {
+    const before = this.blockRuns.get(tenantId);
+    const run = (before ?? Promise.resolve({ sent: 0, failed: 0 }))
+      .catch(() => ({ sent: 0, failed: 0 }))
+      .then(() => this.syncBlocksOnce(tenantId));
+    this.blockRuns.set(tenantId, run);
+    try {
+      return await run;
+    } finally {
+      if (this.blockRuns.get(tenantId) === run) this.blockRuns.delete(tenantId);
+    }
+  }
+
+  private async syncBlocksOnce(tenantId: string): Promise<{ sent: number; failed: number }> {
+    const target = await this.forTenant(tenantId);
+    if (!target) return { sent: 0, failed: 0 };
+    try {
+      await this.prisma.run({ tenantId }, async (tx) => {
+        const wanted = await this.wantedBlocks(tx, tenantId);
+        const have = await tx.calendarBlockPush.findMany({ where: { tenantId } });
+        const now = Date.now();
+        for (const [blockId, w] of wanted) {
+          const hash = hashOf(w.payload);
+          const row = have.find((r) => r.blockId === blockId);
+          if (row && row.action === 'PUT' && row.hash === hash) continue;
+          await tx.calendarBlockPush.upsert({
+            where: { tenantId_blockId: { tenantId, blockId } },
+            create: { tenantId, blockId, action: 'PUT', payload: w.payload, hash, endAt: w.endAt },
+            update: { action: 'PUT', payload: w.payload, hash, endAt: w.endAt, state: 'PENDING', attempts: 0, error: null },
+          });
+        }
+        for (const row of have) {
+          if (wanted.has(row.blockId)) continue;
+          // Over already: nothing to remove in SampConnect that matters; forget it.
+          if (row.endAt.getTime() < now - 86_400_000 || (row.action === 'DELETE' && row.state === 'SYNCED')) {
+            await tx.calendarBlockPush.delete({ where: { id: row.id } });
+          } else if (row.action === 'PUT') {
+            await tx.calendarBlockPush.update({ where: { id: row.id }, data: { action: 'DELETE', hash: 'deleted', state: 'PENDING', attempts: 0, error: null } });
+          }
+        }
+      });
+    } catch (err) {
+      this.log.warn({ err: (err as Error).message, tenantId }, 'sampconnect blocks not compared');
+      return { sent: 0, failed: 0 };
+    }
+    return this.sendBlocks(target);
+  }
+
+  /** Sends waiting block changes (PENDING, and FAILED after a growing wait unless `all`). */
+  private async sendBlocks(t: SampConnectTarget, all = false): Promise<{ sent: number; failed: number }> {
+    const tenantId = t.tenantId;
+    const due = await this.prisma.run({ tenantId }, (tx) =>
+      tx.calendarBlockPush.findMany({ where: { tenantId, state: { in: ['PENDING', 'FAILED'] }, ...(all ? {} : { attempts: { lt: MAX_ATTEMPTS } }) }, orderBy: { updatedAt: 'asc' }, take: 100 }),
+    );
+    let sent = 0;
+    let failed = 0;
+    for (const r of due) {
+      if (!all && r.state === 'FAILED' && Date.now() - r.updatedAt.getTime() < 30_000 * 2 ** Math.max(0, r.attempts)) continue;
+      const p = r.payload as { start: string; end: string; title: string; allDay: boolean; person: string };
+      const day = r.blockId.startsWith('day_') ? r.blockId.slice(4) : null;
+      const what = day ? `Blocked day ${day}` : `Blocked time ${p.title ? `"${p.title}" ` : ''}${p.start ? whenIn(new Date(p.start), 'UTC') : ''} UTC`;
+      try {
+        if (r.action === 'PUT') {
+          if (new Date(p.end).getTime() - new Date(p.start).getTime() > MAX_BLOCK_DAYS * 86_400_000)
+            throw new CalendarCallError(`SampConnect holds blocks of up to ${MAX_BLOCK_DAYS} days. Split this busy time into shorter ones.`, 400);
+          const { json } = await this.call(t, 'PUT', `/v1/calendar/blocks/${encodeURIComponent(r.blockId)}`, p);
+          const id = eventAnswerSchema.safeParse(json);
+          await this.prisma.run({ tenantId }, (tx) =>
+            tx.calendarBlockPush.update({ where: { id: r.id }, data: { state: 'SYNCED', error: null, attempts: 0, syncedAt: new Date(), externalId: (id.success && id.data.id) || r.externalId } }),
+          );
+          await this.logSync(tenantId, { direction: 'OUT', action: 'block', status: 'OK', message: `${what} sent to SampConnect${p.person ? ` for ${p.person}` : ' for the whole company'}`, externalEventId: r.blockId });
+        } else {
+          await this.call(t, 'DELETE', `/v1/calendar/blocks/${encodeURIComponent(r.blockId)}`);
+          await this.prisma.run({ tenantId }, (tx) => tx.calendarBlockPush.delete({ where: { id: r.id } }));
+          await this.logSync(tenantId, { direction: 'OUT', action: 'block.delete', status: 'OK', message: `${what} removed from SampConnect`, externalEventId: r.blockId });
+        }
+        sent++;
+      } catch (err) {
+        failed++;
+        const message = err instanceof CalendarCallError ? err.message : 'Sending blocked time to SampConnect failed.';
+        const final = err instanceof CalendarCallError && err.final;
+        await this.prisma.run({ tenantId }, (tx) =>
+          tx.calendarBlockPush.update({ where: { id: r.id }, data: { state: 'FAILED', error: message, attempts: final ? MAX_ATTEMPTS : { increment: 1 } } }),
+        );
+        await this.logSync(tenantId, { direction: 'OUT', action: r.action === 'PUT' ? 'block' : 'block.delete', status: 'FAILED', message: `${what}: ${message}`, externalEventId: r.blockId });
+      }
+    }
+    return { sent, failed };
+  }
+
+  /** Sends blocked-time changes after the request's transaction. */
+  blocksSoon(tenantId: string): void {
+    void this.syncBlocks(tenantId).catch((err) => this.log.warn({ err: (err as Error).message, tenantId }, 'sampconnect blocks send failed'));
+  }
+
+  /** "Sync now": compares blocked time and sends every change still waiting, failed ones included. */
+  async syncBlocksNow(tenantId: string): Promise<{ sent: number; failed: number }> {
+    const a = await this.syncBlocks(tenantId);
+    const target = await this.forTenant(tenantId);
+    if (!target) return a;
+    const b = await this.sendBlocks(target, true);
+    return { sent: a.sent + b.sent, failed: b.failed };
   }
 
   /** Worker tick: busy times for every connected organisation, and meeting changes still to send. */
@@ -586,6 +873,7 @@ export class SampConnectCalendar {
       if (Date.now() - (lastRefresh.get(t.tenantId) ?? 0) < CALENDAR_REFRESH_MS) continue;
       lastRefresh.set(t.tenantId, Date.now());
       await this.refresh(t.tenantId, { force: true });
+      n += (await this.syncBlocks(t.tenantId)).sent;
       n++;
     }
     const due = await this.prisma.run({ workerScan: true }, (tx) =>
@@ -683,7 +971,10 @@ export class SampConnectCalendar {
           message: 'The new event is missing its id, title, start or end.',
         });
       // An event SampForce made itself, reported as new: the same as an update of that meeting.
-      if (c.data.sampforceId) {
+      const ours = c.data.sampforceId
+        ? await this.prisma.run({ tenantId }, (tx) => tx.clientMeeting.count({ where: { tenantId, id: c.data.sampforceId! } }))
+        : 0;
+      if (ours) {
         await this.applyChange(t, { ...c.data, changedBy: undefined }, event, deliveryId);
       } else {
         await this.takeIn(t, c.data, deliveryId);
@@ -739,7 +1030,10 @@ export class SampConnectCalendar {
         ? await tx.membership.findMany({ where: { tenantId, status: 'ACTIVE', user: { email: { in: emails } } }, select: { userId: true, user: { select: { email: true } } } })
         : [];
       const teamEmails = new Set(members.map((m) => m.user.email.toLowerCase()));
-      const teamIds = [...new Set(members.map((m) => m.userId))];
+      // The organizer (handover guide 5.5) owns the meeting when they have a SampForce login.
+      const organizer = attendees.find((a) => a.role === 'organizer' && a.email && teamEmails.has(a.email));
+      const organizerId = organizer ? members.find((m) => m.user.email.toLowerCase() === organizer.email)?.userId : undefined;
+      const teamIds = [...new Set([...(organizerId ? [organizerId] : []), ...members.map((m) => m.userId)])];
       const domains = [
         ...(c.company?.domain ? [bareDomain(c.company.domain)] : []),
         ...emails.filter((e) => !teamEmails.has(e)).map(domainOf),
@@ -758,7 +1052,7 @@ export class SampConnectCalendar {
         designation: null,
         company: a.email && teamEmails.has(a.email) ? null : (company?.name ?? null),
         phone: null,
-        role: a.email && teamEmails.has(a.email) ? 'internal' : 'client',
+        role: (a.email && teamEmails.has(a.email)) || a.role === 'organizer' || a.role === 'team' ? 'internal' : 'client',
         contactId: contacts.find((x) => x.email && x.email.toLowerCase() === a.email)?.id ?? null,
       }));
       const row = await tx.clientMeeting.create({
@@ -781,6 +1075,7 @@ export class SampConnectCalendar {
           participants: participants as unknown as Prisma.InputJsonValue,
           contactIds: participants.map((p) => p.contactId).filter((x): x is string => !!x),
           platform: 'SAMPCONNECT',
+          media: c.media === 'audio' ? 'audio' : null,
           meetingLink: c.joinUrl ?? null,
           reminded: [],
           externalEventId: c.eventId,
@@ -819,9 +1114,9 @@ export class SampConnectCalendar {
     const skip = (tx: TenantTx, meetingId: string | null, message: string) =>
       this.logSync(tenantId, { meetingId, direction: 'IN', action: event, status: 'SKIPPED', message, externalEventId: c.eventId ?? null, deliveryId }, tx).then(() => null);
     const out = await this.prisma.run({ tenantId }, async (tx) => {
-      const m = c.sampforceId
-        ? await tx.clientMeeting.findFirst({ where: { tenantId, id: c.sampforceId } })
-        : await tx.clientMeeting.findFirst({ where: { tenantId, externalEventId: c.eventId! } });
+      const m =
+        (c.sampforceId ? await tx.clientMeeting.findFirst({ where: { tenantId, id: c.sampforceId } }) : null) ??
+        (c.eventId ? await tx.clientMeeting.findFirst({ where: { tenantId, externalEventId: c.eventId } }) : null);
       if (!m) return skip(tx, null, 'No SampForce meeting has this id');
       if (!isOpenMeeting(m.status)) return skip(tx, m.id, 'The meeting is already closed in SampForce');
       // Loop prevention: SampForce's own change coming back, or an older revision arriving late.
@@ -840,7 +1135,8 @@ export class SampConnectCalendar {
       const moved =
         startAt.getTime() !== m.startAt.getTime() || endAt.getTime() !== m.endAt.getTime();
       const retitled = m.origin === 'SAMPCONNECT' && !!c.title && c.title !== m.subject;
-      if (!moved && status === m.status && !retitled && !(c.joinUrl && c.joinUrl !== m.meetingLink)) {
+      const media = c.media === undefined || c.media === null ? m.media : c.media === 'audio' ? 'audio' : null;
+      if (!moved && status === m.status && !retitled && media === m.media && !(c.joinUrl && c.joinUrl !== m.meetingLink)) {
         if (c.revision != null) await tx.clientMeeting.update({ where: { id: m.id }, data: { externalRevision: c.revision } });
         return skip(tx, m.id, 'Nothing changed');
       }
@@ -851,6 +1147,7 @@ export class SampConnectCalendar {
           endAt,
           status,
           ...(retitled ? { subject: c.title! } : {}),
+          media,
           ...(c.revision != null ? { externalRevision: c.revision } : {}),
           ...(c.eventId && !m.externalEventId ? { externalEventId: c.eventId } : {}),
           ...(status === 'CANCELLED' ? { cancelledBy: 'team' } : {}),

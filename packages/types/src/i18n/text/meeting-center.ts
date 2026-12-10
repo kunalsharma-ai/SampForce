@@ -2,7 +2,7 @@ import type { TextTable } from '../catalogue';
 
 /** Meetings (ADR 0146): the API's refusals and checks. */
 export const meetingCenterText = {
-  'A meeting can last at most 24 hours': ['Una reunión puede durar como máximo 24 horas', 'Une réunion peut durer au maximum 24 heures', 'Ein Meeting darf höchstens 24 Stunden dauern', 'يمكن أن يستمر الاجتماع 24 ساعة كحد أقصى'],
+  'A meeting can last at most 12 hours': ['Una reunión puede durar como máximo 12 horas', 'Une réunion peut durer au maximum 12 heures', 'Ein Meeting darf höchstens 12 Stunden dauern', 'يمكن أن يستمر الاجتماع 12 ساعة كحد أقصى'],
   'Ask for at most one year at a time': ['Pide como máximo un año cada vez', 'Demandez au maximum une année à la fois', 'Fragen Sie höchstens ein Jahr auf einmal ab', 'اطلب سنة واحدة كحد أقصى في كل مرة'],
   'Client login not found.': ['No se encontró el acceso del cliente.', 'Accès client introuvable.', 'Kundenzugang nicht gefunden.', 'لم يتم العثور على حساب دخول العميل.'],
   'Enter a full link starting with https://': ['Escribe un enlace completo que empiece por https://', 'Saisissez un lien complet commençant par https://', 'Geben Sie einen vollständigen Link ein, der mit https:// beginnt', 'أدخل رابطًا كاملًا يبدأ بـ https://'],

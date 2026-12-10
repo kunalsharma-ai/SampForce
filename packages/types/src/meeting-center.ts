@@ -72,6 +72,10 @@ export const MEETING_ORIGIN_LABELS: Record<MeetingOrigin, string> = {
   SAMPCONNECT: 'SampConnect',
 };
 
+/** How a SampConnect meeting room starts: video (default) or audio only. */
+export const MEETING_MEDIA = ['video', 'audio'] as const;
+export type MeetingMedia = (typeof MEETING_MEDIA)[number];
+
 export const MEETING_PLATFORMS = ['SAMPCONNECT', 'EXTERNAL'] as const;
 export type MeetingHost = (typeof MEETING_PLATFORMS)[number];
 /** Suggestions for an external meeting's platform; any name may be typed. */
@@ -143,6 +147,8 @@ const meetingFields = {
   internalNotes: text(10000),
   platform: z.enum(MEETING_PLATFORMS),
   platformName: text(80),
+  /** For a SampConnect room: video (default) or audio only. */
+  media: z.enum(MEETING_MEDIA).default('video'),
   meetingLink: optionalUrl,
   ownerId: z.string().uuid().optional().nullable().transform((v) => v ?? null),
   /** Internal team members (workspace people). */
@@ -152,8 +158,11 @@ const meetingFields = {
   saveNewPeople: z.boolean().default(true),
 };
 
+/** SampConnect holds meetings of up to 12 hours (its handover guide, 2026-12-10), so every meeting fits there. */
+export const MAX_MEETING_HOURS = 12;
+
 const timesInOrder = (v: { startAt?: string; endAt?: string }) => !v.startAt || !v.endAt || new Date(v.endAt).getTime() > new Date(v.startAt).getTime();
-const notTooLong = (v: { startAt?: string; endAt?: string }) => !v.startAt || !v.endAt || new Date(v.endAt).getTime() - new Date(v.startAt).getTime() <= 24 * 3_600_000;
+const notTooLong = (v: { startAt?: string; endAt?: string }) => !v.startAt || !v.endAt || new Date(v.endAt).getTime() - new Date(v.startAt).getTime() <= MAX_MEETING_HOURS * 3_600_000;
 
 export const meetingCreateSchema = z
   .object({
@@ -163,7 +172,7 @@ export const meetingCreateSchema = z
   })
   .strict()
   .refine(timesInOrder, { message: 'The meeting must end after it starts', path: ['endAt'] })
-  .refine(notTooLong, { message: 'A meeting can last at most 24 hours', path: ['endAt'] });
+  .refine(notTooLong, { message: 'A meeting can last at most 12 hours', path: ['endAt'] });
 export type MeetingCreateInput = z.input<typeof meetingCreateSchema>;
 
 /** Edits of the details. Moving the time goes through reschedule, so the old time stays in the history. */
@@ -179,6 +188,7 @@ export const meetingUpdateSchema = z
     internalNotes: meetingFields.internalNotes,
     platform: meetingFields.platform.optional(),
     platformName: meetingFields.platformName,
+    media: z.enum(MEETING_MEDIA).optional(),
     meetingLink: meetingFields.meetingLink,
     ownerId: meetingFields.ownerId,
     teamUserIds: z.array(z.string().uuid()).max(30).optional(),
@@ -197,7 +207,7 @@ export const meetingRescheduleSchema = z
   })
   .strict()
   .refine(timesInOrder, { message: 'The meeting must end after it starts', path: ['endAt'] })
-  .refine(notTooLong, { message: 'A meeting can last at most 24 hours', path: ['endAt'] });
+  .refine(notTooLong, { message: 'A meeting can last at most 12 hours', path: ['endAt'] });
 export type MeetingRescheduleInput = z.input<typeof meetingRescheduleSchema>;
 
 export const meetingStatusSchema = z
@@ -283,6 +293,7 @@ export interface MeetingCenterRow {
   internalNotes: string | null;
   platform: MeetingHost;
   platformName: string | null;
+  media: MeetingMedia;
   meetingLink: string | null;
   sync: MeetingSyncInfo;
   /** Whether the caller may edit, move or cancel it. */

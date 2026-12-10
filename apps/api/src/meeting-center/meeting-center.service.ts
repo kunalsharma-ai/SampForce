@@ -251,12 +251,13 @@ export class MeetingCenterService {
     const status = await this.calendar.status(auth.tenantId);
     if (!status.connected) return { connected: false, sent: 0, failed: 0, error: null };
     await this.calendar.refresh(auth.tenantId, { force: true });
+    const blocks = await this.calendar.syncBlocksNow(auth.tenantId);
     const waiting = await this.prisma.run(auth, async (tx) => {
       const v = await visibility(tx, auth);
       return tx.clientMeeting.findMany({ where: { tenantId: auth.tenantId, syncState: { in: ['PENDING', 'FAILED'] }, AND: [meetingScope(v)] }, select: { id: true }, take: 100 });
     });
-    let sent = 0;
-    let failed = 0;
+    let sent = blocks.sent;
+    let failed = blocks.failed;
     for (const m of waiting) {
       if (await this.calendar.send(auth.tenantId, m.id)) sent++;
       else failed++;
@@ -370,6 +371,7 @@ export class MeetingCenterService {
           parentMeetingId: parent?.id ?? null,
           platform: input.platform,
           platformName: input.platform === 'EXTERNAL' ? input.platformName : null,
+          media: input.media === 'audio' ? 'audio' : null,
           meetingLink: input.meetingLink,
           reminded: [],
           decidedById: auth.userId,
@@ -453,6 +455,10 @@ export class MeetingCenterService {
       if (input.platformName !== undefined && input.platformName !== m.platformName) {
         data.platformName = input.platformName;
         changed.push('platform');
+      }
+      if (input.media !== undefined && (input.media === 'audio' ? 'audio' : null) !== m.media) {
+        data.media = input.media === 'audio' ? 'audio' : null;
+        changed.push(input.media === 'audio' ? 'audio only' : 'video');
       }
       if (input.meetingLink !== undefined && input.meetingLink !== m.meetingLink) {
         data.meetingLink = input.meetingLink;
