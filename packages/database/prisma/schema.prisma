@@ -908,8 +908,6 @@ model WorkspaceNode {
   /// Menu sections the workspace above locked, hid or removed for this one (ADR 0135): { "approvals": "hide" }.
   /// Shown sections have no entry. Feature-backed sections are removed through `features` instead.
   sectionAccess        Json?     @map("section_access")
-}
-
   /// Usage limits the Console set for this one workspace (ADR 0140), counted on its own people's use and checked
   /// with the organisation's. Shape: UsageLimitsOverride in @dealflow/types; null = only the organisation's limits.
   usageLimits          Json?     @map("usage_limits")
@@ -7458,21 +7456,6 @@ model TrackedEmail {
   leadId               String?   @map("lead_id")
   companyId            String?   @map("company_id")
   /// The company id, or "domain:<domain>" for recipients that are not in the CRM, so reports can still group them.
-  companyKey           String    @map("company_key")
-  companyName          String    @map("company_name")
-  subject              String
-  campaignId           String?   @map("campaign_id")
-  campaignName         String?   @map("campaign_name")
-  sequenceId           String?   @map("sequence_id")
-  sequenceName         String?   @map("sequence_name")
-  sequenceMessageId    String?   @map("sequence_message_id")
-  stepLabel            String?   @map("step_label")
-  templateId           String?   @map("template_id")
-  templateName         String?   @map("template_name")
-  emailMessageId       String?   @map("email_message_id")
-  providerMessageId    String?   @map("provider_message_id")
-}
-
   companyKey          String    @map("company_key")
   companyName         String    @map("company_name")
   subject             String
@@ -7575,11 +7558,6 @@ model EmailTrackingSettings {
   /// Tracked links on one-off and Mail emails.
   trackClicks  Boolean  @default(true) @map("track_clicks")
   /// Leave colleagues (same email domain as the sender) out of tracking and reports.
-  skipInternal Boolean  @default(true) @map("skip_internal")
-  updatedBy    String?  @map("updated_by")
-  updatedAt    DateTime @updatedAt @map("updated_at")
-}
-
   skipInternal  Boolean  @default(true) @map("skip_internal")
   /// Alerts (2026-12-09): in-app notifications for replies, bounce rate over the threshold, complaints, send failures, clicks.
   alertReplies    Boolean @default(true) @map("alert_replies")
@@ -7595,9 +7573,6 @@ model EmailTrackingSettings {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("email_tracking_settings")
-}
-
-
 }
 
 

@@ -8,7 +8,6 @@ import {
   capByRules,
   combineFieldAccess,
   DEFAULT_WORKSPACE_DESIGNATION,
-  FEATURE_BY_KEY,
   type FieldAccess,
   hiddenFieldsFor,
   type FeatureKey,
