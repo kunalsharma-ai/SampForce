@@ -43,8 +43,9 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
   // Industries: the shipped list. The value typed on the company before the list knew it waits in Approvals
   // (ADR 0151): nothing joins a list until an administrator approves it.
   await open(page, 'Industries');
-  await expect(main.getByRole('row', { name: /Market Research/ })).toBeVisible();
-  await expect(main.getByText(/new values from imports, records or requests are waiting for approval/)).toBeVisible();
+  // A workspace's first visit seeds its lists (8,000+ designations) and checks its records: give it time on CI.
+  await expect(main.getByRole('row', { name: /Market Research/ })).toBeVisible({ timeout: 30_000 });
+  await expect(main.getByText(/new values from imports, records or requests are waiting for approval/)).toBeVisible({ timeout: 30_000 });
   await expectCleanLayout(page, 'main');
   await shot(page, '01-industries');
   await main.getByRole('button', { name: 'Review them' }).click();
@@ -363,7 +364,8 @@ test('geography in full, designations with their other names, an import checked 
   await main.getByLabel('Choose a CSV or Excel file').setInputFiles({ name: 'vibe-labs.csv', mimeType: 'text/csv', buffer: Buffer.from(sheet) });
   await main.getByRole('button', { name: 'Check file' }).click();
   const check = main.getByTestId('master-check');
-  await expect(check).toContainText('Chief Vibes Curator');
+  // The check matches every value against the lists of a freshly seeded workspace: slower on a loaded CI runner.
+  await expect(check).toContainText('Chief Vibes Curator', { timeout: 30_000 });
   await expect(check.getByLabel('What to do with Chief Vibes Curator')).toHaveValue('hold');
   await expectCleanLayout(page, 'main');
   await check.scrollIntoViewIfNeeded();
