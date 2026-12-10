@@ -7,7 +7,10 @@ import {
   EVENT_SOURCE_LABELS,
   TRACKED_EVENT_LABELS,
   UNCERTAIN_REASON_LABELS,
+  PROBLEM_STOPPED_BY_LABELS,
+  type InsightConversation,
   type InsightPersonDetail,
+  type TrackedEmailRow,
   type TrackedEmailEventRow,
   type TrackedEventType,
   type UncertainReason,
@@ -51,8 +54,9 @@ const EVENT_ICON: Record<TrackedEventType, LucideIcon> = {
   unsubscribed: UserMinus,
   spam_complaint: ShieldAlert,
   junk: ShieldAlert,
+  suppressed: Ban,
 };
-const BAD = new Set<TrackedEventType>(['soft_bounce', 'hard_bounce', 'rejected', 'failed', 'spam_complaint', 'junk', 'unsubscribed']);
+const BAD = new Set<TrackedEventType>(['soft_bounce', 'hard_bounce', 'rejected', 'failed', 'spam_complaint', 'junk', 'unsubscribed', 'suppressed']);
 
 /** One person's full email history: every email to them and every event, with date, time and time zone. */
 export function PersonSheet() {
@@ -138,7 +142,9 @@ function PersonBody({ p, focus }: { p: InsightPersonDetail; focus: string }) {
               </p>
               {e.deliveryEvidence && <p className="mt-1 text-xs text-muted-foreground">{t.maybe(DELIVERY_EVIDENCE_LABELS[e.deliveryEvidence])}</p>}
               {e.sharedTracking && <p className="mt-1 text-xs text-warning">{t('Sent to several people at once, so opens cannot be put down to one of them.')}</p>}
-              {e.bounceReason && <p className="mt-1 text-xs text-critical">{e.bounceReason}</p>}
+              {e.untrackable && <p className="mt-1 text-xs text-muted-foreground">{t('Written outside SampForce, so opens and clicks cannot be tracked. Replies and bounces still are.')}</p>}
+              {e.problem ? <ProblemBox e={e} /> : e.bounceReason && <p className="mt-1 text-xs text-critical">{e.bounceReason}</p>}
+              {focus === e.id && <Conversation id={e.id} />}
             </li>
           ))}
         </ul>
@@ -180,5 +186,49 @@ function TimelineItem({ ev, subject, highlight }: { ev: TrackedEmailEventRow; su
       {ev.detail && <p className="text-xs text-muted-foreground">{ev.detail}</p>}
       {ev.url && <p className="truncate text-xs text-muted-foreground">{ev.url}</p>}
     </li>
+  );
+}
+
+/** Why an email did not arrive, who stopped it, and what to do: worked out by rules from the bounce or error. */
+function ProblemBox({ e }: { e: TrackedEmailRow }) {
+  const t = useT();
+  const p = e.problem!;
+  return (
+    <div className="mt-2 space-y-1 rounded-md border border-critical/30 bg-critical/5 p-2 text-xs" data-testid="insight-problem">
+      <p>
+        <span className="font-medium">{t('Stopped by')}:</span> {t.maybe(PROBLEM_STOPPED_BY_LABELS[p.stoppedBy])}
+        {p.code && <span className="ms-2 font-mono text-muted-foreground">{p.code}</span>}
+      </p>
+      {p.reason && <p className="text-muted-foreground">{p.reason}</p>}
+      <p>
+        <span className="font-medium">{t('What to do')}:</span> {t.maybe(p.recommendation)}
+      </p>
+    </div>
+  );
+}
+
+/** The messages exchanged with this person around the email, from the synced Outlook or Gmail mailbox. */
+function Conversation({ id }: { id: string }) {
+  const t = useT();
+  const dt = useDateTime();
+  const conv = useQuery({ queryKey: ['email-insights', 'conversation', id], queryFn: () => api<InsightConversation>(`/email-insights/emails/${id}/conversation`) });
+  if (!conv.data) return <Skeleton className="mt-2 h-16" />;
+  if (!conv.data.messages.length) return <p className="mt-2 text-xs text-muted-foreground">{t('No messages from this conversation in a synced mailbox yet.')}</p>;
+  return (
+    <div className="mt-3">
+      <p className="mb-1 text-xs font-medium">{t('Conversation')}</p>
+      <ol className="space-y-1.5" data-testid="insight-conversation">
+        {conv.data.messages.map((m) => (
+          <li key={m.id} className={cn('rounded-md p-2 text-xs', m.direction === 'INBOUND' ? 'bg-success/10' : 'bg-muted/50')}>
+            <div className="flex justify-between gap-2">
+              <span className="font-medium">{m.direction === 'INBOUND' ? t('From {name}', { name: m.from }) : t('You wrote')}</span>
+              <time dateTime={m.sentAt} className="text-muted-foreground">{dt.short(m.sentAt)}</time>
+            </div>
+            <p className="text-muted-foreground">{m.subject}</p>
+            {m.snippet && <p className="mt-0.5 line-clamp-3">{m.snippet}</p>}
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

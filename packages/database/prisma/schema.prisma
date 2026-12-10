@@ -642,6 +642,7 @@ model Tenant {
   trackedEmails            TrackedEmail[]
   trackedEmailEvents       TrackedEmailEvent[]
   emailTrackingSettings    EmailTrackingSettings?
+  emailUnmatchedReplies    EmailUnmatchedReply[]
   emailCampaigns           EmailCampaign[]
   emailCampaignRecipients  EmailCampaignRecipient[]
   emailCampaignEvents      EmailCampaignEvent[]
@@ -3900,6 +3901,8 @@ enum EmailEventType {
 enum SuppressionReason {
   UNSUBSCRIBED
   BOUNCED
+  /// A spam complaint reported by the email provider (Email Insights, 2026-12-09).
+  COMPLAINED
   MANUAL
 }
 
@@ -4103,6 +4106,10 @@ model EmailSuppression {
   reason      SuppressionReason
   createdById String?           @map("created_by_id")
   createdAt   DateTime          @default(now()) @map("created_at")
+  /// Why it was added by hand, or the bounce text for automatic rows (Email Insights).
+  note        String?
+  /// The tracked email whose hard bounce, complaint or unsubscribe added it (Email Insights).
+  emailId     String?           @map("email_id")
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -7041,6 +7048,8 @@ model TrackedEmail {
   subject             String
   campaignId          String?   @map("campaign_id")
   campaignName        String?   @map("campaign_name")
+  /// The email campaign in batches (ADR 0132) it belongs to, which may have no marketing campaign.
+  emailCampaignId     String?   @map("email_campaign_id")
   sequenceId          String?   @map("sequence_id")
   sequenceName        String?   @map("sequence_name")
   sequenceMessageId   String?   @map("sequence_message_id")
@@ -7137,6 +7146,14 @@ model EmailTrackingSettings {
   trackClicks   Boolean  @default(true) @map("track_clicks")
   /// Leave colleagues (same email domain as the sender) out of tracking and reports.
   skipInternal  Boolean  @default(true) @map("skip_internal")
+  /// Alerts (2026-12-09): in-app notifications for replies, bounce rate over the threshold, complaints, send failures, clicks.
+  alertReplies    Boolean @default(true) @map("alert_replies")
+  alertBounceRate Boolean @default(true) @map("alert_bounce_rate")
+  /// Percent of the last 24 hours' sent emails.
+  bounceThreshold Float   @default(5) @map("bounce_threshold")
+  alertComplaints Boolean @default(true) @map("alert_complaints")
+  alertFailures   Boolean @default(true) @map("alert_failures")
+  alertClicks     Boolean @default(false) @map("alert_clicks")
   updatedBy     String?  @map("updated_by")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
@@ -7145,6 +7162,36 @@ model EmailTrackingSettings {
   @@map("email_tracking_settings")
 }
 
+
+/// An inbound message that looks like a reply to an email SampForce sent but could not be matched with confidence
+/// (Email Insights, 2026-12-09). Someone assigns it to the right email or dismisses it.
+model EmailUnmatchedReply {
+  id                String    @id @default(uuid()) @map("_id")
+  tenantId          String    @map("tenant_id")
+  /// The mailbox owner (the synced Gmail / Microsoft 365 connection's user).
+  userId            String    @map("user_id")
+  connectionId      String    @map("connection_id")
+  providerMessageId String    @map("provider_message_id")
+  fromAddress       String    @map("from_address")
+  subject           String
+  snippet           String?
+  receivedAt        DateTime  @map("received_at")
+  threadKey         String?   @map("thread_key")
+  /// Tracked emails it might answer, best first.
+  candidateIds      String[]  @map("candidate_ids")
+  /// open, assigned or dismissed.
+  state             String    @default("open")
+  assignedEmailId   String?   @map("assigned_email_id")
+  resolvedById      String?   @map("resolved_by_id")
+  resolvedAt        DateTime? @map("resolved_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([connectionId, providerMessageId])
+  @@index([tenantId, state, receivedAt])
+  @@map("email_unmatched_replies")
+}
 
 /// Communication Settings (ADR 0116): one SMTP connection of the organisation's central registry. Passwords are sealed.
 /// IMAP connections were removed (ADR 0124).

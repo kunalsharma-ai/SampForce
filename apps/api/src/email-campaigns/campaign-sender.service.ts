@@ -200,7 +200,7 @@ export class CampaignSender {
         { contactId: row.contactId },
         META,
         { action: 'campaign.email_sent', metadata: { emailCampaignId: c.id, campaignName: c.name, batchNo: row.batchNo } },
-        { source: 'CAMPAIGN', campaignId: c.marketingCampaignId, campaignName: c.name },
+        { source: 'CAMPAIGN', campaignId: c.marketingCampaignId, campaignName: c.name, emailCampaignId: c.id },
       );
       const tracked = await this.prisma.run({ tenantId: c.tenantId }, (tx) => tx.trackedEmail.findFirst({ where: { tenantId: c.tenantId, emailMessageId: email.id }, select: { id: true } }));
       return { via: (conn.provider === 'MICROSOFT' ? 'OUTLOOK' : 'GMAIL') as EmailCampaignSentVia, messageId: email.providerMessageId, response: null, trackedId: tracked?.id ?? null, at: email.sentAt };
@@ -226,8 +226,10 @@ export class CampaignSender {
     const server = { host: settings.host, port: settings.port, security: settings.security };
     const tracked = await this.tracker.prepare(c.tenantId, {
       senderId: c.ownerId, connectionId: null, senderAddress: conn.address, source: 'CAMPAIGN', recipients: [{ address: row.email }], subject: mail.subject,
-      contactId: row.contactId, campaignId: c.marketingCampaignId, campaignName: c.name,
+      contactId: row.contactId, campaignId: c.marketingCampaignId, campaignName: c.name, emailCampaignId: c.id,
     });
+    // Put on the do-not-email list after the audience was chosen (a hard bounce or complaint since): never sent.
+    if (tracked?.suppressed.includes(row.email.toLowerCase())) throw new Error('The address is on the do-not-email list.');
     const built = tracked
       ? buildTrackedBody(mail.body, { trackOpens: tracked.trackOpens, trackClicks: tracked.trackClicks, openUrl: this.tracker.openUrl(tracked.token), clickUrl: (u) => this.tracker.clickUrl(tracked.token, u) })
       : { body: mail.body };

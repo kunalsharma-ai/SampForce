@@ -432,7 +432,7 @@ function designProblem(design: EmailDesign, t: Translator): string | null {
 
 // ───────────── Do-not-email list ─────────────
 
-const REASON_LABEL = { UNSUBSCRIBED: 'Unsubscribed', BOUNCED: 'Bounced', MANUAL: 'Added by your team' } as const;
+const REASON_LABEL = { UNSUBSCRIBED: 'Unsubscribed', BOUNCED: 'Bounced', COMPLAINED: 'Spam complaint', MANUAL: 'Added by your team' } as const;
 
 function SuppressionList() {
   const t = useT();

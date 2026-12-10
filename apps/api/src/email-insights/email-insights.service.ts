@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Prisma, TenantTx, TrackedEmail, TrackedEmailEvent } from '@dealflow/database';
+import type { EmailTrackingSettings, Prisma, TenantTx, TrackedEmail, TrackedEmailEvent } from '@dealflow/database';
+import { problemOf, UNTRACKABLE_SOURCES } from '@dealflow/types';
 import type {
   DeliveryEvidence,
   EmailInsightsCompaniesQuery,
@@ -16,6 +17,7 @@ import type {
   InsightCompanyDetail,
   InsightPersonDetail,
   InsightSenderOption,
+  InsightVerification,
   TrackedDeliveryState,
   TrackedEmailDetail,
   TrackedEmailEventRow,
@@ -64,8 +66,8 @@ export class EmailInsightsService {
   }
 
   /** Emails in range for the caller, newest first, with every filter applied. */
-  private async load(tx: TenantTx, auth: AuthContext, f: EmailInsightsFilter): Promise<{ rows: TrackedEmail[]; truncated: boolean; range: { from: Date; to: Date } }> {
-    const range = this.rangeOf(f);
+  async load(tx: TenantTx, auth: AuthContext, f: EmailInsightsFilter, rangeOverride?: { from: Date; to: Date }): Promise<{ rows: TrackedEmail[]; truncated: boolean; range: { from: Date; to: Date } }> {
+    const range = rangeOverride ?? this.rangeOf(f);
     const raw = await tx.trackedEmail.findMany({
       where: { tenantId: auth.tenantId, queuedAt: { gte: range.from, lt: range.to }, ...this.senderWhere(auth, f.sender), ...(f.company ? { companyKey: f.company } : {}) },
       orderBy: { queuedAt: 'desc' },
@@ -82,9 +84,19 @@ export class EmailInsightsService {
       const totals = totalsOf(rows);
       const companies = companiesOf(rows);
       const campaigns = campaignsOf(rows);
+      // The same length of time just before, for "compared with the previous period" on every card.
+      const span = range.to.getTime() - range.from.getTime();
+      const prevRange = { from: new Date(range.from.getTime() - span), to: range.from };
+      const prev = await this.load(tx, auth, q, prevRange);
+      const prevTotals = totalsOf(prev.rows);
       return {
         totals,
         rates: ratesOf(totals),
+        previous: { from: prevRange.from.toISOString(), to: prevRange.to.toISOString(), totals: prevTotals, rates: ratesOf(prevTotals) },
+        range: { from: range.from.toISOString(), to: range.to.toISOString() },
+        verification: await verificationOf(tx, auth.tenantId, rows),
+        opensTotal: rows.reduce((n, r) => n + r.openCount, 0),
+        clicksTotal: rows.reduce((n, r) => n + r.clickCount, 0),
         trend: trendOf(rows, q.interval, q.tz, range),
         topCompanies: [...companies].sort((a, b) => b.totals.total - a.totals.total).slice(0, 12),
         campaigns: campaigns.sort((a, b) => b.totals.total - a.totals.total).slice(0, 12),
@@ -221,7 +233,7 @@ export class EmailInsightsService {
   settings(auth: AuthContext): Promise<EmailTrackingSettingsRow> {
     return this.prisma.run(auth, async (tx) => {
       const s = await tx.emailTrackingSettings.findUnique({ where: { tenantId: auth.tenantId } });
-      return { trackOpens: s?.trackOpens ?? true, trackClicks: s?.trackClicks ?? true, skipInternal: s?.skipInternal ?? true, updatedAt: s?.updatedAt.toISOString() ?? null };
+      return settingsRow(s);
     });
   }
 
@@ -234,11 +246,11 @@ export class EmailInsightsService {
         update: { ...input, updatedBy: auth.userId },
       });
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'email_insights.settings_updated', entityType: 'email_tracking_settings', entityId: s.id, metadata: { ...input }, meta });
-      return { trackOpens: s.trackOpens, trackClicks: s.trackClicks, skipInternal: s.skipInternal, updatedAt: s.updatedAt.toISOString() };
+      return settingsRow(s);
     });
   }
 
-  private async toRows(tx: TenantTx, rows: TrackedEmail[]): Promise<TrackedEmailRow[]> {
+  async toRows(tx: TenantTx, rows: TrackedEmail[]): Promise<TrackedEmailRow[]> {
     const ids = [...new Set(rows.map((r) => r.senderId))];
     const users = ids.length ? await tx.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, email: true } }) : [];
     const names = new Map(users.map((u) => [u.id, u.name || u.email]));
@@ -293,7 +305,43 @@ export function toRow(r: TrackedEmail, senderName: string | null): TrackedEmailR
     unsubscribedAt: iso(r.unsubscribedAt),
     complainedAt: iso(r.complainedAt),
     junkAt: iso(r.junkAt),
+    problem: problemOf({ delivery: r.delivery as TrackedDeliveryState, bounceCode: r.bounceCode, bounceReason: r.bounceReason, failureReason: r.failureReason }),
+    untrackable: UNTRACKABLE_SOURCES.includes(r.source as TrackedEmailSource),
   };
+}
+
+function settingsRow(s: EmailTrackingSettings | null): EmailTrackingSettingsRow {
+  return {
+    trackOpens: s?.trackOpens ?? true,
+    trackClicks: s?.trackClicks ?? true,
+    skipInternal: s?.skipInternal ?? true,
+    alertReplies: s?.alertReplies ?? true,
+    alertBounceRate: s?.alertBounceRate ?? true,
+    bounceThreshold: s?.bounceThreshold ?? 5,
+    alertComplaints: s?.alertComplaints ?? true,
+    alertFailures: s?.alertFailures ?? true,
+    alertClicks: s?.alertClicks ?? false,
+    updatedAt: s?.updatedAt.toISOString() ?? null,
+  };
+}
+
+/** What the Email Verifier knows about the period's distinct recipients (valid, invalid, risky, never checked). */
+export async function verificationOf(tx: TenantTx, tenantId: string, rows: TrackedEmail[]): Promise<InsightVerification> {
+  const addresses = [...new Set(rows.map((r) => r.toAddress))];
+  const out: InsightVerification = { recipients: addresses.length, valid: 0, invalid: 0, risky: 0, unchecked: 0 };
+  const status = new Map<string, string | null>();
+  for (let i = 0; i < addresses.length; i += 1000) {
+    const chunk = addresses.slice(i, i + 1000);
+    for (const c of await tx.emailCheck.findMany({ where: { tenantId, email: { in: chunk } }, select: { email: true, status: true } })) status.set(c.email, c.status ?? null);
+  }
+  for (const a of addresses) {
+    const st = status.get(a);
+    if (st === 'valid') out.valid++;
+    else if (st === 'invalid') out.invalid++;
+    else if (st) out.risky++;
+    else out.unchecked++;
+  }
+  return out;
 }
 
 function toEventRow(e: TrackedEmailEvent): TrackedEmailEventRow {

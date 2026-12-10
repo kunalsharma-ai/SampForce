@@ -1,5 +1,6 @@
 import type { TrackedEmail } from '@dealflow/database';
 import {
+  FOLLOW_UP_AFTER_DAYS,
   pct,
   type EmailInsightsFilter,
   type InsightCampaignRow,
@@ -31,7 +32,7 @@ export const isReached = (r: Row) => REACHED.has(r.delivery);
 
 export function emptyTotals(): InsightTotals {
   return {
-    total: 0, sent: 0, pending: 0, failed: 0, delivered: 0, acceptedNoEvidence: 0, softBounced: 0, hardBounced: 0, rejected: 0,
+    total: 0, sent: 0, pending: 0, failed: 0, suppressed: 0, delivered: 0, acceptedNoEvidence: 0, softBounced: 0, hardBounced: 0, rejected: 0,
     opened: 0, openedUncertain: 0, notOpened: 0, openUnknown: 0, clicked: 0, replied: 0, unsubscribed: 0, spamComplaints: 0, junk: 0,
     people: 0, peopleOpened: 0, peopleClicked: 0, peopleReplied: 0, peopleBounced: 0, companies: 0,
   };
@@ -46,6 +47,7 @@ export function totalsOf(rows: Row[]): InsightTotals {
     switch (r.delivery) {
       case 'PENDING': t.pending++; break;
       case 'FAILED': t.failed++; break;
+      case 'SUPPRESSED': t.suppressed++; break;
       case 'DELIVERED': t.delivered++; break;
       case 'SENT': t.acceptedNoEvidence++; break;
       case 'SOFT_BOUNCED': t.softBounced++; break;
@@ -73,7 +75,7 @@ export function totalsOf(rows: Row[]): InsightTotals {
     people.set(r.toAddress, p);
     companies.add(r.companyKey);
   }
-  t.sent = t.total - t.pending - t.failed;
+  t.sent = t.total - t.pending - t.failed - t.suppressed;
   t.people = people.size;
   for (const p of people.values()) {
     if (p.o) t.peopleOpened++;
@@ -103,7 +105,7 @@ export function ratesOf(t: InsightTotals): InsightRates {
 // ───────────── Filters ─────────────
 
 /** The filters that are applied after loading (the database narrows by workspace, sender and dates). */
-export function matchesFilter(r: Row, f: EmailInsightsFilter): boolean {
+export function matchesFilter(r: Row, f: EmailInsightsFilter, now = new Date()): boolean {
   if (f.company && r.companyKey !== f.company) return false;
   if (f.source && r.source !== f.source) return false;
   if (f.campaign && campaignKeyOf(r) !== f.campaign && !(f.campaign.startsWith('template:') && r.templateId === f.campaign.slice(9))) return false;
@@ -115,8 +117,22 @@ export function matchesFilter(r: Row, f: EmailInsightsFilter): boolean {
   if (f.clicked && (r.clickCount > 0) !== (f.clicked === 'yes')) return false;
   if (f.replied && !!r.repliedAt !== (f.replied === 'yes')) return false;
   if (f.bounce) {
-    const ok = f.bounce === 'any' ? isBounced(r) : f.bounce === 'hard' ? r.delivery === 'HARD_BOUNCED' : f.bounce === 'soft' ? r.delivery === 'SOFT_BOUNCED' : r.delivery === 'REJECTED';
+    const ok =
+      f.bounce === 'any' ? isBounced(r)
+      : f.bounce === 'hard' ? r.delivery === 'HARD_BOUNCED'
+      : f.bounce === 'soft' ? r.delivery === 'SOFT_BOUNCED'
+      : f.bounce === 'rejected' ? r.delivery === 'REJECTED'
+      : f.bounce === 'failed' ? r.delivery === 'FAILED'
+      : f.bounce === 'suppressed' ? r.delivery === 'SUPPRESSED'
+      : isBounced(r) || r.delivery === 'FAILED' || r.delivery === 'SUPPRESSED';
     if (!ok) return false;
+  }
+  if (f.delivery && r.delivery !== f.delivery) return false;
+  if (f.unsubscribed && !!r.unsubscribedAt !== (f.unsubscribed === 'yes')) return false;
+  if (f.spam && !!r.complainedAt !== (f.spam === 'yes')) return false;
+  if (f.reply) {
+    const state = replyStateOf(r, now);
+    if (f.reply === 'not_replied' ? state !== 'awaiting' && state !== 'follow_up' : state !== f.reply) return false;
   }
   if (f.subject && !r.subject.toLowerCase().includes(f.subject.toLowerCase())) return false;
   if (f.q) {
@@ -126,7 +142,20 @@ export function matchesFilter(r: Row, f: EmailInsightsFilter): boolean {
   return true;
 }
 
-export function campaignKeyOf(r: Pick<Row, 'campaignId' | 'sequenceId' | 'templateId'>): string {
+/**
+ * Reply state of one email: replied; awaiting (sent less than FOLLOW_UP_AFTER_DAYS ago); follow_up (older, reached the
+ * recipient, no reply). Null for emails that never left or did not arrive (nobody can reply to those).
+ */
+export function replyStateOf(r: Row, now = new Date()): 'replied' | 'awaiting' | 'follow_up' | null {
+  if (r.repliedAt) return 'replied';
+  if (!isReached(r)) return null;
+  const at = (r.sentAt ?? r.queuedAt).getTime();
+  return now.getTime() - at < FOLLOW_UP_AFTER_DAYS * 86_400_000 ? 'awaiting' : 'follow_up';
+}
+
+export function campaignKeyOf(r: Pick<Row, 'campaignId' | 'emailCampaignId' | 'sequenceId' | 'templateId'>): string {
+  // An email campaign in batches first: several of them can share one marketing campaign.
+  if (r.emailCampaignId) return `campaign:${r.emailCampaignId}`;
   if (r.campaignId) return `campaign:${r.campaignId}`;
   if (r.sequenceId) return `sequence:${r.sequenceId}`;
   if (r.templateId) return `template:${r.templateId}`;
@@ -152,15 +181,24 @@ export function trendOf(rows: Row[], interval: InsightInterval, tz: number, rang
   const step = interval === 'day' ? 1 : interval === 'week' ? 7 : 28;
   for (let d = range.from.getTime(); d < range.to.getTime() && points.size < 400; d += step * 86_400_000) {
     const key = bucketOf(new Date(d), interval, tz);
-    if (!points.has(key)) points.set(key, { date: key, sent: 0, delivered: 0, bounced: 0, opened: 0, clicked: 0, replied: 0 });
+    if (!points.has(key)) points.set(key, emptyPoint(key));
   }
   for (const r of rows) {
-    if (r.delivery === 'PENDING' || r.delivery === 'FAILED') continue;
+    if (r.delivery === 'PENDING' || r.delivery === 'SUPPRESSED') continue;
     const key = bucketOf(r.sentAt ?? r.queuedAt, interval, tz);
-    const p = points.get(key) ?? { date: key, sent: 0, delivered: 0, bounced: 0, opened: 0, clicked: 0, replied: 0 };
+    const p = points.get(key) ?? emptyPoint(key);
+    points.set(key, p);
+    // Failures never left, so they are counted on their own line and not as sent.
+    if (r.delivery === 'FAILED') {
+      p.failed++;
+      continue;
+    }
     p.sent++;
     if (r.delivery === 'DELIVERED') p.delivered++;
     if (isBounced(r)) p.bounced++;
+    if (r.delivery === 'HARD_BOUNCED') p.hardBounced++;
+    if (r.delivery === 'SOFT_BOUNCED') p.softBounced++;
+    if (r.delivery === 'REJECTED') p.rejected++;
     if (isOpened(r)) p.opened++;
     if (r.clickCount > 0) p.clicked++;
     if (r.repliedAt) p.replied++;
@@ -168,6 +206,8 @@ export function trendOf(rows: Row[], interval: InsightInterval, tz: number, rang
   }
   return [...points.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
+
+const emptyPoint = (date: string): InsightTrendPoint => ({ date, sent: 0, delivered: 0, bounced: 0, hardBounced: 0, softBounced: 0, rejected: 0, failed: 0, opened: 0, clicked: 0, replied: 0 });
 
 function groupBy<K>(rows: Row[], key: (r: Row) => K): Map<K, Row[]> {
   const m = new Map<K, Row[]>();
