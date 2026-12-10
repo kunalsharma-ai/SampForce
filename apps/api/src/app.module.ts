@@ -9,6 +9,7 @@ import { AutomationModule } from './automation/automation.module';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthModule } from './auth/auth.module';
 import { BillingModule } from './billing/billing.module';
+import { BillingRequestsModule } from './billing/billing-requests.module';
 import { FeatureGuard } from './billing/feature.guard';
 import { CommercialModule } from './commercial/commercial.module';
 import { ApiKeysModule } from './api-keys/api-keys.module';
@@ -120,6 +121,7 @@ import { AuditRequiredInterceptor } from './operator/audit-required.interceptor'
     RevenueModule,
     BillingModule,
     OperatorModule,
+    BillingRequestsModule,
     SpecialDaysModule,
     MobileModule,
     MobileRecordsModule,

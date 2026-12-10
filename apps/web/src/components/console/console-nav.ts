@@ -25,6 +25,7 @@ import {
   Ticket,
   UserCog,
   UserPlus,
+  Wallet,
 } from 'lucide-react';
 
 /**
@@ -88,6 +89,7 @@ export const CONSOLE_NAV: ConsoleNavGroup[] = [
       },
       { key: 'create-client', label: 'Create client', href: '/operator/clients/new', icon: UserPlus, permission: 'clients.edit' },
       { key: 'subscriptions', label: 'Subscriptions & billing', href: '/operator/subscriptions', icon: Receipt, permission: 'clients.view' },
+      { key: 'billing-requests', label: 'Billing requests', href: '/operator/billing', icon: Wallet, permission: 'billing.view' },
       { key: 'plans', label: 'Plans', href: '/operator/plans', icon: CreditCard, permission: 'clients.view' },
       { key: 'mobile', label: 'Mobile app', href: '/operator/mobile', icon: Smartphone, permission: 'clients.view' },
     ],
