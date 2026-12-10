@@ -2,10 +2,11 @@
 
 import { COMPANY_TYPES, ENRICH_FIELD_LABELS, ENRICH_FIELDS, type EnrichField, type EnrichmentPreview, FIELD_SOURCE_LABELS, type FoundPerson } from '@dealflow/types';
 import { Badge, Button } from '@dealflow/ui';
-import { Check, ExternalLink, Loader2, Sparkles } from 'lucide-react';
+import { Check, ExternalLink, Loader2, Lock, Sparkles } from 'lucide-react';
 import * as React from 'react';
 import type { PointValue } from '@/components/crm/lead-fields';
 import { FoundPeople } from '@/components/crm/found-people';
+import { UsageLimitNote, useUsageLock } from '@/components/usage/usage-limit';
 import { CountryFlag } from '@/components/crm/status-chip';
 import { api, ApiError } from '@/lib/api';
 import { useHasFeature } from '@/lib/features';
@@ -97,6 +98,8 @@ export function AutofillFinder({
   const [error, setError] = React.useState<string | null>(null);
   const [applied, setApplied] = React.useState<number | null>(null);
   const [addedPeople, setAddedPeople] = React.useState<number | null>(null);
+  // Usage limits (ADR 0140): Find details locks once the Console's limit is used up, until it resets.
+  const usage = useUsageLock('company_autofill', enabled);
   if (!enabled) return null;
   const website = c.websites.find((w) => w.primary && w.value.trim())?.value ?? c.websites.find((w) => w.value.trim())?.value ?? '';
   const label = (f: EnrichField) => t.maybe(ENRICH_FIELD_LABELS[f]);
@@ -142,10 +145,11 @@ export function AutofillFinder({
             </h3>
             <p className="text-xs text-muted-foreground">{t('Enter the name and website, then find the company’s details on its website and Wikidata. You choose what to use.')}</p>
           </div>
-          <Button type="button" size="sm" disabled={busy || !c.name.trim()} onClick={() => void find()}>
-            {busy ? <Loader2 aria-hidden className="animate-spin" /> : <Sparkles aria-hidden />} {busy ? t('Reading the website…') : result ? t('Find again') : t('Find details')}
+          <Button type="button" size="sm" disabled={busy || !c.name.trim() || usage.locked} onClick={() => void find()} data-usage-button="company_autofill">
+            {busy ? <Loader2 aria-hidden className="animate-spin" /> : usage.locked ? <Lock aria-hidden /> : <Sparkles aria-hidden />} {busy ? t('Reading the website…') : result ? t('Find again') : t('Find details')}
           </Button>
         </div>
+        <UsageLimitNote meter="company_autofill" status={usage.status} />
         {error && (
           <p role="alert" className="rounded-md border border-critical/40 bg-critical/10 p-2 text-sm">
             {error}

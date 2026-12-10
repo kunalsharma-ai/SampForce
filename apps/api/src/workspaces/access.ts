@@ -2,6 +2,9 @@ import type { TenantTx } from '@dealflow/database';
 import {
   type ActionGrants,
   allActions,
+  applyConsoleSectionAccess,
+  FEATURE_BY_KEY,
+  parseConsoleSectionAccess,
   capByRules,
   combineFieldAccess,
   DEFAULT_WORKSPACE_DESIGNATION,
@@ -52,6 +55,8 @@ export interface StoredNode {
   blacklistedUntil?: Date | null;
   blacklistReason?: string | null;
   lockedByConsole?: string | null;
+  /** The Console's say on its sections (ADR 0140). */
+  consoleAccess?: unknown;
   archivedAt: Date | null;
   createdAt: Date;
 }
@@ -65,6 +70,9 @@ export interface NodeAccess {
   actions: ActionGrants;
   /** Fields hidden from it or locked for it (ADR 0096): the Console's for its level plus every workspace above. */
   fieldAccess: FieldAccess;
+  /** Sections the Console hid from its menu or locked to viewing, here or above (ADR 0140). */
+  consoleHidden?: FeatureKey[];
+  consoleLocked?: FeatureKey[];
   /** True for the root, which is not stored until the organisation's first change to its hierarchy. */
   virtual?: boolean;
 }
@@ -131,13 +139,19 @@ export async function resolveOrganisation(tx: Reader, tenantId: string): Promise
       // The Console's rules for the level (W3) cap what the workspace above granted: withheld modules and Delete.
       // Sections every organisation had before they joined the catalogue pass down without a grant (ADR 0140).
       const granted = { features: intersectFeatures(parent.features, [...n.features, ...PASSED_DOWN_FEATURES]), actions: intersectActions(parent.actions, parseActionGrants(n.actions)) };
-      const capped = !live ? { features: [], actions: {} } : level === 'SUPER' ? granted : capByRules(level, rules, granted.features, granted.actions);
+      const ruled = !live ? { features: [], actions: {} } : level === 'SUPER' ? granted : capByRules(level, rules, granted.features, granted.actions);
+      // The Console's own say on this workspace's sections beats the Super Workspace's and the level rules (ADR 0140).
+      const own = live && level !== 'SUPER' ? parseConsoleSectionAccess(n.consoleAccess) : {};
+      const said = applyConsoleSectionAccess(ruled, own, root.features, (g, f) => g[f] ?? g[FEATURE_BY_KEY[f].group] ?? []);
+      const capped = { features: said.features, actions: said.actions };
       const access: NodeAccess = {
         node: live ? n : { ...n, archivedAt: n.archivedAt ?? parent.node.archivedAt },
         level,
         features: capped.features,
         actions: capped.actions,
         // The Super Workspace always sees and changes every field; below it, limits only add up (ADR 0096).
+        consoleHidden: [...new Set([...(parent.consoleHidden ?? []), ...said.hidden])],
+        consoleLocked: [...new Set([...(parent.consoleLocked ?? []), ...said.locked])],
         fieldAccess: level === 'SUPER' ? NO_FIELD_LIMITS : combineFieldAccess(parent.fieldAccess, { hidden: n.hiddenFields ?? [], locked: n.lockedFields ?? [] }, hiddenFieldsFor(level, rules)),
       };
       byId.set(n.id, access);

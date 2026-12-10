@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Billing' };
 export default function BillingPage() {
   return (
     <div className="max-w-6xl">
-      <PageHeader title="Billing" description="Your plan, seats, usage against plan allowances, and invoices." />
+      <PageHeader title="Billing" description="Your subscription, everything it includes, what you have used, requests to Sampledge, payments and terms." />
       <RequirePermission permission="billing:read">
         <Suspense>
           <BillingWorkspace />

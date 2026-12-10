@@ -22,6 +22,7 @@ import {
   ExternalLink,
   Globe2,
   Loader2,
+  Lock,
   MapPin,
   Pencil,
   Plus,
@@ -42,6 +43,7 @@ import { countryName } from '@/components/forms/locale-data';
 import { relativeTime } from '@/lib/format';
 import { type MessageKey, useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
+import { UsageLimitNote, useUsageLock } from '@/components/usage/usage-limit';
 import { flagOf } from '@/lib/website-enquiries';
 import { initials, monogramHue, useDiscoveryFeed, useDiscoveryHistory, useDiscoveryMutations, useDiscoveryProfiles } from '@/lib/company-discovery';
 import { ManageFiltersDialog } from './manage-filters';
@@ -195,13 +197,15 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
   const [report, setReport] = React.useState<DiscoverySearchResult | null>(null);
   const autoSearched = React.useRef(false);
   const data = feed.data;
+  // Usage limits (ADR 0140): searches lock once the Console's limit is used up, until it resets.
+  const searchUsage = useUsageLock('discovery_searches', canWrite);
 
   // A brand-new profile with an empty backlog searches once by itself, so the first 20 appear without a click.
   React.useEffect(() => {
-    if (!data || autoSearched.current || !canWrite) return;
+    if (!data || autoSearched.current || !canWrite || searchUsage.locked) return;
     autoSearched.current = true;
     if (data.cards.length === 0 && !data.profile.lastSearchAt && !data.profile.exhausted) m.search.mutate(undefined, { onSuccess: setReport });
-  }, [data, canWrite, m.search]);
+  }, [data, canWrite, m.search, searchUsage.locked]);
 
   const search = () => {
     setReport(null);
@@ -211,7 +215,8 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
 
   return (
     <div className="space-y-5">
-      <ProfileHero profile={p} usage={data?.usage ?? null} searching={m.search.isPending} onSearch={canWrite ? search : null} onEdit={canWrite ? onEdit : null} />
+      <ProfileHero profile={p} usage={data?.usage ?? null} searching={m.search.isPending} locked={searchUsage.locked} onSearch={canWrite ? search : null} onEdit={canWrite ? onEdit : null} />
+      {canWrite && <UsageLimitNote meter="discovery_searches" status={searchUsage.status} />}
       {m.search.isError && (
         <p role="alert" className="rounded-lg border border-critical/40 bg-critical/10 px-3 py-2 text-sm text-critical">
           {m.search.error.message}
@@ -247,7 +252,7 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
         ) : feed.isError ? (
           <p className="text-sm text-critical">{feed.error.message}</p>
         ) : (
-          <NewCompanies feed={feed.data} searching={m.search.isPending} onSearch={canWrite ? search : null} />
+          <NewCompanies feed={feed.data} searching={m.search.isPending} onSearch={canWrite && !searchUsage.locked ? search : null} />
         )
       ) : (
         <History profileId={p.id} status={tab} />
@@ -256,7 +261,7 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
   );
 }
 
-function ProfileHero({ profile: p, usage, searching, onSearch, onEdit }: { profile: DiscoveryProfileRow; usage: DiscoveryUsage | null; searching: boolean; onSearch: (() => void) | null; onEdit: (() => void) | null }) {
+function ProfileHero({ profile: p, usage, searching, locked = false, onSearch, onEdit }: { profile: DiscoveryProfileRow; usage: DiscoveryUsage | null; searching: boolean; locked?: boolean; onSearch: (() => void) | null; onEdit: (() => void) | null }) {
   const t = useT();
   const targets = [...p.industries, ...p.services, ...p.audiences];
   const places = [...p.cities, ...p.states, ...p.countries.map((c) => `${flagOf(c)} ${countryName(c, t.formatLocale)}`), ...p.regions];
@@ -296,8 +301,8 @@ function ProfileHero({ profile: p, usage, searching, onSearch, onEdit }: { profi
         </div>
         {onSearch && (
           <div className="flex shrink-0 flex-col items-stretch gap-1.5 sm:items-end">
-            <Button size="lg" onClick={onSearch} disabled={searching || dayFull} className="bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:from-violet-600/90 hover:to-indigo-600/90">
-              {searching ? <Loader2 className="animate-spin" aria-hidden /> : <Search aria-hidden />}
+            <Button size="lg" onClick={onSearch} disabled={searching || dayFull || locked} data-usage-button="discovery_searches" className="bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:from-violet-600/90 hover:to-indigo-600/90">
+              {searching ? <Loader2 className="animate-spin" aria-hidden /> : locked ? <Lock aria-hidden /> : <Search aria-hidden />}
               {searching ? t('Searching free sources…') : t('Find 20 more')}
             </Button>
             <p className="text-xs text-muted-foreground sm:text-end">
@@ -382,6 +387,8 @@ function SearchReport({ result: r, onClose }: { result: DiscoverySearchResult; o
 function NewCompanies({ feed, searching, onSearch }: { feed: DiscoveryFeed; searching: boolean; onSearch: (() => void) | null }) {
   const t = useT();
   const canWrite = useCan('companies:write');
+  // Usage limits (ADR 0140): adding companies to the CRM locks once the Console's limit is used up, until it resets.
+  const addUsage = useUsageLock('discovery_companies', canWrite);
   const m = useDiscoveryMutations(feed.profile.id);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [leaving, setLeaving] = React.useState<Map<string, 'convert' | 'dismiss'>>(new Map());
@@ -459,6 +466,7 @@ function NewCompanies({ feed, searching, onSearch }: { feed: DiscoveryFeed; sear
 
   return (
     <section aria-label={t('New companies')} className="space-y-4">
+      {canWrite && <UsageLimitNote meter="discovery_companies" status={addUsage.status} />}
       {canWrite && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2">
           <label className="inline-flex min-h-9 items-center gap-2 text-sm">
@@ -471,7 +479,7 @@ function NewCompanies({ feed, searching, onSearch }: { feed: DiscoveryFeed; sear
             {chosen.length ? t('{count} selected', { count: chosen.length }) : t('Select all {count}', { count: cards.length })}
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={!chosen.length || m.convert.isPending} onClick={() => convert(chosen)}>
+            <Button size="sm" disabled={!chosen.length || m.convert.isPending || addUsage.locked} onClick={() => convert(chosen)} data-usage-button="discovery_companies">
               <Building2 aria-hidden />
               {t('Convert selected')}
             </Button>
@@ -503,7 +511,7 @@ function NewCompanies({ feed, searching, onSearch }: { feed: DiscoveryFeed; sear
             leaving={leaving.get(c.id) ?? null}
             selected={selected.has(c.id)}
             onSelect={canWrite ? (on) => setSelected((s) => (on ? new Set([...s, c.id]) : new Set([...s].filter((x) => x !== c.id)))) : null}
-            onConvert={canWrite ? () => convert([c.id]) : null}
+            onConvert={canWrite && !addUsage.locked ? () => convert([c.id]) : null}
             onDismiss={canWrite ? () => dismiss([c.id]) : null}
           />
         ))}

@@ -100,6 +100,8 @@ export interface MeResponse {
     lockedFields?: string[];
     /** Sections the Console withholds from this level; left out of the menu, search and shortcuts like a switched-off page. */
     hiddenSections?: string[];
+    /** Sections the Console locked to viewing for this workspace (ADR 0140): changes are refused. */
+    lockedSections?: string[];
   };
   memberships: MembershipSummary[];
   /** How this session signed in. */

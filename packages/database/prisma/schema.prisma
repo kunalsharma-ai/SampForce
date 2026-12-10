@@ -30,6 +30,26 @@ model Counter {
   @@map("counters")
 }
 
+/// How much of a counted action (ADR 0140) an organisation, or one of its workspaces, used in one period: the day,
+/// week or month it is named after in the organisation's time zone (D2026-12-09, W2026-12-07, M2026-12) or T for all
+/// time. Counted only when the action succeeded; a new period starts a new row, so limits reset by themselves.
+model UsageCounter {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @map("tenant_id")
+  /// "org" for the whole organisation, or a WorkspaceNode id.
+  scope     String
+  meter     String
+  period    String
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, scope, meter, period])
+  @@index([tenantId, meter, period])
+  @@map("usage_counters")
+}
+
 model Plan {
   code                    String   @id @map("_id")
   name                    String
@@ -436,6 +456,7 @@ enum TenantStatus {
 }
 
 model Tenant {
+  usageCounters         UsageCounter[]
   portalSettings        PortalSettings?
   portalUsers           PortalUser[]
   forecastSettings      ForecastSettings?
@@ -585,6 +606,9 @@ model Tenant {
   dealHealthDays           DealHealthDaily[]
   nextActionDecisions      NextActionDecision[]
   invoices                 Invoice[]
+  billingRequests          BillingRequest[]
+  billingRequestEvents     BillingRequestEvent[]
+  billingPayments          BillingPayment[]
   billingEvents            BillingEvent[]
   emailTemplates           EmailTemplate[]
   sequences                Sequence[]
@@ -684,6 +708,8 @@ enum BillingProvider {
   RAZORPAY
   /// Paid by bank transfer or another offline method against a SampForce invoice; an operator records the payment.
   OFFLINE
+  /// Issued by the Sampledge billing team for an accepted quotation (billing requests, ADR 0147).
+  QUOTATION
 }
 
 enum BillingInterval {
@@ -717,6 +743,9 @@ model Subscription {
   /// Console rules for this client's workspaces (workspace redesign W3): only what differs from its plan's rules.
   /// Shape: WorkspaceRulesOverride in @dealflow/types; null = the plan's rules.
   workspaceRules         Json?              @map("workspace_rules")
+  /// Usage limits the Console set for this client (ADR 0140): only what differs from its plan's. Shape:
+  /// UsageLimitsOverride in @dealflow/types (a number replaces the plan's limit, null = no limit); null = the plan's.
+  usageLimits            Json?              @map("usage_limits")
   /// Sales-led terms the Console Admin agreed with this client (ADR 0071): price for one billing period in minor
   /// units, its currency, whether it has been paid, the term in months and whether it renews by itself.
   priceCents             Int?               @map("price_cents")
@@ -860,6 +889,12 @@ model WorkspaceNode {
   /// Added to what the Console withholds from the level and to what the parent has hidden or locked.
   hiddenFields         String[]  @map("hidden_fields")
   lockedFields         String[]  @map("locked_fields")
+  /// Usage limits the Console set for this one workspace (ADR 0140), counted on its own people's use and checked
+  /// with the organisation's. Shape: UsageLimitsOverride in @dealflow/types; null = only the organisation's limits.
+  usageLimits          Json?     @map("usage_limits")
+  /// The Console's own say on sections for this Manager or Executive Workspace (ADR 0140), over the Super Workspace's:
+  /// feature key -> allow | hide | lock | remove. Shape: ConsoleSectionAccess in @dealflow/types.
+  consoleAccess        Json?     @map("console_access")
   createdById          String?   @map("created_by_id")
   /// Wizard details (W5): the team or department, a short description, and for a Manager Workspace whose records it
   /// sees: TEAM (its own and its executives'; null means TEAM) or OWN (only its own people's).
@@ -3427,6 +3462,12 @@ model Invoice {
   requestedById     String?          @map("requested_by_id")
   /// The bank or transfer reference an operator entered when recording the payment.
   paymentReference  String?          @map("payment_reference")
+  /// Quotation invoices (ADR 0147): the lines, discount, tax label, due date and the request they came from.
+  lines             Json?
+  discountCents     Int              @default(0) @map("discount_cents")
+  taxLabel          String?          @map("tax_label")
+  dueAt             DateTime?        @map("due_at")
+  billingRequestId  String?          @map("billing_request_id")
   createdAt         DateTime         @default(now()) @map("created_at")
   updatedAt         DateTime         @updatedAt @map("updated_at")
 
@@ -3438,6 +3479,108 @@ model Invoice {
   @@index([issuedAt])
   @@index([paidAt])
   @@map("invoices")
+}
+
+/// A Super Workspace's request to the Sampledge billing team (ADR 0147): a plan upgrade, a higher limit, extra
+/// features or workspaces. Sampledge answers with a quotation; paying and verifying it applies the change.
+model BillingRequest {
+  id                 String    @id @default(uuid()) @map("_id")
+  tenantId           String    @map("tenant_id")
+  /// BR-000123, numbered across all clients.
+  number             String
+  /// BillingRequestKind in @dealflow/types.
+  kind               String
+  /// BillingRequestStatus in @dealflow/types.
+  status             String    @default("SUBMITTED")
+  title              String
+  /// What the client asked for (BillingRequestCreateInput).
+  details            Json
+  requestedById      String    @map("requested_by_id")
+  requestedByName    String    @map("requested_by_name")
+  assignedOperatorId String?   @map("assigned_operator_id")
+  /// The latest quotation (QuotationInput plus totals, version, sharedAt, sharedBy, seenAt, acceptedAt).
+  quotation          Json?
+  quotationVersion   Int       @default(0) @map("quotation_version")
+  totalCents         Int?      @map("total_cents")
+  currency           String?
+  invoiceId          String?   @map("invoice_id")
+  rejectionReason    String?   @map("rejection_reason")
+  approvedAt         DateTime? @map("approved_at")
+  approvedBy         String?   @map("approved_by")
+  completedAt        DateTime? @map("completed_at")
+  /// Lines describing what was applied.
+  appliedChanges     String[]  @map("applied_changes")
+  lastActivityAt     DateTime  @default(now()) @map("last_activity_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([number])
+  @@index([tenantId, createdAt])
+  @@index([status, lastActivityAt])
+  @@map("billing_requests")
+}
+
+/// The timeline of a billing request: status changes, messages both ways, quotations, payments and Console notes.
+model BillingRequestEvent {
+  id         String   @id @default(uuid()) @map("_id")
+  tenantId   String   @map("tenant_id")
+  requestId  String   @map("request_id")
+  /// STATUS, MESSAGE, QUOTATION, PAYMENT or NOTE.
+  kind       String
+  status     String?
+  body       String?
+  /// USER, OPERATOR or SYSTEM.
+  authorKind String   @map("author_kind")
+  authorName String   @map("author_name")
+  /// Console-only note, never shown to the client.
+  internal   Boolean  @default(false)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenantId, requestId, createdAt])
+  @@index([requestId])
+  @@map("billing_request_events")
+}
+
+/// A payment against an invoice (ADR 0147). Recorded by the client ("under verification") or by the billing team;
+/// only a verified payment, or a gateway confirmation once a gateway is connected, counts as successful.
+model BillingPayment {
+  id               String    @id @default(uuid()) @map("_id")
+  tenantId         String    @map("tenant_id")
+  invoiceId        String?   @map("invoice_id")
+  requestId        String?   @map("request_id")
+  amountCents      Int       @map("amount_cents")
+  currency         String
+  /// PaymentChannel in @dealflow/types.
+  channel          String?
+  /// MANUAL until a gateway is connected; then the gateway's key.
+  gateway          String    @default("MANUAL")
+  gatewayRef       String?   @map("gateway_ref")
+  /// PaymentState in @dealflow/types.
+  status           String
+  reference        String?
+  note             String?
+  paidOn           DateTime? @map("paid_on")
+  submittedById    String?   @map("submitted_by_id")
+  submittedAt      DateTime? @map("submitted_at")
+  verifiedById     String?   @map("verified_by_id")
+  verifiedByEmail  String?   @map("verified_by_email")
+  verifiedAt       DateTime? @map("verified_at")
+  failureReason    String?   @map("failure_reason")
+  refundedAt       DateTime? @map("refunded_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tenantId, createdAt])
+  @@index([invoiceId])
+  @@index([requestId])
+  @@index([status, createdAt])
+  @@map("billing_payments")
 }
 
 /// Provider webhook events already applied (idempotency). Stores the event type, not the payload.

@@ -9,6 +9,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ConsoleDenied, ConsoleError, ConsoleLoading } from '@/components/console/console-states';
 import { actionsFor, day, LEVEL_LABEL, type WorkspaceActionKind, WorkspaceActionDialog, WorkspaceStatusBadge } from '@/components/console/workspace-actions';
+import { WorkspaceSectionsCard, WorkspaceUsageCard } from '@/components/console/workspace-console-access';
 import { PageHeader } from '@/components/page-header';
 import { api } from '@/lib/api';
 import { can, useOperator } from '../../operator-shell';
@@ -122,6 +123,13 @@ export default function ConsoleWorkspacePage() {
           )}
         </Card>
       </div>
+
+      {w.level !== 'SUPER' && w.status !== 'DELETED' && (
+        <>
+          <WorkspaceSectionsCard w={w} manage={manage} />
+          <WorkspaceUsageCard w={w} manage={can(me.data, 'features.manage')} />
+        </>
+      )}
 
       <Card className="p-5">
         <h2 className="font-medium">Audit trail</h2>

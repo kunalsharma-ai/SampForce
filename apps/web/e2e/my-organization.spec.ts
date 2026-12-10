@@ -80,7 +80,10 @@ test('sets up My Organization, keeps documents and credentials, and shares appro
   await page.getByLabel('Registration number').fill('U74999MH2014PTC255001');
   await page.getByRole('textbox', { name: 'Website', exact: true }).fill('https://northwind-fieldwork.example');
   await shot(page, '02-profile-form');
+  // Wait for the save itself: the heading already shows the workspace name, so it can pass before the profile exists.
+  const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/organization/profile') && r.request().method() === 'PUT');
   await page.getByRole('button', { name: 'Save profile' }).click();
+  expect((await created).ok()).toBe(true);
   await expect(page.getByRole('heading', { name: 'Northwind Fieldwork', level: 1 })).toBeVisible();
 
   // The rest of the profile goes in through the same API the form uses, to keep the test short.
