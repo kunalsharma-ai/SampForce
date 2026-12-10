@@ -393,6 +393,12 @@ export class ClientWorkspaceController {
   }
 
   @Public()
+  @Get('websites/:id/logo')
+  async websiteLogo(@Req() req: Request, @Param('id', uuid) id: string, @Res() res: Response): Promise<void> {
+    sendLogo(res, await this.portal.websiteLogo(await this.ctx(req), id));
+  }
+
+  @Public()
   @Get('items/:id/image')
   async itemImage(@Req() req: Request, @Param('id', uuid) id: string, @Res() res: Response): Promise<void> {
     sendLogo(res, await this.portal.itemImage(await this.ctx(req), id));

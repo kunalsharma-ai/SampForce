@@ -17,7 +17,6 @@ import type {
   OrgShareInput,
   OrgShareRow,
   OrgSharedView,
-  OrgCategoryRow,
   OrgImportCompanyResult,
   OrgShowcaseInput,
   OrgShowcaseItem,
@@ -27,6 +26,17 @@ import type {
   OrgAutofillApplyResult,
   OrgAutofillInput,
   OrgAutofillResult,
+  OrgBulkResult,
+  OrgDocumentBulk,
+  OrgFolder,
+  OrgFolderInput,
+  OrgFolderTemplate,
+  OrgFolderUpdate,
+  OrgPresentationSettings,
+  OrgPresentationSettingsInput,
+  OrgWebsite,
+  OrgWebsiteInput,
+  OrgWebsiteUpdate,
 } from '@dealflow/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PASSWORD_CONFIRMATION_HEADER } from '@dealflow/types';
@@ -79,8 +89,67 @@ export function useOrgShowcase(kind?: OrgShowcaseKind) {
   return useQuery({ queryKey: ['org', 'showcase', kind ?? 'all'], queryFn: () => api<OrgShowcaseItem[]>(`/organization/showcase${kind ? `?kind=${kind}` : ''}`) });
 }
 
-export function useOrgCategories() {
-  return useQuery({ queryKey: ['org', 'categories'], queryFn: () => api<OrgCategoryRow[]>('/organization/categories') });
+// ───────────── Document library and websites (ADR 0152) ─────────────
+
+/** Every folder the person sees, in tree order; `all` adds the built-in ones that were hidden (editors only). */
+export function useOrgFolders(all = false) {
+  return useQuery({ queryKey: ['org', 'categories', all ? 'all' : 'shown'], queryFn: () => api<OrgFolder[]>(`/organization/categories${all ? '?all=1' : ''}`) });
+}
+
+export function useOrgPresentation() {
+  return useQuery({ queryKey: ['org', 'presentation'], queryFn: () => api<OrgPresentationSettings>('/organization/presentation') });
+}
+
+export function useOrgWebsites() {
+  return useQuery({ queryKey: ['org', 'websites'], queryFn: () => api<OrgWebsite[]>('/organization/websites') });
+}
+
+/** Downloads the chosen documents as one ZIP (a POST, so hundreds of ids fit). */
+export async function downloadDocumentsZip(ids: string[], retry = true): Promise<void> {
+  const res = await fetch('/api/v1/organization/documents/archive', { method: 'POST', credentials: 'include', headers: { ...languageHeader(), 'content-type': 'application/json' }, body: JSON.stringify({ ids }) });
+  if (res.status === 401 && retry && (await refreshSession())) return downloadDocumentsZip(ids, false);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null;
+    throw new ApiError(res.status, body?.error?.code ?? 'ERROR', body?.error?.message ?? 'Something went wrong. Please try again.');
+  }
+  const blob = await res.blob();
+  const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'documents.zip';
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = decodeURIComponent(name);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export function useLibraryMutations() {
+  const qc = useQueryClient();
+  const opts = { onSuccess: () => qc.invalidateQueries({ queryKey: ['org'] }) };
+  return {
+    addFolder: useMutation({ mutationFn: (input: OrgFolderInput) => api<OrgFolder>('/organization/categories', { method: 'POST', json: input }), ...opts }),
+    updateFolder: useMutation({ mutationFn: ({ key, input }: { key: string; input: OrgFolderUpdate }) => api<OrgFolder>(`/organization/categories/${encodeURIComponent(key)}`, { method: 'PATCH', json: input }), ...opts }),
+    removeFolder: useMutation({ mutationFn: ({ id, pass }: { id: string; pass?: string }) => api<{ moved: number; folders: number }>(`/organization/categories/${id}`, { method: 'DELETE', headers: passHeader(pass) }), ...opts }),
+    reorderFolders: useMutation({ mutationFn: (input: { parentKey: string | null; keys: string[] }) => api<OrgFolder[]>('/organization/categories/order', { method: 'PUT', json: input }), ...opts }),
+    template: useMutation({ mutationFn: (input: { template: OrgFolderTemplate; parentKey?: string | null }) => api<OrgFolder[]>('/organization/categories/templates', { method: 'POST', json: input }), ...opts }),
+    bulk: useMutation({ mutationFn: (input: OrgDocumentBulk) => api<OrgBulkResult>('/organization/documents/bulk', { method: 'POST', json: input }), ...opts }),
+    bulkDelete: useMutation({ mutationFn: ({ ids, pass }: { ids: string[]; pass?: string }) => api<OrgBulkResult>('/organization/documents/bulk-delete', { method: 'POST', json: { ids }, headers: passHeader(pass) }), ...opts }),
+    saveSettings: useMutation({ mutationFn: (input: OrgPresentationSettingsInput) => api<OrgPresentationSettings>('/organization/presentation', { method: 'PUT', json: input }), ...opts }),
+  };
+}
+
+export function useWebsiteMutations() {
+  const qc = useQueryClient();
+  const opts = { onSuccess: () => qc.invalidateQueries({ queryKey: ['org', 'websites'] }) };
+  return {
+    create: useMutation({ mutationFn: (input: OrgWebsiteInput) => api<OrgWebsite>('/organization/websites', { method: 'POST', json: input }), ...opts }),
+    update: useMutation({ mutationFn: ({ id, input }: { id: string; input: OrgWebsiteUpdate }) => api<OrgWebsite>(`/organization/websites/${id}`, { method: 'PATCH', json: input }), ...opts }),
+    reorder: useMutation({ mutationFn: (ids: string[]) => api<OrgWebsite[]>('/organization/websites/order', { method: 'PUT', json: { ids } }), ...opts }),
+    remove: useMutation({ mutationFn: ({ id, pass }: { id: string; pass?: string }) => api<void>(`/organization/websites/${id}`, { method: 'DELETE', headers: passHeader(pass) }), ...opts }),
+    setLogo: useMutation({ mutationFn: ({ id, file }: { id: string; file: File }) => sendFile<OrgWebsite>('PUT', `/organization/websites/${id}/logo`, file), ...opts }),
+    removeLogo: useMutation({ mutationFn: (id: string) => api<OrgWebsite>(`/organization/websites/${id}/logo`, { method: 'DELETE' }), ...opts }),
+  };
 }
 
 export function useShowcaseMutations() {
@@ -95,8 +164,7 @@ export function useShowcaseMutations() {
     setImage: useMutation({ mutationFn: ({ id, file }: { id: string; file: File }) => sendFile<OrgShowcaseItem>('PUT', `/organization/showcase/${id}/image`, file), ...opts }),
     removeImage: useMutation({ mutationFn: (id: string) => api<OrgShowcaseItem>(`/organization/showcase/${id}/image`, { method: 'DELETE' }), ...opts }),
     importCompany: useMutation({ mutationFn: (input: { companyId: string; profile: boolean; team: boolean }) => api<OrgImportCompanyResult>('/organization/import-company', { method: 'POST', json: input }), ...opts }),
-    addCategory: useMutation({ mutationFn: (label: string) => api<OrgCategoryRow>('/organization/categories', { method: 'POST', json: { label } }), ...opts }),
-    removeCategory: useMutation({ mutationFn: ({ id, pass }: { id: string; pass?: string }) => api<void>(`/organization/categories/${id}`, { method: 'DELETE', headers: passHeader(pass) }), ...opts }),
+    addCategory: useMutation({ mutationFn: (label: string) => api<OrgFolder>('/organization/categories', { method: 'POST', json: { label } }), ...opts }),
     addLink: useMutation({ mutationFn: (input: Record<string, unknown>) => api<OrgDocumentDetail>('/organization/documents/links', { method: 'POST', json: input }), ...opts }),
   };
 }

@@ -392,7 +392,18 @@ export const ORG_LOGO_MAX_BYTES = 2 * 1024 * 1024;
 /** A document is "expiring soon" this many days before its expiry date. */
 export const ORG_EXPIRY_WARNING_DAYS = 30;
 
+/** A Master Data country (ISO code, or the X... code of a country a workspace added); ADR 0152. */
+const docCountry = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .transform((v) => (v === '' ? null : v))
+  .pipe(z.string().regex(/^(?:[A-Z]{2}|X[A-Z]{1,3}\d{0,3})$/, 'Pick a country').nullable())
+  .nullable()
+  .optional();
+
 const clientFields = {
+  countryCode: docCountry,
   clientAccess: z.enum(ORG_CLIENT_ACCESS).optional(),
   clientIds: z.array(z.string().uuid()).max(500).optional(),
   status: z.enum(ORG_DOCUMENT_STATUSES).optional(),
@@ -467,7 +478,11 @@ export const orgDocumentQuerySchema = z.object({
   media: z.enum(['video', 'audio', 'image', 'pdf', 'text', 'office', 'archive', 'other', 'link']).optional(),
   expiry: z.enum(ORG_EXPIRY_STATUSES).optional(),
   shareable: z.enum(['true', 'false']).optional(),
-  sort: z.enum(['recent', 'title', 'expiry']).optional(),
+  /** ADR 0152: a country code, or `none` for documents without one. */
+  country: z.string().trim().toUpperCase().regex(/^(?:NONE|[A-Z]{2}|X[A-Z]{1,3}\d{0,3})$/).optional(),
+  /** ADR 0152: with a category, also the documents of every folder inside it. */
+  deep: z.enum(['true', 'false']).optional(),
+  sort: z.enum(['recent', 'title', 'expiry', 'created', 'size', 'country']).optional(),
 });
 export type OrgDocumentQuery = z.infer<typeof orgDocumentQuerySchema>;
 
@@ -497,6 +512,10 @@ export interface OrgDocumentRow {
   /** A built-in category key or `custom:<id>`. */
   category: string;
   categoryLabel: string;
+  /** ADR 0152: the folder's place, top folder first ("Panel books", "B2B panel books"). */
+  folderPath: string[];
+  /** ADR 0152: the country the document is for, or null. */
+  countryCode: string | null;
   status: OrgDocumentStatus;
   internalNotes: string | null;
   /** Set when the document is a link instead of a file. */
@@ -668,6 +687,19 @@ export const ORG_ACTIVITY_LABELS: Record<string, string> = {
   'organization.showcase_reordered': 'Changed the order of a showcase section',
   'organization.team_imported': 'Brought in team members from Companies',
   'organization.company_imported': 'Filled the profile from a company record',
+  'organization.category_updated': 'Changed a document folder',
+  'organization.category_hidden': 'Hid a built-in document folder',
+  'organization.categories_reordered': 'Changed the order of document folders',
+  'organization.categories_template': 'Added a ready-made folder set',
+  'organization.documents_moved': 'Moved documents to another folder',
+  'organization.documents_updated': 'Changed several documents at once',
+  'organization.documents_downloaded': 'Downloaded documents as a ZIP',
+  'organization.presentation_updated': 'Changed how the library and websites are shown',
+  'organization.website_added': 'Added a website profile',
+  'organization.website_updated': 'Changed a website profile',
+  'organization.website_status': 'Changed a website’s status',
+  'organization.website_removed': 'Removed a website profile',
+  'organization.websites_reordered': 'Changed the order of the websites',
 };
 
 export interface OrgActivityRow {
