@@ -177,6 +177,11 @@ describe('company discovery', () => {
     expect(service.ownSearxng(`${SEARXNG_TEST_URL}/`)).toBe(true);
     expect(service.ownSearxng('http://10.0.0.5:8080')).toBe(false);
     expect(service.ownSearxng('not a url')).toBe(false);
+    // Check all sources: the free ones answer the one small test search each.
+    for (const source of ['wikidata', 'gleif', 'osm'] as const) {
+      const r = (await http.post(`${base}/settings/test`, { source }).expect(200)).body as { ok: boolean; message: string; results: number };
+      expect(r, source).toMatchObject({ ok: true });
+    }
     // A daily limit of 0 stops a source.
     await http.put(`${base}/settings`, { limits: { searxng: 0 } }).expect(200);
     const stopped = (await http.post(`${base}/settings/test`, { source: 'searxng' }).expect(200)).body as { ok: boolean };
@@ -313,6 +318,11 @@ describe('company discovery rules', () => {
     // GLEIF holds no websites: only used when companies without one are allowed.
     expect(plan.some((i) => i.source === 'gleif')).toBe(false);
     expect(buildPlan({ ...profile, requireWebsite: false }, ['gleif']).map((i) => i.place.country)).toEqual(expect.arrayContaining(['GB', 'US']));
+  });
+
+  it('names the host and the reason when the server cannot reach a source', async () => {
+    const offline = discoveryNet({ fixtureUrl: 'http://127.0.0.1:59999', allowPrivate: true });
+    await expect(offline.json('https://www.wikidata.org/w/api.php?action=query')).rejects.toThrow(/www\.wikidata\.org could not be reached \(ECONNREFUSED\)/);
   });
 
   it('reports a Wikidata refusal as an error, not as "nothing found"', async () => {

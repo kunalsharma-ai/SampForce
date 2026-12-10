@@ -67,6 +67,13 @@ export const companyDiscovery = {
     'تم تنفيذ كل عمليات البحث التي تسمح بها عوامل التصفية هذه. وسّعها (خدمات أو أماكن أو كلمات أكثر) للعثور على المزيد.',
   ],
 
+  'Check all sources': ['Comprobar todas las fuentes', 'Vérifier toutes les sources', 'Alle Quellen prüfen', 'فحص كل المصادر'],
+  'Finding nothing? Check that this server can reach each free source. One small test search each.': [
+    '¿No encuentras nada? Comprueba que este servidor llega a cada fuente gratuita. Una pequeña búsqueda de prueba en cada una.',
+    'Rien trouvé ? Vérifiez que ce serveur atteint chaque source gratuite. Une petite recherche de test chacune.',
+    'Nichts gefunden? Prüfen Sie, ob dieser Server jede kostenlose Quelle erreicht. Je eine kleine Testsuche.',
+    'لا نتائج؟ تحقّق من أن هذا الخادم يصل إلى كل مصدر مجاني. بحث تجريبي صغير لكل مصدر.',
+  ],
   // Deleting a profile
   'Delete profile {name}': ['Eliminar el perfil {name}', 'Supprimer le profil {name}', 'Profil {name} löschen', 'حذف الملف {name}'],
   'Delete “{name}”?': ['¿Eliminar «{name}»?', 'Supprimer « {name} » ?', '„{name}“ löschen?', 'حذف «{name}»؟'],

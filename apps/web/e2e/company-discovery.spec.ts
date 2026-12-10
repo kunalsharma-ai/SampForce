@@ -179,6 +179,10 @@ test('keeps your own filter options and lets the admin raise daily limits to eac
   // Typing above the maximum stops at the maximum.
   await settings.getByRole('spinbutton', { name: 'Searches a day for OpenStreetMap' }).fill('99999');
   await expect(settings.getByRole('spinbutton', { name: 'Searches a day for OpenStreetMap' })).toHaveValue('300');
+  // One click checks every source that is set up.
+  await settings.getByRole('button', { name: 'Check all sources' }).click();
+  await expect(settings.getByRole('listitem').filter({ hasText: 'Wikidata' }).getByRole('status')).toContainText('Working');
+  await expect(settings.getByRole('listitem').filter({ hasText: 'OpenStreetMap' }).getByRole('status')).toBeVisible();
   // Test uses the address typed in the box, before it is saved.
   const searxngBox = settings.getByLabel('SearXNG address');
   await searxngBox.fill('https://nowhere.discovery.test');

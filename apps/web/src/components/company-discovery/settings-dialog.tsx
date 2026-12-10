@@ -19,7 +19,7 @@ import {
   Label,
   Skeleton,
 } from '@dealflow/ui';
-import { CheckCircle2, Gauge, Globe2, PlugZap, XCircle } from 'lucide-react';
+import { Activity, CheckCircle2, Gauge, Globe2, Loader2, PlugZap, XCircle } from 'lucide-react';
 import * as React from 'react';
 import { PasswordInput } from '@/components/forms/password-input';
 import { useDiscoverySettings, useSettingsMutations } from '@/lib/company-discovery';
@@ -113,6 +113,26 @@ function SettingsForm({
     };
     if (googleKey.trim()) body.googleApiKey = googleKey.trim();
     m.save.mutate(body);
+  };
+  const [checking, setChecking] = React.useState(false);
+  // Asks every source that is set up for one small search, one after another, so a server that cannot reach the
+  // internet (or one source that refuses) shows up in one click.
+  const checkAll = async () => {
+    setChecking(true);
+    setTests({});
+    try {
+      for (const s of DISCOVERY_SOURCE_DEFS) {
+        if (!used.get(s.key)?.ready && !(s.key === 'searxng' && searxng.trim())) continue;
+        try {
+          const r = await m.test.mutateAsync({ source: s.key, ...(s.key === 'searxng' ? { searxngUrl: searxng.trim() || null } : {}) });
+          setTests((x) => ({ ...x, [s.key]: r }));
+        } catch (e) {
+          setTests((x) => ({ ...x, [s.key]: { source: s.key, ok: false, message: (e as Error).message, results: 0 } }));
+        }
+      }
+    } finally {
+      setChecking(false);
+    }
   };
   // Tests what is typed in the form, saved or not.
   const test = (source: DiscoverySource) =>
@@ -210,6 +230,15 @@ function SettingsForm({
             <PlugZap className="size-4" aria-hidden />
             {t('Searches a day, per source')}
           </h3>
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-violet-500/30 bg-violet-500/5 p-3">
+            <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+              {t('Finding nothing? Check that this server can reach each free source. One small test search each.')}
+            </p>
+            <Button type="button" size="sm" disabled={!can || checking || m.test.isPending} onClick={() => void checkAll()}>
+              {checking ? <Loader2 className="animate-spin" aria-hidden /> : <Activity aria-hidden />}
+              {t('Check all sources')}
+            </Button>
+          </div>
           <ul className="space-y-3">
             {DISCOVERY_SOURCE_DEFS.map((s) => {
               const u = used.get(s.key);
@@ -279,6 +308,7 @@ function SettingsForm({
                       {t('{used} used today', { used: u?.used ?? 0 })}
                     </span>
                   </div>
+                  {s.key !== 'searxng' && s.key !== 'google' && <TestResult r={tests[s.key]} />}
                 </li>
               );
             })}
