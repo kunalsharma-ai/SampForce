@@ -43,6 +43,7 @@ export const ar: Messages = {
   'module.calls': 'المكالمات',
   'module.tasks': 'المهام',
   'module.targets': 'الأهداف',
+  'module.workpulse': 'WorkPulse',
   'module.approvals': 'الموافقات',
   'module.performance': 'الأداء',
   'module.recognition': 'التقدير',

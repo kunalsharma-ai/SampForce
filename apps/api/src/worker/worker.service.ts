@@ -6,6 +6,7 @@ import { CrmRemindersService } from '../crm/crm-reminders.service';
 import { FollowUpCadenceService } from '../crm/follow-up-cadence.service';
 import { OrgExpiryRemindersService } from '../my-organization/org-expiry-reminders.service';
 import { LearningRemindersService } from '../learning/reminders.service';
+import { WorkPulseRemindersService } from '../workpulse/reminders.service';
 import { CompanyLogosService } from '../crm/company-logos.service';
 import { EmailVerifierService } from '../email-verifier/email-verifier.service';
 import { CompanyDiscoveryService } from '../company-discovery/company-discovery.service';
@@ -88,6 +89,8 @@ export interface WorkerTick {
   consoleNotifications: number;
   /** Learning deadline reminders sent (ADR 0097), once a minute. */
   learningReminders: number;
+  /** WorkPulse daily work status reminders and missed-deadline notices (ADR 0126), once a minute. */
+  workPulse: number;
   /** Clients whose health score was measured (ADR 0074, C5): each once a day, and again after the weights change. */
   clientHealth: number;
   /** SampBidx chat messages tried again (ADR 0078). */
@@ -147,6 +150,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
     private readonly overview: ConsoleOverviewService,
     private readonly orgDocuments: OrgExpiryRemindersService,
     private readonly learningReminders: LearningRemindersService,
+    private readonly workPulse: WorkPulseRemindersService,
     private readonly system: ConsoleSystemService,
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
@@ -232,6 +236,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       this.lastLearningSweep = Date.now();
       learningReminders = await this.learningReminders.sweep();
     }
+    const workPulse = await this.workPulse.sweep();
     // Console notifications once a minute: they read across every client, so not on every tick.
     // Client health scores (ADR 0074, C5) on the same once-a-minute pace: each client is measured once a day.
     let consoleNotifications = 0;
@@ -243,7 +248,7 @@ export class WorkerService implements OnApplicationBootstrap, OnApplicationShutd
       // The Overview's KPI values for today (C5b), once a day.
       await this.overview.snapshot();
     }
-    return { teamApprovals, deletedItemsPurged, events, executions, deliveries, approvalsExpired, syncs, aiRuns, contracts, health, billing, sequences, badges, websiteEnquiries, prospectImports, reminders, cadenceMoves, logos, autofills, emailChecks, discoveryRefills, pushes, erasures, consoleNotifications, clientHealth, sampbidxChat, taskPlans, recognition, orgDocuments, learningReminders };
+    return { teamApprovals, deletedItemsPurged, events, executions, deliveries, approvalsExpired, syncs, aiRuns, contracts, health, billing, sequences, badges, websiteEnquiries, prospectImports, reminders, cadenceMoves, logos, autofills, emailChecks, discoveryRefills, pushes, erasures, consoleNotifications, clientHealth, sampbidxChat, taskPlans, recognition, orgDocuments, learningReminders, workPulse };
   }
 
   /** Runs ticks until the queues are idle (tests and the "run now" paths use this). */

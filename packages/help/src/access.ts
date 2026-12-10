@@ -50,6 +50,7 @@ export const GUIDE_CATEGORY: Readonly<Partial<Record<HelpId, HelpCategoryId>>> =
   'page.targets': 'work',
   'page.performance': 'work',
   'page.recognition': 'work',
+  'page.workpulse': 'work',
   'page.teamStatus': 'work',
   'page.achievements': 'work',
   'page.learning': 'work',

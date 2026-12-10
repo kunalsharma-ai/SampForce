@@ -722,6 +722,30 @@ export const organizationHelp = {
       'يتصرف Super Workspace للجميع ويضع القواعد؛ ويتصرف المدير لتنفيذييه بقدر ما تسمح القواعد؛ ويرى التنفيذي هدفه وخططه في لوحته.',
     ],
   },
+  'page.workpulse': {
+    title: 'WorkPulse',
+    what: [
+      'Each person’s daily work status: the day’s activities and notes, submitted to the people they report to. Unrecorded time is never counted as inactivity.',
+      'El estado de trabajo diario de cada persona: actividades y notas del día, enviadas a sus responsables. El tiempo no registrado nunca cuenta como inactividad.',
+      'Le statut de travail quotidien de chacun : activités et notes du jour, envoyées à ses responsables. Le temps non consigné n’est jamais compté comme inactivité.',
+      'Der tägliche Arbeitsstatus jeder Person: Aktivitäten und Notizen des Tages, an die Vorgesetzten gesendet. Nicht erfasste Zeit zählt nie als Untätigkeit.',
+      'حالة العمل اليومية لكل شخص: أنشطة اليوم وملاحظاته، تُرسل إلى من يتبعهم. الوقت غير المسجل لا يُحتسب خمولًا أبدًا.',
+    ],
+    how: [
+      'Add activities with +, write the notes, save a draft and submit. After that it is read-only; an amendment keeps the original. Reviewers comment, ask, or mark it reviewed.',
+      'Añade actividades con +, escribe las notas, guarda un borrador y envía. Después es de solo lectura; una modificación conserva el original. Los revisores comentan, preguntan o lo marcan revisado.',
+      'Ajoutez des activités avec +, rédigez les notes, enregistrez un brouillon et envoyez. Ensuite il est en lecture seule ; un amendement garde l’original. Les examinateurs commentent ou valident.',
+      'Aktivitäten mit + hinzufügen, Notizen schreiben, Entwurf speichern und einreichen. Danach schreibgeschützt; eine Korrektur behält das Original. Prüfende kommentieren, fragen nach oder bestätigen.',
+      'أضف الأنشطة بزر +، واكتب الملاحظات، واحفظ مسودة ثم أرسل. بعدها يصبح للقراءة فقط؛ والتعديل يحتفظ بالأصل. يعلّق المراجعون أو يسألون أو يعتمدونه.',
+    ],
+    where: [
+      'Executives see their own days; managers their team; the Super Workspace everyone, and it sets office hours, deadline, reminders, holidays and leave.',
+      'Los ejecutivos ven sus días; los responsables, su equipo; el Super Workspace, a todos, y fija horario, fecha límite, recordatorios, festivos y permisos.',
+      'Les commerciaux voient leurs jours ; les managers leur équipe ; le Super Workspace tout le monde, et il fixe horaires, échéance, rappels, jours fériés et congés.',
+      'Mitarbeiter sehen ihre Tage, Manager ihr Team, der Super Workspace alle; er legt Bürozeiten, Frist, Erinnerungen, Feiertage und Urlaub fest.',
+      'يرى التنفيذيون أيامهم، والمديرون فرقهم، وSuper Workspace الجميع، وهو يحدد ساعات العمل والموعد النهائي والتذكيرات والعطل والإجازات.',
+    ],
+  },
   'page.teamStatus': {
     title: 'Team status',
     what: [

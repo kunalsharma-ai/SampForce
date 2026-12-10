@@ -63,6 +63,7 @@ import { AvailabilityModule } from './availability/availability.module';
 import { AchievementsModule } from './achievements/achievements.module';
 import { TaskPlansModule } from './task-plans/task-plans.module';
 import { RecognitionModule } from './recognition/recognition.module';
+import { WorkPulseModule } from './workpulse/workpulse.module';
 import { LearningModule } from './learning/learning.module';
 import { WorkerModule } from './worker/worker.module';
 import { redactUrl } from './observability/redact';
@@ -101,6 +102,7 @@ import { ActivityLogInterceptor } from './audit/activity-log.interceptor';
     AchievementsModule,
     TaskPlansModule,
     RecognitionModule,
+    WorkPulseModule,
     LearningModule,
     DashboardModule,
     CommandCenterModule,

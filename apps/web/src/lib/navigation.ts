@@ -48,6 +48,7 @@ import {
   Users,
   Workflow,
   GraduationCap,
+  NotebookPen,
 } from 'lucide-react';
 
 export type ModuleStatus = 'available' | 'planned';
@@ -105,6 +106,8 @@ export const MODULES: ModuleDef[] = [
     summary: 'Call companies and employees through your own dialer, with the call card, remarks, history and next calls.', capabilities: [] },
   { slug: 'tasks', label: 'Tasks', icon: ListTodo, group: 'Workspace', status: 'available', phase: 2,
     summary: 'Tasks handed down from the workspace above, with priority, due date, comments and history.', capabilities: [] },
+  { slug: 'workpulse', label: 'WorkPulse', icon: NotebookPen, group: 'Workspace', status: 'available', phase: 2,
+    summary: 'Record each day’s work, submit it to your manager, and review your team’s daily status.', capabilities: [] },
   { slug: 'targets', label: 'Targets', icon: Target, group: 'Workspace', status: 'available', phase: 2,
     summary: 'Sales targets for each workspace and how much of them is reached.', capabilities: [] },
   { slug: 'approvals', label: 'Approvals', icon: ClipboardCheck, group: 'Workspace', status: 'available', phase: 2,

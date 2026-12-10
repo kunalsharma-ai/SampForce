@@ -42,6 +42,7 @@ export const fr: Messages = {
   'module.calls': 'Appels',
   'module.tasks': 'Tâches',
   'module.targets': 'Objectifs',
+  'module.workpulse': 'WorkPulse',
   'module.approvals': 'Approbations',
   'module.performance': 'Performance',
   'module.recognition': 'Reconnaissance',

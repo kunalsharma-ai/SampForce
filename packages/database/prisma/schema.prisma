@@ -7532,3 +7532,221 @@ model LinkedinTargets {
   @@unique([tenantId, userId])
   @@map("linkedin_targets")
 }
+
+// ───────────── WorkPulse – Daily Work Status (ADR 0126) ─────────────
+
+/// An organisation's WorkPulse rules (ADR 0126): office hours, reminders, holidays and who may change what. Set by the
+/// Super Workspace. The row exists once anyone has opened WorkPulse; reminders only run for organisations that have one.
+model WorkPulsePolicy {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @unique @map("tenant_id")
+  /// WorkPolicy in packages/types/src/workpulse.ts.
+  policy      Json     @default("{}")
+  updatedById String?  @map("updated_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("workpulse_policies")
+}
+
+/// A manager's own office hours and reminders for its team (where the Super Workspace allows it), keyed by the
+/// manager's workspace.
+model WorkPulseTeamSchedule {
+  id              String   @id @default(uuid()) @map("_id")
+  tenantId        String   @map("tenant_id")
+  workspaceNodeId String   @map("workspace_node_id")
+  /// WorkSchedule in packages/types/src/workpulse.ts.
+  schedule        Json
+  updatedById     String?  @map("updated_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, workspaceNodeId])
+  @@map("workpulse_team_schedules")
+}
+
+/// Days a person is not expected to report: approved leave, a weekly off, not scheduled, or another exception. SampForce
+/// has no leave module, so the manager or the Super Workspace records them here.
+model WorkPulseException {
+  id        String    @id @default(uuid()) @map("_id")
+  tenantId  String    @map("tenant_id")
+  userId    String    @map("user_id")
+  /// LEAVE, WEEKLY_OFF, NOT_SCHEDULED or OTHER.
+  kind      String
+  /// First and last day, both included, YYYY-MM-DD.
+  fromDay   String    @map("from_day")
+  toDay     String    @map("to_day")
+  note      String?
+  setById   String?   @map("set_by_id")
+  removedAt DateTime? @map("removed_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([tenantId, userId, toDay])
+  @@index([tenantId, toDay])
+  @@map("workpulse_exceptions")
+}
+
+/// An organisation's own activity categories, and its changes to the built-in ones (a built-in row only hides it or
+/// renames it). Listed in Master Data too.
+model WorkPulseCategory {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @map("tenant_id")
+  key       String
+  label     String
+  /// SALES, MEETINGS, INTERNAL or OTHER.
+  group     String
+  /// CALL, FOLLOW_UP, EMAIL, MEETING, OFFSITE or GENERAL.
+  kind      String
+  colour    String
+  builtIn   Boolean  @default(false) @map("built_in")
+  hidden    Boolean  @default(false)
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([tenantId, key])
+  @@map("workpulse_categories")
+}
+
+/// One person's daily work status for one day (ADR 0126). Notes in fixed sections plus activities; once submitted it
+/// is read-only, and every submitted version is kept in WorkReportRevision.
+model WorkReport {
+  id               String    @id @default(uuid()) @map("_id")
+  tenantId         String    @map("tenant_id")
+  userId           String    @map("user_id")
+  /// The person's day, YYYY-MM-DD in their time zone.
+  day              String
+  timeZone         String    @map("time_zone")
+  title            String
+  /// The person's workspace when the report was made (history keeps the team it belonged to).
+  workspaceNodeId  String?   @map("workspace_node_id")
+  /// DRAFT, SUBMITTED, UNDER_REVIEW, CLARIFICATION_REQUIRED, AMENDMENT_SUBMITTED or REVIEWED.
+  status           String    @default("DRAFT")
+  /// WorkNotes: { todaysActivities, workCompleted, ... }.
+  notes            Json      @default("{}")
+  /// The submitted version number (0 while a draft that was never sent).
+  version          Int       @default(0)
+  /// Who it went to when it was (last) submitted: the reporting managers, or the Super Workspace for a manager.
+  sentToIds        String[]  @map("sent_to_ids")
+  submittedAt      DateTime? @map("submitted_at")
+  firstSubmittedAt DateTime? @map("first_submitted_at")
+  /// The deadline that applied when it was first submitted, to tell on time from late.
+  deadlineAt       DateTime? @map("deadline_at")
+  reviewedAt       DateTime? @map("reviewed_at")
+  reviewedById     String?   @map("reviewed_by_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@unique([tenantId, userId, day])
+  @@index([tenantId, day])
+  @@index([tenantId, status, day])
+  @@map("work_reports")
+}
+
+/// One activity in a daily work report.
+model WorkActivity {
+  id               String    @id @default(uuid()) @map("_id")
+  tenantId         String    @map("tenant_id")
+  reportId         String    @map("report_id")
+  userId           String    @map("user_id")
+  /// The day it happened (usually the report's day).
+  day              String
+  title            String
+  categoryKey      String    @map("category_key")
+  description      String?
+  startTime        String?   @map("start_time")
+  endTime          String?   @map("end_time")
+  companyId        String?   @map("company_id")
+  contactId        String?   @map("contact_id")
+  companyName      String?   @map("company_name")
+  contactName      String?   @map("contact_name")
+  contactNumber    String?   @map("contact_number")
+  location         String?
+  address          String?
+  purpose          String?
+  outcome          String?
+  durationMinutes  Int?      @map("duration_minutes")
+  followUpRequired Boolean   @default(false) @map("follow_up_required")
+  followUpDate     String?   @map("follow_up_date")
+  remarks          String?
+  targetId         String?   @map("target_id")
+  targetQuantity   Float?    @map("target_quantity")
+  position         Int       @default(0)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, reportId])
+  @@index([tenantId, userId, day])
+  @@index([tenantId, day])
+  @@index([tenantId, targetId])
+  @@map("work_activities")
+}
+
+/// A file on a work activity (meeting notes, a visiting card photo...). Up to 10 MB.
+model WorkActivityFile {
+  id           String   @id @default(uuid()) @map("_id")
+  tenantId     String   @map("tenant_id")
+  activityId   String   @map("activity_id")
+  reportId     String   @map("report_id")
+  name         String
+  contentType  String   @map("content_type")
+  sizeBytes    Int      @map("size_bytes")
+  data         Bytes
+  sha256       String
+  uploadedById String   @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, activityId])
+  @@index([tenantId, reportId])
+  @@map("work_activity_files")
+}
+
+/// Every submitted version of a report, frozen: the original submission and each amendment (append-only).
+model WorkReportRevision {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @map("tenant_id")
+  reportId  String   @map("report_id")
+  version   Int
+  /// SUBMITTED or AMENDED.
+  kind      String
+  reason    String?
+  /// { notes, activities } as they were sent.
+  snapshot  Json
+  byId      String   @map("by_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([reportId, version])
+  @@index([tenantId, reportId])
+  @@map("work_report_revisions")
+}
+
+/// The conversation on a report: reviewers' comments, clarification and correction requests, the person's replies,
+/// amendments and the reviewed mark (append-only).
+model WorkReportComment {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @map("tenant_id")
+  reportId  String   @map("report_id")
+  /// COMMENT, CLARIFICATION_REQUEST, CORRECTION_REQUEST, REPLY, AMENDMENT or REVIEWED.
+  kind      String
+  body      String
+  authorId  String   @map("author_id")
+  version   Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, reportId, createdAt])
+  @@map("work_report_comments")
+}
+
+/// Reminders and missed-deadline notices already sent, one per person, day and kind, so none is sent twice.
+model WorkPulseNotice {
+  id        String   @id @default(uuid()) @map("_id")
+  tenantId  String   @map("tenant_id")
+  userId    String   @map("user_id")
+  day       String
+  /// reminder:1, reminder:2, reminder:3 or missed.
+  kind      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([tenantId, userId, day, kind])
+  @@map("workpulse_notices")
+}

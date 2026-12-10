@@ -48,6 +48,7 @@ export const en = {
   'module.calls': 'Calls',
   'module.tasks': 'Tasks',
   'module.targets': 'Targets',
+  'module.workpulse': 'WorkPulse',
   'module.approvals': 'Approvals',
   'module.performance': 'Performance',
   'module.recognition': 'Recognition',
