@@ -35,6 +35,7 @@ const ACTIONS: Record<string, string> = {
   'tenant.invoice_voided': 'Voided an invoice',
   'plan.created': 'Created a plan',
   'plan.definition_changed': 'Changed a plan',
+  'plan.deleted': 'Deleted a plan',
   'settings.payment_instructions_updated': 'Changed payment instructions',
   'provider_key.set': 'Saved a provider key',
   'provider_key.cleared': 'Removed a provider key',

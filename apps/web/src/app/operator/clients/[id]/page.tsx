@@ -43,6 +43,7 @@ import { ClientHealthCard, HealthPill } from '@/components/console/client-health
 import { ClientIntegrationsCard } from '@/components/console/client-integrations';
 import { ClientLogo, CompanyCard, placeLine } from '@/components/console/client-profile';
 import { SubscriptionHistory } from '@/components/console/subscription-history';
+import { ClientUsageLimitsCard } from '@/components/console/client-usage-limits';
 import { PageHeader } from '@/components/page-header';
 import { ErrorText, Field } from '@/components/revenue/tabs';
 import { api } from '@/lib/api';
@@ -324,6 +325,7 @@ export default function ConsoleClientPage() {
                 <p className="mt-3 text-sm text-muted-foreground">No subscription.</p>
               )}
             </Card>
+            <ClientUsageLimitsCard tenantId={c.id} admin={can(me.data, 'features.manage')} />
             <SubscriptionHistory clientId={c.id} />
           </>
         )}
