@@ -109,6 +109,8 @@ export interface MeResponse {
     hiddenSections?: string[];
     /** Menu sections the workspaces above locked, hid or removed for this one (ADR 0135). Empty for the Super Workspace. */
     sections?: { hidden: string[]; locked: string[]; removed: string[] };
+    /** Sections the Console locked to viewing for this workspace (ADR 0140): changes are refused. */
+    lockedSections?: string[];
   };
   memberships: MembershipSummary[];
   /** How this session signed in. */

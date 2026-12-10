@@ -60,6 +60,15 @@ export class HierarchyGuard implements CanActivate {
         details: missing.map((f) => ({ path: 'feature', message: f })),
       });
     }
+    // A section the Console locked for this workspace (ADR 0140): reading only, whatever the route.
+    const locked = byPath && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && access.consoleLocked?.includes(byPath) ? byPath : null;
+    if (locked) {
+      throw new ForbiddenException({
+        code: 'SECTION_LOCKED',
+        message: `${FEATURE_BY_KEY[locked].label} is view only in your workspace.`,
+        details: [{ path: 'feature', message: locked }],
+      });
+    }
     if (this.reflector.getAllAndOverride<boolean>(OWN_HIERARCHY_RULES, targets)) return true;
 
     const declared = this.reflector.getAllAndOverride<WorkspaceAction | undefined>(REQUIRED_ACTION, targets);

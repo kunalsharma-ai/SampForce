@@ -908,6 +908,9 @@ model WorkspaceNode {
   /// Usage limits the Console set for this one workspace (ADR 0140), counted on its own people's use and checked
   /// with the organisation's. Shape: UsageLimitsOverride in @dealflow/types; null = only the organisation's limits.
   usageLimits          Json?     @map("usage_limits")
+  /// The Console's own say on sections for this Manager or Executive Workspace (ADR 0140), over the Super Workspace's:
+  /// feature key -> allow | hide | lock | remove. Shape: ConsoleSectionAccess in @dealflow/types.
+  consoleAccess        Json?     @map("console_access")
   createdById          String?   @map("created_by_id")
   /// Wizard details (W5): the team or department, a short description, and for a Manager Workspace whose records it
   /// sees: TEAM (its own and its executives'; null means TEAM) or OWN (only its own people's).

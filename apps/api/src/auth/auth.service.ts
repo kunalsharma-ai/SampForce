@@ -566,7 +566,7 @@ export class AuthService {
       accessStamp: tenant.accessChangedAt?.toISOString() ?? null,
       role: auth.roleKey,
       permissions: auth.permissions,
-      workspace: { id: access.node.id, level: access.level, name: access.virtual || access.level === 'SUPER' ? tenant.name : access.node.name, designation: access.node.designation, actions: access.actions as Record<string, string[]>, hiddenFields: access.fieldAccess.hidden, lockedFields: access.fieldAccess.locked, hiddenSections: hiddenSectionsFor(access.level, rules), sections: access.sections },
+      workspace: { id: access.node.id, level: access.level, name: access.virtual || access.level === 'SUPER' ? tenant.name : access.node.name, designation: access.node.designation, actions: access.actions as Record<string, string[]>, hiddenFields: access.fieldAccess.hidden, lockedFields: access.fieldAccess.locked, hiddenSections: [...new Set([...hiddenSectionsFor(access.level, rules), ...(access.consoleHidden ?? [])])], lockedSections: access.consoleLocked ?? [], sections: access.sections },
       memberships,
       authMethod: auth.authMethod,
       mfaEnabled: !!user.mfaEnabledAt,
