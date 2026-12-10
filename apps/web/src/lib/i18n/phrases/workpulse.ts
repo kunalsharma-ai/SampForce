@@ -86,7 +86,6 @@ export const workpulse = {
   'Send your daily work status to your manager by {time}.': ['Envía tu estado de trabajo diario a tu responsable antes de las {time}.', 'Envoyez votre statut de travail quotidien à votre responsable avant {time}.', 'Senden Sie Ihren täglichen Arbeitsstatus bis {time} an Ihre Führungskraft.', 'أرسل حالة عملك اليومية إلى مديرك قبل {time}.'],
   'Work status late': ['Estado de trabajo atrasado', 'Statut de travail en retard', 'Arbeitsstatus überfällig', 'حالة العمل متأخرة'],
   'Work status due {time}': ['Estado de trabajo antes de las {time}', 'Statut de travail avant {time}', 'Arbeitsstatus bis {time}', 'حالة العمل قبل {time}'],
-  'Work status': ['Estado de trabajo', 'Statut de travail', 'Arbeitsstatus', 'حالة العمل'],
   'hours left to send': ['horas para enviarlo', 'heures pour l’envoyer', 'Stunden bis zum Senden', 'ساعات متبقية للإرسال'],
 
   // ── Dashboard card ──

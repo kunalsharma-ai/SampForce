@@ -72,6 +72,11 @@ test('WorkPulse: write, submit, review, amend and export a daily work status', a
   await expect(popup).toBeVisible({ timeout: 90_000 });
   await expect(popup).toContainText('Daily Work Status Pending');
   await expect(priya.locator('[data-work-status-pill]')).toBeVisible();
+  // The title card never pushes the header wider than a laptop screen.
+  await priya.setViewportSize({ width: 1280, height: 800 });
+  await expect(priya.locator('[data-work-status-pill]')).toBeVisible();
+  expect(await priya.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await priya.setViewportSize({ width: 1440, height: 900 });
   const card = priya.locator('[data-workpulse-card]');
   await expect(card).toBeVisible();
   await expect(card).toContainText('Daily Work Status Pending');
