@@ -66,3 +66,16 @@ modules of the open PRs.
   cannot be deleted. Every action needs a reason and goes to the platform audit log (`plan.deleted` is new).
 - The client's Subscription tab shows used / limit for every action and period, and the Console sets the client's own
   limits there (empty = plan's, a number, or "none" for no limit).
+
+## Decision (part 4: the Console's say on one workspace)
+
+- `WorkspaceNode.consoleAccess`: per section of a Manager or Executive Workspace, allow, hide, lock or remove, over the
+  Super Workspace's choice and the level rules (`applyConsoleSectionAccess` in `resolveOrganisation`).
+  - allow: given even if the workspace above did not, when the client has it;
+  - remove: taken away, with its subsections, and from every workspace below;
+  - lock: actions narrowed to view, reports and export; path-registered sections refuse writes with `SECTION_LOCKED`;
+  - hide: kept, but out of the menu (`/auth/me` `hiddenSections`); `lockedSections` is sent too.
+- The Super Workspace takes the client's features (Console feature overrides), not this.
+- Console workspace page: "Sections from SampForce" card and "Usage limits for this workspace" card.
+  `PUT /operator/workspaces/:id/sections` (workspaces.manage), audited with before and after in both logs.
+- Known gap: on a locked section, create buttons still show; the API refuses (same as ADR 0135's lock).
