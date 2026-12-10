@@ -27,7 +27,7 @@ export function ConnectionDetailView({ id, embedded = false }: { id: string; emb
   const catalogue = useQuery({ queryKey: ['org-integrations', 'catalogue'], queryFn: () => api<IntegrationCatalogueRow[]>('/org-integrations/catalogue') });
   const [result, setResult] = useState<IntegrationTestResult | null>(null);
   // Connecting or disconnecting can switch a section on or off (ADR 0105), so the session's feature list is refreshed too.
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['org-integrations'] }), qc.invalidateQueries({ queryKey: ['me'] })]);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['org-integrations'] }), qc.invalidateQueries({ queryKey: ['me'] }), qc.invalidateQueries({ queryKey: ['website-enquiries'] })]);
   const test = useMutation({
     mutationFn: () => api<IntegrationTestResult>(`/org-integrations/${id}/test`, { method: 'POST', json: {} }),
     onSuccess: async (r) => {

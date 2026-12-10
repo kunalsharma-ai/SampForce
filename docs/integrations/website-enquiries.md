@@ -18,9 +18,10 @@ section 29 of the website's go-live documents), and lists exactly what SampForce
    - **Webhook signing secret** (optional, for instant delivery): a long random text (`openssl rand -hex 32`), the
      same one as on the website
 
-   Press **Test & save**. SampForce calls `GET /ping`, shows the key's name as the account, saves the keys encrypted
-   and switches the Website Enquiry section on for your organisation. SampForce's Console only has to allow Website
-   enquiries for your plan (it is in every plan by default); it never sees the key.
+   Press **Test & save**. SampForce calls `GET /ping`, shows the key's name as the account and saves the keys
+   encrypted. The Website Enquiry section is in the menu for every organisation (ADR 0149) and its **Connect the
+   website** button opens the same form. SampForce's Console can switch the section off per plan, client or workspace,
+   and the connection off for everyone, a plan or one company; it never sees the key.
 3. On the website, for instant delivery: **System > Connections & keys > Sampforce**, set
    `SAMPFORCE_WEBHOOK_URL` to the **Webhook address** shown on the connection's page in SampForce
    (`https://<your SampForce>/api/v1/hooks/website-enquiries/<connection id>`) and `SAMPFORCE_WEBHOOK_SECRET` to the

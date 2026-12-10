@@ -202,9 +202,9 @@ export const FEATURES: FeatureDef[] = [
   { key: 'browser_extension', group: 'Engage', label: 'Browser extension', description: 'The SampForce browser extension for capturing contacts from web pages.', defaultFrom: 'launch', paths: [] },
   { key: 'marketing', group: 'Engage', label: 'Segments and contact forms', description: 'Segments and hosted contact forms with recorded consent.', defaultFrom: 'launch', paths: ['/app/marketing'] },
   { key: 'campaigns', group: 'Engage', label: 'Campaigns', description: 'Campaign tracking with first-touch attribution.', defaultFrom: 'launch', paths: ['/app/campaigns'] },
-  // ADR 0095: replaces Website visitors (ADR 0029, removed). The Console Admin switches it on for the organisation that
-  // receives the company website's enquiries (Providers > Website enquiries does it when it names the workspace).
-  { key: 'website_enquiries', group: 'Engage', label: 'Website enquiries', description: 'Every enquiry, download form, live chat enquiry, newsletter sign-up and review from your company website, in real time, with conversion into companies and employees.', defaultFrom: 'free', paths: ['/app/website-enquiries'], since: 6, optIn: true },
+  // ADR 0095: replaces Website visitors (ADR 0029, removed). ADR 0149: in every plan again (it was opt-in, so the menu
+  // item only showed once a connection granted it); the Console takes it out per plan, client or workspace.
+  { key: 'website_enquiries', group: 'Engage', label: 'Website enquiries', description: 'Every enquiry, download form, live chat enquiry, newsletter sign-up and review from your company website, in real time, with conversion into companies and employees.', defaultFrom: 'free', paths: ['/app/website-enquiries'], since: 9, everyPlan: true },
   { key: 'company_discovery', group: 'Engage', label: 'Company discovery', description: 'Fresh companies that are not in your CRM yet, found from free public sources by your own industries, services, places and keywords, 20 at a time, converted into companies with one click.', defaultFrom: 'free', paths: ['/app/company-discovery'], since: 7 },
   { key: 'meeting_intelligence', group: 'Engage', label: 'Meeting recordings', description: 'Meeting recordings, transcripts and AI summaries.', defaultFrom: 'growth', paths: ['/app/meetings/records'] },
   { key: 'voice_notes', group: 'Engage', label: 'Voice to CRM', description: 'Voice notes turned into suggested CRM updates.', defaultFrom: 'professional', paths: [] },
@@ -299,7 +299,7 @@ export const FEATURES: FeatureDef[] = [
 ];
 
 /** The catalogue version this release writes with every plan list it saves (see FeatureDef.since). */
-export const FEATURE_CATALOG_VERSION = 8;
+export const FEATURE_CATALOG_VERSION = 9;
 
 /**
  * The feature an API request belongs to by its path (ADR 0140), or null. `path` is the route path without the

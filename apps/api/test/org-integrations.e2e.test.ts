@@ -78,8 +78,8 @@ describe('API & Integrations (ADR 0104)', () => {
     expect(rows.length).toBeGreaterThanOrEqual(100);
     const available = rows.filter((r) => r.availability.state === 'available').map((r) => r.key).sort();
     expect(available).toEqual(expect.arrayContaining(['sampbidx', 'sampconnect', 'smtp']));
-    // Everything else is not given; the company dialer stays offered because it is set up in Calls.
-    expect(available.filter((k) => !['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp', 'cloud_dialer'].includes(k))).toEqual([]);
+    // Everything else is not given (Website enquiries joined the offered list, ADR 0149); the company dialer stays offered because it is set up in Calls.
+    expect(available.filter((k) => !['sampbidx', 'sampconnect', 'sampconnect_calendar', 'smtp', 'website_enquiries', 'cloud_dialer'].includes(k))).toEqual([]);
     expect(rows.find((r) => r.key === 'hubspot')?.availability.state).toBe('not_offered');
     expect(rows.find((r) => r.key === 'microsoft_365')?.availability.state).toBe('not_offered');
     expect(rows.find((r) => r.key === 'sampconnect')).toMatchObject({ status: 'connect', availability: { state: 'available', via: 'plan' } });

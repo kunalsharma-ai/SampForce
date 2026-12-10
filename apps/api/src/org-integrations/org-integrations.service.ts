@@ -3,9 +3,6 @@ import { CommStore } from '../communication-settings/comm-store';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { type OrgIntegration, Prisma, type TenantTx } from '@dealflow/database';
 import {
-  grantOptInFeature,
-} from '../billing/opt-in-features';
-import {
   type BuiltInConnectionRow,
   type ConnectionsOverview,
   type IntegrationAvailability,
@@ -358,7 +355,6 @@ export class OrgIntegrationsService {
         },
       });
       await this.event(tx, row, { kind: 'connected', ok: true, summary: result ? `Connected. ${result.message}` : 'Saved without a test.', actorUserId: auth.userId, detail: result ? { request: result.request } : {} });
-      await this.afterConnect(tx, auth.tenantId, row.key);
       if (result) await this.bump(tx, row, true);
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'integration.connected', entityType: 'org_integration', entityId: row.id, metadata: { key: prep.entry.key, label: input.label }, meta });
       return row.id;
@@ -371,11 +367,6 @@ export class OrgIntegrationsService {
     if (a.maxConnections === null) return;
     const n = await tx.orgIntegration.count({ where: { tenantId, key: entry.key, status: { in: [...LIVE, 'CONNECTING'] } } });
     if (n >= a.maxConnections) throw new ForbiddenException({ code: 'INTEGRATION_LIMIT', message: `Your organisation has reached its limit of ${a.maxConnections} for ${entry.name}. Disconnect one first, or contact your administrator for more.` });
-  }
-
-  /** What connecting some entries switches on in SampForce: the Website Enquiry section for its organisation. */
-  async afterConnect(tx: TenantTx, tenantId: string, key: string): Promise<void> {
-    if (key === 'website_enquiries') await grantOptInFeature(tx, tenantId, 'website_enquiries');
   }
 
   private async testOrSkip(entry: IntegrationEntry, values: IntegrationValues): Promise<IntegrationTestResult | null> {
@@ -426,7 +417,6 @@ export class OrgIntegrationsService {
       const kind = prep.row.status === 'PREPARED' ? 'activated' : prep.row.status === 'DISCONNECTED' ? 'reconnected' : 'updated';
       const word = { activated: 'Switched on', reconnected: 'Reconnected', updated: 'Changed' }[kind];
       await this.event(tx, row, { kind, ok: true, summary: result ? `${word}. ${result.message}` : `${word} without a test.`, actorUserId: auth.userId });
-      await this.afterConnect(tx, auth.tenantId, row.key);
       if (result) await this.bump(tx, row, true);
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: `integration.${kind}`, entityType: 'org_integration', entityId: id, metadata: { key: row.key, label: row.label }, meta });
     });

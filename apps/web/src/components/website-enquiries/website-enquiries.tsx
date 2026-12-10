@@ -16,6 +16,7 @@ import {
   BellRing,
   CheckCheck,
   Inbox,
+  Plug,
   Radio,
   RefreshCw,
   Search,
@@ -24,6 +25,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
+import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import * as React from 'react';
 import { InfoTip } from '@/components/info-tip';
@@ -239,6 +241,7 @@ function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
 function Hero({ summary: s, onOpen }: { summary: EnquirySummary; onOpen: (id: string) => void }) {
   const t = useT();
   const canWrite = useCan('enquiries:write');
+  const canConnect = useCan('integrations:manage');
   const m = useEnquiryMutations();
   const [said, setSaid] = React.useState<string | null>(null);
   const live = s.connected && s.sync.configured;
@@ -273,6 +276,14 @@ function Hero({ summary: s, onOpen }: { summary: EnquirySummary; onOpen: (id: st
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {!s.connected && canConnect && (
+            <Button asChild>
+              <Link href="/app/integrations/connect/website_enquiries" data-connect-website>
+                <Plug aria-hidden />
+                {t('Connect the website')}
+              </Link>
+            </Button>
+          )}
           {s.unread > 0 && (
             <Button variant="outline" onClick={() => m.seenAll.mutate()} disabled={m.seenAll.isPending}>
               <CheckCheck aria-hidden />
