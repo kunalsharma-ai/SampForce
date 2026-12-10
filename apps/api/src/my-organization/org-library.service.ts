@@ -371,6 +371,8 @@ export class OrgLibraryService {
       if (total > ORG_ZIP_MAX_BYTES) throw new BadRequestException({ code: 'TOO_LARGE', message: 'Together these files are more than 500 MB. Download fewer at a time.' });
       const zip = new JSZip();
       const used = new Set<string>();
+      // Control characters are stripped from ZIP entry names on purpose.
+      // eslint-disable-next-line no-control-regex
       const safe = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, '_').trim().slice(0, 120) || '_';
       const links: string[] = [];
       for (const d of docs) {
