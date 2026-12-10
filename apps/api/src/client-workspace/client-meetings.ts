@@ -6,11 +6,11 @@ type MeetingRecord = Awaited<ReturnType<TenantTx['clientMeeting']['findMany']>>[
 
 export async function meetingRows(tx: TenantTx, tenantId: string, rows: MeetingRecord[]): Promise<ClientMeetingRow[]> {
   if (!rows.length) return [];
-  const clients = await tx.clientAccount.findMany({ where: { tenantId, id: { in: [...new Set(rows.map((r) => r.accountId))] } }, select: { id: true, companyName: true } });
+  const clients = await tx.clientAccount.findMany({ where: { tenantId, id: { in: [...new Set(rows.map((r) => r.accountId).filter((v): v is string => !!v))] } }, select: { id: true, companyName: true } });
   const people = await names(tx, rows.flatMap((r) => r.assignedUserIds));
   return rows.map((r) => ({
     id: r.id,
-    client: clients.find((c) => c.id === r.accountId) ?? { id: r.accountId, companyName: '' },
+    client: clients.find((c) => c.id === r.accountId) ?? { id: r.accountId ?? '', companyName: '' },
     type: r.type as ClientMeetingType,
     subject: r.subject,
     description: r.description,

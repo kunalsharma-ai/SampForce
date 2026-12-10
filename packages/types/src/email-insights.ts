@@ -15,7 +15,7 @@ import { SUPPRESSION_REASONS, type SuppressionReason } from './sequences';
  *  - Deleting an email without reading it cannot be seen by any sender, so there is no "deleted" figure.
  */
 
-export const TRACKED_EMAIL_SOURCES = ['DIRECT', 'SEQUENCE', 'AUTOMATION', 'MAIL', 'CAMPAIGN', 'OUTLOOK', 'GMAIL'] as const;
+export const TRACKED_EMAIL_SOURCES = ['DIRECT', 'SEQUENCE', 'AUTOMATION', 'MAIL', 'CAMPAIGN', 'OUTLOOK', 'GMAIL', 'MEETING'] as const;
 export type TrackedEmailSource = (typeof TRACKED_EMAIL_SOURCES)[number];
 export const TRACKED_EMAIL_SOURCE_LABELS: Record<TrackedEmailSource, string> = {
   DIRECT: 'One-off email',
@@ -27,6 +27,8 @@ export const TRACKED_EMAIL_SOURCE_LABELS: Record<TrackedEmailSource, string> = {
   /** Sent by hand from Outlook or Gmail and found in the synced mailbox's sent mail (2026-12-09): no open image. */
   OUTLOOK: 'Sent from Outlook',
   GMAIL: 'Sent from Gmail',
+  /** Minutes of meeting sent from Meetings (ADR 0146). */
+  MEETING: 'Meeting minutes',
 };
 
 /** Sources sent outside SampForce: there was no chance to add an open image or tracked links. */

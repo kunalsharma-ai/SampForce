@@ -133,7 +133,7 @@ test('integrations show mailbox set-up honestly and manage signed webhooks', asy
   await expect(page.getByText('No mailbox connected.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Compose' })).toBeDisabled();
   await expectNoA11yViolations(page);
-  await page.goto('/app/meetings');
+  await page.goto('/app/meetings?tab=synced');
   await expect(page.getByText('No upcoming meetings with contacts.')).toBeVisible();
   await expectNoA11yViolations(page);
 });

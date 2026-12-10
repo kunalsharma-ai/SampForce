@@ -1,6 +1,6 @@
 'use client';
 
-import { CLIENT_CALENDAR_SYNC_LABELS, CLIENT_MEETING_STATUS_LABELS, CLIENT_MEETING_STATUSES, CLIENT_MEETING_TYPE_LABELS, type ClientMeetingRow, type ClientMeetingStatus } from '@dealflow/types';
+import { CLIENT_CALENDAR_SYNC_LABELS, CLIENT_MEETING_STATUS_LABELS, CLIENT_MEETING_STATUSES, CLIENT_MEETING_TYPE_LABELS, type ClientMeetingRow, type ClientMeetingStatus, isOpenMeeting } from '@dealflow/types';
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
 import { CalendarCheck, CalendarClock, CalendarX, CheckCircle2, Clock, ExternalLink, RefreshCw, UserCog, Video } from 'lucide-react';
 import * as React from 'react';
@@ -12,7 +12,9 @@ import { formatDayIn, formatTimeIn, zoned, zonedToIso } from '@/lib/zoned-time';
 
 export const MEETING_STATUS_STYLE: Record<ClientMeetingStatus, string> = {
   REQUESTED: 'bg-amber-500/15 text-amber-800 ring-amber-500/30 dark:text-amber-300',
+  SCHEDULED: 'bg-indigo-500/15 text-indigo-800 ring-indigo-500/30 dark:text-indigo-300',
   CONFIRMED: 'bg-emerald-500/15 text-emerald-800 ring-emerald-500/30 dark:text-emerald-300',
+  RESCHEDULED: 'bg-violet-500/15 text-violet-800 ring-violet-500/30 dark:text-violet-300',
   REJECTED: 'bg-rose-500/15 text-rose-800 ring-rose-500/30 dark:text-rose-300',
   CANCELLED: 'bg-slate-500/15 text-slate-700 ring-slate-500/30 dark:text-slate-300',
   COMPLETED: 'bg-sky-500/15 text-sky-800 ring-sky-500/30 dark:text-sky-300',
@@ -31,7 +33,7 @@ export function MeetingsPanel() {
   const tz = settings.data?.availability.timeZone ?? 'UTC';
   const now = Date.now();
   const rows = (meetings.data ?? []).slice().sort((a, b) => {
-    const live = (x: ClientMeetingRow) => (x.status === 'REQUESTED' ? 0 : x.status === 'CONFIRMED' && new Date(x.endAt).getTime() > now ? 1 : 2);
+    const live = (x: ClientMeetingRow) => (x.status === 'REQUESTED' ? 0 : isOpenMeeting(x.status) && new Date(x.endAt).getTime() > now ? 1 : 2);
     return live(a) - live(b) || (live(a) < 2 ? a.startAt.localeCompare(b.startAt) : b.startAt.localeCompare(a.startAt));
   });
 
@@ -55,7 +57,7 @@ export function MeetingsPanel() {
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
           {rows.map((mt) => {
-            const open = mt.status === 'REQUESTED' || mt.status === 'CONFIRMED';
+            const open = isOpenMeeting(mt.status);
             return (
               <li key={mt.id} className="rounded-2xl border border-border bg-surface p-4 shadow-sm">
                 <div className="flex items-start gap-3">
@@ -113,7 +115,7 @@ export function MeetingsPanel() {
                     <Button size="sm" variant="ghost" onClick={() => setActing({ meeting: mt, action: 'assign' })}>
                       <UserCog className="size-4" aria-hidden /> {t('Assign')}
                     </Button>
-                    {mt.status === 'CONFIRMED' && new Date(mt.startAt).getTime() < now && (
+                    {isOpenMeeting(mt.status) && mt.status !== 'REQUESTED' && new Date(mt.startAt).getTime() < now && (
                       <Button size="sm" variant="ghost" onClick={() => m.meeting.mutate({ id: mt.id, input: { action: 'complete' } })}>
                         <CheckCircle2 className="size-4" aria-hidden /> {t('Mark held')}
                       </Button>

@@ -8335,10 +8335,17 @@ model ClientMessage {
 }
 
 /// A meeting a client asked for, and what the team decided.
+/// THE meeting record (ADR 0134, widened by ADR 0146): one row per meeting whether a client booked it in the Client
+/// Workspace, the team made it in Meetings, or it came from SampConnect. The Meetings calendar, the Client Workspace
+/// calendar, the client portal and SampConnect all read and write these rows; there is no second meeting store.
+/// (Calendar events read from Google/Outlook mailboxes stay in `Meeting`, read-only.)
 model ClientMeeting {
   id              String    @id @default(uuid()) @map("_id")
   tenantId        String    @map("tenant_id")
-  accountId       String    @map("account_id")
+  /// The client login (Client Workspace) the meeting belongs to; the client sees it in their portal. Null for a
+  /// meeting with no client login.
+  accountId       String?   @map("account_id")
+  /// Client booking type (CLIENT_MEETING_TYPES); for meetings made in Meetings it is derived from meetingType.
   type            String
   subject         String
   description     String?
@@ -8363,13 +8370,140 @@ model ClientMeeting {
   syncError       String?   @map("sync_error")
   syncAttempts    Int       @default(0) @map("sync_attempts")
   syncedAt        DateTime? @map("synced_at")
+  /// Two-way sync v2 (ADR 0146): SampForce's own change counter, sent as `revision` with every PUT, and the last
+  /// SampConnect revision applied, so late, repeated or echoed webhooks are ignored instead of looping.
+  syncRevision     Int       @default(0) @map("sync_revision")
+  externalRevision Int?      @map("external_revision")
+  // ── Meetings (ADR 0146) ──
+  /// MEETINGS, CLIENT_WORKSPACE or SAMPCONNECT: where the meeting was first made.
+  origin          String    @default("CLIENT_WORKSPACE")
+  /// Readable reference, e.g. MTG-00042 (ClientWorkspaceSettings.meetingSeq).
+  referenceNo     String?   @map("reference_no")
+  /// The CRM company the meeting is with.
+  companyId       String?   @map("company_id")
+  /// One of MEETING_KINDS (discovery, demo, negotiation...).
+  meetingType     String?   @map("meeting_type")
+  /// The team member who owns the meeting (the organiser). assignedUserIds are the internal team members.
+  ownerId         String?   @map("owner_id")
+  createdById     String?   @map("created_by_id")
+  /// [{ name, email, designation, company, phone, role, contactId }] — client-side and other people.
+  participants    Json      @default("[]")
+  agenda          String?
+  /// For the team only; never sent to the client portal, SampConnect or any email.
+  internalNotes   String?   @map("internal_notes")
+  /// SAMPCONNECT or EXTERNAL, and for EXTERNAL the platform's name (Zoom, Teams, Phone, In person...).
+  platform        String?
+  platformName    String?   @map("platform_name")
+  /// Contact ids of the participants that are CRM employees, for company and person timelines.
+  contactIds      String[]  @map("contact_ids")
+  /// The meeting this one follows up (ADR 0146), booked from it.
+  parentMeetingId String?   @map("parent_meeting_id")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
   @@index([tenantId, startAt])
   @@index([tenantId, accountId, startAt])
+  @@index([tenantId, companyId, startAt])
+  @@index([tenantId, parentMeetingId])
   @@index([syncState])
   @@map("client_meetings")
+}
+
+/// The history of a meeting (ADR 0146): created, moved, status changes, edits, sync to SampConnect, MOM saved and sent.
+/// Append-only; the previous date and time stay here after a reschedule.
+model ClientMeetingEvent {
+  id          String   @id @default(uuid()) @map("_id")
+  tenantId    String   @map("tenant_id")
+  meetingId   String   @map("meeting_id")
+  /// created, updated, rescheduled, status, sync_ok, sync_failed, mom_saved, mom_final, mom_sent, mom_failed...
+  kind        String
+  /// meetings, client_workspace, client, sampconnect or system
+  source      String
+  actorUserId String?  @map("actor_user_id")
+  summary     String
+  detail      Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, meetingId, createdAt])
+  @@map("client_meeting_events")
+}
+
+/// Universal Minutes of Meeting (ADR 0146): one per meeting, the 11 sections in `content` (momContentSchema). DRAFT
+/// while written, FINAL once generated; `version` rises with every save so two people cannot overwrite each other.
+model MeetingMom {
+  id            String    @id @default(uuid()) @map("_id")
+  tenantId      String    @map("tenant_id")
+  meetingId     String    @map("meeting_id")
+  /// DRAFT or FINAL
+  status        String    @default("DRAFT")
+  version       Int       @default(1)
+  content       Json
+  finalizedAt   DateTime? @map("finalized_at")
+  finalizedById String?   @map("finalized_by_id")
+  updatedById   String?   @map("updated_by_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@unique([tenantId, meetingId])
+  @@map("meeting_moms")
+}
+
+/// A MOM email to the client (ADR 0146): a draft, or one sent through a Communication Settings account over SMTP.
+/// SENT only once the SMTP server accepted it.
+model MeetingEmail {
+  id             String    @id @default(uuid()) @map("_id")
+  tenantId       String    @map("tenant_id")
+  meetingId      String    @map("meeting_id")
+  /// The company the meeting is with, for the company's meeting history.
+  companyId      String?   @map("company_id")
+  /// DRAFT, SENDING, SENT or FAILED
+  status         String    @default("DRAFT")
+  accountId      String?   @map("account_id")
+  fromAddress    String?   @map("from_address")
+  toAddresses    String[]  @map("to_addresses")
+  ccAddresses    String[]  @map("cc_addresses")
+  bccAddresses   String[]  @map("bcc_addresses")
+  subject        String
+  message        String    @default("")
+  attachPdf      Boolean   @default(true) @map("attach_pdf")
+  accepted       String[]
+  rejected       String[]
+  error          String?
+  serverResponse String?   @map("server_response")
+  messageId      String?   @map("message_id")
+  momVersion     Int?      @map("mom_version")
+  sentAt         DateTime? @map("sent_at")
+  createdById    String?   @map("created_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, meetingId, createdAt])
+  @@index([tenantId, companyId, createdAt])
+  @@map("meeting_emails")
+}
+
+/// The SampConnect calendar sync log (ADR 0146): every meeting sent (OUT) and every webhook received (IN), with what
+/// SampForce did. Kept 90 days.
+model CalendarSyncLog {
+  id              String   @id @default(uuid()) @map("_id")
+  tenantId        String   @map("tenant_id")
+  meetingId       String?  @map("meeting_id")
+  /// OUT (SampForce -> SampConnect) or IN (webhook)
+  direction       String
+  /// OUT: create, update, delete. IN: the webhook event name.
+  action          String
+  /// OK, FAILED or SKIPPED (a repeat, an echo of SampForce's own change, an older revision)
+  status          String
+  message         String?
+  externalEventId String?  @map("external_event_id")
+  /// The webhook delivery id, so a delivery sent twice is applied once.
+  deliveryId      String?  @map("delivery_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, meetingId, createdAt])
+  @@index([tenantId, deliveryId])
+  @@map("calendar_sync_logs")
 }
 
 /// A busy time on the company booking calendar (ADR 0134): marked by the team (MANUAL) or read from the connected
@@ -8409,6 +8543,8 @@ model ClientWorkspaceSettings {
   /// Last refresh of SampConnect busy times, and its error when it failed.
   calendarSyncedAt  DateTime? @map("calendar_synced_at")
   calendarSyncError String?   @map("calendar_sync_error")
+  /// Last meeting reference number given out (MTG-00001...), ADR 0146.
+  meetingSeq    Int      @default(0) @map("meeting_seq")
   updatedById   String?  @map("updated_by_id")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")

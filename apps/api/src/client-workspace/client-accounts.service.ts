@@ -15,6 +15,7 @@ import {
   type clientPasswordResetSchema,
   suggestClientUsername,
   type z,
+  OPEN_MEETING_STATUSES,
 } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
 import { PasswordService } from '../auth/password.service';
@@ -323,7 +324,7 @@ export class ClientAccountsService {
       }
       const people = await this.clientNames(tx, auth.tenantId, ids);
       const recent = await this.activityRows(tx, auth.tenantId, recentRows.slice(0, 25), people);
-      const meetings = ids.length ? await tx.clientMeeting.findMany({ where: { tenantId: auth.tenantId, accountId: { in: ids }, status: { in: ['REQUESTED', 'CONFIRMED'] }, endAt: { gte: new Date() } }, orderBy: { startAt: 'asc' }, take: 50 }) : [];
+      const meetings = ids.length ? await tx.clientMeeting.findMany({ where: { tenantId: auth.tenantId, accountId: { in: ids }, status: { in: [...OPEN_MEETING_STATUSES] }, endAt: { gte: new Date() } }, orderBy: { startAt: 'asc' }, take: 50 }) : [];
       const upcoming: ClientMeetingRow[] = await meetingRows(tx, auth.tenantId, meetings);
       const storage = await tx.orgDocumentVersion.aggregate({ where: { tenantId: auth.tenantId }, _sum: { sizeBytes: true } });
       return {
@@ -337,7 +338,7 @@ export class ClientAccountsService {
           downloads7d,
           pendingComments: ids.length ? await tx.clientComment.count({ where: { tenantId: auth.tenantId, accountId: { in: ids }, status: 'PENDING', deletedAt: null } }) : 0,
           unreadMessages: ids.length ? await tx.clientMessage.count({ where: { tenantId: auth.tenantId, accountId: { in: ids }, fromClient: true, readAt: null } }) : 0,
-          upcomingMeetings: meetings.filter((m) => m.status === 'CONFIRMED').length,
+          upcomingMeetings: meetings.filter((m) => m.status !== 'REQUESTED').length,
           requestedMeetings: meetings.filter((m) => m.status === 'REQUESTED').length,
         },
         online,

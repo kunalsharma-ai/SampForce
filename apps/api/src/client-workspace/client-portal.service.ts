@@ -33,7 +33,10 @@ import {
   orgClientAccessOf,
   orgMediaKind,
   type z,
+  isOpenMeeting,
+  KIND_OF_CLIENT_TYPE,
 } from '@dealflow/types';
+import { meetingEvent, nextReference } from '../meeting-center/meeting-shared';
 import { PrismaService } from '../common/prisma.service';
 import { customCategories, MyOrganizationService } from '../my-organization/my-organization.service';
 import { readVersion, type StoredFile, type UploadedFile, checkUpload } from '../my-organization/org-files';
@@ -495,8 +498,15 @@ export class ClientPortalService {
           status: 'REQUESTED',
           assignedUserIds: ctx.account.assignedUserIds,
           reminded: [],
+          // The shared meeting record (ADR 0146): filed under the client's company so it shows in Meetings too.
+          origin: 'CLIENT_WORKSPACE',
+          companyId: ctx.account.companyId ?? null,
+          meetingType: KIND_OF_CLIENT_TYPE[input.type],
+          referenceNo: await nextReference(tx, ctx.tenantId),
+          participants: [{ name: ctx.account.contactName ?? ctx.account.companyName, email: ctx.account.email ?? null, designation: ctx.account.designation ?? null, company: ctx.account.companyName, phone: null, role: 'client', contactId: null }],
         },
       });
+      await meetingEvent(tx, ctx.tenantId, row.id, { kind: 'created', source: 'client', summary: `Asked for by ${ctx.account.companyName} in the Client Workspace` });
       await this.calendar.markPending(tx, ctx.tenantId, row.id);
       await this.auth.record(tx, ctx, 'meeting_requested', { type: 'meeting', id: row.id, title: input.subject }, { type: input.type, startAt: row.startAt.toISOString() });
       const when = start.toLocaleString('en-GB', { timeZone: availability.timeZone, dateStyle: 'medium', timeStyle: 'short' });
@@ -516,8 +526,9 @@ export class ClientPortalService {
     const row = await this.prisma.run(client(ctx), async (tx) => {
       const m = await tx.clientMeeting.findFirst({ where: { tenantId: ctx.tenantId, accountId: ctx.account.id, id } });
       if (!m) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Meeting not found.' });
-      if (!['REQUESTED', 'CONFIRMED'].includes(m.status) || m.startAt <= new Date()) throw new ConflictException({ code: 'NOT_CANCELLABLE', message: 'This meeting can no longer be cancelled.' });
+      if (!isOpenMeeting(m.status) || m.startAt <= new Date()) throw new ConflictException({ code: 'NOT_CANCELLABLE', message: 'This meeting can no longer be cancelled.' });
       const next = await tx.clientMeeting.update({ where: { id: m.id }, data: { status: 'CANCELLED', cancelledBy: 'client' } });
+      await meetingEvent(tx, ctx.tenantId, m.id, { kind: 'status', source: 'client', summary: `Cancelled by ${ctx.account.companyName}`, detail: { from: m.status, to: 'CANCELLED' } });
       await this.calendar.markPending(tx, ctx.tenantId, m.id);
       await this.auth.record(tx, ctx, 'meeting_cancelled', { type: 'meeting', id: m.id, title: m.subject }, {});
       await this.notifier.notify(tx, ctx.tenantId, ctx.account, 'meeting', { title: `${ctx.account.companyName} cancelled the meeting: ${m.subject}`, link: `/app/client-workspace?tab=meetings&meeting=${m.id}`, ics: meetingIcs({ ...next }, ctx.account.companyName, 1) }, m.assignedUserIds);

@@ -57,7 +57,7 @@ export function MeetingRecordView({ id }: { id: string }) {
   const mayDelete = useCanDelete('meeting_intelligence');
   const remove = useMutation({
     mutationFn: () => api(`/meeting-records/${id}`, { method: 'DELETE' }),
-    onSuccess: () => router.push('/app/meetings'),
+    onSuccess: () => router.push('/app/meetings?tab=synced'),
   });
   if (rec.isPending) return <Skeleton className="h-96 max-w-5xl" />;
   if (rec.error) return <DetailError error={rec.error} />;
@@ -67,7 +67,7 @@ export function MeetingRecordView({ id }: { id: string }) {
 
   return (
     <div className="max-w-5xl space-y-4">
-      <Link href="/app/meetings" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link href="/app/meetings?tab=synced" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="rtl:-scale-x-100 size-4" aria-hidden /> {t('Meetings')}
       </Link>
       <div className="flex flex-wrap items-start gap-3">

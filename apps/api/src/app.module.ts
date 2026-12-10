@@ -22,6 +22,7 @@ import { CrmModule } from './crm/crm.module';
 import { CallsModule } from './calls/calls.module';
 import { MyOrganizationModule } from './my-organization/my-organization.module';
 import { ClientWorkspaceModule } from './client-workspace/client-workspace.module';
+import { MeetingCenterModule } from './meeting-center/meeting-center.module';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { MarketingModule } from './marketing/marketing.module';
 import { OriginGuard } from './common/origin.guard';
@@ -114,6 +115,7 @@ import { ActivityLogInterceptor } from './audit/activity-log.interceptor';
     CallsModule,
     MyOrganizationModule,
     ClientWorkspaceModule,
+    MeetingCenterModule,
     ChatModule,
     SupportModule,
     AutomationModule,

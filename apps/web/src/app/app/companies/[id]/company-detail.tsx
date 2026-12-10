@@ -27,6 +27,7 @@ import {
   Wand2,
   ChevronDown,
   MailOpen,
+  CalendarDays,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { CompanyActionsProvider } from '@/components/crm/company-actions';
@@ -66,6 +67,7 @@ import { CompanyCommercial } from '@/components/revenue/record-commercial';
 import { RecordVoiceNotes } from '@/components/voice/voice-note';
 import { SectionTone } from '@/components/crm/section-tone';
 import { RecordHistory } from '@/components/audit/record-history';
+import { CompanyMeetings } from '@/components/meeting-center/company-meetings';
 import { useCompanyEmployees } from '@/lib/company-work';
 import { CompanyEmailHistory } from '@/components/email-insights/company-history';
 import { useRecord } from '@/lib/crm';
@@ -200,6 +202,9 @@ export function CompanyDetail({ id }: { id: string }) {
             )}
             <SectionTone color="#7c3aed" second="#0891b2" icon={MailOpen} name="email-history">
               <CompanyEmailHistory companyId={id} />
+            </SectionTone>
+            <SectionTone color="#7c3aed" second="#c026d3" icon={CalendarDays} name="meetings">
+              <CompanyMeetings company={{ id, name: c.name, domain: c.domain, industry: c.industry, country: c.country }} />
             </SectionTone>
             <SectionTone color="#0891b2" second="#2563eb" icon={MessagesSquare} name="interactions">
               <CompanyInteractions company={ref} employees={people} />
