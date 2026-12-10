@@ -109,7 +109,7 @@ export function TeamStatusBoard({ compact = false, workspaceId }: { compact?: bo
                   <div className="min-w-0 flex-1">
                     <p className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate font-medium">{p.name}</span>
-                      {p.isMe && <span className="shrink-0 rounded bg-muted px-1.5 text-[10px] font-medium text-muted-foreground">{t('You')}</span>}
+                      {p.isMe && <span className="shrink-0 rounded bg-muted px-1.5 text-[10px] font-medium text-foreground">{t('You')}</span>}
                     </p>
                     {p.workspace && (
                       <p className="truncate text-xs text-muted-foreground">

@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import type * as React from 'react';
 import { useState } from 'react';
 import { HelpSupportDialog } from '@/components/help/help-panel';
 import { useHasFeature } from '@/lib/features';
@@ -60,6 +61,9 @@ import { NotificationsMenu } from './notifications-menu';
 import { SidebarNav } from './sidebar';
 import { WorkspaceIdentityBlock } from './workspace-badge';
 import { AccountAvatar, AccountProfileItems } from '../people/account-profile';
+import './header.css';
+import { DAYLIGHT, DaylightBadge, useDayPart } from './header-sky';
+import { HeaderModeToggle, HeaderThemePicker } from './header-theme';
 
 const QUICK_CREATE: { kind: QuickCreateKind; permission: Permission }[] = [
   { kind: 'companies', permission: 'companies:write' },
@@ -92,9 +96,11 @@ function usePageName(): string {
 }
 
 /**
- * The workspace header (redesign R1): only what people need every few minutes. Left, the page and the workspace;
- * centre, one search for companies, contacts, deals and tasks; right, the working status with check-in, break and
- * check-out, the notification bell and the account menu. Everything else lives in the account menu.
+ * The workspace header (redesign R1, made compact 2026-12-09): one 56 px row with only what people need every few
+ * minutes. Left, the daylight badge for the time of day, the page and the workspace; centre, one search for companies,
+ * contacts, deals and tasks; right, the WorkPulse reminder, the working status capsule with check-in, break and
+ * check-out, the colour theme and light/dark switch, the bell and the account menu. Everything else lives in the
+ * account menu. Behind the row a daylight wash follows the time of day and a multicolour edge follows the theme.
  */
 export function Topbar() {
   const { data } = useSession();
@@ -127,11 +133,14 @@ export function Topbar() {
   const favouritesFull = !pinned && nav.pinned.length >= MAX_PINNED;
   const dark = appearance.mode === 'dark' || (appearance.mode === 'system' && typeof document !== 'undefined' && document.documentElement.classList.contains('dark'));
   const level = data?.workspace?.level ?? null;
+  const part = useDayPart();
 
   return (
     <header
-      className="sticky top-0 z-40 flex h-16 items-center gap-2 border-b border-border/70 bg-background/75 px-3 backdrop-blur-xl sm:gap-3 md:px-6"
+      className="sf-header sticky top-0 z-40 flex h-14 items-center gap-2 bg-background/80 px-3 backdrop-blur-xl sm:gap-2.5 md:px-5"
+      style={part ? ({ '--sky-a': DAYLIGHT[part].a, '--sky-b': DAYLIGHT[part].b } as React.CSSProperties) : undefined}
       data-header="workspace"
+      data-daylight={part ?? undefined}
     >
       <Button variant="ghost" size="icon" className="shrink-0 lg:hidden" aria-label={t('top.openNav')} onClick={() => setNavOpen(true)}>
         <Menu aria-hidden />
@@ -146,12 +155,13 @@ export function Topbar() {
       </Dialog>
 
       {/* Left: the page and the workspace */}
-      <div className="flex min-w-0 shrink items-center gap-2.5 md:w-56 md:shrink-0 xl:w-64">
+      <div className="flex min-w-0 shrink items-center gap-2.5 md:w-44 md:shrink-0 xl:w-60">
         <Link href="/app" className="shrink-0 lg:hidden" aria-label={t('nav.home')}>
           <Logo compact />
         </Link>
+        {part ? <DaylightBadge part={part} className="hidden sm:grid" /> : <span aria-hidden className="hidden size-9 shrink-0 rounded-xl bg-muted sm:block" />}
         <div className="hidden min-w-0 flex-col sm:flex" data-header-page="">
-          <span className="truncate text-base font-semibold leading-tight tracking-tight">{pageName}</span>
+          <span className="truncate text-[0.95rem] font-semibold leading-tight tracking-tight">{pageName}</span>
           {level && (
             <span className="flex min-w-0 items-center gap-1.5 text-xs leading-tight text-muted-foreground" data-workspace-level={level}>
               <span className={cn('size-2 shrink-0 rounded-full', LEVEL_DOT[level])} aria-hidden />
@@ -167,20 +177,29 @@ export function Topbar() {
           type="button"
           onClick={() => setSearchOpen(true)}
           aria-label={t('Search companies, contacts, deals, tasks...')}
-          className="group flex h-10 w-full min-w-0 max-w-xl items-center gap-2.5 rounded-full border border-border bg-surface/70 px-4 text-sm text-muted-foreground shadow-sm transition-[box-shadow,border-color] hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="group flex h-9 w-full min-w-0 max-w-md items-center gap-2.5 rounded-full border border-border bg-surface/70 px-4 text-sm text-muted-foreground shadow-sm transition-[box-shadow,border-color] hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           data-header-search=""
         >
           <Search className="size-4 shrink-0 transition-colors group-hover:text-primary" aria-hidden />
           <span className="hidden min-w-0 flex-1 truncate text-start sm:block">{t('Search companies, contacts, deals, tasks...')}</span>
-          <kbd className="ms-auto hidden shrink-0 items-center whitespace-nowrap rounded-md border border-border bg-muted/60 px-1.5 py-0.5 font-sans text-[10px] font-medium leading-none lg:inline-flex" data-search-shortcut="">Ctrl K</kbd>
+          <kbd className="ms-auto hidden shrink-0 items-center whitespace-nowrap rounded-md border border-border bg-muted/60 px-1.5 py-0.5 font-sans text-[10px] font-medium leading-none xl:inline-flex" data-search-shortcut="">Ctrl K</kbd>
         </button>
       </div>
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
 
-      {/* Right: status, bell, account */}
+      {/* Right: work status, look, bell, account */}
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         {data && <WorkStatusPill />}
         {data && <StatusControl />}
+        <span aria-hidden className="mx-0.5 hidden h-6 w-px bg-border lg:block" />
+        {/* The colour theme picker from laptops up, the light/dark switch from tablets up; phones keep both in the
+            account menu. */}
+        <div className="hidden items-center gap-1 sm:flex" data-header-look="">
+          <span className="hidden lg:contents">
+            <HeaderThemePicker />
+          </span>
+          <HeaderModeToggle />
+        </div>
         {hasNotifications && <NotificationsMenu />}
         <ChatLive />
         {hasAi && <CopilotPanel open={copilotOpen} onOpenChange={setCopilotOpen} />}
