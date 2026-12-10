@@ -11,7 +11,7 @@ import {
   type DiscoverySearchResult,
   type DiscoveryUsage,
 } from '@dealflow/types';
-import { Button, cn, Input, Skeleton } from '@dealflow/ui';
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Skeleton } from '@dealflow/ui';
 import {
   ArrowUpRight,
   Building2,
@@ -32,6 +32,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   ThumbsDown,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -43,7 +44,7 @@ import { relativeTime } from '@/lib/format';
 import { type MessageKey, useT } from '@/lib/i18n';
 import { useCan } from '@/lib/session';
 import { flagOf } from '@/lib/website-enquiries';
-import { initials, monogramHue, useDiscoveryFeed, useDiscoveryHistory, useDiscoveryMutations, useDiscoveryProfiles } from '@/lib/company-discovery';
+import { initials, monogramHue, useDiscoveryFeed, useDiscoveryHistory, useDiscoveryMutations, useDiscoveryProfiles, useProfileMutations, useRemovedProfileNotice } from '@/lib/company-discovery';
 import { ManageFiltersDialog } from './manage-filters';
 import { ProfileEditor } from './profile-editor';
 import { DiscoverySettingsDialog } from './settings-dialog';
@@ -71,6 +72,8 @@ export function CompanyDiscoveryWorkspace() {
   const [editing, setEditing] = React.useState<DiscoveryProfileRow | 'new' | null>(null);
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [deleting, setDeleting] = React.useState<DiscoveryProfileRow | null>(null);
+  const [removedName, clearRemoved] = useRemovedProfileNotice();
   const rows = profiles.data ?? [];
   const wanted = params.get('profile');
   const active = rows.find((p) => p.id === wanted) ?? rows[0] ?? null;
@@ -122,7 +125,23 @@ export function CompanyDiscoveryWorkspace() {
         </div>
       </div>
 
-      {active ? <ProfileView key={active.id} profile={active} onEdit={() => setEditing(active)} /> : <Welcome onStart={canWrite ? () => setEditing('new') : null} />}
+      {removedName && (
+        <div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm">
+          <CheckCheck className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden />
+          <p className="min-w-0 flex-1">{t('Every company of “{name}” is done, so the profile was removed. Its companies stay in Companies.', { name: removedName })}</p>
+          <button type="button" onClick={clearRemoved} className="rounded p-1 hover:bg-background/60" aria-label={t('Close')}>
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
+
+      {active ? (
+        <ProfileView key={active.id} profile={active} onEdit={() => setEditing(active)} onDelete={canWrite ? () => setDeleting(active) : null} />
+      ) : (
+        <Welcome onStart={canWrite ? () => setEditing('new') : null} />
+      )}
+
+      {deleting && <DeleteProfileDialog profile={deleting} onClose={() => setDeleting(null)} />}
 
       {editing && (
         <ProfileEditor
@@ -186,7 +205,44 @@ function Welcome({ onStart }: { onStart: (() => void) | null }) {
   );
 }
 
-function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit: () => void }) {
+/** Asks once before a profile is deleted; its found companies stay (converted ones in Companies). */
+function DeleteProfileDialog({ profile, onClose }: { profile: DiscoveryProfileRow; onClose: () => void }) {
+  const t = useT();
+  const m = useProfileMutations();
+  return (
+    <Dialog open onOpenChange={(o) => !o && !m.remove.isPending && onClose()}>
+      <DialogContent className="max-w-md p-6">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-critical/10 text-critical" aria-hidden>
+            <Trash2 className="size-5" />
+          </span>
+          <div className="min-w-0 space-y-1">
+            <DialogTitle className="text-lg font-semibold">{t('Delete “{name}”?', { name: profile.name })}</DialogTitle>
+            <DialogDescription className="text-sm text-muted-foreground">
+              {t('The profile and its waiting list go away. Companies you converted stay in Companies, and companies it found are never suggested again.')}
+            </DialogDescription>
+          </div>
+        </div>
+        {m.remove.isError && (
+          <p role="alert" className="mt-3 text-sm text-critical">
+            {m.remove.error.message}
+          </p>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose} disabled={m.remove.isPending}>
+            {t('Cancel')}
+          </Button>
+          <Button type="button" variant="destructive" disabled={m.remove.isPending} onClick={() => m.remove.mutate(profile.id, { onSuccess: onClose })}>
+            {m.remove.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
+            {t('Delete profile')}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ProfileView({ profile, onEdit, onDelete }: { profile: DiscoveryProfileRow; onEdit: () => void; onDelete: (() => void) | null }) {
   const t = useT();
   const canWrite = useCan('companies:write');
   const feed = useDiscoveryFeed(profile.id);
@@ -211,7 +267,7 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
 
   return (
     <div className="space-y-5">
-      <ProfileHero profile={p} usage={data?.usage ?? null} searching={m.search.isPending} onSearch={canWrite ? search : null} onEdit={canWrite ? onEdit : null} />
+      <ProfileHero profile={p} usage={data?.usage ?? null} searching={m.search.isPending} onSearch={canWrite ? search : null} onEdit={canWrite ? onEdit : null} onDelete={onDelete} />
       {m.search.isError && (
         <p role="alert" className="rounded-lg border border-critical/40 bg-critical/10 px-3 py-2 text-sm text-critical">
           {m.search.error.message}
@@ -256,7 +312,7 @@ function ProfileView({ profile, onEdit }: { profile: DiscoveryProfileRow; onEdit
   );
 }
 
-function ProfileHero({ profile: p, usage, searching, onSearch, onEdit }: { profile: DiscoveryProfileRow; usage: DiscoveryUsage | null; searching: boolean; onSearch: (() => void) | null; onEdit: (() => void) | null }) {
+function ProfileHero({ profile: p, usage, searching, onSearch, onEdit, onDelete }: { profile: DiscoveryProfileRow; usage: DiscoveryUsage | null; searching: boolean; onSearch: (() => void) | null; onEdit: (() => void) | null; onDelete: (() => void) | null }) {
   const t = useT();
   const targets = [...p.industries, ...p.services, ...p.audiences];
   const places = [...p.cities, ...p.states, ...p.countries.map((c) => `${flagOf(c)} ${countryName(c, t.formatLocale)}`), ...p.regions];
@@ -277,6 +333,12 @@ function ProfileHero({ profile: p, usage, searching, onSearch, onEdit }: { profi
                 <Button variant="ghost" size="sm" onClick={onEdit} aria-label={t('Edit profile {name}', { name: p.name })}>
                   <Pencil aria-hidden />
                   {t('Edit')}
+                </Button>
+              )}
+              {onDelete && (
+                <Button variant="ghost" size="sm" className="text-critical hover:text-critical" onClick={onDelete} aria-label={t('Delete profile {name}', { name: p.name })}>
+                  <Trash2 aria-hidden />
+                  {t('Delete')}
                 </Button>
               )}
             </div>

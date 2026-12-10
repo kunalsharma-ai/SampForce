@@ -199,3 +199,25 @@ test('keeps your own filter options and lets the admin raise daily limits to eac
   await expectCleanLayout(page, '[role="dialog"]');
   await shot(page, '11-limits-phone');
 });
+
+test('deletes a profile from its own header', async ({ page }) => {
+  await signUp(page, `Discovery delete ${Date.now()}`);
+  const body = { name: 'Old campaign', industries: ['Healthcare'], services: [], countries: ['IN'], includeKeywords: [], excludeKeywords: [], autoRefill: false };
+  for (const name of ['Old campaign', 'Keep this one']) {
+    const res = await page.request.post('/api/v1/company-discovery/profiles', { data: { ...body, name }, headers: ORIGIN });
+    expect(res.ok(), await res.text()).toBe(true);
+  }
+  await page.goto('/app/company-discovery');
+  const main = page.getByRole('main');
+  const profiles = main.getByRole('navigation', { name: 'Discovery profiles' });
+  await profiles.getByRole('button', { name: /Old campaign/ }).click();
+  await main.getByRole('button', { name: 'Delete profile Old campaign' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Delete “Old campaign”?' })).toBeVisible();
+  await expectCleanLayout(page, '[role="dialog"]');
+  await shot(page, '14-delete-profile-desktop');
+  await dialog.getByRole('button', { name: 'Delete profile' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(profiles.getByRole('button', { name: /Old campaign/ })).toHaveCount(0);
+  await expect(profiles.getByRole('button', { name: /Keep this one/ })).toBeVisible();
+});

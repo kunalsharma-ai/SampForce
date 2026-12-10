@@ -15,6 +15,7 @@ import type {
   DiscoverySourceTestInput,
 } from '@dealflow/types';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as React from 'react';
 import { api } from './api';
 
 /** Company Discovery (ADR 0119): profiles, the list of 20, decisions, filter options and settings. */
@@ -54,6 +55,14 @@ const afterLeave = <T,>(p: Promise<T>): Promise<T> => Promise.all([p, new Promis
 export function useDiscoveryMutations(profileId: string | null) {
   const qc = useQueryClient();
   const setFeed = (feed: DiscoveryFeed) => {
+    if (feed.profileRemoved) {
+      // Every company of the profile was decided and some converted: the server removed the profile, so it leaves.
+      qc.setQueryData<DiscoveryProfileRow[]>([...KEY, 'profiles'], (rows) => rows?.filter((r) => r.id !== feed.profile.id));
+      qc.removeQueries({ queryKey: [...KEY, 'feed', feed.profile.id] });
+      announceRemoved(feed.profile.name);
+      void qc.invalidateQueries({ queryKey: [...KEY, 'settings'] });
+      return;
+    }
     qc.setQueryData([...KEY, 'feed', feed.profile.id], feed);
     qc.setQueryData<DiscoveryProfileRow[]>([...KEY, 'profiles'], (rows) => rows?.map((r) => (r.id === feed.profile.id ? feed.profile : r)));
     void qc.invalidateQueries({ queryKey: [...KEY, 'history'] });
@@ -81,6 +90,28 @@ export function useDiscoveryMutations(profileId: string | null) {
       onSuccess: setFeed,
     }),
   };
+}
+
+// ─── "Profile done" notice ───
+
+let removedName: string | null = null;
+const removedListeners = new Set<() => void>();
+function announceRemoved(name: string | null) {
+  removedName = name;
+  for (const l of removedListeners) l();
+}
+
+/** The name of the profile that was just removed because all its companies were decided, and a way to clear it. */
+export function useRemovedProfileNotice(): [string | null, () => void] {
+  const name = React.useSyncExternalStore(
+    (l) => {
+      removedListeners.add(l);
+      return () => removedListeners.delete(l);
+    },
+    () => removedName,
+    () => null,
+  );
+  return [name, () => announceRemoved(null)];
 }
 
 export function useProfileMutations() {

@@ -549,6 +549,11 @@ export interface DiscoveryFeed {
   /** Up to 20 New companies, best match first. */
   cards: DiscoveredCompanyCard[];
   usage: DiscoveryUsage;
+  /**
+   * True when this decision emptied the profile's list after at least one company was converted: the profile is done
+   * and was removed on its own (its companies stay in Companies and are never suggested again).
+   */
+  profileRemoved?: boolean;
 }
 
 export const discoveryFeedQuerySchema = z.object({

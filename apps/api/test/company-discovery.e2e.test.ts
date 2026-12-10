@@ -230,6 +230,41 @@ describe('company discovery', () => {
     expect(res.queries.wikidata).toBeGreaterThan(0);
   });
 
+  it('removes a profile on its own once every company is decided and some were converted', async () => {
+    const p7 = (await http.post(`${base}/profiles`, { ...profileBody, name: 'Done soon', services: ['Patient research'], autoRefill: false }).expect(201)).body as DiscoveryProfileRow;
+    // Every fixture company was found by earlier profiles already (never suggested twice), so this list is made here.
+    await asTenant(owner.tenantId, async (tx) => {
+      const { userId } = await tx.discoveryProfile.findUniqueOrThrow({ where: { id: p7.id } });
+      for (const n of ['Zephyr Patient Research', 'Quill Health Panels', 'Orbit Physician Surveys']) {
+        const key = n.toLowerCase().replace(/[^a-z]+/g, '-');
+        await tx.discoveredCompany.create({ data: { tenantId: owner.tenantId, profileId: p7.id, userId, name: n, nameKey: key, uniqueKey: `d:${key}.example`, website: `https://${key}.example`, domain: `${key}.example`, country: 'IN', matched: ['Healthcare'], score: 10, source: 'searxng' } });
+      }
+    });
+    const all = ((await http.get(`${base}/profiles/${p7.id}/companies?limit=100`).expect(200)).body as { rows: DiscoveredCompanyCard[] }).rows;
+    expect(all).toHaveLength(3);
+    // Dismissing everything (nothing converted) keeps the profile.
+    const dismissed = (await http.post(`${base}/profiles/${p7.id}/dismiss`, { ids: all.slice(1).map((c) => c.id) }).expect(200)).body as DiscoveryFeed;
+    expect(dismissed.profileRemoved).toBeUndefined();
+    expect(dismissed.profile.backlog).toBe(1);
+    // Converting the last one empties the list: the profile goes, the company stays in Companies.
+    const res = (await http.post(`${base}/profiles/${p7.id}/convert`, { ids: [all[0]!.id] }).expect(200)).body as DiscoveryConvertResult;
+    expect(res.converted).toHaveLength(1);
+    expect(res.feed.profileRemoved).toBe(true);
+    expect(res.feed.cards).toEqual([]);
+    const list = (await http.get(`${base}/profiles`).expect(200)).body as DiscoveryProfileRow[];
+    expect(list.map((x) => x.id)).not.toContain(p7.id);
+    await http.get(`/companies/${res.converted[0]!.companyId}`).expect(200);
+    await http.get(`${base}/profiles/${p7.id}/feed`).expect(404);
+  });
+
+  it('keeps a profile while companies are still waiting', async () => {
+    const feed = (await http.get(`${base}/profiles/${profile.id}/feed`).expect(200)).body as DiscoveryFeed;
+    expect(feed.profile.converted).toBeGreaterThan(0);
+    expect(feed.profile.backlog).toBeGreaterThan(1);
+    const res = (await http.post(`${base}/profiles/${profile.id}/convert`, { ids: [feed.cards[0]!.id] }).expect(200)).body as DiscoveryConvertResult;
+    expect(res.feed.profileRemoved).toBeUndefined();
+  });
+
   it('deletes a profile', async () => {
     const p4 = (await http.post(`${base}/profiles`, { ...profileBody, name: 'To delete' }).expect(201)).body as DiscoveryProfileRow;
     await http.del(`${base}/profiles/${p4.id}`).expect(204);
