@@ -669,7 +669,10 @@ export class WorkspacesService {
           const f = sectionFeature(slug);
           if (f && state === 'remove') {
             for (const k of featureFamily(f)) features.delete(k);
-            delete own[slug];
+            // A feature every plan passes down (ADR 0140) comes back from the workspace above whatever this one
+            // stores, so its removal is kept as a section limit too, which takes the feature away (ADR 0135).
+            if (FEATURE_BY_KEY[f].everyPlan) own[slug] = 'remove';
+            else delete own[slug];
             continue;
           }
           if (f) {

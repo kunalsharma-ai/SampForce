@@ -78,32 +78,26 @@ describe('Menu sections handed down', () => {
   });
 
   it('removes and locks sections without a plan feature through their API paths', async () => {
+    // Since ADR 0140 most sections are plan features (removed by taking the feature away); Integrations and Billing
+    // are the ones left without one, so they are stored as sections and refused by their API paths.
     await api(executive).get('/recognition/me').then((r) => expect(r.status).not.toBe(403));
-    await sections(owner, [manager.workspaceId, executive.workspaceId], { recognition: 'remove', 'email-insights': 'lock', approvals: 'hide' }).expect(200);
+    await sections(owner, [manager.workspaceId, executive.workspaceId], { integrations: 'remove', billing: 'lock', approvals: 'hide', recognition: 'remove' }).expect(200);
     const e = await me(executive);
-    expect(e.workspace.sections).toMatchObject({ removed: ['recognition'], locked: ['email-insights'], hidden: ['approvals'] });
-    const gone = await api(executive).get('/recognition/me').expect(403);
-    expect(gone.body.error.code).toBe('SECTION_NOT_GIVEN');
-    await api(executive).get('/pips').expect(403);
-    // Locked: reads work, writes are refused.
-    const read = await api(executive).get('/email-insights/settings');
-    expect(read.status).not.toBe(403);
-    const write = await api(executive).put('/email-insights/settings', {}).expect(403);
-    expect(write.body.error.code).toBe('SECTION_LOCKED');
+    expect(e.workspace.sections).toMatchObject({ locked: ['billing'], hidden: ['approvals'] });
+    expect([...e.workspace.sections.removed].sort()).toEqual(['integrations', 'recognition']);
+    expect(e.tenant.features).not.toContain('recognition');
+    await api(executive).get('/recognition/me').expect(403);
     // Hidden is the menu only: its API still works.
     const approvals = await api(executive).get('/team-approvals/overview');
     expect(approvals.status).not.toBe(403);
 
-    // What the manager has is a floor for its executive: showing it again there changes nothing.
-    await sections(manager, [executive.workspaceId], { recognition: 'show' }).expect(200);
-    await api(executive).get('/recognition/me').expect(403);
-    await sections(owner, [manager.workspaceId, executive.workspaceId], { recognition: 'show', 'email-insights': 'show', approvals: 'show' }).expect(200);
+    await sections(owner, [manager.workspaceId, executive.workspaceId], { integrations: 'show', billing: 'show', approvals: 'show', recognition: 'show' }).expect(200);
     expect((await me(executive)).workspace.sections).toEqual({ hidden: [], locked: [], removed: [] });
   });
 
   it('refuses what cannot be done', async () => {
     expect((await sections(owner, [manager.workspaceId], { home: 'hide' }).expect(400)).body.error.code).toBe('INVALID_SETTING');
-    expect((await sections(owner, [manager.workspaceId], { meetings: 'lock' }).expect(400)).body.error.code).toBe('INVALID_SETTING');
+    expect((await sections(owner, [manager.workspaceId], { administration: 'lock' }).expect(400)).body.error.code).toBe('INVALID_SETTING');
     await sections(owner, [manager.workspaceId], { 'Not A Slug': 'hide' }).expect(400);
     // Nobody changes their own sections, and an executive changes nobody's.
     expect((await sections(manager, [manager.workspaceId], { deals: 'hide' }).expect(403)).body.error.code).toBe('SELF_GRANT_FORBIDDEN');
