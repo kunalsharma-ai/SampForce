@@ -491,6 +491,7 @@ export class ClientPortalService {
           type: input.type,
           subject: input.subject,
           description: input.description ?? null,
+          agenda: input.agenda ?? null,
           preferredContact: input.preferredContact ?? null,
           startAt: start,
           endAt: new Date(start.getTime() + availability.slotMinutes * 60_000),
@@ -512,7 +513,7 @@ export class ClientPortalService {
       const when = start.toLocaleString('en-GB', { timeZone: availability.timeZone, dateStyle: 'medium', timeStyle: 'short' });
       await this.notifier.notify(tx, ctx.tenantId, ctx.account, 'meeting', {
         title: `${ctx.account.companyName} asked for a meeting on ${when}`,
-        body: `${CLIENT_MEETING_TYPE_LABELS[input.type]}: ${input.subject}`,
+        body: [`${CLIENT_MEETING_TYPE_LABELS[input.type]}: ${input.subject}`, input.description ?? '', input.agenda ? `Discussion points:\n${input.agenda}` : ''].filter(Boolean).join('\n\n').slice(0, 1500),
         link: `/app/client-workspace?tab=meetings&meeting=${row.id}`,
         actionRequired: true,
         priority: 'HIGH',

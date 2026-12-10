@@ -290,7 +290,10 @@ describe('client workspace', () => {
 
     it('retries a meeting SampConnect could not take, and reminds before a confirmed meeting', async () => {
       const at = slots[4]!.slots[0]!;
-      const m = (await client.post('/meetings', { type: 'business', subject: 'Follow-up', startAt: at, timeZone: 'UTC' }).expect(201)).body as ClientMeetingRow;
+      const m = (await client.post('/meetings', { type: 'business', subject: 'Follow-up', description: 'Quarterly tracker', agenda: 'Sample size\nTimeline', startAt: at, timeZone: 'UTC' }).expect(201)).body as ClientMeetingRow;
+      // Title, subject and discussion points (ADR 0150): the points are kept as the meeting's agenda.
+      expect([m.subject, m.description, m.agenda]).toEqual(['Follow-up', 'Quarterly tracker', 'Sample size\nTimeline']);
+      expect((await db.clientMeeting.findUniqueOrThrow({ where: { id: m.id } })).agenda).toBe('Sample size\nTimeline');
       sc.fail(2);
       await app.get(SampConnectCalendar).send(owner.tenantId, m.id).catch(() => undefined);
       expect((await db.clientMeeting.findUniqueOrThrow({ where: { id: m.id } })).syncState).toBe('FAILED');
