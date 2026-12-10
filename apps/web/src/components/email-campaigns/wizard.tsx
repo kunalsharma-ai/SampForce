@@ -395,6 +395,8 @@ function AudienceStep({ d, set, audience, loading }: { d: Draft; set: (p: Partia
             </div>
           )}
           <RoleTargeting d={d} set={set} />
+          {facet('departments', t('Department'))}
+          {facet('designations', t('Designation'))}
           {facet('countries', t('Location'))}
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-1" checked={d.allowRepeat} onChange={(e) => set({ allowRepeat: e.target.checked })} />

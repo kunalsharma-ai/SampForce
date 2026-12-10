@@ -81,7 +81,7 @@ export function MasterManager() {
                         <Icon aria-hidden className="size-4 shrink-0" />
                         <span className="flex-1">{t(s.label)}</span>
                         {s.slug === 'approvals' && waiting > 0 && (
-                          <span className={cn('rounded-full px-1.5 text-xs font-semibold tabular-nums', current ? 'bg-primary-foreground/20' : 'bg-warning/15 text-warning')} aria-label={t('{count} waiting', { count: waiting })}>
+                          <span className={cn('rounded-full px-1.5 text-xs font-semibold tabular-nums', current ? 'bg-primary-foreground/20' : 'bg-warning/15 text-warning')}>
                             {waiting}
                           </span>
                         )}

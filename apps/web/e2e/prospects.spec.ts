@@ -62,7 +62,7 @@ test('builds a prospect list from a file, a form and Mock Mode search, then adds
   await page.getByRole('button', { name: 'Find prospects' }).click();
   const find = page.getByRole('dialog', { name: 'Find prospects' });
   await find.getByLabel('Company websites').fill('northwind.com');
-  await find.getByLabel('Job titles').fill('Head of Operations');
+  await find.getByLabel('Designations').fill('Head of Operations');
   await find.getByRole('button', { name: 'Search' }).click();
   await expect(find.getByText('Mock Mode: these are sample people', { exact: false })).toBeVisible();
   await expect(find.getByRole('list', { name: 'Search results' }).getByRole('listitem')).toHaveCount(12);

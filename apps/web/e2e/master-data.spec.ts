@@ -22,7 +22,7 @@ async function shot(page: Page, name: string) {
 }
 
 async function open(page: Page, section: string) {
-  await page.getByRole('navigation', { name: 'Master data lists' }).getByRole('button', { name: section, exact: true }).click();
+  await page.getByRole('navigation', { name: 'Master data lists' }).getByRole('button', { name: new RegExp(`^${section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\d+)?$`) }).click();
   await expect(page.getByRole('main').getByRole('heading', { level: 2, name: section })).toBeVisible();
 }
 
@@ -40,18 +40,23 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: 'Manage master data' })).toBeVisible();
 
-  // Industries: the shipped list, and the value typed on the company before the list knew it.
+  // Industries: the shipped list. The value typed on the company before the list knew it waits in Approvals
+  // (ADR 0151): nothing joins a list until an administrator approves it.
   await open(page, 'Industries');
   await expect(main.getByRole('row', { name: /Market Research/ })).toBeVisible();
-  const unlisted = main.getByRole('region', { name: 'On records but not in the list' });
-  await expect(unlisted).toContainText('Space Tourism');
+  await expect(main.getByText(/new values from imports, records or requests are waiting for approval/)).toBeVisible();
   await expectCleanLayout(page, 'main');
   await shot(page, '01-industries');
-  await unlisted.getByRole('button', { name: 'Add Space Tourism to the list' }).click();
+  await main.getByRole('button', { name: 'Review them' }).click();
+  await expect(main.getByRole('heading', { level: 2, name: /Approvals/ })).toBeVisible();
+  const card = main.getByTestId('pending-row').filter({ hasText: 'Space Tourism' });
+  await expect(card).toContainText('Found on records');
+  await expect(card).toContainText('On 1 records now');
+  await card.getByRole('button', { name: 'Approve & add' }).click();
+  await card.getByRole('button', { name: 'Approve & add' }).last().click();
+  await expect(main.getByText('Space Tourism approved and added. Everyone can pick it now.')).toBeVisible();
+  await open(page, 'Industries');
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Name')).toHaveValue('Space Tourism');
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(dialog).toBeHidden();
   // The list has 160+ industries, shown 100 at a time: search finds the new one.
   await expect(main.getByText(/Showing 100 of 1\d\d/)).toBeVisible();
   await main.getByLabel('Search this list').fill('Space');
@@ -61,7 +66,7 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
 
   // Rename reaches the company.
   await row.getByRole('button', { name: 'Edit Space Tourism' }).click();
-  await dialog.getByLabel('Name').fill('Space Travel');
+  await dialog.getByLabel('Name', { exact: true }).fill('Space Travel');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
   await expect(main.getByText('Saved. 1 records now use the new name.')).toBeVisible();
@@ -76,7 +81,7 @@ test('manages the shared lists: add, usage, rename, turn off, delete, patterns a
 
   // A new, unused value can be deleted.
   await main.getByRole('button', { name: 'Add industry' }).click();
-  await dialog.getByLabel('Name').fill('Quantum Widgets');
+  await dialog.getByLabel('Name', { exact: true }).fill('Quantum Widgets');
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog).toBeHidden();
   await main.getByLabel('Search this list').fill('Quantum');
@@ -312,4 +317,97 @@ test('create new company in seven steps, by hand: several industries, lists with
   expect(saved.status.name).toBe('Pilot running');
   const people = await (await page.request.get(`/api/v1/contacts?companyId=${id}`)).json();
   expect(JSON.stringify(people)).toContain('miyer.in@bluefin-analytics.example');
+});
+
+/*
+ * ADR 0151: full geography, one Designation list, approvals of new values from an import, the Industry → Department →
+ * Designation tree and possible duplicates, against the real API and database.
+ */
+test('geography in full, designations with their other names, an import checked against Master Data, approvals and the hierarchy', async ({ page }) => {
+  test.setTimeout(240_000);
+  await signUp(page, `Master v2 ${Date.now()}`);
+  await page.goto('/app/master-data/manage?section=countries');
+  const main = page.getByRole('main');
+
+  // Countries: every country is built in, with ISO codes, flag and dialling code.
+  await expect(main.getByTestId('geo-summary')).toContainText(/2\d\d built in/);
+  await main.getByLabel('Search this list').fill('India');
+  const india = main.getByRole('row', { name: /^India/ });
+  await expect(india).toContainText('IN');
+  await expect(india).toContainText('IND');
+  await expect(india).toContainText('+91');
+  await expectCleanLayout(page, 'main');
+  await shot(page, '05-countries');
+
+  // States of the chosen country, then cities narrowed to a state.
+  await open(page, 'States & provinces');
+  await main.getByLabel('Search this list').fill('Maharashtra');
+  await expect(main.getByRole('row', { name: /Maharashtra/ })).toBeVisible();
+  await shot(page, '06-states');
+  await open(page, 'Cities');
+  await main.getByLabel('State / province').selectOption({ label: 'Maharashtra' });
+  await main.getByLabel('Search this list').fill('Mumbai');
+  await expect(main.getByRole('row', { name: /^Mumbai/ }).first()).toBeVisible();
+  await expectCleanLayout(page, 'main');
+  await shot(page, '07-cities');
+
+  // One Designation list: short forms are other names of a designation, found by search.
+  await open(page, 'Designations');
+  await main.getByLabel('Search this list').fill('CEO');
+  await expect(main.getByRole('row', { name: /Chief Executive Officer/ }).first()).toContainText('CEO');
+  await shot(page, '08-designations-other-names');
+
+  // An import: listed values are standardised, new ones are shown with the closest listed values and held.
+  await page.goto('/app/settings/import?entity=companies_contacts');
+  const sheet = ['Company,Website,Industry,Employee name,Email,Designation', 'Vibe Labs,https://vibelabs.example,market research,Kim Lee,kim@vibelabs.example,Chief Vibes Curator', 'Vibe Labs,,market research,Raj Rao,raj@vibelabs.example,Sr. Mgr - Sales'].join('\n');
+  await main.getByLabel('Choose a CSV or Excel file').setInputFiles({ name: 'vibe-labs.csv', mimeType: 'text/csv', buffer: Buffer.from(sheet) });
+  await main.getByRole('button', { name: 'Check file' }).click();
+  const check = main.getByTestId('master-check');
+  await expect(check).toContainText('Chief Vibes Curator');
+  await expect(check.getByLabel('What to do with Chief Vibes Curator')).toHaveValue('hold');
+  await expectCleanLayout(page, 'main');
+  await check.scrollIntoViewIfNeeded();
+  await shot(page, '09-import-master-check');
+  await main.getByRole('button', { name: /Import \d+ rows/ }).click();
+  await expect(main.getByText('Import complete')).toBeVisible();
+  await expect(main.getByText(/waiting for approval/)).toBeVisible();
+  await main.getByRole('link', { name: 'Review them' }).click();
+
+  // Approvals: the held value with where it came from; approve it under a tidier name.
+  await expect(main.getByRole('heading', { level: 2, name: /Approvals/ })).toBeVisible();
+  const card = main.getByTestId('pending-row').filter({ hasText: 'Chief Vibes Curator' });
+  await expect(card).toContainText('Import: vibe-labs.csv');
+  await expect(card).toContainText('1 imported records wait for it');
+  await expectCleanLayout(page, 'main');
+  await shot(page, '10-approvals');
+  await card.getByRole('button', { name: 'Approve & add' }).click();
+  await card.getByLabel('Add it as').fill('Chief Vibes Officer');
+  await shot(page, '11-approve-and-add');
+  await card.getByRole('button', { name: 'Approve & add' }).last().click();
+  await expect(main.getByText('Chief Vibes Officer approved and added. Everyone can pick it now.')).toBeVisible();
+  const kim = await (await page.request.get('/api/v1/contacts?q=kim', { headers: ORIGIN })).json();
+  expect(JSON.stringify(kim)).toContain('Chief Vibes Officer');
+  await main.getByRole('tab', { name: /Approved/ }).click();
+  await expect(main.getByTestId('pending-row').filter({ hasText: 'Chief Vibes Curator' })).toContainText(/Approved as Chief Vibes Officer/);
+  const axe = await new AxeBuilder({ page }).include('main').analyze();
+  expect(axe.violations).toEqual([]);
+
+  // Industry → Department → Designation.
+  await page.getByRole('navigation', { name: 'Master data lists' }).getByRole('button', { name: 'Hierarchy', exact: true }).click();
+  await expect(main.getByRole('heading', { level: 2, name: 'Industry → Department → Designation' })).toBeVisible();
+  const industries = main.getByRole('region', { name: 'Industries' });
+  await industries.getByLabel('Filter Industries').fill('Information Technology');
+  await industries.getByRole('button', { name: 'Information Technology', exact: true }).click();
+  const depts = main.getByRole('region', { name: 'Departments in Information Technology' });
+  await expect(depts.getByRole('listitem').first()).toBeVisible();
+  await depts.getByRole('listitem').first().getByRole('button').first().click();
+  await expect(main.getByRole('region', { name: /^Designations in / }).getByRole('listitem').first()).toBeVisible();
+  await expectCleanLayout(page, 'main');
+  await shot(page, '12-hierarchy');
+
+  // Possible duplicates: one list at a time, nothing merged without a choice.
+  await page.getByRole('navigation', { name: 'Master data lists' }).getByRole('button', { name: 'Possible duplicates', exact: true }).click();
+  await expect(main.getByRole('heading', { level: 2, name: /Possible duplicates/ })).toBeVisible();
+  await expectCleanLayout(page, 'main');
+  await shot(page, '13-duplicates');
 });

@@ -317,8 +317,18 @@ export class MasterApprovalsService {
   }
 
   /** How many values wait for a decision (the badge on Master Data). */
-  count(auth: AuthContext): Promise<{ pending: number }> {
-    return this.prisma.run(auth, async (tx) => ({ pending: await tx.masterPending.count({ where: { tenantId: auth.tenantId, status: 'PENDING' } }) }));
+  async count(auth: AuthContext): Promise<{ pending: number }> {
+    await this.master.seedFor(auth.tenantId);
+    return this.prisma.run(
+      auth,
+      async (tx) => {
+        // Records are checked here too (at most every few minutes), so the badge shows values typed or extracted lately.
+        const state = await tx.masterDataState.findFirst({ where: { tenantId: auth.tenantId } });
+        if (!state?.scannedAt || Date.now() - state.scannedAt.getTime() > SCAN_EVERY_MS) await this.scan(tx, auth.tenantId);
+        return { pending: await tx.masterPending.count({ where: { tenantId: auth.tenantId, status: 'PENDING' } }) };
+      },
+      { timeoutMs: 60_000 },
+    );
   }
 
   private async toRows(tx: TenantTx, tenantId: string, rows: Pending[], lists: Record<GuardedKind, { matcher: MasterMatcher }>): Promise<MasterPendingRow[]> {
