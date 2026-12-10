@@ -107,7 +107,7 @@ test('waits for approval before emailing and reports why a run failed', async ({
   }).toPass({ timeout: 15_000 });
   await page.getByRole('dialog', { name: 'Notifications' }).getByRole('button', { name: /^Unread: Workflow "Welcome new contacts" failed/ }).click();
   await expect(page).toHaveURL(/\?run=/);
-  await expect(page.getByText(/Connect your Google or Microsoft mailbox before sending email/).first()).toBeVisible();
+  await expect(page.getByText(/Connect your (Google or Microsoft )?mailbox before sending email/).first()).toBeVisible();
 });
 
 test('integrations show mailbox set-up honestly and manage signed webhooks', async ({ page }) => {

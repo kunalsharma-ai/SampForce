@@ -23,6 +23,7 @@ import {
 } from '../lib/records';
 import { useApi, useController, useSignedIn, useTheme } from '../lib/session';
 import { type ApprovalNeeded, approvalNeededOf, AskManagerCard } from './approvals';
+import { EmailBadge } from './email-badge';
 import { Body, Button, Card, ErrorNote, Field, Loading, Monogram, Row, Screen, SectionLabel } from './ui';
 
 /*
@@ -420,6 +421,13 @@ export function RecordDetail({ module }: { module: MobileLiveRecordModule }) {
             </Pressable>
           ))}
         </View>
+      ) : null}
+      {email && (module === 'contacts' || module === 'companies') ? (
+        <Card>
+          <Text style={[styles.detailLabel, { color: th.muted }]}>{t('Email status')}</Text>
+          <Body>{email}</Body>
+          <EmailBadge email={email} />
+        </Card>
       ) : null}
       <Card>
         {shown.map(({ f, text }, i) => (

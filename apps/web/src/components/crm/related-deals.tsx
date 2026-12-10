@@ -1,5 +1,6 @@
 'use client';
 
+import { EmailWithStatus } from '@/components/email/email-status-icon';
 import { Badge, Card, CardContent, CardHeader, CardTitle, Skeleton } from '@dealflow/ui';
 import type { ContactRow, DealRow } from '@dealflow/types';
 import Link from 'next/link';
@@ -63,7 +64,7 @@ export function RelatedContacts({ companyId }: { companyId: string }) {
                   {c.fullName}
                 </Link>
                 <span className="text-muted-foreground">{c.jobTitle}</span>
-                <span className="ms-auto text-muted-foreground">{c.email}</span>
+                {c.email && <EmailWithStatus email={c.email} className="ms-auto" linkClassName="text-muted-foreground" />}
               </li>
             ))}
           </ul>

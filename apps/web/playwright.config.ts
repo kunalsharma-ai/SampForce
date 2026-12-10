@@ -109,7 +109,7 @@ export default defineConfig({
       cwd: '../api',
       url: 'http://127.0.0.1:4411/health',
       reuseExistingServer: !process.env.CI,
-      env: { MX_FIXTURE_PORT: '4410' },
+      env: { MX_FIXTURE_PORT: '4410', MX_FIXTURE_MAILBOXES: 'jane.doe@acme.test,ravi.kumar@acme.test,tomas@acme.test' },
     },
     {
       // Local stand-in for the company website's Sampforce API, with a few weeks of made-up enquiries (ADR 0095).
