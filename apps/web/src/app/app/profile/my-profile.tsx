@@ -13,6 +13,8 @@ import { PageHelp } from '@/components/page-help';
 import { ApiError } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { useMyProfile, useSaveProfile } from '@/lib/people';
+import { ContactTimesSettings } from './contact-times-settings';
+import { RegionalSettings } from './regional-settings';
 
 type Draft = Required<Pick<MyProfileInput, 'name' | 'cover' | 'tags'>> & {
   phone: string;
@@ -371,6 +373,12 @@ export function MyProfilePage() {
           </div>
         </aside>
       </div>
+
+      {/* Your own preferences, saved to your account (moved here from Settings when its Workspace section was removed). */}
+      <section id="preferences" aria-label={t('Your preferences')} data-profile-preferences className="mt-6 grid scroll-mt-20 gap-6 lg:grid-cols-2">
+        <RegionalSettings />
+        <ContactTimesSettings />
+      </section>
 
       <PhotoEditor open={photoOpen} onOpenChange={setPhotoOpen} hasPhoto={!!p.photoUrl} />
       <MoodPicker open={moodOpen} onOpenChange={setMoodOpen} current={p.mood} />

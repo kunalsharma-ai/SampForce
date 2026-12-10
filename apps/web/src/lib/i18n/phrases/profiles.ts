@@ -117,4 +117,5 @@ export const profiles = {
   'Wish {name}': ['Felicitar a {name}', 'Souhaiter à {name}', '{name} gratulieren', 'هنّئ {name}'],
   'Your wishes could not be sent. Try again.': ['No se pudieron enviar tus felicitaciones. Inténtalo de nuevo.', 'Vos vœux n’ont pas pu être envoyés. Réessayez.', 'Ihre Glückwünsche konnten nicht gesendet werden. Versuchen Sie es erneut.', 'تعذّر إرسال تهنئتك. حاول مرة أخرى.'],
   'Birthday': ['Cumpleaños', 'Anniversaire', 'Geburtstag', 'عيد الميلاد'],
+  'Your preferences': ['Tus preferencias', 'Vos préférences', 'Ihre Einstellungen', 'تفضيلاتك'],
 } as const satisfies PhraseTable;

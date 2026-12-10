@@ -320,11 +320,11 @@ export const clientTime = {
     'Ein kurzer Blick auf ihre Ortszeit, bevor du dich meldest.',
     'نظرة سريعة على توقيتهم المحلي قبل التواصل.',
   ],
-  'Don’t ask me again (you can turn it back on in Settings)': [
-    'No volver a preguntar (puedes activarlo de nuevo en Ajustes)',
-    'Ne plus me demander (réactivable dans les Paramètres)',
-    'Nicht mehr fragen (in den Einstellungen wieder einschaltbar)',
-    'لا تسألني مجددًا (يمكنك إعادة تفعيله من الإعدادات)',
+  'Don’t ask me again (you can turn it back on in My profile)': [
+    'No volver a preguntar (puedes activarlo de nuevo en Mi perfil)',
+    'Ne plus me demander (réactivable dans Mon profil)',
+    'Nicht mehr fragen (in Mein Profil wieder einschaltbar)',
+    'لا تسألني مجددًا (يمكنك إعادة تفعيله من ملفي الشخصي)',
   ],
   'Yes, call now': [
     'Sí, llamar ahora',

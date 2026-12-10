@@ -216,7 +216,7 @@ test('help at every level, a raised query and its answer from the Console', asyn
   await expect(thread.locator('[data-ticket-status="CLOSED"]')).toBeVisible();
 
   // ── In Arabic, right to left ──
-  await page.goto('/app/settings');
+  await page.goto('/app/profile');
   await page.getByTestId('regional-settings').getByLabel('Language').selectOption('ar');
   await page.getByTestId('regional-settings').getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

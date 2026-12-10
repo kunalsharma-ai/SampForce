@@ -37,7 +37,7 @@ function preview(r: Regional) {
 /** Saving a new language remounts the page, so the confirmation is driven by the save time rather than local state. */
 const SAVED_SHOWN_MS = 6000;
 
-/** Settings > Language & region: saved to the person's account (PUT /me/regional) and applied once saved. */
+/** My profile > Language & region: saved to the person's account (PUT /me/regional) and applied once saved. */
 export function RegionalSettings() {
   const t = useT();
   const id = useId();

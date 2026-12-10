@@ -223,8 +223,8 @@ test('the AI email assistant writes for your own organisation from its sales pro
   test.setTimeout(90_000);
   await signUp(page, 'Insight Panels Showcase');
 
-  // The Super Workspace describes the organisation once, in Settings.
-  await page.goto('/app/settings#sales-profile');
+  // The Super Workspace describes the organisation once, in My Organization > Profile.
+  await page.goto('/app/my-organization?tab=profile#sales-profile');
   const card = page.locator('#sales-profile');
   await expect(card.getByLabel('Services')).toBeEnabled();
   await card.getByLabel('Organisation name in emails').fill('Insight Panels');
