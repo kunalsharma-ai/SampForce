@@ -2,15 +2,16 @@
 
 import { featureForPath, type NavItem } from '@dealflow/types';
 import { Badge, cn, Tooltip, TooltipContent, TooltipTrigger } from '@dealflow/ui';
-import { ChevronsLeft, FileText, Handshake, Lock, type LucideIcon, SlidersHorizontal, UserPlus, X } from 'lucide-react';
+import { ChevronsLeft, Eye, FileText, Handshake, Lock, type LucideIcon, SlidersHorizontal, UserPlus, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useFeatures, useSwitchedOff } from '@/lib/features';
 import { useNotificationSummary } from '@/lib/notification-center';
-import { type MessageKey, useT } from '@/lib/i18n';
-import { type ModuleDef, moduleHref, moduleKey, MODULES, phaseLabel } from '@/lib/navigation';
+import { useT } from '@/lib/i18n';
+import { type ModuleDef, moduleHref, MODULES, phaseLabel } from '@/lib/navigation';
 import { orderedModules, useNavigation, useTogglePin } from '@/lib/workspace-nav';
+import { sectionKey, useModuleLabel, useSectionStates } from '@/lib/sections';
 import { usePreferences } from '@/stores/preferences';
 import { useShell } from '@/stores/shell';
 import { Logo } from '../logo';
@@ -144,6 +145,8 @@ export function SidebarNav({ collapsed = false, onNavigate, idPrefix = 'nav' }: 
   const { nav } = useNavigation();
   const pins = useTogglePin();
   const switchedOff = useSwitchedOff();
+  const label = useModuleLabel();
+  const sectionState = useSectionStates();
   const modules = orderedModules(nav).filter((m) => m.inMenu !== false && !switchedOff(moduleHref(m)));
   const t = useT();
   const features = useFeatures();
@@ -164,11 +167,13 @@ export function SidebarNav({ collapsed = false, onNavigate, idPrefix = 'nav' }: 
             const href = moduleHref(m);
             const feature = featureForPath(href);
             const locked = !!feature && !features.has(feature);
+            // View only (ADR 0135): the workspace above locked the section.
+            const viewOnly = !locked && sectionState(sectionKey(m)) === 'lock';
             return (
               <li key={m.slug || 'home'} className="group/row flex items-center gap-1">
                 <NavLink
                   href={href}
-                  label={t(moduleKey(m) as MessageKey)}
+                  label={label(m)}
                   icon={m.icon}
                   active={isActive(pathname, href)}
                   collapsed={collapsed}
@@ -198,15 +203,20 @@ export function SidebarNav({ collapsed = false, onNavigate, idPrefix = 'nav' }: 
                       <span
                         className="relative grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-[hsl(var(--sf-red))] px-1 text-[10px] font-bold text-white tabular"
                         data-nav-unread={m.slug}
-                        title={t('New in {section}: {n}', { section: t(moduleKey(m) as MessageKey), n: (bySection as Record<string, number>)[m.slug]! })}
+                        title={t('New in {section}: {n}', { section: label(m), n: (bySection as Record<string, number>)[m.slug]! })}
                       >
                         <span aria-hidden>{(bySection as Record<string, number>)[m.slug]! > 99 ? '99+' : (bySection as Record<string, number>)[m.slug]}</span>
-                        <span className="sr-only">{t('New in {section}: {n}', { section: t(moduleKey(m) as MessageKey), n: (bySection as Record<string, number>)[m.slug]! })}</span>
+                        <span className="sr-only">{t('New in {section}: {n}', { section: label(m), n: (bySection as Record<string, number>)[m.slug]! })}</span>
                       </span>
                     ) : locked ? (
                       <span className="relative text-muted-foreground" title={t('Not in your plan')} data-nav-locked="">
                         <Lock className="size-3.5" aria-hidden />
                         <span className="sr-only">{t('Not in your plan')}</span>
+                      </span>
+                    ) : viewOnly ? (
+                      <span className="relative text-muted-foreground" title={t('View only')} data-nav-view-only={sectionKey(m)}>
+                        <Eye className="size-3.5" aria-hidden />
+                        <span className="sr-only">{t('View only')}</span>
                       </span>
                     ) : null
                   }

@@ -34,6 +34,18 @@ import {
   type WorkspaceRow,
   type WorkspaceTree,
   type WorkspaceUsage,
+  ALWAYS_KEPT_SECTIONS,
+  FEATURES,
+  featureFamily,
+  type MenuLabels,
+  parseMenuLabels,
+  parseSectionAccess,
+  type PutMenuLabelsInput,
+  type PutWorkspaceSectionsInput,
+  sectionFeature,
+  sectionLockable,
+  type SectionAccessMap,
+  type WorkspaceSectionsResult,
 } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
 import { entitlementsFor } from '../billing/entitlements';
@@ -335,6 +347,7 @@ export class WorkspacesService {
       Object.assign(data, extras.data);
       const fieldChanges = extras.fieldChanges;
       await tx.workspaceNode.update({ where: { id }, data });
+      await touchAccess(tx, auth.tenantId);
       const added = (data.features as string[] | undefined)?.filter((f) => !before.features.includes(f)) ?? [];
       const removed = data.features ? before.features.filter((f) => !(data.features as string[]).includes(f)) : [];
       await this.audit.record(tx, {
@@ -374,6 +387,7 @@ export class WorkspacesService {
       if (parent.level === 'EXECUTIVE') throw new BadRequestException({ code: 'INVALID_PARENT', message: 'An Executive Workspace cannot have workspaces under it.' });
       const parentId = parent.virtual ? root.id : parent.node.id;
       await tx.workspaceNode.update({ where: { id }, data: { parentId } });
+      await touchAccess(tx, auth.tenantId);
       await this.audit.record(tx, { tenantId: auth.tenantId, actorUserId: auth.userId, action: 'workspace.moved', entityType: 'workspace', entityId: id, metadata: { from: target.node.parentId, to: parentId }, meta });
       const after = await resolveOrganisation(tx, auth.tenantId);
       return this.rowOf(tx, auth, after, after.byId.get(id)!);
@@ -623,6 +637,93 @@ export class WorkspacesService {
     return { name: target.node.name, handoverTo: handover ? (handover === org.root ? 'Super Workspace' : handover.node.name) : null, recordsMoved, workspacesMoved: handover ? impact.workspacesBelow.length : 0, peopleRemoved: people.length };
   }
 
+
+  // ───────────── Menu sections (ADR 0135) ─────────────
+
+  /**
+   * One click in the sections grid: the same choice for one or more sections of one or more workspaces below the
+   * caller. A feature-backed section is removed by taking its feature away and given back (shown, locked or hidden) by
+   * granting it again, which the workspace above must have; other sections keep their state in `sectionAccess`. The
+   * organisation's access stamp moves, so every open SampForce of the people concerned reloads what it may use.
+   */
+  setSections(auth: AuthContext, input: PutWorkspaceSectionsInput, meta: RequestMeta): Promise<WorkspaceSectionsResult> {
+    return this.prisma.run(auth, async (tx) => {
+      const org = await resolveOrganisation(tx, auth.tenantId);
+      const entries = Object.entries(input.sections);
+      for (const [slug, state] of entries) {
+        if (ALWAYS_KEPT_SECTIONS.includes(slug)) throw new BadRequestException({ code: 'INVALID_SETTING', message: 'The Dashboard and Settings stay in every workspace. They can only be renamed.', details: [{ path: `sections.${slug}`, message: state }] });
+        if (state === 'lock' && !sectionLockable(slug)) throw new BadRequestException({ code: 'INVALID_SETTING', message: 'This section has nothing to change, so it cannot be locked. Show, hide or remove it.', details: [{ path: `sections.${slug}`, message: state }] });
+      }
+      const ids = [...new Set(input.workspaceIds)];
+      // Top-down, so a manager given a section in the same click can pass it to its executives.
+      const targets = ids.map((id) => this.authorityOver(auth, org, id, 'permission_management', 'manage')).sort((a, b) => depthOf(org, a) - depthOf(org, b));
+      let changed = 0;
+      for (const target of targets) {
+        const now = (await resolveOrganisation(tx, auth.tenantId));
+        const fresh = now.byId.get(target.node.id)!;
+        const parent = fresh.node.parentId ? now.byId.get(fresh.node.parentId)! : now.root;
+        const features = new Set(fresh.node.features);
+        const own: SectionAccessMap = parseSectionAccess(fresh.node.sectionAccess);
+        const before = { features: [...features].sort().join(','), own: JSON.stringify(own) };
+        for (const [slug, state] of entries) {
+          const f = sectionFeature(slug);
+          if (f && state === 'remove') {
+            for (const k of featureFamily(f)) features.delete(k);
+            delete own[slug];
+            continue;
+          }
+          if (f) {
+            if (!parent.features.includes(f)) {
+              throw new ForbiddenException({ code: 'FEATURE_NOT_GRANTED', message: `${FEATURE_BY_KEY[f].label} is not available to the workspace above, so it cannot be granted here.`, details: [{ path: `sections.${slug}`, message: f }] });
+            }
+            features.add(f);
+            // A subfeature's section brings its feature with it, as ticking it in the Permission Center does.
+            const up = FEATURE_BY_KEY[f].parent;
+            if (up && parent.features.includes(up)) features.add(up);
+          }
+          if (state === 'show') delete own[slug];
+          else own[slug] = state;
+        }
+        const nextFeatures = FEATURES.map((d) => d.key).filter((k) => features.has(k));
+        if (before.features === [...nextFeatures].sort().join(',') && before.own === JSON.stringify(own)) continue;
+        await tx.workspaceNode.update({ where: { id: fresh.node.id }, data: { features: nextFeatures, sectionAccess: own as Prisma.InputJsonValue } });
+        changed++;
+        await this.audit.record(tx, {
+          tenantId: auth.tenantId, actorUserId: auth.userId, action: 'workspace.sections_changed', entityType: 'workspace', entityId: fresh.node.id,
+          metadata: { workspace: fresh.node.name, sections: input.sections },
+          meta,
+        });
+      }
+      const stamp = changed ? await touchAccess(tx, auth.tenantId) : ((await tx.tenant.findUnique({ where: { id: auth.tenantId }, select: { accessChangedAt: true } }))?.accessChangedAt ?? new Date(0));
+      return { changed, accessStamp: stamp.toISOString() };
+    });
+  }
+
+  /** Renames menu sections for the whole organisation (ADR 0135). The Super Workspace only. */
+  setMenuLabels(auth: AuthContext, input: PutMenuLabelsInput, meta: RequestMeta): Promise<{ menuLabels: MenuLabels; accessStamp: string }> {
+    return this.prisma.run(auth, async (tx) => {
+      const org = await resolveOrganisation(tx, auth.tenantId);
+      const me = this.callerAccess(auth, org);
+      if (me.level !== 'SUPER') throw new HierarchyError('WORKSPACE_ADMIN_FORBIDDEN', 'Only the Super Workspace renames menu sections.');
+      this.assertAction(me, 'permission_management', 'manage');
+      const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: auth.tenantId }, select: { menuLabels: true } });
+      const labels = parseMenuLabels(tenant.menuLabels);
+      const before = { ...labels };
+      for (const [slug, label] of Object.entries(input.labels)) {
+        const clean = (label ?? '').trim().replace(/\s+/g, ' ');
+        if (clean) labels[slug] = clean;
+        else delete labels[slug];
+      }
+      await tx.tenant.update({ where: { id: auth.tenantId }, data: { menuLabels: labels as Prisma.InputJsonValue } });
+      const stamp = await touchAccess(tx, auth.tenantId);
+      await this.audit.record(tx, {
+        tenantId: auth.tenantId, actorUserId: auth.userId, action: 'workspace.menu_renamed', entityType: 'tenant', entityId: auth.tenantId,
+        metadata: { from: before, to: labels }, meta,
+      });
+      return { menuLabels: labels, accessStamp: stamp.toISOString() };
+    });
+  }
+
   // ───────────── Rules ─────────────
 
   /** The caller's own workspace (members without one are in the Super Workspace). */
@@ -783,7 +884,7 @@ export class WorkspacesService {
 
   private async treeOf(tx: TenantTx, auth: AuthContext, org: Org): Promise<WorkspaceTree> {
     const me = this.callerAccess(auth, org);
-    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: auth.tenantId }, select: { id: true, name: true } });
+    const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: auth.tenantId }, select: { id: true, name: true, menuLabels: true } });
     const nodes = [...org.byId.values()].map((a) => a.node);
     const visible = me.level === 'SUPER' ? new Set(nodes.map((n) => n.id)) : me.level === 'MANAGER' ? branchIds(nodes, me.node.id) : new Set([me.node.id]);
     const rows: WorkspaceRow[] = [];
@@ -792,9 +893,11 @@ export class WorkspacesService {
     const room = (u: { used: number; max: number | null }) => u.max === null || u.used < u.max;
     const may = (f: FeatureKey, a: WorkspaceAction) => me.features.includes(f) && actionAllowed(me.actions, f, a);
     return {
-      organization: tenant,
+      organization: { id: tenant.id, name: tenant.name },
       usage,
       mine: await this.rowOf(tx, auth, org, me, tenant.name),
+      menuLabels: parseMenuLabels(tenant.menuLabels),
+      canRenameSections: me.level === 'SUPER' && may('permission_management', 'manage'),
       canCreate: {
         managers: me.level === 'SUPER' && may('workspace_management', 'create') && room(usage.managers),
         executives: may('workspace_management', 'create') && room(usage.executives) && (me.level === 'SUPER' ? org.root.node.canCreateExecutives : me.level === 'MANAGER' && me.node.canCreateExecutives),
@@ -839,6 +942,8 @@ export class WorkspacesService {
       lockedFields: a.level === 'SUPER' ? [] : orderFieldIds(a.node.lockedFields ?? []),
       effectiveHiddenFields: a.fieldAccess.hidden,
       effectiveLockedFields: a.fieldAccess.locked,
+      sectionAccess: a.level === 'SUPER' ? {} : parseSectionAccess(a.node.sectionAccess),
+      effectiveSections: a.sections,
       editable,
       department: a.node.department ?? null,
       description: a.node.description ?? null,
@@ -851,6 +956,20 @@ export class WorkspacesService {
       createdAt: a.node.createdAt.toISOString(),
     };
   }
+}
+
+/** Moves the organisation's access stamp (ADR 0135): open SampForce sessions reload what their people may use. */
+export async function touchAccess(tx: TenantTx, tenantId: string): Promise<Date> {
+  const at = new Date();
+  await tx.tenant.update({ where: { id: tenantId }, data: { accessChangedAt: at } });
+  return at;
+}
+
+/** How deep a workspace sits below the Super Workspace. */
+function depthOf(org: Org, a: NodeAccess): number {
+  let d = 0;
+  for (let n: NodeAccess | undefined = a; n && n.node.parentId && d < 10; n = org.byId.get(n.node.parentId)) d++;
+  return d;
 }
 
 /** Clears every block: a deactivation, a blacklist and the Console's hold on them. */

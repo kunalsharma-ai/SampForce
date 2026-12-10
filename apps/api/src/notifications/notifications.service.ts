@@ -82,7 +82,7 @@ export class NotificationsService {
   summary(auth: AuthContext): Promise<NotificationSummary> {
     return this.prisma.run(auth, async (tx) => {
       const mine = { tenantId: auth.tenantId, userId: auth.userId };
-      const [unreadRows, latest] = await Promise.all([
+      const [unreadRows, latest, tenant] = await Promise.all([
         tx.notification.findMany({
           where: { ...mine, readAt: null },
           select: { type: true, link: true, section: true, priority: true, actionRequired: true },
@@ -90,6 +90,7 @@ export class NotificationsService {
           take: SUMMARY_CAP,
         }),
         tx.notification.findFirst({ where: mine, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
+        tx.tenant.findUnique({ where: { id: auth.tenantId }, select: { accessChangedAt: true } }),
       ]);
       const unread = unreadRows.length < SUMMARY_CAP ? unreadRows.length : await tx.notification.count({ where: { ...mine, readAt: null } });
       const bySection: NotificationSummary['bySection'] = {};
@@ -101,7 +102,7 @@ export class NotificationsService {
         if (r.actionRequired) actionRequired += 1;
         if (r.priority === 'HIGH' || r.priority === 'URGENT') important += 1;
       }
-      return { unread, actionRequired, important, bySection, latestAt: latest?.createdAt.toISOString() ?? null };
+      return { unread, actionRequired, important, bySection, latestAt: latest?.createdAt.toISOString() ?? null, accessStamp: tenant?.accessChangedAt?.toISOString() ?? null };
     });
   }
 
@@ -109,16 +110,21 @@ export class NotificationsService {
    * Live delivery without a socket: answers with the summary as soon as a notification newer than `after` exists,
    * or after `wait` seconds, or when the browser gives up. An ordinary request, so it passes any proxy.
    */
-  async wait(auth: AuthContext, after: string | undefined, waitSeconds: number, closed: Promise<void>): Promise<NotificationSummary> {
+  async wait(auth: AuthContext, after: string | undefined, waitSeconds: number, closed: Promise<void>, access?: string): Promise<NotificationSummary> {
     const since = after ? new Date(after) : null;
     const deadline = Date.now() + waitSeconds * 1000;
     let gone = false;
     void closed.then(() => (gone = true));
     while (since && !gone && Date.now() < deadline) {
-      const newer = await this.prisma.run(auth, (tx) =>
-        tx.notification.findFirst({ where: { tenantId: auth.tenantId, userId: auth.userId, createdAt: { gt: since } }, select: { id: true } }),
+      const [newer, tenant] = await this.prisma.run(auth, (tx) =>
+        Promise.all([
+          tx.notification.findFirst({ where: { tenantId: auth.tenantId, userId: auth.userId, createdAt: { gt: since } }, select: { id: true } }),
+          // Who may use what changed (ADR 0135): answer at once, so the page reloads the person's access.
+          access === undefined ? null : tx.tenant.findUnique({ where: { id: auth.tenantId }, select: { accessChangedAt: true } }),
+        ]),
       );
       if (newer) break;
+      if (tenant && (tenant.accessChangedAt?.toISOString() ?? '') !== access) break;
       await Promise.race([new Promise((r) => setTimeout(r, WAIT_POLL_MS)), closed]);
     }
     return this.summary(auth);

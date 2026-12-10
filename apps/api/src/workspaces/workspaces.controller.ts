@@ -19,6 +19,10 @@ import {
   workspaceEmailCheckSchema,
   type WorkspaceInvitationInput,
   workspaceInvitationSchema,
+  type PutMenuLabelsInput,
+  putMenuLabelsSchema,
+  type PutWorkspaceSectionsInput,
+  putWorkspaceSectionsSchema,
 } from '@dealflow/types';
 import { Auth, type AuthContext, Meta, OwnHierarchyRules, type RequestMeta, RequireFeature } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
@@ -66,6 +70,22 @@ export class WorkspacesController {
   @OwnHierarchyRules()
   update(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string, @Body(new ZodPipe(updateWorkspaceSchema)) body: UpdateWorkspaceInput, @Meta() meta: RequestMeta) {
     return this.workspaces.update(auth, id, body, meta);
+  }
+
+  /** One click in the sections grid (ADR 0135): show, lock, hide or remove sections for workspaces below the caller. */
+  @Put('sections')
+  @RequireFeature('permission_management')
+  @OwnHierarchyRules()
+  sections(@Auth() auth: AuthContext, @Body(new ZodPipe(putWorkspaceSectionsSchema)) body: PutWorkspaceSectionsInput, @Meta() meta: RequestMeta) {
+    return this.workspaces.setSections(auth, body, meta);
+  }
+
+  /** The organisation's own names for menu sections (ADR 0135). Super Workspace only. */
+  @Put('menu-labels')
+  @RequireFeature('permission_management')
+  @OwnHierarchyRules()
+  menuLabels(@Auth() auth: AuthContext, @Body(new ZodPipe(putMenuLabelsSchema)) body: PutMenuLabelsInput, @Meta() meta: RequestMeta) {
+    return this.workspaces.setMenuLabels(auth, body, meta);
   }
 
   @Put(':id/permissions')

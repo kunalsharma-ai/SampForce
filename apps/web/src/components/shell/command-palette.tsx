@@ -12,6 +12,7 @@ import { fuzzyFilter } from '@/lib/fuzzy';
 import { type MessageKey, useT } from '@/lib/i18n';
 import { useLeadsSectionOn, useSwitchedOff } from '@/lib/features';
 import { moduleHref, moduleKey, MODULES, phaseLabel } from '@/lib/navigation';
+import { useModuleLabel } from '@/lib/sections';
 import { useSession } from '@/lib/session';
 import { useNavigation } from '@/lib/workspace-nav';
 import { useCopilot } from '@/stores/copilot';
@@ -48,6 +49,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const openCreate = useQuickCreate((s) => s.open);
   const { nav } = useNavigation();
   const switchedOff = useSwitchedOff();
+  const label = useModuleLabel();
   const leadsOn = useLeadsSectionOn();
   const ask = useCopilot((s) => s.ask);
   const mode = usePreferences((s) => s.appearance.mode);
@@ -101,7 +103,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     (c) => c.label,
   );
   // Matches the translated name and the English one, so either finds the module.
-  const modules = fuzzyFilter(MODULES.filter((m) => !switchedOff(moduleHref(m))), q, (m) => `${t(moduleKey(m) as MessageKey)} ${m.label} ${m.summary}`);
+  const modules = fuzzyFilter(MODULES.filter((m) => !switchedOff(moduleHref(m))), q, (m) => `${label(m)} ${t(moduleKey(m) as MessageKey)} ${m.label} ${m.summary}`);
   const acts = fuzzyFilter(actions, q, (a) => a.label);
 
   return (
@@ -181,7 +183,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                 {modules.map((m) => (
                   <Command.Item key={m.slug || 'home'} value={`module-${m.slug || 'home'}`} onSelect={() => go(moduleHref(m))} className={ITEM}>
                     <m.icon className="size-4 text-muted-foreground" aria-hidden />
-                    <span className="flex-1">{t(moduleKey(m) as MessageKey)}</span>
+                    <span className="flex-1">{label(m)}</span>
                     {m.status === 'planned' && <span className="text-xs text-muted-foreground">{phaseLabel(m.phase)}</span>}
                   </Command.Item>
                 ))}

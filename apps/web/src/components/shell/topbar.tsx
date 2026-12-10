@@ -40,8 +40,9 @@ import { useState } from 'react';
 import { HelpSupportDialog } from '@/components/help/help-panel';
 import { useHasFeature } from '@/lib/features';
 import { useHelpSettings } from '@/lib/help-content';
-import { type MessageKey, useT } from '@/lib/i18n';
-import { moduleHref, moduleKey, MODULES } from '@/lib/navigation';
+import { useT } from '@/lib/i18n';
+import { moduleHref, MODULES } from '@/lib/navigation';
+import { useModuleLabel } from '@/lib/sections';
 import { useSession, useSignOut, useSwitchTenant } from '@/lib/session';
 import { useWorkspaceHelpReader } from '@/lib/support';
 import { useNavigation, useTogglePin } from '@/lib/workspace-nav';
@@ -77,14 +78,16 @@ const LEVEL_DOT: Record<WorkspaceLevel, string> = {
 function usePageName(): string {
   const pathname = usePathname();
   const t = useT();
-  if (pathname === '/app') return t('Dashboard');
-  if (pathname === '/app/team-status' || pathname.startsWith('/app/team-status/')) return t('Team status');
+  const label = useModuleLabel();
+  const labels = useSession().data?.tenant.menuLabels ?? {};
+  if (pathname === '/app') return labels.home ?? t('Dashboard');
+  if (pathname === '/app/team-status' || pathname.startsWith('/app/team-status/')) return labels['team-status'] ?? t('Team status');
   let best: (typeof MODULES)[number] | null = null;
   for (const m of MODULES) {
     const href = moduleHref(m);
     if (m.slug && (pathname === href || pathname.startsWith(`${href}/`)) && (!best || href.length > moduleHref(best).length)) best = m;
   }
-  return best ? t(moduleKey(best) as MessageKey) : t('Dashboard');
+  return best ? label(best) : t('Dashboard');
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import {
   type CenterNotification,
+  type MeResponse,
   DEFAULT_NOTIFICATION_PREFERENCES,
   notificationCategoryOf,
   notificationChimes,
@@ -195,6 +196,13 @@ export function useNotificationLive(enabled: boolean) {
 
     const apply = (s: NotificationSummary) => {
       const prev = qc.getQueryData<NotificationSummary>(SUMMARY_KEY);
+      // The workspace above changed what this person may use (ADR 0135): reload it, so the menu and pages follow.
+      const me = qc.getQueryData<MeResponse>(['me']);
+      if (s.accessStamp !== undefined && me && (s.accessStamp ?? null) !== (me.accessStamp ?? null)) {
+        void qc.invalidateQueries({ queryKey: ['me'] });
+        void qc.invalidateQueries({ queryKey: ['navigation'] });
+        void qc.invalidateQueries({ queryKey: ['workspaces'] });
+      }
       qc.setQueryData(SUMMARY_KEY, s);
       if (s.latestAt && s.latestAt !== prev?.latestAt) void qc.invalidateQueries({ queryKey: ['notifications', 'list'] });
       latest = s.latestAt ?? latest;
@@ -257,7 +265,8 @@ export function useNotificationLive(enabled: boolean) {
       while (!stop.signal.aborted) {
         try {
           const after = latest ?? '1970-01-01T00:00:00.000Z';
-          const s = await api<NotificationSummary>(`/notifications/wait?after=${encodeURIComponent(after)}&wait=${hold}`, { signal: stop.signal });
+          const access = qc.getQueryData<MeResponse>(['me'])?.accessStamp ?? '';
+          const s = await api<NotificationSummary>(`/notifications/wait?after=${encodeURIComponent(after)}&wait=${hold}&access=${encodeURIComponent(access)}`, { signal: stop.signal });
           const isNew = !!s.latestAt && s.latestAt !== latest;
           apply(s);
           channel?.postMessage({ kind: 'summary', summary: s } satisfies Message);
