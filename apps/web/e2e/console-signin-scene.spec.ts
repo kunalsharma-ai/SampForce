@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { E2E_DATABASE_URL } from './helpers';
 
 async function axe(page: Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
@@ -8,6 +10,13 @@ async function axe(page: Page) {
 
 /** The Console's animated sign-in (ADR 0075): its own scene and name, the same form and messages as before. */
 test.describe('Console animated sign-in', () => {
+  // With no Super Admin at all the page offers first-time setup instead (ADR 0153); make sure one exists.
+  test.beforeAll(() => {
+    execFileSync('node', ['-r', '@swc-node/register', 'scripts/create-operator.ts'], {
+      cwd: '../api',
+      env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, OPERATOR_EMAIL: `ops-scene-${String(Date.now()).slice(-6)}@platform.test`, OPERATOR_PASSWORD: 'operator-password-1', OPERATOR_NAME: 'Scene Admin', OPERATOR_ROLE: 'ADMIN' },
+    });
+  });
   test('the Console has its own command-center scene, named, with the same sign-in form', async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();

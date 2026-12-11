@@ -72,8 +72,10 @@ scripts/rebuild.sh --no-pull
 # 7. Check it from the outside
 scripts/smoke-test.sh
 
-# 8. Operator login, then open https://crm.company.com/operator/login and add provider keys under Providers
-scripts/create-operator.sh admin@company.com "Admin Name" ADMIN
+# 8. Console Super Admin, within 24 hours: open https://crm.company.com/operator/login, choose "Set up the Console"
+#    and enter your name, email and password (no command needed). Later than that, the page also asks for a key:
+#    scripts/console-key.sh
+#    Then add provider keys under Providers. Forgot password later? "Forgot your password?" on the same page.
 
 # Then: create the first workspace at https://crm.company.com/signup
 # and schedule the nightly backup (SERVER_SETUP.md step 9), then run one restore drill.
