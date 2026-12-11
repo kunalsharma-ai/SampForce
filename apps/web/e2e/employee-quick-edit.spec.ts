@@ -38,7 +38,7 @@ test('edits employees in the row, all rows at once, and the ticked rows together
   await shot(page, '01-employees-with-quick-edit');
 
   // One row: name, designation, email, phone and remarks right in the table.
-  await section.getByRole('button', { name: 'Quick edit Mario Pani Mario Pani' }).click();
+  await section.getByRole('button', { name: 'Mario Pani Mario Pani: quick edit' }).click();
   const name = section.getByLabel('Name of Mario Pani Mario Pani');
   await expect(name).toBeFocused();
   await name.fill('Mario Pani');

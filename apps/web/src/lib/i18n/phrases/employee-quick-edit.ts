@@ -2,7 +2,7 @@ import type { PhraseTable } from './types';
 
 /** Quick edit in the rows of a company's Employees / POCs, and bulk edit of the ticked rows (ADR 0153). */
 export const employeeQuickEdit = {
-  'Quick edit {name}': ['Edición rápida de {name}', 'Modification rapide de {name}', '{name} schnell bearbeiten', 'تعديل سريع لـ {name}'],
+  '{name}: quick edit': ['{name}: edición rápida', '{name} : modification rapide', '{name}: schnell bearbeiten', '{name}: تعديل سريع'],
   'Quick edit: name, designation, email, phone and remarks in this row': [
     'Edición rápida: nombre, cargo, correo, teléfono y observaciones en esta fila',
     'Modification rapide : nom, fonction, e-mail, téléphone et remarques dans cette ligne',

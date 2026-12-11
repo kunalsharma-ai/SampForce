@@ -760,7 +760,7 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                               variant="ghost"
                               disabled={!r.details}
                               title={t('Quick edit: name, designation, email, phone and remarks in this row')}
-                              aria-label={t('Quick edit {name}', { name: r.name })}
+                              aria-label={t('{name}: quick edit', { name: r.name })}
                               onClick={() => {
                                 setEditNote(null);
                                 quick.open([r]);
