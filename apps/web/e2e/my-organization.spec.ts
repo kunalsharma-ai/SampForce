@@ -141,11 +141,11 @@ test('sets up My Organization, keeps documents and credentials, and shares appro
 
   // Upload a document from the page: the ISO certificate, approved for clients, with an expiry date.
   await page.getByRole('button', { name: 'Upload document' }).first().click();
-  const up = page.getByRole('dialog', { name: 'Upload a document' });
+  const up = page.getByRole('dialog', { name: 'Upload documents' });
   await up.locator('input[type=file]').setInputFiles({ name: 'iso-20252-certificate.pdf', mimeType: 'application/pdf', buffer: pdf('ISO 20252:2019 Certificate') });
   await expect(up.getByLabel('Title *')).toHaveValue('Iso 20252 certificate');
   await up.getByLabel('Title *').fill('ISO 20252 certificate');
-  await up.getByLabel('Category', { exact: true }).selectOption('certification');
+  await up.getByLabel('Folder', { exact: true }).selectOption('certification');
   await up.getByLabel('Issued by').fill('Bureau Veritas');
   await up.getByLabel('Issue date').fill('2024-03-01');
   await up.getByLabel('Expiry date').fill(day(420));
@@ -175,13 +175,15 @@ test('sets up My Organization, keeps documents and credentials, and shares appro
   await page.getByRole('tab', { name: 'Documents' }).click();
   await expect(page.locator('[data-document]')).toHaveCount(6);
   await shot(page, '06-documents', true);
-  await page.getByRole('button', { name: 'Tax documents' }).click();
+  const tree = page.getByRole('complementary', { name: 'Folders' });
+  await tree.getByRole('button', { name: /^Tax documents/ }).click();
   await expect(page.locator('[data-document]')).toHaveCount(1);
-  await page.getByRole('button', { name: 'All categories' }).click();
+  await tree.getByRole('button', { name: /^All documents/ }).click();
   await page.getByLabel('Search documents').fill('esomar');
   await expect(page.locator('[data-document]')).toHaveCount(1);
   await expect(page.locator('[data-document="ESOMAR corporate membership"]').getByText('Expires in 18 days')).toBeVisible();
   await page.getByLabel('Search documents').fill('');
+  await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByLabel('Expiry', { exact: true }).selectOption('expired');
   await expect(page.locator('[data-document]')).toHaveCount(1);
   await expect(page.locator('[data-document="Capabilities presentation 2025"]')).toBeVisible();

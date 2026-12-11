@@ -17,7 +17,17 @@ import {
   ORG_DOCUMENT_MAX_BYTES,
   ORG_SHOWCASE_IMAGE_MAX_BYTES,
   ORG_SHOWCASE_KINDS,
-  orgCategoryInputSchema,
+  orgDocumentBulkDeleteSchema,
+  orgDocumentBulkSchema,
+  orgFolderInputSchema,
+  orgFolderKeySchema,
+  orgFolderOrderSchema,
+  orgFolderTemplateSchema,
+  orgFolderUpdateSchema,
+  orgPresentationSettingsSchema,
+  orgWebsiteInputSchema,
+  orgWebsiteOrderSchema,
+  orgWebsiteUpdateSchema,
   orgDocumentLinkSchema,
   orgImportCompanySchema,
   orgShowcaseBulkSchema,
@@ -38,7 +48,9 @@ import { contentDisposition } from '../portal/portal-documents';
 import { MyOrganizationService } from './my-organization.service';
 import { OrgAutofillService } from './org-autofill.service';
 import { sendStored } from './org-files';
+import { OrgLibraryService } from './org-library.service';
 import { OrgSharesService } from './org-shares.service';
+import { OrgWebsitesService } from './org-websites.service';
 import { OrgShowcaseService } from './org-showcase.service';
 import { readBody } from './read-body';
 
@@ -85,6 +97,8 @@ export class MyOrganizationController {
     private readonly shares: OrgSharesService,
     private readonly showcase: OrgShowcaseService,
     private readonly autofill: OrgAutofillService,
+    private readonly library: OrgLibraryService,
+    private readonly websites: OrgWebsitesService,
   ) {}
 
   @Get()
@@ -153,24 +167,144 @@ export class MyOrganizationController {
     return this.org.addLink(auth, body, meta);
   }
 
+  // ─── Folders (ADR 0152; categories of ADR 0134) ───
+
+  /** Every folder the caller sees, top folders first with what is inside each; `all=1` adds hidden built-in ones. */
   @Get('categories')
   @RequirePermissions('tenant:read')
-  categories(@Auth() auth: AuthContext) {
-    return this.org.categories(auth);
+  categories(@Auth() auth: AuthContext, @Query('all') all: unknown) {
+    return this.library.folders(auth, all === '1');
   }
 
   @Post('categories')
   @RequirePermissions('tenant:read')
-  addCategory(@Auth() auth: AuthContext, @Body(new ZodPipe(orgCategoryInputSchema)) body: { label: string }, @Meta() meta: RequestMeta) {
-    return this.org.addCategory(auth, body.label, meta);
+  addCategory(@Auth() auth: AuthContext, @Body(new ZodPipe(orgFolderInputSchema)) body: z.output<typeof orgFolderInputSchema>, @Meta() meta: RequestMeta) {
+    return this.library.addFolder(auth, body, meta);
+  }
+
+  @Put('categories/order')
+  @RequirePermissions('tenant:read')
+  reorderCategories(@Auth() auth: AuthContext, @Body(new ZodPipe(orgFolderOrderSchema)) body: z.output<typeof orgFolderOrderSchema>, @Meta() meta: RequestMeta) {
+    return this.library.reorderFolders(auth, body, meta);
+  }
+
+  /** A ready-made folder set, for example Panel books with B2B, B2C, Healthcare... each by country. */
+  @Post('categories/templates')
+  @RequirePermissions('tenant:read')
+  categoryTemplate(@Auth() auth: AuthContext, @Body(new ZodPipe(orgFolderTemplateSchema)) body: z.output<typeof orgFolderTemplateSchema>, @Meta() meta: RequestMeta) {
+    return this.library.applyTemplate(auth, body.template, body.parentKey ?? null, meta);
+  }
+
+  /** Renames, describes, moves or shows/hides a folder: `key` is a built-in key or `custom:<id>`. */
+  @Patch('categories/:key')
+  @RequirePermissions('tenant:read')
+  updateCategory(@Auth() auth: AuthContext, @Param('key', new ZodPipe(orgFolderKeySchema)) key: string, @Body(new ZodPipe(orgFolderUpdateSchema)) body: z.output<typeof orgFolderUpdateSchema>, @Meta() meta: RequestMeta) {
+    return this.library.updateFolder(auth, key, body, meta);
+  }
+
+  /** Deletes a folder of your own and the folders inside it; their documents move to the folder above. */
+  @ConfirmPassword()
+  @Delete('categories/:id')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  removeCategory(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.library.removeFolder(auth, id, meta);
+  }
+
+  // ─── Documents in bulk (ADR 0152) ───
+
+  /** Moves documents to a folder, or sets their country, audience, client access, status or tags. */
+  @Post('documents/bulk')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  bulk(@Auth() auth: AuthContext, @Body(new ZodPipe(orgDocumentBulkSchema)) body: z.output<typeof orgDocumentBulkSchema>, @Meta() meta: RequestMeta) {
+    return this.library.bulk(auth, body, meta);
   }
 
   @ConfirmPassword()
-  @Delete('categories/:id')
+  @Post('documents/bulk-delete')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  bulkDelete(@Auth() auth: AuthContext, @Body(new ZodPipe(orgDocumentBulkDeleteSchema)) body: z.output<typeof orgDocumentBulkDeleteSchema>, @Meta() meta: RequestMeta) {
+    return this.library.bulkDelete(auth, body.ids, meta);
+  }
+
+  /** One ZIP of the chosen documents, in their folders. */
+  @Post('documents/archive')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  async archive(@Auth() auth: AuthContext, @Body(new ZodPipe(orgDocumentBulkDeleteSchema)) body: z.output<typeof orgDocumentBulkDeleteSchema>, @Res() res: Response, @Meta() meta: RequestMeta): Promise<void> {
+    const zip = await this.library.zip(auth, body.ids, meta);
+    sendDocument(res, { name: zip.name, contentType: 'application/zip', data: zip.data }, false);
+  }
+
+  // ─── How the library and websites are presented (ADR 0152) ───
+
+  @Get('presentation')
+  @RequirePermissions('tenant:read')
+  presentation(@Auth() auth: AuthContext) {
+    return this.library.settings(auth);
+  }
+
+  @Put('presentation')
+  @RequirePermissions('tenant:read')
+  savePresentation(@Auth() auth: AuthContext, @Body(new ZodPipe(orgPresentationSettingsSchema)) body: z.output<typeof orgPresentationSettingsSchema>, @Meta() meta: RequestMeta) {
+    return this.library.saveSettings(auth, body, meta);
+  }
+
+  // ─── Websites & digital presence (ADR 0152) ───
+
+  @Get('websites')
+  @RequirePermissions('tenant:read')
+  listWebsites(@Auth() auth: AuthContext) {
+    return this.websites.list(auth);
+  }
+
+  @Post('websites')
+  @RequirePermissions('tenant:read')
+  addWebsite(@Auth() auth: AuthContext, @Body(new ZodPipe(orgWebsiteInputSchema)) body: z.output<typeof orgWebsiteInputSchema>, @Meta() meta: RequestMeta) {
+    return this.websites.create(auth, body, meta);
+  }
+
+  @Put('websites/order')
+  @RequirePermissions('tenant:read')
+  reorderWebsites(@Auth() auth: AuthContext, @Body(new ZodPipe(orgWebsiteOrderSchema)) body: z.output<typeof orgWebsiteOrderSchema>, @Meta() meta: RequestMeta) {
+    return this.websites.reorder(auth, body, meta);
+  }
+
+  @Patch('websites/:id')
+  @RequirePermissions('tenant:read')
+  updateWebsite(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Body(new ZodPipe(orgWebsiteUpdateSchema)) body: z.output<typeof orgWebsiteUpdateSchema>, @Meta() meta: RequestMeta) {
+    return this.websites.update(auth, id, body, meta);
+  }
+
+  @ConfirmPassword()
+  @Delete('websites/:id')
   @HttpCode(204)
   @RequirePermissions('tenant:read')
-  removeCategory(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
-    return this.org.removeCategory(auth, id, meta);
+  removeWebsite(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.websites.remove(auth, id, meta);
+  }
+
+  @Get('websites/:id/logo')
+  @RequirePermissions('tenant:read')
+  async websiteLogo(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Res() res: Response): Promise<void> {
+    sendLogo(res, await this.websites.logo(auth, id));
+  }
+
+  /** The logo is the raw request body: PNG, JPEG, WebP, GIF or SVG, up to 2 MB. */
+  @Put('websites/:id/logo')
+  @RequirePermissions('tenant:read')
+  async setWebsiteLogo(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Req() req: Request, @Meta() meta: RequestMeta) {
+    return this.websites.setLogo(auth, id, await readBody(req, ORG_SHOWCASE_IMAGE_MAX_BYTES, 'Logos can be up to 2 MB.'), meta);
+  }
+
+  @NoPasswordConfirmation('Removes a website logo; the profile stays and a logo can be added again')
+  @Delete('websites/:id/logo')
+  @HttpCode(200)
+  @RequirePermissions('tenant:read')
+  removeWebsiteLogo(@Auth() auth: AuthContext, @Param('id', uuid) id: string, @Meta() meta: RequestMeta) {
+    return this.websites.removeLogo(auth, id, meta);
   }
 
   @Get('documents/:id')

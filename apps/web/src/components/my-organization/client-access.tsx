@@ -7,7 +7,7 @@ import * as React from 'react';
 import { Select } from '@/components/crm/select';
 import { useClientAccounts } from '@/lib/client-workspace';
 import { useT } from '@/lib/i18n';
-import { useOrgCategories, useShowcaseMutations } from '@/lib/my-organization';
+import { useOrgFolders, useShowcaseMutations } from '@/lib/my-organization';
 
 const ICONS: Record<OrgClientAccess, typeof Lock> = { INTERNAL: Lock, ALL: Globe2, SELECTED: Users, RESTRICTED: Building };
 
@@ -89,10 +89,13 @@ export function ClientAccessPicker({
   );
 }
 
-/** The document category: the built-in ones and the organisation's own, with a quick "new category" for editors. */
+/**
+ * The document folder: the built-in ones and the organisation's own, folders inside folders shown indented (ADR 0152),
+ * with a quick "new folder" at the top level for editors.
+ */
 export function CategorySelect({ id, value, onChange, canAdd }: { id?: string; value: string; onChange: (key: string) => void; canAdd: boolean }) {
   const t = useT();
-  const categories = useOrgCategories();
+  const categories = useOrgFolders();
   const { addCategory } = useShowcaseMutations();
   const [adding, setAdding] = React.useState(false);
   const [label, setLabel] = React.useState('');
@@ -142,6 +145,8 @@ export function CategorySelect({ id, value, onChange, canAdd }: { id?: string; v
       <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="flex-1">
         {rows.map((c) => (
           <option key={c.key} value={c.key}>
+            {'\u00a0\u00a0\u00a0'.repeat(c.depth - 1)}
+            {c.depth > 1 ? '└ ' : ''}
             {c.custom ? c.label : t.maybe(c.label)}
           </option>
         ))}

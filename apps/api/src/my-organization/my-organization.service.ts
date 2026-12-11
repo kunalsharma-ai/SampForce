@@ -1,14 +1,11 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma, TenantTx } from '@dealflow/database';
 import {
   DEFAULT_SHARED_SECTIONS,
   ORG_ACTIVITY_LABELS,
-  ORG_DOCUMENT_CATEGORIES,
-  ORG_DOCUMENT_CATEGORY_LABELS,
   ORG_PREVIEW_TYPES,
   ORG_SHARE_SECTIONS,
   ORG_SHOWCASE_KINDS,
-  type OrgCategoryRow,
   type OrgClientAccess,
   type OrgDocumentLinkInput,
   type OrgDocumentStatus,
@@ -35,6 +32,7 @@ import {
   type OrgShareSection,
   orgCompleteness,
   orgExpiryStatus,
+  geoCountry,
 } from '@dealflow/types';
 import { AuditService } from '../audit/audit.service';
 import type { AuthContext, RequestMeta } from '../common/auth-context';
@@ -43,6 +41,7 @@ import { PrismaService } from '../common/prisma.service';
 import { sniffImage } from '../crm/company-logo-finder';
 import { assertCredentials, assertDelete, assertEdit, credentialAudiences, orgAccessOf, visibleAudiences } from './org-access';
 import { checkUpload, deleteChunks, readVersion, type StoredFile, storeVersion, type UploadedFile } from './org-files';
+import { type FolderTree, loadFolders } from './org-folders';
 
 export type { UploadedFile } from './org-files';
 
@@ -50,11 +49,14 @@ type Ref = { id: string; name: string };
 type ProfileRow = NonNullable<Awaited<ReturnType<TenantTx['orgProfile']['findUnique']>>>;
 type DocRow = NonNullable<Awaited<ReturnType<TenantTx['orgDocument']['findFirst']>>>;
 
-/** Custom categories of an organisation, as `{ key: 'custom:<id>', label }`. */
+/** Custom categories (folders) of an organisation, as `{ key: 'custom:<id>', label }`. */
 export async function customCategories(tx: TenantTx, tenantId: string): Promise<{ key: string; label: string }[]> {
-  const rows = await tx.orgDocumentCategory.findMany({ where: { tenantId }, orderBy: { label: 'asc' }, select: { id: true, label: true } });
-  return rows.map((r) => ({ key: `custom:${r.id}`, label: r.label }));
+  const tree = await loadFolders(tx, tenantId);
+  return [...tree.nodes.values()].filter((n) => !n.builtin).map((n) => ({ key: n.key, label: n.label }));
 }
+
+/** Country names to search by: the Master Data list's English names, and the code itself. */
+const countrySearchText = (code: string | null | undefined) => (code ? `${code} ${geoCountry(code)?.name ?? ''}` : '');
 
 /** The fields of the client access a document change asks for, kept in step with ADR 0100's approval flag. */
 function clientAccessChange(input: { clientAccess?: OrgClientAccess; clientShareable?: boolean; clientIds?: string[] }, before: { clientAccess?: string | null; clientShareable: boolean } | null) {
@@ -93,7 +95,11 @@ export class MyOrganizationService {
     return this.prisma.run(auth, async (tx) => {
       const access = await orgAccessOf(tx, auth);
       const profile = await this.profileOf(tx, auth.tenantId);
-      const docs = await tx.orgDocument.findMany({ where: { tenantId: auth.tenantId, visibility: { in: visibleAudiences(access) } }, select: { category: true, clientShareable: true, expiryDate: true } });
+      const audiences = visibleAudiences(access);
+      const tree = await loadFolders(tx, auth.tenantId);
+      const docs = (await tx.orgDocument.findMany({ where: { tenantId: auth.tenantId, visibility: { in: audiences } }, select: { category: true, clientShareable: true, expiryDate: true } })).filter((d) =>
+        tree.visibleTo(tree.resolve(d.category), audiences),
+      );
       const today = todayIso();
       const byCategory: Partial<Record<string, number>> = {};
       let expiringSoon = 0;
@@ -105,8 +111,8 @@ export class MyOrganizationService {
         if (s === 'expiring') expiringSoon++;
         if (s === 'expired') expired++;
       }
-      const audiences = credentialAudiences(access);
-      const credentials = audiences.length ? await tx.orgCredential.count({ where: { tenantId: auth.tenantId, access: { in: audiences } } }) : null;
+      const credAudiences = credentialAudiences(access);
+      const credentials = credAudiences.length ? await tx.orgCredential.count({ where: { tenantId: auth.tenantId, access: { in: credAudiences } } }) : null;
       const active = await tx.orgShare.count({ where: { tenantId: auth.tenantId, revokedAt: null, expiresAt: { gt: new Date() }, ...(access.canEdit ? {} : { createdById: auth.userId }) } });
       const items = await tx.orgShowcaseItem.findMany({ where: { tenantId: auth.tenantId }, select: { kind: true } });
       const showcase: Partial<Record<OrgShowcaseKind, number>> = {};
@@ -259,28 +265,49 @@ export class MyOrganizationService {
   listDocuments(auth: AuthContext, q: OrgDocumentQuery): Promise<OrgDocumentRow[]> {
     return this.prisma.run(auth, async (tx) => {
       const access = await orgAccessOf(tx, auth);
-      const where: Prisma.OrgDocumentWhereInput = { tenantId: auth.tenantId, visibility: { in: visibleAudiences(access) } };
-      if (q.category) where.category = q.category;
+      const audiences = visibleAudiences(access);
+      const tree = await loadFolders(tx, auth.tenantId);
+      const where: Prisma.OrgDocumentWhereInput = { tenantId: auth.tenantId, visibility: { in: audiences } };
       if (q.shareable) where.clientShareable = q.shareable === 'true';
-      const rows = await tx.orgDocument.findMany({ where, orderBy: { createdAt: 'desc' }, take: 2000 });
-      let out = await this.docRows(tx, auth.tenantId, rows);
+      if (q.country) where.countryCode = q.country === 'NONE' ? null : q.country;
+      // A folder with `deep` covers every folder inside it (ADR 0152). The folder is matched after resolving, so the
+      // documents of a deleted or hidden folder are found in Additional documents, where they show.
+      const folders = q.category ? new Set(q.deep === 'true' ? tree.subtree(q.category) : [q.category]) : null;
+      const rows = (await tx.orgDocument.findMany({ where, orderBy: { updatedAt: 'desc' }, take: 5000 })).filter((r) => {
+        const folder = tree.resolve(r.category);
+        return tree.visibleTo(folder, audiences) && (!folders || folders.has(folder));
+      });
+      let out = await this.docRows(tx, auth.tenantId, rows, tree);
       if (q.expiry) out = out.filter((d) => d.expiry === q.expiry);
       if (q.clientAccess) out = out.filter((d) => d.clientAccess === q.clientAccess);
       if (q.status) out = out.filter((d) => d.status === q.status);
       if (q.media) out = out.filter((d) => d.media === q.media);
       if (q.q) {
         const needle = q.q.toLowerCase();
-        out = out.filter((d) => [d.title, d.description, d.issuer, d.referenceNumber, d.file.fileName, d.categoryLabel, d.externalUrl, ...d.tags].some((v) => v?.toLowerCase().includes(needle)));
+        out = out.filter((d) =>
+          [d.title, d.description, d.issuer, d.referenceNumber, d.file.fileName, d.categoryLabel, d.externalUrl, countrySearchText(d.countryCode), ...d.folderPath, ...d.tags].some((v) => v?.toLowerCase().includes(needle)),
+        );
       }
-      if (q.sort === 'title') out.sort((a, b) => a.title.localeCompare(b.title));
+      if (q.sort === 'title') out.sort((a, b) => a.title.localeCompare(b.title) || b.updatedAt.localeCompare(a.updatedAt));
       if (q.sort === 'expiry') out.sort((a, b) => (a.expiryDate ?? '9999').localeCompare(b.expiryDate ?? '9999'));
+      if (q.sort === 'created') out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      if (q.sort === 'size') out.sort((a, b) => b.file.sizeBytes - a.file.sizeBytes);
+      if (q.sort === 'country') {
+        // By country name, documents without a country last.
+        const name = (c: string | null) => (c ? (geoCountry(c)?.name ?? c) : null);
+        out.sort((a, b) => {
+          const x = name(a.countryCode);
+          const y = name(b.countryCode);
+          return (x === null ? 1 : 0) - (y === null ? 1 : 0) || (x ?? '').localeCompare(y ?? '') || a.title.localeCompare(b.title);
+        });
+      }
       return out;
     });
   }
 
-  async docRows(tx: TenantTx, tenantId: string, rows: DocRow[]): Promise<OrgDocumentRow[]> {
+  async docRows(tx: TenantTx, tenantId: string, rows: DocRow[], folders?: FolderTree): Promise<OrgDocumentRow[]> {
     if (!rows.length) return [];
-    const custom = rows.some((r) => r.category.startsWith('custom:')) ? await customCategories(tx, tenantId) : [];
+    const tree = folders ?? (await loadFolders(tx, tenantId));
     const versions = await tx.orgDocumentVersion.findMany({
       where: { tenantId, documentId: { in: rows.map((r) => r.id) } },
       select: { documentId: true, version: true, fileName: true, contentType: true, sizeBytes: true },
@@ -291,13 +318,16 @@ export class MyOrganizationService {
       const mine = versions.filter((v) => v.documentId === r.id);
       const cur = r.currentVersion > 0 ? (mine.find((v) => v.version === r.currentVersion) ?? mine.sort((a, b) => b.version - a.version)[0]) : undefined;
       const exp = orgExpiryStatus(r.expiryDate, today);
-      const known = (ORG_DOCUMENT_CATEGORIES as readonly string[]).includes(r.category) || custom.some((c) => c.key === r.category);
-      const category = known ? r.category : 'other';
+      // A document of a deleted or hidden folder shows in Additional documents (it is moved there too).
+      const category = tree.resolve(r.category);
+      const path = tree.labels(category);
       return {
         id: r.id,
         title: r.title,
         category,
-        categoryLabel: orgCategoryLabel(category, custom),
+        categoryLabel: path[path.length - 1] ?? orgCategoryLabel(category),
+        folderPath: path,
+        countryCode: r.countryCode ?? null,
         status: (['ACTIVE', 'DRAFT', 'ARCHIVED'].includes(r.status ?? '') ? r.status : 'ACTIVE') as OrgDocumentStatus,
         internalNotes: r.internalNotes ?? null,
         externalUrl: r.externalUrl ?? null,
@@ -332,6 +362,9 @@ export class MyOrganizationService {
   private async visibleDoc(tx: TenantTx, auth: AuthContext, access: OrgAccess, id: string): Promise<DocRow> {
     const d = await tx.orgDocument.findFirst({ where: { id, tenantId: auth.tenantId, visibility: { in: visibleAudiences(access) } } });
     if (!d) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
+    // A document in a folder kept for other workspaces is not admitted to exist either (ADR 0152).
+    const tree = await loadFolders(tx, auth.tenantId);
+    if (!tree.visibleTo(tree.resolve(d.category), visibleAudiences(access))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Document not found.' });
     return d;
   }
 
@@ -356,11 +389,13 @@ export class MyOrganizationService {
     };
   }
 
-  /** A custom category must exist in this organisation; built-in ones always do. */
-  private async checkCategory(tx: TenantTx, tenantId: string, category: string | undefined): Promise<void> {
-    if (!category?.startsWith('custom:')) return;
-    const exists = await tx.orgDocumentCategory.findFirst({ where: { tenantId, id: category.slice(7) }, select: { id: true } });
-    if (!exists) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'The request contains invalid fields.', details: [{ path: 'category', message: 'Pick a category' }] });
+  /** The folder must exist in this organisation, not be hidden and be one the caller can see (ADR 0152). */
+  async checkCategory(tx: TenantTx, tenantId: string, category: string | undefined, access?: OrgAccess): Promise<void> {
+    if (!category) return;
+    const tree = await loadFolders(tx, tenantId);
+    const n = tree.get(category);
+    const ok = !!n && tree.resolve(category) === category && (!access || tree.visibleTo(category, visibleAudiences(access)));
+    if (!ok) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'The request contains invalid fields.', details: [{ path: 'category', message: 'Pick a category' }] });
   }
 
   /** Client ids a document or card names must be this organisation's client accounts. */
@@ -390,7 +425,7 @@ export class MyOrganizationService {
       assertEdit(access);
       const visibility = meta0.visibility ?? 'ALL';
       if (!visibleAudiences(access).includes(visibility)) throw new BadRequestException({ code: 'INVALID_SETTING', message: 'You can only keep a document for workspaces you are part of.' });
-      await this.checkCategory(tx, auth.tenantId, meta0.category);
+      await this.checkCategory(tx, auth.tenantId, meta0.category, access);
       const clientIds = (await this.checkClients(tx, auth.tenantId, meta0.clientIds)) ?? [];
       const ca = clientAccessChange({ clientAccess: meta0.clientAccess, clientShareable: meta0.clientShareable ?? false }, null);
       const shareable = ca.clientShareable;
@@ -406,6 +441,7 @@ export class MyOrganizationService {
           issueDate: meta0.issueDate ?? null,
           expiryDate: meta0.expiryDate ?? null,
           tags: meta0.tags ?? [],
+          countryCode: meta0.countryCode ?? null,
           visibility,
           clientShareable: shareable,
           clientAccess: ca.clientAccess,
@@ -426,7 +462,7 @@ export class MyOrganizationService {
       } else {
         const f = source.file;
         await storeVersion(tx, versionBase(auth, doc.id, 1, null), f);
-        await this.log(tx, auth, 'organization.document_uploaded', { documentId: doc.id, title: doc.title, category: doc.category, fileName: f.name, size: f.data.length, clientShareable: shareable, clientAccess: ca.clientAccess }, meta);
+        await this.log(tx, auth, 'organization.document_uploaded', { documentId: doc.id, title: doc.title, category: doc.category, countryCode: doc.countryCode, fileName: f.name, size: f.data.length, clientShareable: shareable, clientAccess: ca.clientAccess }, meta);
       }
       return this.detail(tx, auth, doc);
     });
@@ -438,7 +474,7 @@ export class MyOrganizationService {
       assertEdit(access);
       const d = await this.visibleDoc(tx, auth, access, id);
       if (input.visibility && !visibleAudiences(access).includes(input.visibility)) throw new BadRequestException({ code: 'INVALID_SETTING', message: 'You can only keep a document for workspaces you are part of.' });
-      await this.checkCategory(tx, auth.tenantId, input.category);
+      await this.checkCategory(tx, auth.tenantId, input.category, access);
       const clientIds = await this.checkClients(tx, auth.tenantId, input.clientIds);
       if (input.externalUrl !== undefined && d.currentVersion > 0 && input.externalUrl) throw new BadRequestException({ code: 'INVALID_SETTING', message: 'This document holds a file. Upload a new version instead of a link.' });
       if (input.externalUrl === null && d.currentVersion === 0) throw new BadRequestException({ code: 'INVALID_SETTING', message: 'A link document needs its address.' });
@@ -501,47 +537,6 @@ export class MyOrganizationService {
       await tx.orgDocumentVersion.deleteMany({ where: { tenantId: auth.tenantId, documentId: d.id } });
       await tx.orgDocument.delete({ where: { id: d.id } });
       await this.log(tx, auth, 'organization.document_deleted', { documentId: d.id, title: d.title, category: d.category }, meta);
-    });
-  }
-
-  // ─── Categories ───
-
-  categories(auth: AuthContext): Promise<OrgCategoryRow[]> {
-    return this.prisma.run(auth, async (tx) => {
-      const access = await orgAccessOf(tx, auth);
-      const docs = await tx.orgDocument.findMany({ where: { tenantId: auth.tenantId, visibility: { in: visibleAudiences(access) } }, select: { category: true } });
-      const count = new Map<string, number>();
-      for (const d of docs) count.set(d.category, (count.get(d.category) ?? 0) + 1);
-      const custom = await customCategories(tx, auth.tenantId);
-      return [
-        ...ORG_DOCUMENT_CATEGORIES.map((key) => ({ key, label: ORG_DOCUMENT_CATEGORY_LABELS[key], custom: false, documents: count.get(key) ?? 0 })),
-        ...custom.map((c) => ({ ...c, custom: true, documents: count.get(c.key) ?? 0 })),
-      ];
-    });
-  }
-
-  addCategory(auth: AuthContext, label: string, meta: RequestMeta): Promise<OrgCategoryRow> {
-    return this.prisma.run(auth, async (tx) => {
-      assertEdit(await orgAccessOf(tx, auth));
-      const labelKey = label.trim().toLowerCase();
-      if (Object.values(ORG_DOCUMENT_CATEGORY_LABELS).some((l) => l.toLowerCase() === labelKey) || (await tx.orgDocumentCategory.findFirst({ where: { tenantId: auth.tenantId, labelKey }, select: { id: true } }))) {
-        throw new ConflictException({ code: 'DUPLICATE', message: 'A category with this name already exists.' });
-      }
-      const row = await tx.orgDocumentCategory.create({ data: { tenantId: auth.tenantId, label: label.trim(), labelKey, createdById: auth.userId } });
-      await this.log(tx, auth, 'organization.category_added', { title: row.label }, meta);
-      return { key: `custom:${row.id}`, label: row.label, custom: true, documents: 0 };
-    });
-  }
-
-  /** Removes a custom category; its documents move to Additional documents. */
-  removeCategory(auth: AuthContext, id: string, meta: RequestMeta): Promise<void> {
-    return this.prisma.run(auth, async (tx) => {
-      assertDelete(await orgAccessOf(tx, auth));
-      const row = await tx.orgDocumentCategory.findFirst({ where: { tenantId: auth.tenantId, id } });
-      if (!row) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Category not found.' });
-      const moved = await tx.orgDocument.updateMany({ where: { tenantId: auth.tenantId, category: `custom:${row.id}` }, data: { category: 'other', updatedById: auth.userId } });
-      await tx.orgDocumentCategory.delete({ where: { id: row.id } });
-      await this.log(tx, auth, 'organization.category_removed', { title: row.label, moved: moved.count }, meta);
     });
   }
 

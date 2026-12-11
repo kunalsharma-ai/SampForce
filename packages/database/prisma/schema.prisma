@@ -6748,14 +6748,91 @@ model OrgShowcaseItem {
   @@map("org_showcase_items")
 }
 
-/// A document category the organisation added to the built-in ones (ADR 0134).
+/// A website, brand or platform of the organisation, shown as a profile card (ADR 0152).
+model OrgWebsite {
+  id               String    @id @default(uuid()) @map("_id")
+  tenantId         String    @map("tenant_id")
+  name             String
+  url              String
+  tagline          String?
+  shortDescription String?   @map("short_description")
+  description      String?
+  /// ORG_WEBSITE_CATEGORIES
+  category         String    @default("other")
+  features         String[]
+  usps             String[]
+  targetAudience   String?   @map("target_audience")
+  countries        String[]
+  worldwide        Boolean   @default(false)
+  /// [{ label, value }]
+  facts            Json      @default("[]")
+  /// [{ platform, label, url }]
+  socials          Json      @default("[]")
+  /// ACTIVE or INACTIVE
+  status           String    @default("ACTIVE")
+  brandColor       String?   @map("brand_color")
+  logoData         Bytes?    @map("logo_data")
+  logoContentType  String?   @map("logo_content_type")
+  logoUpdatedAt    DateTime? @map("logo_updated_at")
+  sortOrder        Int       @default(0) @map("sort_order")
+  /// INTERNAL, ALL or SELECTED (clientIds).
+  clientAccess     String    @default("ALL") @map("client_access")
+  clientIds        String[]  @map("client_ids")
+  createdById      String?   @map("created_by_id")
+  updatedById      String?   @map("updated_by_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([tenantId, sortOrder])
+  @@map("org_websites")
+}
+
+/// How the websites and document library sections are titled and shown (ADR 0152). One row per organisation.
+model OrgPresentationSettings {
+  id                 String   @id @default(uuid()) @map("_id")
+  tenantId           String   @unique @map("tenant_id")
+  websitesTitle      String?  @map("websites_title")
+  websitesIntro      String?  @map("websites_intro")
+  websitesLayout     String?  @map("websites_layout")
+  websitesForClients Boolean? @map("websites_for_clients")
+  libraryTitle       String?  @map("library_title")
+  libraryIntro       String?  @map("library_intro")
+  libraryForClients  Boolean? @map("library_for_clients")
+  updatedById        String?  @map("updated_by_id")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("org_presentation_settings")
+}
+
+/// A document category the organisation added to the built-in ones (ADR 0134), now a folder that can sit inside
+/// another one (ADR 0152). A row with builtinKey holds the organisation's settings for a built-in category instead.
 model OrgDocumentCategory {
-  id          String   @id @default(uuid()) @map("_id")
-  tenantId    String   @map("tenant_id")
-  label       String
-  labelKey    String   @map("label_key")
-  createdById String?  @map("created_by_id")
-  createdAt   DateTime @default(now()) @map("created_at")
+  id            String    @id @default(uuid()) @map("_id")
+  tenantId      String    @map("tenant_id")
+  label         String
+  /// Unique per organisation: the folded name for a top-level folder, `<parentKey>>name` inside another folder and
+  /// `builtin:<key>` for a built-in category's settings, so sibling names never clash and nested ones may repeat.
+  labelKey      String    @map("label_key")
+  /// ADR 0152. The folder this one is in: a built-in key or `custom:<id>`; null at the top.
+  parentKey     String?   @map("parent_key")
+  /// ADR 0152. Set on the settings row of a built-in category.
+  builtinKey    String?   @map("builtin_key")
+  description   String?
+  icon          String?
+  sortOrder     Int?      @map("sort_order")
+  /// Documents grouped by country, with these countries always listed.
+  byCountry     Boolean?  @map("by_country")
+  countries     String[]
+  /// ALL, MANAGERS or SUPER (null: ALL).
+  visibility    String?
+  /// False hides the folder and all inside it from clients (null: shown).
+  clientVisible Boolean?  @map("client_visible")
+  /// A built-in category the organisation hid.
+  hidden        Boolean?
+  createdById   String?   @map("created_by_id")
+  updatedById   String?   @map("updated_by_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime? @updatedAt @map("updated_at")
 
   @@unique([tenantId, labelKey])
   @@map("org_document_categories")
@@ -6808,6 +6885,8 @@ model OrgDocument {
   clientAccess    String?   @map("client_access")
   /// The clients a SELECTED document is for, or who were granted a RESTRICTED one.
   clientIds       String[]  @map("client_ids")
+  /// ADR 0152. The country the document is for (Master Data code), or null.
+  countryCode     String?   @map("country_code")
   createdById     String?   @map("created_by_id")
   updatedById     String?   @map("updated_by_id")
   createdAt       DateTime  @default(now()) @map("created_at")

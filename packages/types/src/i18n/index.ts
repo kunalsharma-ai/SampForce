@@ -25,13 +25,14 @@ import { stored } from './text/stored';
 import { validation } from './text/validation';
 import { workspaces } from './text/workspaces';
 import { workpulseNotifications, workpulseText } from './text/workpulse';
+import { orgLibraryText } from './text/org-library';
 
 export { pickLanguage, placeholdersOf, TextCatalogue, type TextRow, type TextTable, type TextVars } from './catalogue';
 
 /** Every table of text the server writes, by area. A phrase lives in one table (i18n.test.ts checks for repeats). */
-export const SERVER_TEXT_TABLES = { validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, notifications, composed, crmAdmin, crmAdminNotifications, workspaces, mobile, consoleAdmin, recognition, recognitionNotifications, myOrganization, myOrganizationNotifications, learningText, learningNotifications, integrationsText, communicationText, workpulseText, workpulseNotifications, masterDataText, emailCampaignText, emailCampaignNotifications, emailInsightsText, emailInsightsNotifications, clientWorkspaceText, clientWorkspaceNotifications, meetingCenterText, billingText, billingNotifications } as const;
+export const SERVER_TEXT_TABLES = { validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, notifications, composed, crmAdmin, crmAdminNotifications, workspaces, mobile, consoleAdmin, recognition, recognitionNotifications, myOrganization, myOrganizationNotifications, learningText, learningNotifications, integrationsText, communicationText, workpulseText, workpulseNotifications, masterDataText, emailCampaignText, emailCampaignNotifications, emailInsightsText, emailInsightsNotifications, clientWorkspaceText, clientWorkspaceNotifications, meetingCenterText, billingText, billingNotifications, orgLibraryText } as const;
 
-const broad = [validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, crmAdmin, workspaces, mobile, consoleAdmin, recognition, myOrganization, learningText, integrationsText, communicationText, workpulseText, masterDataText, emailCampaignText, emailInsightsText, clientWorkspaceText, meetingCenterText, billingText];
+const broad = [validation, errorsAccess, errorsRecords, errorsWork, errorsProviders, features, stored, crmAdmin, workspaces, mobile, consoleAdmin, recognition, myOrganization, learningText, integrationsText, communicationText, workpulseText, masterDataText, emailCampaignText, emailInsightsText, clientWorkspaceText, meetingCenterText, billingText, orgLibraryText];
 
 /**
  * The server's text in Spanish, French, German and Arabic, for translating finished English text: the API's error and

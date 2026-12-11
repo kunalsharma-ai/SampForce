@@ -1,10 +1,11 @@
 'use client';
 
-import type { ClientDocument, ClientPresentation, ClientSection } from '@dealflow/types';
+import { CLIENT_SECTION_LABELS, type ClientDocument, type ClientPresentation, type ClientSection } from '@dealflow/types';
 import { cn } from '@dealflow/ui';
-import { BadgeCheck, Briefcase, Building2, CalendarClock, FolderOpen, Landmark, Layers, Play, Presentation, Share2, Trophy, Users, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, Briefcase, Building2, CalendarClock, FolderOpen, Globe2, Landmark, Layers, Library, Play, Presentation, Share2, Trophy, Users, type LucideIcon } from 'lucide-react';
 import * as React from 'react';
 import { reportEvent } from '@/lib/client-workspace';
+import type { useT } from '@/lib/i18n';
 import type { Subject } from './feedback';
 
 /** What every part of the client's page gets: the presentation and the dialogs it opens. */
@@ -14,6 +15,8 @@ export const SECTION_ICON: Record<ClientSection, LucideIcon> = {
   overview: Building2,
   services: Briefcase,
   case_studies: Trophy,
+  websites: Globe2,
+  library: Library,
   legal: Landmark,
   credentials: BadgeCheck,
   presentations: Presentation,
@@ -30,6 +33,8 @@ export const SECTION_TONE: Record<ClientSection, string> = {
   overview: 'from-indigo-500 to-violet-600',
   services: 'from-sky-500 to-blue-600',
   case_studies: 'from-amber-400 to-orange-600',
+  websites: 'from-sky-500 to-violet-600',
+  library: 'from-indigo-500 to-blue-700',
   legal: 'from-slate-500 to-slate-700',
   credentials: 'from-emerald-500 to-teal-600',
   presentations: 'from-fuchsia-500 to-pink-600',
@@ -50,3 +55,8 @@ export function ExtLink({ href, title, subject, className, children }: { href: s
   );
 }
 
+
+/** A section's name: the organisation's own name for Websites and the library when it set one. */
+export function sectionTitle(p: ClientPresentation, s: ClientSection, t: ReturnType<typeof useT>): string {
+  return (s === 'websites' ? p.sectionText.websitesTitle : s === 'library' ? p.sectionText.libraryTitle : null) ?? t.maybe(CLIENT_SECTION_LABELS[s]);
+}

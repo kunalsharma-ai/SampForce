@@ -6,14 +6,18 @@ import {
   type ClientItem,
   type ClientSection,
   CLIENT_MESSAGE_FILE_MAX_BYTES,
+  type ClientFolder,
   type OrgSocialPlatform,
   parseVideoUrl,
   SOCIAL_PLATFORM_LABELS,
 } from '@dealflow/types';
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
 import {
+  ChevronRight,
   Download,
   ExternalLink,
+  Folder,
+  Home,
   Eye,
   FileText,
   KeyRound,
@@ -32,7 +36,10 @@ import {
 import * as React from 'react';
 import { SocialMark } from '@/components/client-workspace/brand-icon';
 import { Textarea } from '@/components/crm/select';
+import { countryName } from '@/components/forms/locale-data';
 import { FileTypeIcon, formatSize } from '@/components/my-organization/parts';
+import { WebsiteCard, WebsiteRow } from '@/components/my-organization/website-card';
+import { CountryFlag } from '@/components/crm/status-chip';
 import { heartbeat, portalFileUrl, portalMessageFileUrl, reportEvent, useClientMe, useClientPresentation, usePortalMessages, usePortalMutations } from '@/lib/client-workspace';
 import { useT } from '@/lib/i18n';
 import { Bubble } from '../chat';
@@ -40,7 +47,7 @@ import { Booking } from './booking';
 import { CommentsDialog, ReactionBar, type Subject } from './feedback';
 import { ClientLogin, MonitoringNote } from './login';
 import { Dashboard } from './dashboard';
-import { type Ctx, ExtLink, SECTION_ICON, SECTION_TONE } from './shared';
+import { type Ctx, ExtLink, SECTION_ICON, SECTION_TONE, sectionTitle } from './shared';
 
 
 /** /client-workspace: the sign-in when signed out, the organisation's read-only page when signed in. */
@@ -158,7 +165,7 @@ function SignedIn() {
                     <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm', SECTION_TONE[s])}>
                       <Icon className="size-4" aria-hidden />
                     </span>
-                    {t.maybe(CLIENT_SECTION_LABELS[s])}
+                    {sectionTitle(data, s, t)}
                   </button>
                 </li>
               );
@@ -196,7 +203,7 @@ function SignedIn() {
   );
 }
 
-function SectionHeading({ section, text }: { section: ClientSection; text?: string | null }) {
+function SectionHeading({ section, text, title }: { section: ClientSection; text?: string | null; title?: string }) {
   const t = useT();
   const Icon = SECTION_ICON[section];
   return (
@@ -207,7 +214,7 @@ function SectionHeading({ section, text }: { section: ClientSection; text?: stri
           <Icon className="size-7" aria-hidden />
         </span>
         <div>
-          <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{t.maybe(CLIENT_SECTION_LABELS[section])}</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{title ?? t.maybe(CLIENT_SECTION_LABELS[section])}</h2>
           {text && <p className="mt-0.5 text-sm text-muted-foreground">{text}</p>}
         </div>
       </div>
@@ -229,6 +236,8 @@ function SectionView({ ctx, section, go, onChat }: { ctx: Ctx; section: ClientSe
       </div>
     );
   if (section === 'social') return <Social ctx={ctx} />;
+  if (section === 'websites') return <Websites ctx={ctx} />;
+  if (section === 'library') return <Library ctx={ctx} />;
   return (
     <div className="space-y-5">
       <SectionHeading section={section} />
@@ -465,7 +474,8 @@ function DocumentGrid({ ctx, docs }: { ctx: Ctx; docs: ClientDocument[] }) {
             <div className="min-w-0 flex-1">
               <p className="font-semibold leading-snug">{d.title}</p>
               <p className="text-xs text-muted-foreground">
-                {t.maybe(d.categoryLabel)}
+                {d.folderPath.length > 1 ? d.folderPath.join(' › ') : t.maybe(d.categoryLabel)}
+                {d.countryCode && ` · ${countryName(d.countryCode, t.formatLocale)}`}
                 {d.sizeBytes > 0 && ` · ${formatSize(d.sizeBytes)}`}
                 {d.expiryDate && ` · ${t('valid until {date}', { date: d.expiryDate })}`}
               </p>
@@ -585,7 +595,8 @@ function SearchResults({ ctx, q }: { ctx: Ctx; q: string }) {
   const needle = q.toLowerCase();
   const has = (...v: (string | null | undefined)[]) => v.some((x) => x?.toLowerCase().includes(needle));
   const items = ctx.p.items.filter((i) => i.kind !== 'social' && has(i.title, i.subtitle, i.summary, i.body));
-  const docs = ctx.p.documents.filter((d) => has(d.title, d.description, d.categoryLabel, ...d.tags));
+  const docs = ctx.p.documents.filter((d) => has(d.title, d.description, d.categoryLabel, ...d.folderPath, d.countryCode ? countryName(d.countryCode, t.formatLocale) : null, ...d.tags));
+  const sites = ctx.p.websites.filter((w) => has(w.name, w.domain, w.tagline, w.shortDescription, w.description, w.targetAudience, ...w.features, ...w.usps));
   return (
     <div className="space-y-5">
       <h2 className="text-xl font-bold">{t('Results for “{q}”', { q })}</h2>
@@ -596,8 +607,15 @@ function SearchResults({ ctx, q }: { ctx: Ctx; q: string }) {
           ))}
         </ul>
       )}
+      {sites.length > 0 && (
+        <div className="grid gap-5 md:grid-cols-2">
+          {sites.map((w, i) => (
+            <WebsiteCard key={w.id} site={w} index={i} onLink={siteLink} />
+          ))}
+        </div>
+      )}
       {docs.length > 0 && <DocumentGrid ctx={ctx} docs={docs} />}
-      {!items.length && !docs.length && <p className="text-sm text-muted-foreground">{t('Nothing matches. Try another word, or ask us in the chat.')}</p>}
+      {!items.length && !docs.length && !sites.length && <p className="text-sm text-muted-foreground">{t('Nothing matches. Try another word, or ask us in the chat.')}</p>}
     </div>
   );
 }
@@ -737,5 +755,132 @@ function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A website link opened from the Client Workspace counts as "opened a link". */
+const siteLink = (url: string, title: string) => reportEvent({ type: 'link_click', url: url.slice(0, 1000), title: title.slice(0, 200), subjectType: 'profile' });
+
+function Websites({ ctx }: { ctx: Ctx }) {
+  const t = useT();
+  const { p } = ctx;
+  const title = sectionTitle(p, 'websites', t);
+  return (
+    <div className="space-y-5">
+      <SectionHeading section="websites" title={title} text={p.sectionText.websitesIntro ?? t('Our websites and brands, what each one offers and where to find them.')} />
+      <div className="flex justify-end">
+        <ReactionBar p={p} subject={{ type: 'section', id: 'websites', title }} onComment={ctx.onComment} />
+      </div>
+      {p.websites.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{t('Nothing here yet.')}</p>
+      ) : p.sectionText.websitesLayout === 'list' ? (
+        <ul className="space-y-3">
+          {p.websites.map((w) => (
+            <WebsiteRow key={w.id} site={w} onLink={siteLink} />
+          ))}
+        </ul>
+      ) : (
+        <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
+          {p.websites.map((w, i) => (
+            <WebsiteCard key={w.id} site={w} index={i} onLink={siteLink} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The folders the organisation created, as a browser: folder tiles, then the documents, country by country. */
+function Library({ ctx }: { ctx: Ctx }) {
+  const t = useT();
+  const { p } = ctx;
+  const [at, setAt] = React.useState<string | null>(null);
+  const folders = p.folders.filter((f) => f.section === 'library');
+  const byKey = new Map(folders.map((f) => [f.key, f]));
+  const docs = p.documents.filter((d) => d.section === 'library');
+  const chain = (key: string | null): ClientFolder[] => {
+    const out: ClientFolder[] = [];
+    for (let k = key; k && byKey.has(k) && out.length < 10; k = byKey.get(k)!.parentKey) out.unshift(byKey.get(k)!);
+    return out;
+  };
+  const inside = (docKey: string, key: string) => chain(docKey).some((f) => f.key === key);
+  const here = at ? (byKey.get(at) ?? null) : null;
+  const children = folders.filter((f) => f.parentKey === (here?.key ?? null) || (!here && !byKey.has(f.parentKey ?? '')));
+  const own = here ? docs.filter((d) => d.category === here.key) : docs.filter((d) => !byKey.has(d.category));
+  const title = sectionTitle(p, 'library', t);
+  return (
+    <div className="space-y-5">
+      <SectionHeading section="library" title={title} text={p.sectionText.libraryIntro ?? t('Our documents, folder by folder.')} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav aria-label={t('Folder path')} className="flex flex-wrap items-center gap-1 text-sm">
+          <button type="button" onClick={() => setAt(null)} className={cn('inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-muted', !here && 'font-semibold')} aria-current={!here ? 'page' : undefined}>
+            <Home className="size-4" aria-hidden /> {title}
+          </button>
+          {chain(at).map((f) => (
+            <React.Fragment key={f.key}>
+              <ChevronRight className="size-4 text-muted-foreground rtl:rotate-180" aria-hidden />
+              <button type="button" onClick={() => setAt(f.key)} className={cn('rounded-lg px-2 py-1 hover:bg-muted', f.key === at && 'font-semibold')} aria-current={f.key === at ? 'page' : undefined}>
+                {f.label}
+              </button>
+            </React.Fragment>
+          ))}
+        </nav>
+        <ReactionBar p={p} subject={{ type: 'section', id: 'library', title }} onComment={ctx.onComment} />
+      </div>
+      {here?.description && <p className="text-sm text-muted-foreground">{here.description}</p>}
+      {children.length > 0 && (
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {children.map((f) => {
+            const count = docs.filter((d) => inside(d.category, f.key)).length;
+            return (
+              <li key={f.key}>
+                <button type="button" onClick={() => setAt(f.key)} className="cw-rise flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-4 text-start shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+                  <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-blue-700 text-white shadow">
+                    <Folder className="size-5" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{f.label}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{f.description ?? t('{count} documents', { count })}</span>
+                  </span>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums">{count}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {own.length > 0 &&
+        (here?.byCountry ? (
+          <CountryGroups ctx={ctx} folder={here} docs={own} />
+        ) : (
+          <DocumentGrid ctx={ctx} docs={own} />
+        ))}
+      {!children.length && !own.length && <p className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{t('Nothing here yet.')}</p>}
+    </div>
+  );
+}
+
+function CountryGroups({ ctx, folder, docs }: { ctx: Ctx; folder: ClientFolder; docs: ClientDocument[] }) {
+  const t = useT();
+  const codes = [...new Set(docs.map((d) => d.countryCode).filter((c): c is string => !!c))];
+  const order = [...folder.countries.filter((c) => codes.includes(c)), ...codes.filter((c) => !folder.countries.includes(c)).sort((a, b) => countryName(a, t.formatLocale).localeCompare(countryName(b, t.formatLocale)))];
+  const none = docs.filter((d) => !d.countryCode);
+  return (
+    <div className="space-y-6">
+      {order.map((c) => (
+        <section key={c} aria-label={countryName(c, t.formatLocale)} className="space-y-3">
+          <h3 className="flex items-center gap-2 text-base font-bold">
+            <CountryFlag code={c} decorative /> {countryName(c, t.formatLocale)}
+          </h3>
+          <DocumentGrid ctx={ctx} docs={docs.filter((d) => d.countryCode === c)} />
+        </section>
+      ))}
+      {none.length > 0 && (
+        <section aria-label={t('Every country')} className="space-y-3">
+          <h3 className="text-base font-bold">{t('Every country')}</h3>
+          <DocumentGrid ctx={ctx} docs={none} />
+        </section>
+      )}
+    </div>
   );
 }
