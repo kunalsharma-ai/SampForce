@@ -24,7 +24,7 @@ import {
   MapPin,
   MessageSquarePlus,
   Pencil,
-  PenLine,
+  Zap,
   Phone,
   PhoneCall,
   Plus,
@@ -416,7 +416,7 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
   const quick = useEmployeeQuickEdit(rows.data);
   const [bulkEditing, setBulkEditing] = React.useState(false);
   const [editNote, setEditNote] = React.useState<{ text: string; error: boolean } | null>(null);
-  const shownNote = quick.note ?? editNote;
+  const shownNote = editNote ?? quick.note;
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = React.useState<string[] | null>(null);
   const [deleting, setDeleting] = React.useState(false);
@@ -561,7 +561,7 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                       quick.open(ticked.length ? list.filter((r) => selected.has(r.id)) : list);
                     }}
                   >
-                    <PenLine aria-hidden /> {ticked.length ? t('Quick edit selected ({count})', { count: ticked.length }) : t('Quick edit all shown')}
+                    <Zap aria-hidden /> {ticked.length ? t('Quick edit selected ({count})', { count: ticked.length }) : t('Quick edit all shown')}
                   </Button>
                 )}
                 {ticked.length > 0 && (
@@ -766,7 +766,7 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                                 quick.open([r]);
                               }}
                             >
-                              <PenLine aria-hidden />
+                              <Zap aria-hidden />
                             </Button>
                             <Button size="sm" variant="ghost" disabled={!r.details} title={t('Edit all details')} aria-label={t('Edit {name}', { name: r.name })} onClick={() => setEditId(r.id)}>
                               <Pencil aria-hidden />
