@@ -1,5 +1,5 @@
 import type { TenantTx } from '@dealflow/database';
-import { classifyTitle, type ClassifierData, masterKey, MS_UNCLASSIFIED, type MsEligibility, type MsFilter, type MsSkipReason } from '@dealflow/types';
+import { classifyTitle, type ClassifierData, masterKey, MasterMatcher, MS_UNCLASSIFIED, type MsEligibility, type MsFilter, type MsSkipReason } from '@dealflow/types';
 import { DEPARTMENT_ALIASES } from '../master-data/profile-lists';
 import { canSeeDetails, contactScope, companyScope, type Visibility } from '../crm/visibility';
 
@@ -17,6 +17,8 @@ export interface Person {
   haystack: string;
   jobTitle: string | null;
   title: string;
+  /** The title and the other names it goes by, so a filter on "HR Manager" finds "Human Resource Manager". */
+  titleKeys: string[];
   titleListed: boolean;
   department: string;
   departmentListed: boolean;
@@ -71,7 +73,7 @@ export async function signature(tx: TenantTx, tenantId: string, v: Visibility): 
 
 export async function buildIndex(tx: TenantTx, tenantId: string, v: Visibility): Promise<MarketIndex> {
   const [masters, companies, contacts, suppressed] = await Promise.all([
-    tx.masterValue.findMany({ where: { tenantId, kind: { in: ['INDUSTRY', 'DEPARTMENT', 'DESIGNATION', 'JOB_TITLE'] } }, select: { id: true, kind: true, name: true, parentIds: true, active: true, position: true }, orderBy: [{ position: 'asc' }, { name: 'asc' }] }),
+    tx.masterValue.findMany({ where: { tenantId, kind: { in: ['INDUSTRY', 'DEPARTMENT', 'DESIGNATION'] } }, select: { id: true, kind: true, name: true, parentIds: true, aliases: true, active: true, position: true }, orderBy: [{ position: 'asc' }, { name: 'asc' }] }),
     tx.company.findMany({ where: { tenantId, ...notDeleted, ...companyScope(v) }, select: { id: true, name: true, industry: true, industries: true, website: true, country: true, state: true, city: true } }),
     tx.contact.findMany({
       where: { tenantId, ...notDeleted, ...contactScope(v) },
@@ -91,14 +93,19 @@ export async function buildIndex(tx: TenantTx, tenantId: string, v: Visibility):
   const aliasDepartments = new Map(Object.entries(DEPARTMENT_ALIASES).map(([from, to]) => [masterKey(from), departmentNames.get(masterKey(to)) ?? null]));
   const data: ClassifierData = {
     designations: masters.filter((m) => m.kind === 'DESIGNATION' && m.active).map((m) => ({ name: m.name, departments: m.parentIds.map((id) => byId.get(id)?.name).filter((n): n is string => !!n) })),
-    jobTitles: masters.filter((m) => m.kind === 'JOB_TITLE' && m.active).map((m) => ({ name: m.name, designation: byId.get(m.parentIds[0] ?? '')?.name ?? '' })),
+    // Designations' other names (the old job titles, ADR 0151) sort contacts the same way.
+    jobTitles: masters.filter((m) => m.kind === 'DESIGNATION' && m.active).flatMap((m) => (m.aliases ?? []).map((a) => ({ name: a, designation: m.name }))),
     departments: masters.filter((m) => m.kind === 'DEPARTMENT' && m.active).map((m) => m.name),
   };
   const classified = new Map<string, ReturnType<typeof classifyTitle>>();
+  // Spellings, short forms and word order of a listed designation count as it (ADR 0151).
+  const designationRows = masters.filter((m) => m.kind === 'DESIGNATION');
+  const titleMatcher = new MasterMatcher(designationRows.map((m) => ({ id: m.id, name: m.name, aliases: m.aliases ?? [], active: m.active })));
+  const otherNames = new Map(designationRows.map((m) => [m.name, (m.aliases ?? []).map(masterKey)]));
   const classify = (title: string, dept: string | null) => {
     const k = `${masterKey(title)}|${dept ?? ''}`;
     let c = classified.get(k);
-    if (!c) classified.set(k, (c = classifyTitle(title, data, dept)));
+    if (!c) classified.set(k, (c = classifyTitle(titleMatcher.listed(title)?.name ?? title, data, dept)));
     return c;
   };
   const suppressedSet = new Set(suppressed.map((s) => s.email.toLowerCase()));
@@ -138,6 +145,7 @@ export async function buildIndex(tx: TenantTx, tenantId: string, v: Visibility):
       haystack: [name, company?.name, email, p.jobTitle, finalTitle, department, ...emails].filter(Boolean).join(' ').toLowerCase(),
       jobTitle: p.jobTitle ?? null,
       title: finalTitle,
+      titleKeys: [...new Set([masterKey(finalTitle), ...(otherNames.get(finalTitle) ?? []), ...(p.jobTitle ? [masterKey(p.jobTitle)] : [])])],
       titleListed: !!designation,
       department: department ?? MS_UNCLASSIFIED,
       departmentListed: !!(listedDept ?? (department && departmentNames.has(masterKey(department)))),
@@ -194,7 +202,7 @@ export function applyFilter(people: Person[], f: MsFilter, extra?: { ids?: Set<s
   const out = people.filter((p) => {
     if (ind && !p.industries.some((i) => ind.has(masterKey(i)))) return false;
     if (dep && !dep.has(masterKey(p.department))) return false;
-    if (tit && !tit.has(masterKey(p.title))) return false;
+    if (tit && !p.titleKeys.some((k) => tit.has(k))) return false;
     if (cos && (!p.companyId || !cos.has(p.companyId))) return false;
     if (ctr && !ctr.has((p.country ?? '').toLowerCase())) return false;
     if (sts && !sts.has((p.state ?? '').toLowerCase())) return false;

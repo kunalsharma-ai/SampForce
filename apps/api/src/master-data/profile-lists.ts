@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { masterKey, SEED_DEPARTMENTS, SEED_INDUSTRIES } from '@dealflow/types';
+import { masterKey, SEED_DEPARTMENTS, SEED_INDUSTRIES, tidyMasterName } from '@dealflow/types';
 
 /**
  * Kunal's master lists (ADR 0128), built by scripts/master-data/build-profile-lists.mjs from SampLedge's own panel
@@ -15,8 +15,16 @@ export interface ProfileLists {
 }
 
 let cache: ProfileLists | null = null;
+/** The lists as shipped, with names tidied (broken characters, spacing, CEO for "Ceo"; ADR 0151). */
 export function profileLists(): ProfileLists {
-  cache ??= JSON.parse(gunzipSync(readFileSync(join(__dirname, '..', '..', 'assets', 'master-data', 'profile-lists.json.gz'))).toString('utf8')) as ProfileLists;
+  if (!cache) {
+    const raw = JSON.parse(gunzipSync(readFileSync(join(__dirname, '..', '..', 'assets', 'master-data', 'profile-lists.json.gz'))).toString('utf8')) as ProfileLists;
+    cache = {
+      source: raw.source,
+      industries: raw.industries.map((i) => ({ name: tidyMasterName(i.name), departments: i.departments.map(tidyMasterName) })),
+      departments: raw.departments.map((d) => ({ name: tidyMasterName(d.name), active: d.active, designations: d.designations.map(tidyMasterName) })),
+    };
+  }
   return cache;
 }
 

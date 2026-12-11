@@ -16,7 +16,8 @@ const MAX_BYTES = 2_000_000;
 type Target = keyof MasterImportRow;
 const TARGETS: { key: Target; label: MessageKey; words: string[]; kinds?: MasterKind[] }[] = [
   { key: 'name', label: 'Name', words: ['name', 'value', 'title', 'industry', 'department', 'designation', 'job title', 'city', 'state', 'province', 'country', 'category', 'type', 'size', 'pattern', 'status'] },
-  { key: 'parent', label: 'Department(s) / designation it belongs to', words: ['department', 'departments', 'parent', 'designation', 'function'], kinds: ['DESIGNATION', 'JOB_TITLE'] },
+  { key: 'parent', label: 'Department(s) / industries it belongs to', words: ['department', 'departments', 'industry', 'industries', 'parent', 'function'], kinds: ['DESIGNATION', 'DEPARTMENT'] },
+  { key: 'aliases', label: 'Other names (CEO, Sales Head...)', words: ['other names', 'aliases', 'alias', 'also known as', 'short form', 'job titles'], kinds: ['DESIGNATION', 'DEPARTMENT', 'INDUSTRY'] },
   { key: 'country', label: 'Country', words: ['country', 'country code', 'iso'], kinds: ['STATE', 'CITY'] },
   { key: 'state', label: 'State / province', words: ['state', 'province', 'region'], kinds: ['CITY'] },
   { key: 'code', label: 'Code', words: ['code', 'iso', 'abbreviation'], kinds: ['COUNTRY', 'STATE', 'CITY'] },
@@ -43,8 +44,7 @@ const CODE_TEXT: Record<MasterImportCode, MessageKey> = {
   SHIPPED_COUNTRY: 'Already in the built-in country list.',
   BAD_PATTERN: 'Use placeholders like {first}.{last}, with letters, digits, dots, dashes or underscores between them.',
   UNKNOWN_DEPARTMENT: 'Unknown department: {name}',
-  UNKNOWN_DESIGNATION: 'Unknown designation: {name}',
-  ONE_DESIGNATION: 'Choose a designation from the list.',
+  UNKNOWN_INDUSTRY: 'Unknown industry: {name}',
   DUPLICATE: 'Same as row {line}.',
   DIFFERS: 'Already in the list; the file differs in {fields}. Tick “Update existing values” to change it.',
   CHANGES: 'Changes {fields}.',

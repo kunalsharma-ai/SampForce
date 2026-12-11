@@ -694,7 +694,7 @@ function BlockSettings({
       return (
         <div className="grid gap-3 sm:grid-cols-2">
           {text('name', t('Name'), { max: 120 })}
-          {text('title', t('Job title'), { max: 120 })}
+          {text('title', t('Designation'), { max: 120 })}
           {text('phone', t('Phone'), { max: 60 })}
           {text('email', t('Email'), { max: 200 })}
           {text('website', t('Website'), {

@@ -81,7 +81,7 @@ export function LeadDetail({ id }: { id: string }) {
                   ['Email', l.email && <EmailWithStatus email={l.email} />],
                   ['Phone', l.phone],
                   ['Company', l.companyName],
-                  ['Job title', l.jobTitle],
+                  ['Designation', l.jobTitle],
                   ['Industry', l.industry],
                   ['Location', [l.city, l.country].filter(Boolean).join(', ')],
                   ['Source', l.source],

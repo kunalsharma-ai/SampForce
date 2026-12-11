@@ -67,18 +67,33 @@ describe('master data lists', () => {
     expect((await list('INDUSTRY')).rows).toHaveLength(industries.rows.length);
   });
 
-  it('lets people who create records add values for everyone, but only administrators change them', async () => {
-    const created = (await member.post('/master-data/values', { kind: 'DEPARTMENT', name: 'Strategic Partnerships' }).expect(201)).body;
-    expect(created).toMatchObject({ name: 'Strategic Partnerships', source: 'user', active: true, builtIn: false });
+  it('sends new industries, departments and designations from people who are not administrators for approval; administrators add directly', async () => {
+    // ADR 0151: a member's new department is not added, it waits for an administrator.
+    const asked = await member.post('/master-data/values', { kind: 'DEPARTMENT', name: 'Strategic Partnerships' }).expect(202);
+    expect(asked.body.pending).toMatchObject({ kind: 'DEPARTMENT', name: 'Strategic Partnerships', status: 'PENDING', source: 'request' });
+    expect((await viewer.get('/master-data/values?kind=DEPARTMENT&active=true').expect(200)).body.rows.map((r: { name: string }) => r.name)).not.toContain('Strategic Partnerships');
+    // The same value under another name is already listed: nothing to approve.
+    await member.post('/master-data/values', { kind: 'DEPARTMENT', name: 'Accounts department' }).expect(409);
+    await member.post('/master-data/values', { kind: 'DESIGNATION', name: 'Sr. Project Manager' }).expect(409);
+    // Only administrators decide.
+    await member.post('/master-data/pending/decide', { decisions: [{ id: asked.body.pending.id, action: 'approve' }] }).expect(403);
+    const decided = (await http.post('/master-data/pending/decide', { decisions: [{ id: asked.body.pending.id, action: 'approve' }] }).expect(200)).body;
+    expect(decided).toMatchObject({ decided: 1, errors: [] });
+    const created = (await list('DEPARTMENT')).rows.find((r: { name: string }) => r.name === 'Strategic Partnerships');
+    expect(created).toMatchObject({ source: 'user', active: true, builtIn: false });
     // Everyone sees it at once.
     expect((await viewer.get('/master-data/values?kind=DEPARTMENT&active=true').expect(200)).body.rows.map((r: { name: string }) => r.name)).toContain('Strategic Partnerships');
+    // Other lists (company types, cities...) still take a member's value at once.
+    await member.post('/master-data/values', { kind: 'COMPANY_TYPE', name: 'Cooperative Society' }).expect(201);
 
     // Same name in other case or with "and" for "&": refused as a duplicate.
-    await member.post('/master-data/values', { kind: 'DEPARTMENT', name: 'strategic  partnerships' }).expect(409);
-    await member.post('/master-data/values', { kind: 'DEPARTMENT', name: 'Accounts department' }).expect(409);
+    await http.post('/master-data/values', { kind: 'DEPARTMENT', name: 'strategic  partnerships' }).expect(409);
+    await http.post('/master-data/values', { kind: 'DEPARTMENT', name: 'Accounts department' }).expect(409);
+    // A short form of a listed value is the listed value.
+    expect(JSON.stringify((await http.post('/master-data/values', { kind: 'DESIGNATION', name: 'Asst. Manager' }).expect(409)).body)).toContain('Assistant Manager');
 
-    // A designation added inline with a department that does not exist yet makes the department too.
-    const d = (await member.post('/master-data/values', { kind: 'DESIGNATION', name: 'Alliances Lead', parentNames: ['Ecosystem Alliances'] }).expect(201)).body;
+    // An administrator's designation added inline with a department that does not exist yet makes the department too.
+    const d = (await http.post('/master-data/values', { kind: 'DESIGNATION', name: 'Alliances Lead', parentNames: ['Ecosystem Alliances'] }).expect(201)).body;
     const eco = (await list('DEPARTMENT')).rows.find((r: { name: string }) => r.name === 'Ecosystem Alliances');
     expect(d.parentIds).toEqual([eco.id]);
 
@@ -165,7 +180,7 @@ describe('master data lists', () => {
     await http.del(`/master-data/values/${unused.id}`).expect(204);
 
     const history = (await http.get(`/master-data/history?id=${dept.id}`).expect(200)).body;
-    expect(history.map((h: { action: string }) => h.action)).toEqual(['master_value.deactivated', 'master_value.updated', 'master_value.created']);
+    expect(history.map((h: { action: string }) => h.action)).toEqual(['master_value.deactivated', 'master_value.updated', 'master_value.approved']);
     expect(history[2].actor).toBeTruthy();
   });
 
@@ -232,14 +247,15 @@ describe('master data lists', () => {
   it('sorts job titles into designations and departments by rules', async () => {
     const departments = (await list('DEPARTMENT')).rows as { id: string; name: string }[];
     const designations = (await list('DESIGNATION')).rows as { id: string; name: string; parentIds: string[] }[];
-    const jobTitles = (await list('JOB_TITLE')).rows as { name: string; parentIds: string[] }[];
     const dn = new Map(departments.map((d) => [d.id, d.name]));
-    const dsById = new Map(designations.map((d) => [d.id, d.name]));
+    // Job titles are designations' other names now (ADR 0151).
+    await http.get('/master-data/values?kind=JOB_TITLE').expect(400);
     const data = {
       departments: departments.map((d) => d.name),
       designations: designations.map((d) => ({ name: d.name, departments: d.parentIds.map((id) => dn.get(id)!).filter(Boolean) })),
-      jobTitles: jobTitles.map((j) => ({ name: j.name, designation: dsById.get(j.parentIds[0]!) ?? '' })),
+      jobTitles: (designations as unknown as { name: string; aliases: string[] }[]).flatMap((d) => d.aliases.map((a) => ({ name: a, designation: d.name }))),
     };
+    expect(classifyTitle('BDM', data)).toMatchObject({ designation: 'Business Development Manager', how: 'alias' });
     expect(classifyTitle('Senior Project Manager - APAC', data)).toMatchObject({ designation: 'Senior Project Manager', how: 'contains' });
     expect(classifyTitle('business development manager', data)).toMatchObject({ designation: 'Business Development Manager', department: 'Sales & Business Development Department', how: 'exact' });
     expect(classifyTitle('Head of Sales', data, 'Sales & Business Development Department')).toMatchObject({ department: 'Sales & Business Development Department' });

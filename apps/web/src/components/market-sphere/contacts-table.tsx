@@ -103,7 +103,7 @@ export function ContactsTable({ filter, label }: { filter: MsFilter; label: stri
               {head('company', 'Company')}
               {head('industry', 'Industry')}
               {head('department', 'Department')}
-              {head('title', 'Job title')}
+              {head('title', 'Designation')}
               <th scope="col" className="px-3 py-2 text-start font-medium">
                 {t('Email and phone')}
               </th>

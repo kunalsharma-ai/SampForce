@@ -65,7 +65,8 @@ describe('MarketSphere', () => {
     expect(hr.listed).toBe(true);
     expect(depts.summary.total).toBe(5);
     const titles = (await http.get(`/market-sphere/groups?by=title&industries=Information Technology&departments=${encodeURIComponent(hr.name)}`).expect(200)).body;
-    const mgr = titles.rows.find((r: { name: string }) => r.name === 'HR Manager');
+    // "HR Manager" is another name of the designation Human Resource Manager (one Designation list, ADR 0151).
+    const mgr = titles.rows.find((r: { name: string }) => r.name === 'Human Resource Manager');
     expect(mgr, JSON.stringify(titles.rows)).toBeTruthy();
     expect(mgr.companies).toBe(2);
   });

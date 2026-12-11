@@ -32,6 +32,7 @@ import { AuditService } from '../audit/audit.service';
 import { CommSettingsService } from '../communication-settings/comm-settings.service';
 import { contactScope, personRefs, visibility } from '../crm/visibility';
 import { NotificationsService } from '../notifications/notifications.service';
+import { MasterApprovalsService } from '../master-data/master-approvals.service';
 import { CampaignSender } from './campaign-sender.service';
 import { addEvent, batchRows, campaignRow, countRows, DUE, emailRow, loadDefaults, outcomes, planInput, planOf, safetyOf, UNSENT } from './campaign-store';
 import { smtpTransport } from '../communication-settings/smtp-connection';
@@ -59,6 +60,7 @@ export class EmailCampaignsService {
     private readonly sender: CampaignSender,
     private readonly notifications: NotificationsService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    private readonly master: MasterApprovalsService,
   ) {}
 
   /** Everyone with marketing:manage sees every campaign; others see their own. */
@@ -146,11 +148,14 @@ export class EmailCampaignsService {
     if (q.companyIds?.length) who.push({ companyId: { in: q.companyIds } });
     if (q.contactIds?.length) who.push({ id: { in: q.contactIds } });
     const companyWhere: Prisma.CompanyWhereInput = {};
-    if (q.industries?.length) companyWhere.industry = { in: q.industries };
+    // Master Data targeting (ADR 0151): a company is in an industry when it is its main one or one of its others.
+    if (q.industries?.length) companyWhere.OR = [{ industry: { in: q.industries } }, { industries: { hasSome: q.industries } }];
     if (q.companySizes?.length) companyWhere.companySize = { in: q.companySizes };
     if (q.cities?.length) companyWhere.city = { in: q.cities };
     const companyFiltered = Object.keys(companyWhere).length > 0;
-    if (!who.length && !companyFiltered && !q.q) return { rows: [], eligible: 0, excluded: 0, facets: { departments: [], designations: [], industries: [], countries: [], cities: [], companySizes: [] }, truncated: false };
+    // Department and designation alone (Industry → Department → Designation with no industry chosen) also target.
+    const byRole = !!(q.departments?.length || q.designations?.length);
+    if (!who.length && !companyFiltered && !q.q && !byRole) return { rows: [], eligible: 0, excluded: 0, facets: { departments: [], designations: [], industries: [], countries: [], cities: [], companySizes: [] }, truncated: false };
     if (who.length) and.push({ OR: who });
     if (companyFiltered) {
       const ids = await tx.company.findMany({ where: { tenantId: auth.tenantId, deletedAt: null, ...companyWhere }, select: { id: true }, take: 2000 });
@@ -159,6 +164,19 @@ export class EmailCampaignsService {
     if (q.q) {
       const like = { contains: q.q, mode: 'insensitive' as const };
       and.push({ OR: [{ firstName: like }, { lastName: like }, { email: like }, { jobTitle: like }, { department: like }] });
+    }
+    if (byRole && !who.length && !companyFiltered && !q.q) {
+      // Only the department / designation: the people written with those names or their other names.
+      const lists = await this.master.lists(tx, auth.tenantId);
+      const spelled = (kind: 'DEPARTMENT' | 'DESIGNATION', names?: string[]) =>
+        (names ?? []).flatMap((n) => {
+          const row = lists[kind].rows.find((r) => r.name.toLowerCase() === n.trim().toLowerCase());
+          return [n, ...(row?.aliases ?? [])];
+        });
+      const or: Prisma.ContactWhereInput[] = [];
+      if (q.designations?.length) or.push({ jobTitle: { in: spelled('DESIGNATION', q.designations) } }, { designation: { in: spelled('DESIGNATION', q.designations) } });
+      else if (q.departments?.length) or.push({ department: { in: spelled('DEPARTMENT', q.departments) } });
+      and.push({ OR: or });
     }
     // Facets come from the chosen people before the department / designation / country filters.
     const base = await tx.contact.findMany({
@@ -175,6 +193,13 @@ export class EmailCampaignsService {
       : [];
     const companyById = new Map(companies.map((c) => [c.id, c]));
     const facet = (vals: (string | null | undefined)[]) => [...new Set(vals.map((x) => x?.trim()).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
+    // Departments and designations as Master Data names them: "CEO" on a record is Chief Executive Officer.
+    const lists = await this.master.lists(tx, auth.tenantId);
+    const listedAs = (kind: 'DEPARTMENT' | 'DESIGNATION', v: string | null) => (v?.trim() ? (lists[kind].matcher.listed(v)?.name ?? v.trim()) : null);
+    for (const p of people) {
+      p.department = listedAs('DEPARTMENT', p.department);
+      p.jobTitle = listedAs('DESIGNATION', p.jobTitle);
+    }
     const facets = {
       departments: facet(people.map((p) => p.department)),
       designations: facet(people.map((p) => p.jobTitle)),

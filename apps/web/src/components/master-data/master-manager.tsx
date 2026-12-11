@@ -1,6 +1,6 @@
 'use client';
 
-import { applyEmailPattern, MASTER_KIND_ONE, type MasterKind, type MasterValueRow } from '@dealflow/types';
+import { applyEmailPattern, isGuardedKind, MASTER_KIND_ONE, type MasterKind, type MasterValueRow } from '@dealflow/types';
 import { Badge, Button, cn, Input, Skeleton } from '@dealflow/ui';
 import { ArrowUpRight, Download, FileUp, History, Pencil, Plus, Power, Search, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -9,9 +9,13 @@ import * as React from 'react';
 import { CountrySelect } from '@/components/forms/inputs';
 import { Select } from '@/components/crm/select';
 import { CountryFlag } from '@/components/crm/status-chip';
-import { downloadMasterList, useMasterMutations, useMasterValues } from '@/lib/master-data';
+import { downloadMasterList, useMasterMutations, useMasterPendingCount, useMasterValues } from '@/lib/master-data';
 import { relativeTime } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { ApprovalsSection } from './approvals-section';
+import { DuplicatesSection } from './duplicates-section';
+import { GeoSection } from './geo-section';
+import { HierarchySection } from './hierarchy-section';
 import { HistoryDialog } from './history-dialog';
 import { ImportDialog } from './import-dialog';
 import { MASTER_PANEL_LINKS, type ManageSection, sectionBySlug } from './manage-sections';
@@ -29,6 +33,7 @@ export function MasterManager() {
   const section = sectionBySlug(params.get('section'));
   const go = (slug: string) => router.replace(`/app/master-data/manage?section=${slug}`, { scroll: false });
   const groups = [...new Set(MASTER_PANEL_LINKS.map((s) => s.group))];
+  const waiting = useMasterPendingCount().data?.pending ?? 0;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
@@ -74,7 +79,12 @@ export function MasterManager() {
                     ) : (
                       <button type="button" onClick={() => go(s.slug)} aria-current={current ? 'page' : undefined} className={cls}>
                         <Icon aria-hidden className="size-4 shrink-0" />
-                        <span>{t(s.label)}</span>
+                        <span className="flex-1">{t(s.label)}</span>
+                        {s.slug === 'approvals' && waiting > 0 && (
+                          <span className={cn('rounded-full px-1.5 text-xs font-semibold tabular-nums', current ? 'bg-primary-foreground/20' : 'bg-warning/15 text-warning')}>
+                            {waiting}
+                          </span>
+                        )}
                       </button>
                     )}
                   </li>
@@ -84,9 +94,18 @@ export function MasterManager() {
           </div>
         ))}
       </nav>
-      <div className="min-w-0">{'kind' in section ? <ListSection key={section.slug} section={section} /> : <TimeZonesSection />}</div>
+      <div className="min-w-0">
+        <SectionBody section={section} />
+      </div>
     </div>
   );
+}
+
+function SectionBody({ section }: { section: ManageSection }) {
+  if ('view' in section) return section.view === 'approvals' ? <ApprovalsSection /> : section.view === 'duplicates' ? <DuplicatesSection /> : <HierarchySection />;
+  if ('href' in section) return <TimeZonesSection />;
+  if (section.kind === 'COUNTRY' || section.kind === 'STATE' || section.kind === 'CITY') return <GeoSection key={section.slug} section={section} kind={section.kind} />;
+  return <ListSection key={section.slug} section={section} />;
 }
 
 function ListSection({ section }: { section: Extract<ManageSection, { kind: MasterKind }> }) {
@@ -97,8 +116,8 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
   const [country, setCountry] = React.useState(kind === 'STATE' || kind === 'CITY' ? 'IN' : '');
   const [parent, setParent] = React.useState('');
   const geo = kind === 'STATE' || kind === 'CITY';
-  const list = useMasterValues(kind, { active: 'all', withUsage: true, withUnlisted: !geo && kind !== 'COUNTRY', countryCode: geo ? country || undefined : undefined });
-  const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'JOB_TITLE' ? 'DESIGNATION' : kind === 'DEPARTMENT' ? 'INDUSTRY' : null;
+  const list = useMasterValues(kind, { active: 'all', withUsage: true, withUnlisted: !geo && kind !== 'COUNTRY' && !isGuardedKind(kind), countryCode: geo ? country || undefined : undefined });
+  const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'DEPARTMENT' ? 'INDUSTRY' : null;
   const parents = useMasterValues(parentKind ?? 'DEPARTMENT', { active: 'all', enabled: !!parentKind });
   const parentName = React.useMemo(() => new Map((parents.data?.rows ?? []).map((r) => [r.id, r.name])), [parents.data]);
   const m = useMasterMutations();
@@ -113,7 +132,7 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
     if (status !== 'all' && String(r.active) !== status) return false;
     if (parent && !r.parentIds.includes(parent)) return false;
     const s = q.trim().toLowerCase();
-    return !s || r.name.toLowerCase().includes(s) || (r.pattern ?? '').includes(s) || (r.code ?? '').toLowerCase().includes(s);
+    return !s || r.name.toLowerCase().includes(s) || (r.pattern ?? '').includes(s) || (r.code ?? '').toLowerCase().includes(s) || (r.aliases ?? []).some((a) => a.toLowerCase().includes(s));
   });
   // Long lists (8,000+ designations) show in pages of 100; search narrows them.
   const [limit, setLimit] = React.useState(PAGE);
@@ -154,7 +173,7 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
       );
     return null;
   };
-  const detailHeading = kind === 'EMAIL_PATTERN' ? t('Pattern and example') : kind === 'COMPANY_SIZE' ? t('Employees') : kind === 'DESIGNATION' ? t('Departments') : kind === 'DEPARTMENT' ? t('Industries') : kind === 'JOB_TITLE' ? t('Means') : kind === 'CITY' ? t('State / province') : kind === 'COUNTRY' || kind === 'STATE' ? t('Code') : null;
+  const detailHeading = kind === 'EMAIL_PATTERN' ? t('Pattern and example') : kind === 'COMPANY_SIZE' ? t('Employees') : kind === 'DESIGNATION' ? t('Departments') : kind === 'DEPARTMENT' ? t('Industries') : kind === 'CITY' ? t('State / province') : kind === 'COUNTRY' || kind === 'STATE' ? t('Code') : null;
 
   return (
     <section aria-labelledby="md-heading" className="space-y-4">
@@ -224,6 +243,8 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
         )}
       </div>
 
+      {isGuardedKind(kind) && <ApprovalsHint />}
+
       {notice && (
         <p role="status" className="text-sm text-success">
           {notice}
@@ -256,7 +277,7 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
                   </th>
                 )}
                 <th scope="col" className="px-4 py-2.5 text-end font-medium">
-                  {kind === 'DEPARTMENT' || kind === 'DESIGNATION' || kind === 'JOB_TITLE' ? t('Contacts') : t('Companies')}
+                  {kind === 'DEPARTMENT' || kind === 'DESIGNATION' ? t('Contacts') : t('Companies')}
                 </th>
                 <th scope="col" className="hidden px-4 py-2.5 text-start font-medium md:table-cell">
                   {t('Source')}
@@ -287,6 +308,7 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
                       {!r.active && <Badge>{t('Off')}</Badge>}
                       {geo && r.countryCode && <CountryFlag code={r.countryCode} decorative />}
                     </span>
+                    {!!r.aliases?.length && <span className="mt-0.5 block text-xs text-muted-foreground">{t('Also: {list}', { list: r.aliases.slice(0, 8).join(', ') })}</span>}
                     {r.description && <span className="mt-0.5 block text-xs text-muted-foreground">{r.description}</span>}
                   </td>
                   {detailHeading && <td className="px-4 py-2.5">{detail(r)}</td>}
@@ -379,5 +401,21 @@ function ListSection({ section }: { section: Extract<ManageSection, { kind: Mast
       {importing && <ImportDialog kind={kind} onClose={() => setImporting(false)} />}
       {history && <HistoryDialog kind={kind} id={history.id} onClose={() => setHistory(null)} />}
     </section>
+  );
+}
+
+/** Industries, departments and designations on records that the list lacks wait in Approvals (ADR 0151). */
+function ApprovalsHint() {
+  const t = useT();
+  const router = useRouter();
+  const waiting = useMasterPendingCount().data?.pending ?? 0;
+  if (!waiting) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-warning/50 bg-warning/5 px-4 py-2.5 text-sm">
+      <span>{t('{count} new values from imports, records or requests are waiting for approval.', { count: waiting })}</span>
+      <Button type="button" size="sm" variant="outline" onClick={() => router.replace('/app/master-data/manage?section=approvals', { scroll: false })}>
+        {t('Review them')}
+      </Button>
+    </div>
   );
 }

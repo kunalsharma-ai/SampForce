@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyFilter, eligibilityOf, type Person, skipsOf } from './market-index';
 
 const p = (id: string, over: Partial<Person> = {}): Person => ({
-  id, name: id, haystack: id, jobTitle: null, title: 'HR Manager', titleListed: true, department: 'Human Resource Department', departmentListed: true, industries: ['Information Technology'],
+  id, name: id, haystack: id, jobTitle: null, title: 'HR Manager', titleKeys: [(over.title ?? 'HR Manager').toLowerCase()], titleListed: true, department: 'Human Resource Department', departmentListed: true, industries: ['Information Technology'],
   companyId: 'c1', companyName: 'C', website: null, email: `${id}@x.example`, emails: [], phone: null, phones: [], country: 'IN', state: null, city: null, ownerId: null, statusId: null,
   emailStatus: null, baseSkip: null, remarks: null, details: true, updatedAt: new Date(), createdAt: new Date(), ...over,
 });

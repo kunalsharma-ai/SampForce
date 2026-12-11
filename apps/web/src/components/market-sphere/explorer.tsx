@@ -66,7 +66,7 @@ export function Explorer({ start }: { start: ExplorerStart }) {
     go({ ...filter, [LEVEL_KEY[level]]: names });
   };
 
-  const LEVEL_NAMES: Record<ExplorerStart, MessageKey> = { industry: 'Industries', department: 'Departments', title: 'Job titles' };
+  const LEVEL_NAMES: Record<ExplorerStart, MessageKey> = { industry: 'Industries', department: 'Departments', title: 'Designations' };
   const NEXT: Record<ExplorerStart, MessageKey> = { industry: 'opens its departments', department: 'opens its job titles', title: 'opens its contacts' };
   const crumbs: { label: string; href: string | null }[] = [{ label: 'MarketSphere', href: '/app/market-sphere' }];
   {
@@ -116,7 +116,7 @@ export function Explorer({ start }: { start: ExplorerStart }) {
           {(['industries', 'departments', 'titles'] as const).map((k) =>
             filter[k]?.length ? (
               <span key={k} className="rounded-full bg-surface px-2 py-0.5 ring-1 ring-border">
-                {t(k === 'industries' ? 'Industry' : k === 'departments' ? 'Department' : 'Job title')}: {filter[k]!.length > 1 ? `${nice(t, filter[k])} (${t('any of these')})` : nice(t, filter[k])}
+                {t(k === 'industries' ? 'Industry' : k === 'departments' ? 'Department' : 'Designation')}: {filter[k]!.length > 1 ? `${nice(t, filter[k])} (${t('any of these')})` : nice(t, filter[k])}
               </span>
             ) : null,
           )}
@@ -229,7 +229,7 @@ export function JumpSearch({ className }: { className?: string }) {
   const options = React.useMemo<ComboOption[]>(() => {
     const make = (by: MsGroupBy, rows: { name: string; contacts: number }[] | undefined, hint: string) =>
       (rows ?? []).filter((r) => r.name !== MS_UNCLASSIFIED).map((r) => ({ value: `${by}\u0001${r.name}`, label: r.name, hint: `${hint} · ${fmt(r.contacts)}` }));
-    return [...make('industry', industries.data?.rows, t('Industry')), ...make('department', departments.data?.rows, t('Department')), ...make('title', titles.data?.rows, t('Job title'))];
+    return [...make('industry', industries.data?.rows, t('Industry')), ...make('department', departments.data?.rows, t('Department')), ...make('title', titles.data?.rows, t('Designation'))];
   }, [industries.data, departments.data, titles.data, t]);
   return (
     <div className={cn('w-full sm:w-80', className)}>

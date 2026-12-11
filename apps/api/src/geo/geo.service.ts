@@ -64,6 +64,24 @@ export class GeoService {
     return this.citiesData;
   }
 
+  /** Every shipped city of a country as [name, region code, population] (ADR 0151, Master Data > Geography). */
+  cityRows(country: string): ReadonlyArray<readonly [string, string, number]> {
+    return this.cityData()[this.country(country)] ?? [];
+  }
+
+  /** States and cities per country, counted once (Master Data > Countries). */
+  private counts?: Map<string, { regions: number; cities: number }>;
+  countryCounts(): Map<string, { regions: number; cities: number }> {
+    if (!this.counts) {
+      this.regions('IN');
+      const m = new Map<string, { regions: number; cities: number }>();
+      for (const [cc, rows] of Object.entries(this.regionsData!)) m.set(cc, { regions: rows.length, cities: 0 });
+      for (const [cc, rows] of Object.entries(this.cityData())) m.set(cc, { regions: m.get(cc)?.regions ?? 0, cities: rows.length });
+      this.counts = m;
+    }
+    return this.counts;
+  }
+
   regions(country: string): GeoRegion[] {
     const code = this.country(country);
     if (!this.regionsData) {

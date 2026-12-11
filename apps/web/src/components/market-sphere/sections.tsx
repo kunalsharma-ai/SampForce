@@ -65,7 +65,7 @@ export function SphereDirectory() {
           <Field id="ms-f-dep" label={t('Department')}>
             <MultiCombobox options={names(departments.data?.rows)} value={filter.departments ?? []} onChange={(v) => patch({ departments: list(v) })} itemLabel="department" maxLength={160} placeholder={t('Any department')} />
           </Field>
-          <Field id="ms-f-tit" label={t('Job title')}>
+          <Field id="ms-f-tit" label={t('Designation')}>
             <MultiCombobox options={names(titles.data?.rows)} value={filter.titles ?? []} onChange={(v) => patch({ titles: list(v) })} itemLabel="job title" maxLength={160} placeholder={t('Any job title')} />
           </Field>
           <Field id="ms-f-co" label={t('Company')}>
@@ -227,7 +227,7 @@ function FilterChips({ f }: { f: MsFilter }) {
   const parts: [MessageKey, string | undefined][] = [
     ['Industry', f.industries?.join(' / ')],
     ['Department', f.departments?.join(' / ')],
-    ['Job title', f.titles?.join(' / ')],
+    ['Designation', f.titles?.join(' / ')],
     ['Companies', f.companyIds?.length ? String(f.companyIds.length) : undefined],
     ['Country', f.countries?.join(' / ')],
     ['City', f.cities?.join(' / ')],
@@ -326,7 +326,7 @@ export function SphereTargeting() {
         <Field id="ms-t-dep" label={t('Departments')}>
           <MultiCombobox options={opts(departments.data?.rows)} value={f.departments ?? []} onChange={(v) => setF({ ...f, departments: v.length ? v : undefined })} itemLabel="department" maxLength={160} placeholder={t('Any department')} />
         </Field>
-        <Field id="ms-t-tit" label={t('Job titles')}>
+        <Field id="ms-t-tit" label={t('Designations')}>
           <MultiCombobox options={opts(titles.data?.rows)} value={f.titles ?? []} onChange={(v) => setF({ ...f, titles: v.length ? v : undefined })} itemLabel="job title" maxLength={160} placeholder={t('Any job title')} />
         </Field>
         <Field id="ms-t-co" label={t('Companies')}>
@@ -371,7 +371,7 @@ export function SphereReports() {
   const canExport = useCan('data:export');
   const [exportOpen, setExportOpen] = React.useState(false);
   const csv = () => {
-    const head = [t('Name'), t('Contacts'), t('Companies'), t('Departments'), t('Job titles'), t('With email'), t('Email availability'), t('Campaign-eligible')];
+    const head = [t('Name'), t('Contacts'), t('Companies'), t('Departments'), t('Designations'), t('With email'), t('Email availability'), t('Campaign-eligible')];
     const body = rows.map((r) => [r.name, r.contacts, r.companies, r.departments, r.titles, r.withEmail, r.contacts ? `${Math.round((r.withEmail / r.contacts) * 100)}%` : '', r.eligible]);
     const text = '﻿' + [head, ...body].map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
@@ -414,7 +414,7 @@ export function SphereReports() {
           <caption className="sr-only">{t(REPORTS.find((r) => r.by === by)!.title)}</caption>
           <thead className="bg-muted/40 text-xs text-muted-foreground">
             <tr>
-              {(['Name', 'Contacts', 'Companies', 'Departments', 'Job titles', 'With email', 'Email availability', 'Campaign-eligible'] as const).map((h, i) => (
+              {(['Name', 'Contacts', 'Companies', 'Departments', 'Designations', 'With email', 'Email availability', 'Campaign-eligible'] as const).map((h, i) => (
                 <th key={h} scope="col" className={cn('px-3 py-2 font-medium', i ? 'text-end' : 'text-start')}>
                   {t(h)}
                 </th>
@@ -473,8 +473,8 @@ export function SphereSettings() {
   const links: { href: string; title: MessageKey; text: MessageKey }[] = [
     { href: '/app/master-data/manage?section=industries', title: 'Industry master', text: 'Add, rename or turn off industries. Companies carry them.' },
     { href: '/app/master-data/manage?section=departments', title: 'Department master', text: 'Departments and the industries they belong to.' },
-    { href: '/app/master-data/manage?section=designations', title: 'Job title master', text: 'Standard job titles (designations) and their departments.' },
-    { href: '/app/master-data/manage?section=job-titles', title: 'Job title aliases', text: 'Other spellings that mean a standard job title, such as Human Resources Manager for HR Manager.' },
+    { href: '/app/master-data/manage?section=designations', title: 'Designation master', text: 'One list of designations, their departments and the other names each goes by (HR Manager for Human Resource Manager).' },
+    { href: '/app/master-data/manage?section=hierarchy', title: 'Industry → Department → Designation', text: 'How industries, departments and designations link together.' },
   ];
   const u = o.data?.unclassified;
   return (
@@ -501,7 +501,7 @@ export function SphereSettings() {
         <ol className="list-decimal space-y-1.5 ps-5 text-sm text-muted-foreground">
           <li>{t("Industry: the industries of the contact's company. A company in two industries puts its people in both.")}</li>
           <li>{t('Department: the department on the contact when the list knows it (older names such as Sales map to their new name), else the one its job title points to.')}</li>
-          <li>{t('Job title: the standard job title the typed title matches (exactly, by an alias, or contained in it), else the title as typed.')}</li>
+          <li>{t('Designation: the listed designation the typed title matches (exactly, by another name or short form, or contained in it), else the title as typed.')}</li>
         </ol>
         <h2 className="pt-2 font-semibold">{t('To classify')}</h2>
         {u ? (

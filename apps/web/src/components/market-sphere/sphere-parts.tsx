@@ -72,7 +72,7 @@ export function LevelCard({ row, max, selected, onOpen, onToggle, nextLabel }: {
             <dd className="font-medium tabular-nums text-foreground">{fmt(row.companies)}</dd>
           </div>
           <div className="min-w-0">
-            <dt className="truncate">{t('Job titles')}</dt>
+            <dt className="truncate">{t('Designations')}</dt>
             <dd className="font-medium tabular-nums text-foreground">{fmt(row.titles)}</dd>
           </div>
           <div className="min-w-0">
@@ -166,8 +166,8 @@ const COLUMN_LABELS: Record<MsExportColumn, MessageKey> = {
   company: 'Company',
   industry: 'Industry',
   department: 'Department',
-  title: 'Job title',
-  jobTitle: 'Job title as typed',
+  title: 'Designation',
+  jobTitle: 'As typed on the record',
   email: 'Email',
   phone: 'Phone',
   country: 'Country',

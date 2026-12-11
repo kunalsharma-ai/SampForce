@@ -1,13 +1,13 @@
 'use client';
 
-import { applyEmailPattern, EMAIL_PATTERN_PLACEHOLDERS, MASTER_KIND_ONE, type MasterKind, type MasterValueRow, normaliseEmailPattern } from '@dealflow/types';
+import { applyEmailPattern, EMAIL_PATTERN_PLACEHOLDERS, isGuardedKind, MASTER_KIND_ONE, type MasterKind, type MasterValueRow, normaliseEmailPattern } from '@dealflow/types';
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Field, Input } from '@dealflow/ui';
 import * as React from 'react';
-import { Combobox, MultiCombobox } from '@/components/forms/combobox';
+import { MultiCombobox } from '@/components/forms/combobox';
 import { CountrySelect } from '@/components/forms/inputs';
 import { Textarea } from '@/components/crm/select';
 import { ApiError } from '@/lib/api';
-import { useMasterMutations, useMasterValues } from '@/lib/master-data';
+import { isPendingAdd, useMasterMutations, useMasterValues } from '@/lib/master-data';
 import { useT } from '@/lib/i18n';
 
 const SAMPLES: [string, string, string][] = [
@@ -52,10 +52,12 @@ export function ValueDialog({ kind, value, prefill = '', countryCode, onClose }:
   const [description, setDescription] = React.useState(value?.description ?? '');
   const [color, setColor] = React.useState(value?.color ?? '');
   const [parentIds, setParentIds] = React.useState<string[]>(value?.parentIds ?? []);
+  const [aliases, setAliases] = React.useState<string[]>(value?.aliases ?? []);
+  const guarded = isGuardedKind(kind);
   const [updateRecords, setUpdateRecords] = React.useState(true);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [formError, setFormError] = React.useState<string | null>(null);
-  const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'JOB_TITLE' ? 'DESIGNATION' : kind === 'DEPARTMENT' ? 'INDUSTRY' : null;
+  const parentKind: MasterKind | null = kind === 'DESIGNATION' ? 'DEPARTMENT' : kind === 'DEPARTMENT' ? 'INDUSTRY' : null;
   const parents = useMasterValues(parentKind ?? 'DEPARTMENT', { active: 'all', enabled: !!parentKind });
   const parentOptions = (parents.data?.rows ?? []).map((p) => ({ value: p.id, label: p.name }));
   const renaming = !!value && name.trim() !== value.name && value.usage > 0;
@@ -73,6 +75,7 @@ export function ValueDialog({ kind, value, prefill = '', countryCode, onClose }:
       ...(kind === 'EMAIL_PATTERN' ? { pattern: pattern.trim() || name.trim() } : {}),
       ...(kind === 'COMPANY_SIZE' ? { minValue: num(min), maxValue: num(max) } : {}),
       ...(parentKind ? { parentIds } : {}),
+      ...(guarded ? { aliases } : {}),
       description: description.trim() || null,
       color: color || null,
     };
@@ -87,7 +90,11 @@ export function ValueDialog({ kind, value, prefill = '', countryCode, onClose }:
         { onSuccess: (r) => done(r.recordsUpdated ? t('Saved. {count} records now use the new name.', { count: r.recordsUpdated }) : t('Saved.')), onError: fail },
       );
     } else {
-      m.add.mutate({ kind, name: name.trim(), ...fields, ...(kind === 'STATE' || kind === 'CITY' ? { countryCode: country } : {}) }, { onSuccess: (r) => done(t('{name} added. Everyone can pick it now.', { name: r.name })), onError: fail });
+      m.add.mutate({ kind, name: name.trim(), ...fields, ...(kind === 'STATE' || kind === 'CITY' ? { countryCode: country } : {}) }, {
+          onSuccess: (r) =>
+            done(isPendingAdd(r) ? t('{name} is sent to an administrator for approval. It can be picked once approved.', { name: r.pending.name }) : t('{name} added. Everyone can pick it now.', { name: r.name })),
+          onError: fail,
+        });
     }
   };
 
@@ -151,9 +158,9 @@ export function ValueDialog({ kind, value, prefill = '', countryCode, onClose }:
                 <MultiCombobox options={parentOptions} value={parentIds} onChange={setParentIds} itemLabel={t('industry')} placeholder={t('Search industries')} maxShown={12} />
               </Field>
             )}
-            {kind === 'JOB_TITLE' && (
-              <Field id="mv-parents" label={t('Means the designation')} error={errors.parentIds}>
-                <Combobox options={parentOptions} value={parentIds[0] ?? ''} onChange={(v) => setParentIds(v ? [v] : [])} placeholder={t('Search designations')} />
+            {guarded && (
+              <Field id="mv-aliases" label={t('Other names (CEO, Sales Head...)')} error={errors.aliases} hint={t('Short forms and other ways of writing it. Imports and searches that use them find this value.')}>
+                <MultiCombobox options={aliases.map((a) => ({ value: a, label: a }))} value={aliases} onChange={setAliases} creatable itemLabel={t('other name')} maxLength={160} max={50} placeholder={t('Type a name and press Enter')} />
               </Field>
             )}
             <Field id="mv-description" label={t('Description (optional)')} error={errors.description}>

@@ -402,7 +402,7 @@ export function ProspectListView({ id }: { id: string }) {
             </label>
           </div>
           <div className="flex flex-wrap items-end gap-2">
-            <FacetSelect label={t('Job title')} value={filters.title ?? ''} facets={facets.title} onChange={(v) => set({ title: v })} />
+            <FacetSelect label={t('Designation')} value={filters.title ?? ''} facets={facets.title} onChange={(v) => set({ title: v })} />
             <FacetSelect label={t('Source')} value={filters.source ?? ''} facets={facets.source} onChange={(v) => set({ source: v })} format={(v) => t.maybe(PROSPECT_SOURCE_LABELS[v as ProspectSource] ?? v)} />
             <label className="block space-y-1 text-xs">
               <span className="font-medium text-muted-foreground">{t('Sort by')}</span>
@@ -410,7 +410,7 @@ export function ProspectListView({ id }: { id: string }) {
                 <option value="newest">{t('Newest')}</option>
                 <option value="name">{t('Name')}</option>
                 <option value="company">{t('Company')}</option>
-                <option value="title">{t('Job title')}</option>
+                <option value="title">{t('Designation')}</option>
                 <option value="country">{t('Country')}</option>
               </Select>
             </label>
@@ -613,7 +613,7 @@ function Sheet({ title, description, onClose, children }: { title: string; descr
 }
 
 const FIELDS: [ProspectImportField, string, string][] = [
-  ['fullName', 'Full name', 'text'], ['email', 'Email', 'email'], ['title', 'Job title', 'text'], ['companyName', 'Company', 'text'], ['domain', 'Company website', 'text'],
+  ['fullName', 'Full name', 'text'], ['email', 'Email', 'email'], ['title', 'Designation', 'text'], ['companyName', 'Company', 'text'], ['domain', 'Company website', 'text'],
   ['industry', 'Industry', 'text'], ['country', 'Country', 'text'], ['phone', 'Phone', 'tel'],
 ];
 
@@ -749,7 +749,7 @@ function FindDialog({ listId, onClose, onDone }: { listId: string; onClose: () =
           <Input placeholder={t('acme.com, example.org')} value={domains} onChange={(e) => setDomains(e.target.value)} />
         </label>
         <label className="block space-y-1 text-sm">
-          <span className="font-medium">{t('Job titles')}</span>
+          <span className="font-medium">{t('Designations')}</span>
           <Input placeholder={t('Head of Operations, VP Sales')} value={titles} onChange={(e) => setTitles(e.target.value)} />
         </label>
         <label className="block space-y-1 text-sm">

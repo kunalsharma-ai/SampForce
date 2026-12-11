@@ -54,7 +54,7 @@ export const CONDITION_FIELDS: Record<string, { value: string; label: string }[]
   ],
   contact: [
     { value: 'record.email', label: 'Email' },
-    { value: 'record.jobTitle', label: 'Job title' },
+    { value: 'record.jobTitle', label: 'Designation' },
     { value: 'record.country', label: 'Country' },
   ],
   company: [

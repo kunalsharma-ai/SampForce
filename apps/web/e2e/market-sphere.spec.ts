@@ -76,9 +76,10 @@ test('drills from industry to people, downloads, saves a segment and hands eligi
   await expect(crumbs).toContainText('Information Technology');
   await shot(page, '03-departments');
   await main.getByRole('button', { name: /^Human Resource/ }).first().click();
-  await expect(main.getByRole('heading', { level: 2, name: /^Job titles/ })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2, name: /^Designations/ })).toBeVisible();
   await expect(main.getByRole('button', { name: /^Software Engineer/ })).toHaveCount(0);
-  await main.getByRole('button', { name: /^HR Manager/ }).click();
+  // HR Manager is another name of Human Resource Manager: one Designation list (ADR 0151).
+  await main.getByRole('button', { name: /^Human Resource Manager/ }).click();
   const people = main.getByRole('region', { name: 'Contacts' });
   await expect(people.getByRole('row', { name: /Asha Rao/ })).toBeVisible();
   await expect(people.getByRole('row', { name: /Asha Rao/ })).toContainText('98200');
@@ -154,7 +155,7 @@ test('the other screens load cleanly and the contact form picks a department for
   const main = page.getByRole('main');
   for (const [path, name, heading] of [
     ['/app/market-sphere/departments', '10-department-explorer', /^Departments/],
-    ['/app/market-sphere/titles', '11-title-explorer', /^Job titles/],
+    ['/app/market-sphere/titles', '11-title-explorer', /^Designations/],
     ['/app/market-sphere/targeting', '12-targeting', null],
     ['/app/market-sphere/reports', '13-reports', null],
     ['/app/market-sphere/settings', '14-settings', 'How contacts are sorted'],
@@ -173,7 +174,7 @@ test('the other screens load cleanly and the contact form picks a department for
   await main.getByRole('button', { name: /New contact|Create contact/ }).first().click();
   const form = page.getByRole('dialog');
   await form.getByLabel('First name *').fill('Dev');
-  await form.getByLabel('Job title').fill('Chief Financial Officer');
+  await form.getByLabel('Designation').fill('Chief Financial Officer');
   await expect(form.getByLabel('Department')).not.toHaveValue('');
   await shot(page, '15-contact-form');
 });

@@ -49,7 +49,7 @@ const COLUMNS = {
   ] satisfies TableColumn<LeadRow>[],
   contacts: [
     { id: 'name', header: h('Name'), sortKey: 'firstName', cell: (r) => r.fullName, text: (r) => r.fullName, size: 200 },
-    { id: 'title', header: h('Job title'), sortKey: 'jobTitle', cell: (r) => r.jobTitle ?? '—', text: (r) => r.jobTitle, size: 180 },
+    { id: 'title', header: h('Designation'), sortKey: 'jobTitle', cell: (r) => r.jobTitle ?? '—', text: (r) => r.jobTitle, size: 180 },
     { id: 'company', header: h('Company'), cell: (r) => r.company?.name ?? '—', text: (r) => r.company?.name ?? null, size: 180 },
     { id: 'status', header: h('Status'), cell: (r) => <StatusChip status={r.status} />, size: 170 },
     { id: 'email', header: h('Email'), sortKey: 'email', cell: (r) => r.email ?? '—', text: (r) => r.email, icon: (r) => emailIcon(r.email), size: 220 },
