@@ -10,7 +10,7 @@ const OP_SECRET = 'operator-secret-that-is-at-least-32-chars';
 type Agent = ReturnType<typeof request.agent>;
 
 /**
- * Console self-service (ADR 0153): the first Super Admin is created on the sign-in page with a one-time server key,
+ * Console self-service (ADR 0154): the first Super Admin is created on the sign-in page with a one-time server key,
  * and a forgotten password is reset with a server key when no email can be sent. Test files share one database, so
  * the Super Admins earlier files made are switched off while this file runs and switched back on after.
  */

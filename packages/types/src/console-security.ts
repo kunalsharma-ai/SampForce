@@ -220,7 +220,7 @@ export const operatorSetPasswordSchema = z
   .strict();
 export type OperatorSetPasswordInput = z.infer<typeof operatorSetPasswordSchema>;
 
-// ───── Self-service setup and reset with a server key (ADR 0153) ─────
+// ───── Self-service setup and reset with a server key (ADR 0154) ─────
 
 /** A Console server key as printed by deploy/scripts/console-key.sh: 16 letters and digits, dashes and spaces ignored. */
 export const consoleServerKeySchema = z
@@ -232,7 +232,7 @@ export const consoleServerKeySchema = z
 /** Creating the first Super Admin from the sign-in page, while the Console has none. */
 export const consoleSetupSchema = z
   .object({
-    /** Needed once open setup has ended (ADR 0153); empty or left out during the first hours. */
+    /** Needed once open setup has ended (ADR 0154); empty or left out during the first hours. */
     key: z.union([consoleServerKeySchema, z.literal('')]).optional(),
     name: z.string().trim().min(1).max(120),
     email: z.string().trim().toLowerCase().email().max(254),

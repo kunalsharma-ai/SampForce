@@ -1,4 +1,4 @@
-# 0153. Console self-service: first-time setup and password reset on the sign-in page
+# 0154. Console self-service: first-time setup and password reset on the sign-in page
 
 Date: 2026-12-11. Status: accepted.
 

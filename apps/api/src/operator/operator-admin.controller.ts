@@ -123,7 +123,7 @@ export class OperatorAdminController {
     return this.finish(await this.admin.setPassword(body.token, body.password, ip(req)), req, res);
   }
 
-  // ───── Self-service setup and reset with a server key (ADR 0153) ─────
+  // ───── Self-service setup and reset with a server key (ADR 0154) ─────
 
   /** Whether the sign-in page should offer first-time setup, and whether reset emails can be sent. */
   @Get('setup')

@@ -10,7 +10,7 @@ import { ErrorText, Field } from '@/components/revenue/tabs';
 import { api } from '@/lib/api';
 
 /**
- * First-time setup on the Console sign-in page (ADR 0153): shown while the Console has no Super Admin. In the first
+ * First-time setup on the Console sign-in page (ADR 0154): shown while the Console has no Super Admin. In the first
  * hours after install it needs nothing more than name, email and password, like a WordPress install; after that a
  * server key from deploy/scripts/console-key.sh. The new Super Admin is then signed in.
  */

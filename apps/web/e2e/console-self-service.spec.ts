@@ -23,11 +23,11 @@ async function axe(page: Page) {
 const api = (script: string, env: Record<string, string> = {}) =>
   execFileSync('node', ['-r', '@swc-node/register', `scripts/${script}`], { cwd: '../api', env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, ...env }, encoding: 'utf8' });
 
-/** What deploy/scripts/console-key.sh prints on the server: a one-time key (ADR 0153). */
+/** What deploy/scripts/console-key.sh prints on the server: a one-time key (ADR 0154). */
 const serverKey = () => /Console server key:\s+([A-Z0-9-]{19})/.exec(api('console-key.ts'))![1]!;
 
 /**
- * Console self-service (ADR 0153): a forgotten password is reset on the sign-in page with a server key when email is
+ * Console self-service (ADR 0154): a forgotten password is reset on the sign-in page with a server key when email is
  * not an option, and the first Super Admin is created on the sign-in page while the Console has none.
  */
 test('Forgot password: reset with a server key, then sign in with the new password', async ({ browser }) => {

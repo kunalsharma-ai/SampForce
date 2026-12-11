@@ -56,7 +56,7 @@ export default function OperatorLogin() {
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const result = useSignInResult();
-  // First-time setup (ADR 0153): while the Console has no Super Admin, the card offers to create one.
+  // First-time setup (ADR 0154): while the Console has no Super Admin, the card offers to create one.
   const setupState = useQuery({ queryKey: ['operator-setup-state'], queryFn: () => api<ConsoleSetupState>('/operator/setup'), retry: false });
   const [signInAnyway, setSignInAnyway] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);

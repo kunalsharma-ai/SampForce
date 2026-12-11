@@ -3782,7 +3782,7 @@ model OperatorPasswordToken {
   @@map("operator_password_tokens")
 }
 
-/// One-time Console server keys (ADR 0153), made on the server with deploy/scripts/console-key.sh. A key proves the
+/// One-time Console server keys (ADR 0154), made on the server with deploy/scripts/console-key.sh. A key proves the
 /// person runs the server: on the Console sign-in page it creates the first Super Admin, or resets an operator's
 /// password when email is not set up. Only the SHA-256 of the key is kept; it works once, for 30 minutes.
 model ConsoleServerKey {

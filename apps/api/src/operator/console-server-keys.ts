@@ -2,7 +2,7 @@ import { createHash, randomInt } from 'node:crypto';
 import type { Prisma } from '@dealflow/database';
 
 /**
- * Console server keys (ADR 0153). Whoever can run deploy/scripts/console-key.sh on the server can already read the
+ * Console server keys (ADR 0154). Whoever can run deploy/scripts/console-key.sh on the server can already read the
  * database, so a key from it is proof enough to create the first Super Admin or to reset a password when no email can
  * be sent. A key is 16 characters (80 random bits), works once, for 30 minutes, and a new key cancels older unused
  * ones. Only its SHA-256 is stored.
@@ -69,7 +69,7 @@ type SettingsDb = {
 };
 
 /**
- * Open setup (ADR 0153): like a WordPress install, the first Super Admin can be created in the browser without a key,
+ * Open setup (ADR 0154): like a WordPress install, the first Super Admin can be created in the browser without a key,
  * for `hours` after the Console was first seen without one (the first start of this version, or the first visit).
  * The time is kept in the database, so a restart does not reopen it. Returns when open setup ends, or null when it
  * is off (hours = 0).

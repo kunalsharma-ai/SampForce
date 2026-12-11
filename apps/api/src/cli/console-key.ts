@@ -1,5 +1,5 @@
 /**
- * Prints a one-time Console server key (ADR 0153). On the Console sign-in page the key creates the first Super Admin
+ * Prints a one-time Console server key (ADR 0154). On the Console sign-in page the key creates the first Super Admin
  * (while there is none) or, under "Forgot password", sets a new password without email. It works once, for 30 minutes;
  * making a new key cancels the previous unused one.
  *

@@ -14,7 +14,7 @@ import { api } from '@/lib/api';
 type Mode = 'email' | 'key';
 
 /**
- * "Forgot your password?" for the Console. Two ways (ADR 0074, ADR 0153): an emailed link that works once for an
+ * "Forgot your password?" for the Console. Two ways (ADR 0074, ADR 0154): an emailed link that works once for an
  * hour, or, when email is not set up (or does not arrive), a one-time server key from deploy/scripts/console-key.sh.
  * The email answer is the same whether or not the account exists.
  */

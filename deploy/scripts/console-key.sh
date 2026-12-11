@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints a one-time Console server key (ADR 0153). Use it on the Console sign-in page to:
+# Prints a one-time Console server key (ADR 0154). Use it on the Console sign-in page to:
 #   - set up the Console when it has no Super Admin yet ("Set up the Console"), or
 #   - choose a new password without email ("Forgot your password?" -> "Use a server key").
 #

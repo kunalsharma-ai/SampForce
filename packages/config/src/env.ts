@@ -59,7 +59,7 @@ export const apiEnvSchema = z.object({
   /** How often the worker turns platform events into Console notifications (ADR 0074, C3b). */
   CONSOLE_NOTIFY_INTERVAL_MS: z.coerce.number().int().min(500).default(60_000),
   /**
-   * Console first-time setup (ADR 0153): for this many hours after the API first starts with no Super Admin, the
+   * Console first-time setup (ADR 0154): for this many hours after the API first starts with no Super Admin, the
    * sign-in page creates the first one without a server key, like a WordPress install. 0 = always ask for a key.
    */
   CONSOLE_OPEN_SETUP_HOURS: z.coerce.number().min(0).max(720).default(24),

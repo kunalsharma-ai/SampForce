@@ -6,7 +6,7 @@ import { useState } from 'react';
 export const SERVER_KEY_COMMAND = 'deploy/scripts/console-key.sh';
 
 /**
- * How to get a Console server key (ADR 0153): one command on the server, from the SampForce folder. The key proves
+ * How to get a Console server key (ADR 0154): one command on the server, from the SampForce folder. The key proves
  * the person runs the server, which is why no email is needed.
  */
 export function ServerKeyHelp() {

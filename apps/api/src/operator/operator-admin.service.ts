@@ -59,7 +59,7 @@ export class OperatorAdminService implements OnApplicationBootstrap {
     private readonly photos: OperatorPhotosService,
   ) {}
 
-  /** A new install starts its open-setup hours at the first start, not at the first visit (ADR 0153). */
+  /** A new install starts its open-setup hours at the first start, not at the first visit (ADR 0154). */
   async onApplicationBootstrap(): Promise<void> {
     try {
       if (await consoleSetupOpen(this.prisma)) {
@@ -261,7 +261,7 @@ export class OperatorAdminService implements OnApplicationBootstrap {
     await this.sendLink(null, op, op.passwordHash === INVITED_HASH ? 'invite' : 'reset');
   }
 
-  // ───── Self-service with a server key (ADR 0153) ─────
+  // ───── Self-service with a server key (ADR 0154) ─────
 
   /** For the signed-out pages: is first-time setup open, and can reset emails go out? */
   async setupState(): Promise<ConsoleSetupState> {

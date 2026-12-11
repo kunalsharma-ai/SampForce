@@ -10,7 +10,7 @@ async function axe(page: Page) {
 
 /** The Console's animated sign-in (ADR 0075): its own scene and name, the same form and messages as before. */
 test.describe('Console animated sign-in', () => {
-  // With no Super Admin at all the page offers first-time setup instead (ADR 0153); make sure one exists.
+  // With no Super Admin at all the page offers first-time setup instead (ADR 0154); make sure one exists.
   test.beforeAll(() => {
     execFileSync('node', ['-r', '@swc-node/register', 'scripts/create-operator.ts'], {
       cwd: '../api',
