@@ -220,6 +220,50 @@ export const operatorSetPasswordSchema = z
   .strict();
 export type OperatorSetPasswordInput = z.infer<typeof operatorSetPasswordSchema>;
 
+// ───── Self-service setup and reset with a server key (ADR 0153) ─────
+
+/** A Console server key as printed by deploy/scripts/console-key.sh: 16 letters and digits, dashes and spaces ignored. */
+export const consoleServerKeySchema = z
+  .string()
+  .max(64)
+  .transform((k) => k.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+  .refine((k) => k.length === 16, 'Enter the 16-character key the server printed.');
+
+/** Creating the first Super Admin from the sign-in page, while the Console has none. */
+export const consoleSetupSchema = z
+  .object({
+    key: consoleServerKeySchema,
+    name: z.string().trim().min(1).max(120),
+    email: z.string().trim().toLowerCase().email().max(254),
+    password: operatorPasswordSchema,
+  })
+  .strict();
+export type ConsoleSetupInput = z.input<typeof consoleSetupSchema>;
+
+/** Choosing a new password with a server key, for when no reset email can be sent. */
+export const operatorServerKeyResetSchema = z
+  .object({
+    key: consoleServerKeySchema,
+    email: z.string().trim().toLowerCase().email().max(254),
+    password: operatorPasswordSchema,
+  })
+  .strict();
+export type OperatorServerKeyResetInput = z.input<typeof operatorServerKeyResetSchema>;
+
+/** What the signed-out Console pages need to know: whether first-time setup is open, and whether reset emails can go out. */
+export interface ConsoleSetupState {
+  /** True while no active Super Admin with a password exists: the sign-in page then offers first-time setup. */
+  setupOpen: boolean;
+  /** True when email is set up, so "Forgot password" can send a link. */
+  emailReady: boolean;
+}
+
+/** After setup or a server-key reset: signed in at once, unless two-step verification is on. */
+export interface ConsolePasswordDone {
+  signedIn: boolean;
+  mfaSetupRequired?: boolean;
+}
+
 export interface OperatorTokenInfo {
   purpose: 'invite' | 'reset';
   email: string;

@@ -1,0 +1,134 @@
+import { randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PasswordService } from '../src/auth/password.service';
+import { issueServerKey } from '../src/operator/console-server-keys';
+import { appClient, ORIGIN, ownerClient, startApp } from './helpers';
+
+const OP_SECRET = 'operator-secret-that-is-at-least-32-chars';
+type Agent = ReturnType<typeof request.agent>;
+
+/**
+ * Console self-service (ADR 0153): the first Super Admin is created on the sign-in page with a one-time server key,
+ * and a forgotten password is reset with a server key when no email can be sent. Test files share one database, so
+ * the Super Admins earlier files made are switched off while this file runs and switched back on after.
+ */
+describe('Console first-time setup and password reset with a server key', () => {
+  let app: INestApplication;
+  const tag = randomUUID().slice(0, 6);
+  const email = `founder-${tag}@platform.test`;
+  const first = 'first-passphrase-1';
+  const second = 'second-passphrase-2';
+  let parked: string[] = [];
+  const op = (agent: Agent) => ({
+    get: (url: string) => agent.get(`/api/v1/operator${url}`),
+    post: (url: string, body: object = {}) => agent.post(`/api/v1/operator${url}`).set('origin', ORIGIN).send(body),
+  });
+  /** A plain PrismaClient, as the CLI uses: it leaves usedAt unset rather than null. */
+  const newKey = async () => {
+    const db = ownerClient();
+    try {
+      return (await issueServerKey(db, 'test')).key;
+    } finally {
+      await db.$disconnect();
+    }
+  };
+
+  beforeAll(async () => {
+    process.env.OPERATOR_JWT_SECRET = OP_SECRET;
+    app = await startApp();
+    const db = appClient();
+    parked = (await db.platformOperator.findMany({ where: { role: 'ADMIN', status: 'ACTIVE' }, select: { id: true } })).map((o) => o.id);
+    await db.platformOperator.updateMany({ where: { id: { in: parked } }, data: { status: 'DISABLED' } });
+    await db.$disconnect();
+  });
+  afterAll(async () => {
+    const db = appClient();
+    await db.platformOperator.updateMany({ where: { id: { in: parked } }, data: { status: 'ACTIVE' } });
+    await db.$disconnect();
+    await app.close();
+    delete process.env.OPERATOR_JWT_SECRET;
+  });
+
+  it('opens setup while there is no Super Admin, and only with a real server key', async () => {
+    const anon = request.agent(app.getHttpServer());
+    expect((await op(anon).get('/setup').expect(200)).body).toEqual({ setupOpen: true, emailReady: false });
+    const body = { name: 'Fran Founder', email, password: first };
+    const wrong = await op(anon).post('/setup', { ...body, key: 'ABCD-EFGH-JKMN-PQRS' }).expect(400);
+    expect(wrong.body.error.code).toBe('SERVER_KEY_INVALID');
+    await op(anon).post('/setup', { ...body, key: 'short' }).expect(400);
+    await op(anon).post('/setup', { ...body, key: (await newKey()), password: 'short' }).expect(400);
+  });
+
+  it('creates the first Super Admin, signs them in, then closes setup for good', async () => {
+    const key = await newKey();
+    const agent = request.agent(app.getHttpServer());
+    // Typed in lower case without dashes: still the same key.
+    const done = await op(agent).post('/setup', { key: key.toLowerCase().replace(/-/g, ''), name: 'Fran Founder', email: email.toUpperCase(), password: first }).expect(200);
+    expect(done.body).toMatchObject({ signedIn: true, email, role: 'ADMIN', consoleRole: 'super_admin' });
+    expect((await op(agent).get('/me').expect(200)).body).toMatchObject({ email, roleName: 'Super Admin' });
+
+    expect((await op(request.agent(app.getHttpServer())).get('/setup').expect(200)).body.setupOpen).toBe(false);
+    const again = await op(request.agent(app.getHttpServer())).post('/setup', { key: await newKey(), name: 'Mallory', email: `mallory-${tag}@platform.test`, password: first }).expect(409);
+    expect(again.body.error.code).toBe('SETUP_CLOSED');
+    // The key used for setup cannot be used again, for anything.
+    const reuse = await op(request.agent(app.getHttpServer())).post('/password/server-key', { key, email, password: second }).expect(400);
+    expect(reuse.body.error.code).toBe('SERVER_KEY_INVALID');
+  });
+
+  it('resets a forgotten password with a server key: old sessions end, lockout clears, the key works once', async () => {
+    const old = request.agent(app.getHttpServer());
+    await op(old).post('/login', { email, password: first }).expect(200);
+    const db = appClient();
+    await db.platformOperator.update({ where: { email }, data: { failedLoginCount: 5, lockedUntil: new Date(Date.now() + 3_600_000) } });
+
+    const anon = request.agent(app.getHttpServer());
+    const stale = await newKey();
+    const key = await newKey();
+    // A newer key cancels the older unused one.
+    expect((await op(anon).post('/password/server-key', { key: stale, email, password: second }).expect(400)).body.error.code).toBe('SERVER_KEY_INVALID');
+    // Without a valid key nothing tells whether an email has an account.
+    expect((await op(anon).post('/password/server-key', { key: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ', email: `nobody-${tag}@platform.test`, password: second }).expect(400)).body.error.code).toBe('SERVER_KEY_INVALID');
+    expect((await op(anon).post('/password/server-key', { key, email: `nobody-${tag}@platform.test`, password: second }).expect(404)).body.error.code).toBe('NOT_FOUND');
+    expect((await op(anon).post('/password/server-key', { key, email, password: first }).expect(400)).body.error.code).toBe('PASSWORD_REUSED');
+
+    const agent = request.agent(app.getHttpServer());
+    expect((await op(agent).post('/password/server-key', { key, email, password: second }).expect(200)).body).toMatchObject({ signedIn: true, email });
+    await op(agent).get('/me').expect(200);
+    await op(old).get('/me').expect(401);
+    await op(request.agent(app.getHttpServer())).post('/login', { email, password: first }).expect(401);
+    await op(request.agent(app.getHttpServer())).post('/login', { email, password: second }).expect(200);
+    expect((await op(anon).post('/password/server-key', { key, email, password: 'third-passphrase-3' }).expect(400)).body.error.code).toBe('SERVER_KEY_INVALID');
+
+    // An expired key is refused.
+    const late = await newKey();
+    await db.consoleServerKey.updateMany({ where: { usedAt: null }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    expect((await op(anon).post('/password/server-key', { key: late, email, password: 'third-passphrase-3' }).expect(400)).body.error.code).toBe('SERVER_KEY_INVALID');
+    await db.$disconnect();
+  });
+
+  it('lets an invited operator who lost the link choose a password, and refuses switched-off accounts', async () => {
+    const db = appClient();
+    const invited = `invited-${tag}@platform.test`;
+    const off = `off-${tag}@platform.test`;
+    await db.platformOperator.createMany({
+      data: [
+        { email: invited, name: 'Ivy Invited', passwordHash: '!invited', role: 'SUPPORT', consoleRole: 'support' },
+        { email: off, name: 'Otto Off', passwordHash: await new PasswordService().hash(first), role: 'SUPPORT', status: 'DISABLED' },
+      ],
+    });
+    const anon = request.agent(app.getHttpServer());
+    const key = await newKey();
+    expect((await op(anon).post('/password/server-key', { key, email: off, password: second }).expect(409)).body.error.code).toBe('OPERATOR_DISABLED');
+    expect((await op(anon).post('/password/server-key', { key, email: invited, password: second }).expect(200)).body).toMatchObject({ signedIn: true, email: invited, consoleRole: 'support' });
+
+    // Forgot password answers the same for an invited account, whether or not email is set up.
+    await op(anon).post('/password/forgot', { email: invited }).expect(204);
+
+    const audit = await db.platformAuditLog.findMany({ where: { createdAt: { gte: new Date(Date.now() - 10 * 60_000) }, action: { in: ['console.server_key_issued', 'console.setup_completed', 'operator.password_reset', 'operator.joined'] } }, select: { action: true, metadata: true } });
+    const actions = new Set(audit.filter((a) => a.action === 'console.server_key_issued' || JSON.stringify(a.metadata).includes('server_key') || JSON.stringify(a.metadata).includes(tag)).map((a) => a.action));
+    expect(actions).toEqual(new Set(['console.server_key_issued', 'console.setup_completed', 'operator.password_reset', 'operator.joined']));
+    await db.$disconnect();
+  });
+});
