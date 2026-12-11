@@ -374,6 +374,12 @@ function ProfileHero({ profile: p, usage, searching, locked = false, onSearch, o
         )}
       </div>
 
+      {dayFull && (
+        <p role="status" className="mt-4 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-500/30 dark:text-amber-100">
+          {t('You have had your {limit} new companies for today, across all your profiles. More come tomorrow, or raise “New companies a day, per person” in Limits & sources (up to 2,000).', { limit: usage!.foundLimit })}
+        </p>
+      )}
+
       <dl className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat tone="violet" label={t('Waiting in backlog')} value={p.backlog} />
         <Stat tone="emerald" label={t('Converted')} value={p.converted} />

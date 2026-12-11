@@ -328,6 +328,26 @@ const OSM_TAGS: Record<string, string[]> = {
 
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\"]/g, '\\$&');
 
+/**
+ * Public Overpass servers, main one first. The main one is often overloaded and answers 502, 504 or 429; the others
+ * hold the same map data (https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances).
+ */
+export const OVERPASS_SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+
+/** Asks the next Overpass server when one is busy or down; a slow answer is not retried (it would overrun the search). */
+export async function overpass(net: DiscoveryNet, query: string): Promise<unknown> {
+  let last: SourceError | null = null;
+  for (const server of OVERPASS_SERVERS) {
+    try {
+      return await net.json(`${server}?${new URLSearchParams({ data: query }).toString()}`, { timeoutMs: 30_000 });
+    } catch (err) {
+      if (!(err instanceof SourceError) || !(err.status === 429 || (err.status ?? 0) >= 500)) throw err;
+      last = err;
+    }
+  }
+  throw new SourceError(`Every public OpenStreetMap server is busy just now (${last?.message ?? 'no answer'}). Try again in a few minutes.`, last?.status);
+}
+
 async function osm(net: DiscoveryNet, item: PlanItem): Promise<SourceAnswer> {
   const words = [...new Set([item.term, ...industryWords(item.term)])].filter((w) => w.length >= 3).slice(0, 6);
   const re = words.map(reEscape).join('|');
@@ -338,7 +358,7 @@ async function osm(net: DiscoveryNet, item: PlanItem): Promise<SourceAnswer> {
     return v ? `nwr(area.a)["website"]["${k}"="${v}"];` : `nwr(area.a)["website"]["${k}"];`;
   });
   const q = `[out:json][timeout:25];${area}(nwr(area.a)["website"]["name"~"${re}",i];nwr(area.a)["website"]["description"~"${re}",i];${tagQueries.join('')});out tags 300;`;
-  const r = (await net.json(`https://overpass-api.de/api/interpreter?${new URLSearchParams({ data: q }).toString()}`, { timeoutMs: 30_000 })) as Json | null;
+  const r = (await overpass(net, q)) as Json | null;
   const rows = (r?.elements as Json[] | undefined) ?? [];
   const found: Found[] = rows.flatMap((el) => {
     const t = (el.tags as Record<string, string> | undefined) ?? {};
@@ -415,7 +435,15 @@ async function searxng(net: DiscoveryNet, cfg: SourceConfig, item: PlanItem, pag
   if (!cfg.searxngUrl) throw new SourceError('Web search has no SearXNG address. Add it in Discovery settings.');
   const p = page || 1;
   const base = cfg.searxngUrl.replace(/\/+$/, '');
-  const r = (await net.json(`${base}/search?${new URLSearchParams({ q: webQuery(item, exclude), format: 'json', pageno: String(p), safesearch: '1' }).toString()}`, { trusted: cfg.searxngTrusted })) as Json | null;
+  let r: Json | null;
+  try {
+    r = (await net.json(`${base}/search?${new URLSearchParams({ q: webQuery(item, exclude), format: 'json', pageno: String(p), safesearch: '1' }).toString()}`, { trusted: cfg.searxngTrusted })) as Json | null;
+  } catch (err) {
+    // A stock SearXNG answers 403 to format=json (only html is on by default) and 429 when its bot limiter is on.
+    if (err instanceof SourceError && err.status === 403) throw new SourceError('SearXNG refused to answer in JSON (status 403). Its settings.yml must list json under search: formats (html, json). The SearXNG in SampForce\'s deploy package (deploy/searxng/settings.yml) already does; a plain SearXNG container does not.', 403);
+    if (err instanceof SourceError && err.status === 429) throw new SourceError('SearXNG\'s bot limiter refused SampForce (status 429). Set server: limiter: false in its settings.yml, as deploy/searxng/settings.yml does.', 429);
+    throw err;
+  }
   if (!r || !Array.isArray(r.results)) throw new SourceError('SearXNG did not answer in JSON. Turn on the json format in its settings.yml (search: formats: [html, json]).');
   const results = (r.results as Json[]).map((x) => ({ url: String(x.url ?? ''), title: String(x.title ?? ''), content: String(x.content ?? '') })).filter((x) => /^https?:\/\//.test(x.url));
   return { found: fromResults(results, 'searxng'), next: results.length && p < 5 ? p + 1 : null };

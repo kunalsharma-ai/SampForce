@@ -6,7 +6,7 @@ import { API_ENV, type ApiEnv } from '../src/common/env';
 import { CompanyDiscoveryService } from '../src/company-discovery/company-discovery.service';
 import { isCompanySite, judge, looksLikeListPage, nameFromTitle, registrableDomain } from '../src/company-discovery/match';
 import { discoveryNet, SourceError } from '../src/company-discovery/net';
-import { buildPlan, runItem } from '../src/company-discovery/sources';
+import { buildPlan, OVERPASS_SERVERS, runItem } from '../src/company-discovery/sources';
 import { type DiscoveryFixture, SEARXNG_TEST_URL, startDiscoveryFixture } from './fixtures/discovery-fixture';
 import { api, asTenant, inviteMember, registerUser, startApp, type TestUser } from './helpers';
 
@@ -318,6 +318,30 @@ describe('company discovery rules', () => {
     // GLEIF holds no websites: only used when companies without one are allowed.
     expect(plan.some((i) => i.source === 'gleif')).toBe(false);
     expect(buildPlan({ ...profile, requireWebsite: false }, ['gleif']).map((i) => i.place.country)).toEqual(expect.arrayContaining(['GB', 'US']));
+  });
+
+  it('asks the next OpenStreetMap server when one is busy, and explains a SearXNG that refuses JSON', async () => {
+    const item = buildPlan({ industries: ['Market Research'], services: [], includeKeywords: [], countries: ['GB'], regions: [], states: [], cities: [], requireWebsite: true }, ['osm'])[0]!;
+    const cfg = { searxngUrl: 'http://searxng:8080', searxngTrusted: true, googleKey: null, googleCx: null };
+    const asked: string[] = [];
+    const element = { type: 'node', id: 1, tags: { name: 'Acme Market Research', website: 'https://acme-research.example', office: 'research' } };
+    // The main server answers 502, the second one answers.
+    const busyMain = { json: async (url: string) => { asked.push(new URL(url).host); if (url.startsWith(OVERPASS_SERVERS[0]!)) throw new SourceError('overpass-api.de is busy', 502); return { elements: [element] }; } };
+    const ans = await runItem(busyMain, cfg, item, 0, []);
+    expect(asked).toEqual(['overpass-api.de', 'overpass.private.coffee']);
+    expect(ans.found.map((f) => f.name)).toEqual(['Acme Market Research']);
+    // Every server busy: one clear error, not "nothing found".
+    const allBusy = { json: async () => { throw new SourceError('busy', 504); } };
+    await expect(runItem(allBusy, cfg, item, 0, [])).rejects.toThrow('Every public OpenStreetMap server is busy');
+    // A refusal that is not "busy" is not retried elsewhere.
+    asked.length = 0;
+    const refused = { json: async (url: string) => { asked.push(url); throw new SourceError('bad query', 400); } };
+    await expect(runItem(refused, cfg, item, 0, [])).rejects.toThrow('bad query');
+    expect(asked).toHaveLength(1);
+    // SearXNG without the json format answers 403: say how to turn it on.
+    const web = buildPlan({ industries: ['Market Research'], services: [], includeKeywords: [], countries: ['GB'], regions: [], states: [], cities: [], requireWebsite: true }, ['searxng'])[0]!;
+    const noJson = { json: async () => { throw new SourceError('refused', 403); } };
+    await expect(runItem(noJson, cfg, web, 0, [])).rejects.toThrow(/formats \(html, json\)/);
   });
 
   it('names the host and the reason when the server cannot reach a source', async () => {
