@@ -10,6 +10,7 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
+  Check,
   ClipboardList,
   FilePlus2,
   FileSignature,
@@ -23,6 +24,7 @@ import {
   MapPin,
   MessageSquarePlus,
   Pencil,
+  PenLine,
   Phone,
   PhoneCall,
   Plus,
@@ -64,6 +66,7 @@ import { AddFromLinkedinButton } from './add-from-linkedin';
 import { EmailStatusIcon, EmailWithStatus } from '@/components/email/email-status-icon';
 import { EmailPatternDialog } from '@/components/email/email-pattern-builder';
 import { EmployeeExportMenu, EmployeeImportButton } from './company-employee-transfer';
+import { BulkEditEmployeesDialog, QuickActionsCell, QuickContactCell, QuickNameCell, QuickRemarksCell, useEmployeeQuickEdit } from './employee-quick-edit';
 import { api } from '@/lib/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { formatDateTime } from './follow-ups';
@@ -407,6 +410,13 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
   // Deleting employees (ADR 0097): the contact record goes, not only its link to this company.
   const mayDelete = useCanDelete(ENTITY_FEATURE.contacts);
   const canDelete = canWrite && mayDelete;
+  // Ticking rows serves bulk edit (anyone who may edit) as well as delete.
+  const canSelect = canWrite;
+  // Quick edit in the row (one row, the ticked rows or every row shown) and bulk edit of the ticked rows' shared details.
+  const quick = useEmployeeQuickEdit(rows.data);
+  const [bulkEditing, setBulkEditing] = React.useState(false);
+  const [editNote, setEditNote] = React.useState<{ text: string; error: boolean } | null>(null);
+  const shownNote = quick.note ?? editNote;
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = React.useState<string[] | null>(null);
   const [deleting, setDeleting] = React.useState(false);
@@ -530,16 +540,45 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                 </option>
               ))}
             </select>
-            {canDelete && (
+            {canWrite && (
               <div className="ms-auto flex flex-wrap items-center gap-2">
+                {quick.openCount > 0 ? (
+                  <>
+                    <Button size="sm" onClick={() => void quick.saveAll()} disabled={quick.saving.size > 0}>
+                      <Check aria-hidden /> {quick.openCount === 1 ? t('Save changes') : t('Save all changes ({count})', { count: quick.openCount })}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={quick.closeAll} disabled={quick.saving.size > 0}>
+                      {t('Cancel editing')}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!list.some((r) => r.details)}
+                    onClick={() => {
+                      setEditNote(null);
+                      quick.open(ticked.length ? list.filter((r) => selected.has(r.id)) : list);
+                    }}
+                  >
+                    <PenLine aria-hidden /> {ticked.length ? t('Quick edit selected ({count})', { count: ticked.length }) : t('Quick edit all shown')}
+                  </Button>
+                )}
                 {ticked.length > 0 && (
+                  <Button size="sm" variant="outline" onClick={() => setBulkEditing(true)}>
+                    <Pencil aria-hidden /> {t('Edit details of selected ({count})', { count: ticked.length })}
+                  </Button>
+                )}
+                {canDelete && ticked.length > 0 && (
                   <Button size="sm" variant="destructive" onClick={() => setConfirmDelete(ticked)}>
                     <Trash2 aria-hidden /> {t('Delete selected ({count})', { count: ticked.length })}
                   </Button>
                 )}
-                <Button size="sm" variant="outline" className="text-critical" onClick={() => setConfirmDelete(shownIds)} disabled={!shownIds.length}>
-                  <Trash2 aria-hidden /> {q || status ? t('Delete all {count} shown', { count: shownIds.length }) : t('Delete all employees')}
-                </Button>
+                {canDelete && (
+                  <Button size="sm" variant="outline" className="text-critical" onClick={() => setConfirmDelete(shownIds)} disabled={!shownIds.length}>
+                    <Trash2 aria-hidden /> {q || status ? t('Delete all {count} shown', { count: shownIds.length }) : t('Delete all employees')}
+                  </Button>
+                )}
               </div>
             )}
           </div>
@@ -559,6 +598,11 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
               </Button>
             </div>
           </div>
+        )}
+        {shownNote && (
+          <p role={shownNote.error ? 'alert' : 'status'} className={cn('text-sm', shownNote.error ? 'text-critical' : 'text-muted-foreground')}>
+            {shownNote.text}
+          </p>
         )}
         {deleteNote && (
           <p role={deleteNote.error ? 'alert' : 'status'} className={cn('text-sm', deleteNote.error ? 'text-critical' : 'text-muted-foreground')}>
@@ -581,7 +625,7 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
             <table className={cn('w-full text-sm', compact ? 'min-w-[760px]' : 'min-w-[960px]')} aria-label={t('Employees / POCs')}>
               <thead className="border-b border-border text-xs text-muted-foreground">
                 <tr>
-                  {canDelete && (
+                  {canSelect && (
                     <th scope="col" className="w-8 px-2 py-2">
                       <input
                         type="checkbox"
@@ -620,13 +664,40 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {list.map((r) => (
-                  <tr key={r.id} className={cn('align-top hover:bg-muted/40', selected.has(r.id) && 'bg-primary/5')}>
-                    {canDelete && (
+                {list.map((r) => {
+                  const editing = !!quick.drafts[r.id];
+                  return (
+                  <tr
+                    key={r.id}
+                    data-quick-edit={editing ? 'open' : undefined}
+                    className={cn('align-top hover:bg-muted/40', selected.has(r.id) && 'bg-primary/5', editing && 'bg-primary/5 hover:bg-primary/5')}
+                    // Double-click a row to edit it in place (not on its links, buttons or fields).
+                    onDoubleClick={(e) => {
+                      if (!canWrite || !r.details || editing || (e.target as HTMLElement).closest('a,button,input,textarea,select')) return;
+                      setEditNote(null);
+                      quick.open([r]);
+                    }}
+                  >
+                    {canSelect && (
                       <td className="px-2 py-2">
                         <input type="checkbox" className="size-4 accent-primary" aria-label={t('Select {name}', { name: r.name })} checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
                       </td>
                     )}
+                    {editing ? (
+                      <>
+                        <td className="px-2 py-2">
+                          <QuickNameCell q={quick} row={r} />
+                        </td>
+                        <td className="px-2 py-2">
+                          <StatusChip status={r.status} />
+                        </td>
+                        <td className="space-y-1.5 px-2 py-2 text-xs">
+                          <QuickContactCell q={quick} row={r} />
+                          {compact && <QuickRemarksCell q={quick} row={r} />}
+                        </td>
+                      </>
+                    ) : (
+                      <>
                     <td className="px-2 py-2">
                       <Link href={`/app/contacts/${r.id}`} className="inline-flex min-h-6 items-center font-medium text-primary hover:underline">
                         {r.name}
@@ -657,6 +728,8 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                       )}
                       {!r.details && <span className="text-muted-foreground">{t('Details hidden')}</span>}
                     </td>
+                      </>
+                    )}
                     <td className="px-2 py-2 text-end tabular-nums">{r.emailsSent}</td>
                     <td className="px-2 py-2 text-end tabular-nums">{r.responsesReceived}</td>
                     <td className="px-2 py-2 text-xs">{formatDate(r.lastUpdateAt)}</td>
@@ -664,12 +737,14 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                     <td className="px-2 py-2 text-xs">{personLabel(r.owner) || '—'}</td>
                     {!compact && (
                       <td className="max-w-[14rem] px-2 py-2 text-xs text-muted-foreground">
-                        <span className="line-clamp-2">{r.remarks || '—'}</span>
+                        {editing ? <QuickRemarksCell q={quick} row={r} /> : <span className="line-clamp-2">{r.remarks || '—'}</span>}
                       </td>
                     )}
                     {canWrite && (
                       <td className="whitespace-nowrap px-2 py-1 text-end">
-                        {removing === r.id ? (
+                        {editing ? (
+                          <QuickActionsCell q={quick} row={r} />
+                        ) : removing === r.id ? (
                           <span className="inline-flex items-center gap-1">
                             <Button size="sm" variant="outline" onClick={() => void unlink(r.id)}>
                               {t('Remove from {company}', { company: company.name })}
@@ -680,7 +755,20 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1">
-                            <Button size="sm" variant="ghost" disabled={!r.details} aria-label={t('Edit {name}', { name: r.name })} onClick={() => setEditId(r.id)}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={!r.details}
+                              title={t('Quick edit: name, designation, email, phone and remarks in this row')}
+                              aria-label={t('Quick edit {name}', { name: r.name })}
+                              onClick={() => {
+                                setEditNote(null);
+                                quick.open([r]);
+                              }}
+                            >
+                              <PenLine aria-hidden />
+                            </Button>
+                            <Button size="sm" variant="ghost" disabled={!r.details} title={t('Edit all details')} aria-label={t('Edit {name}', { name: r.name })} onClick={() => setEditId(r.id)}>
                               <Pencil aria-hidden />
                             </Button>
                             <Button size="sm" variant="ghost" aria-label={t('Remove {name} from this company', { name: r.name })} onClick={() => setRemoving(r.id)}>
@@ -691,7 +779,8 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
             {!list.length && <p className="px-2 py-3 text-sm text-muted-foreground">{t('No employees match these filters.')}</p>}
@@ -706,6 +795,17 @@ export function CompanyEmployeeDirectory({ company, compact = false }: { company
       <AddEmployeeDialog company={company} open={adding} onOpenChange={setAdding} />
       <AddEmployeeDialog company={company} open={!!editId} contactId={editId} onOpenChange={(o) => !o && setEditId(null)} />
       <LinkContactDialog company={company} open={linking} onOpenChange={setLinking} />
+      {canWrite && (
+        <BulkEditEmployeesDialog
+          ids={ticked}
+          open={bulkEditing}
+          onOpenChange={setBulkEditing}
+          onDone={(note) => {
+            setEditNote(note);
+            setSelected(new Set());
+          }}
+        />
+      )}
       {canWrite && <EmailPatternDialog company={company} open={building} onOpenChange={setBuilding} />}
       {enrichment && <FindPeopleDialog company={company} open={finding} onOpenChange={setFinding} knownNames={(rows.data ?? []).map((r) => r.name)} />}
     </Card>

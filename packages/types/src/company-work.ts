@@ -367,6 +367,8 @@ export interface CompanyEmployeeRow {
   id: string;
   name: string;
   jobTitle: string | null;
+  /** The department the designation sits under (Master Data, ADR 0151); quick edit narrows the designation list by it. */
+  department: string | null;
   linkedinUrl: string | null;
   email: string | null;
   phone: string | null;

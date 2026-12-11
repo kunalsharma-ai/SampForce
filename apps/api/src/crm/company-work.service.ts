@@ -230,6 +230,7 @@ export class CompanyWorkService {
           id: r.id,
           name: [r.firstName, r.lastName].filter(Boolean).join(' '),
           jobTitle: r.jobTitle,
+          department: r.department,
           linkedinUrl: details ? r.linkedinUrl : null,
           email: details ? r.email : null,
           phone: details ? r.phone : null,

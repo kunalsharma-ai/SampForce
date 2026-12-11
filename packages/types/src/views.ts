@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { contactBulkChangesSchema } from './crm';
 
 /*
  * Data table views (design spec Part 10): which columns show, in what order and width, the sort, filters, search and
@@ -77,7 +78,8 @@ export function parseSortParam(sort: string | undefined, order: 'asc' | 'desc' =
   return parts.slice(0, 3).map((p) => (p.startsWith('-') ? { field: p.slice(1), desc: true } : { field: p, desc: false }));
 }
 
-export const BULK_ACTIONS = ['assign', 'status', 'delete'] as const;
+/** `edit` changes the shared details of ticked employees (contacts only): designation, status, owner, remarks… */
+export const BULK_ACTIONS = ['assign', 'status', 'delete', 'edit'] as const;
 
 export const bulkActionSchema = z
   .object({
@@ -93,11 +95,13 @@ export const bulkActionSchema = z
     action: z.enum(BULK_ACTIONS),
     ownerId: z.string().uuid().optional(),
     status: z.string().max(40).optional(),
+    changes: contactBulkChangesSchema.optional(),
   })
   .strict()
   .refine((v) => !!v.ids !== !!v.all, { message: 'Choose the rows or all matching records', path: ['ids'] })
   .refine((v) => v.action !== 'assign' || !!v.ownerId, { message: 'Choose an owner', path: ['ownerId'] })
-  .refine((v) => v.action !== 'status' || !!v.status, { message: 'Choose a status', path: ['status'] });
+  .refine((v) => v.action !== 'status' || !!v.status, { message: 'Choose a status', path: ['status'] })
+  .refine((v) => v.action !== 'edit' || (v.entity === 'contacts' && !!v.changes), { message: 'Choose the details to change', path: ['changes'] });
 export type BulkActionInput = z.infer<typeof bulkActionSchema>;
 
 export interface BulkActionResult {

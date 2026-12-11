@@ -42,4 +42,17 @@ describe('bulk actions', () => {
     expect(bulkActionSchema.safeParse({ entity: 'companies', ids: [id], all: { expected: 1 }, action: 'delete' }).success).toBe(false);
     expect(bulkActionSchema.safeParse({ entity: 'companies', all: { expected: 0 }, action: 'delete' }).success).toBe(false);
   });
+
+  it('bulk edits only employees, with at least one shared detail and never names, emails or phones', () => {
+    const ok = (body: object) => bulkActionSchema.safeParse({ ids: [id], action: 'edit', ...body }).success;
+    expect(ok({ entity: 'contacts', changes: { jobTitle: 'Managing Director' } })).toBe(true);
+    expect(ok({ entity: 'contacts', changes: { remarks: 'Met at the expo', remarksMode: 'append' } })).toBe(true);
+    expect(ok({ entity: 'contacts', changes: { remarks: '', remarksMode: 'replace' } })).toBe(true);
+    expect(ok({ entity: 'contacts', changes: { remarks: '' } })).toBe(false);
+    expect(ok({ entity: 'contacts', changes: {} })).toBe(false);
+    expect(ok({ entity: 'contacts', changes: { email: 'a@b.com' } })).toBe(false);
+    expect(ok({ entity: 'contacts', changes: { firstName: 'Mario' } })).toBe(false);
+    expect(ok({ entity: 'contacts' })).toBe(false);
+    expect(ok({ entity: 'leads', changes: { jobTitle: 'CEO' } })).toBe(false);
+  });
 });
