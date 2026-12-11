@@ -67,6 +67,12 @@ export const companyDiscovery = {
     'تم تنفيذ كل عمليات البحث التي تسمح بها عوامل التصفية هذه. وسّعها (خدمات أو أماكن أو كلمات أكثر) للعثور على المزيد.',
   ],
 
+  'You have had your {limit} new companies for today, across all your profiles. More come tomorrow, or raise “New companies a day, per person” in Limits & sources (up to 2,000).': [
+    'Ya recibiste tus {limit} empresas nuevas de hoy, en todos tus perfiles. Llegarán más mañana, o sube «Empresas nuevas al día, por persona» en Límites y fuentes (hasta 2.000).',
+    'Vous avez reçu vos {limit} nouvelles entreprises du jour, tous profils confondus. D’autres arrivent demain, ou augmentez « Nouvelles entreprises par jour et par personne » dans Limites et sources (jusqu’à 2 000).',
+    'Sie haben heute Ihre {limit} neuen Firmen erhalten, über alle Profile. Morgen kommen weitere, oder erhöhen Sie „Neue Firmen pro Tag und Person“ unter Limits & Quellen (bis 2.000).',
+    'حصلت على {limit} شركة جديدة اليوم عبر كل ملفاتك. ستأتي المزيد غدًا، أو ارفع «الشركات الجديدة يوميًا لكل شخص» في الحدود والمصادر (حتى 2000).',
+  ],
   'Check all sources': ['Comprobar todas las fuentes', 'Vérifier toutes les sources', 'Alle Quellen prüfen', 'فحص كل المصادر'],
   'Finding nothing? Check that this server can reach each free source. One small test search each.': [
     '¿No encuentras nada? Comprueba que este servidor llega a cada fuente gratuita. Una pequeña búsqueda de prueba en cada una.',

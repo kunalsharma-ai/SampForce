@@ -123,6 +123,9 @@ export const validation = {
   'Choose a status': ['Elige un estado', 'Choisissez un statut', 'Wählen Sie einen Status', 'اختر حالة'],
   'Choose the rows or all matching records': ['Elige las filas o todos los registros que coinciden', 'Choisissez les lignes ou tous les enregistrements correspondants', 'Wählen Sie die Zeilen oder alle passenden Datensätze', 'اختر الصفوف أو كل السجلات المطابقة'],
   'Choose an owner': ['Elige un responsable', 'Choisissez un responsable', 'Wählen Sie einen Verantwortlichen', 'اختر مالكًا'],
+  'Choose the details to change': ['Elige los datos que quieres cambiar', 'Choisissez les informations à modifier', 'Wählen Sie die zu ändernden Angaben', 'اختر البيانات التي تريد تغييرها'],
+  'Choose at least one detail to change': ['Elige al menos un dato para cambiar', 'Choisissez au moins une information à modifier', 'Wählen Sie mindestens eine zu ändernde Angabe', 'اختر بيانًا واحدًا على الأقل لتغييره'],
+  'Write the remark to add': ['Escribe la observación que quieres añadir', 'Saisissez la remarque à ajouter', 'Schreiben Sie die hinzuzufügende Bemerkung', 'اكتب الملاحظة التي تريد إضافتها'],
 
   // Workspace apps
   'Paste the full workflow URL': ['Pega la URL completa del flujo de trabajo', 'Collez l’URL complète du workflow', 'Fügen Sie die vollständige Workflow-URL ein', 'الصق رابط سير العمل كاملًا'],

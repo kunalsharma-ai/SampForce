@@ -12,6 +12,13 @@ const TIMEOUT_MS = 15_000;
 
 export class SourceError extends Error {
   override name = 'SourceError';
+  /** The HTTP status the service answered with, when it answered; absent for timeouts and unreachable hosts. */
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+  }
 }
 
 export interface DiscoveryNet {
@@ -39,9 +46,10 @@ export function discoveryNet(opts: { fixtureUrl?: string | undefined; allowPriva
         if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') throw new SourceError(`${host} could not be found (DNS). Check this server's DNS and internet access.`);
         throw new SourceError(`${host} could not be reached${code ? ` (${code})` : ''}. Check that this server can reach the internet.`);
       }
-      if (res.status === 429) throw new SourceError('The service asked to slow down (too many requests). Try again later.');
-      if (res.status === 401 || res.status === 403) throw new SourceError('The service refused the request. Check the key or address.');
-      if (res.status >= 300) throw new SourceError(`The service answered with status ${res.status}.`);
+      if (res.status === 429) throw new SourceError(`${target.host} asked to slow down (too many requests). Try again later.`, 429);
+      if (res.status === 401 || res.status === 403) throw new SourceError(`${target.host} refused the request (status ${res.status}). Check the key or address.`, res.status);
+      if (res.status >= 500) throw new SourceError(`${target.host} is busy or down just now (status ${res.status}). Try again later.`, res.status);
+      if (res.status >= 300) throw new SourceError(`${target.host} answered with status ${res.status}.`, res.status);
       const len = Number(res.headers.get('content-length') ?? 0);
       if (len > MAX_BYTES) throw new SourceError('The answer was too large.');
       const text = await res.text();

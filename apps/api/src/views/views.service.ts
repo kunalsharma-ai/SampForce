@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import {
   type BulkActionInput,
   type BulkActionResult,
+  type ContactBulkChanges,
+  type ContactInput,
   LEAD_STATUSES,
   MAX_SAVED_VIEWS,
   type SavedView,
@@ -161,6 +163,7 @@ export class BulkActionsService {
       try {
         if (input.action === 'delete') await svc.remove(auth, id, meta);
         else if (input.action === 'assign') await (svc.update as (a: AuthContext, i: string, b: object, m: RequestMeta) => Promise<unknown>)(auth, id, { ownerId: input.ownerId }, meta);
+        else if (input.action === 'edit') await this.contacts.update(auth, id, await this.employeeChanges(auth, id, input.changes!), meta);
         else await this.leads.update(auth, id, { status: input.status as Exclude<(typeof LEAD_STATUSES)[number], 'CONVERTED'> }, meta);
         result.updated += 1;
       } catch (e) {
@@ -179,6 +182,24 @@ export class BulkActionsService {
       );
     }
     return result;
+  }
+
+  /**
+   * One ticked employee's share of a bulk edit: the chosen details as they are, with a remark added on a new line under
+   * the person's own remarks (unless it replaces them). Every other detail is left alone.
+   */
+  private async employeeChanges(auth: AuthContext, id: string, changes: ContactBulkChanges): Promise<Partial<ContactInput>> {
+    const { remarksMode, remarks, ...rest } = changes;
+    const patch: Partial<ContactInput> = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+    if (remarks !== undefined) {
+      if (remarksMode === 'replace' || !remarks) patch.remarks = remarks;
+      else {
+        const before = await this.prisma.run(auth, (tx) => tx.contact.findFirst({ where: { id, tenantId: auth.tenantId, deletedAt: null }, select: { remarks: true } }));
+        const old = before?.remarks?.trim();
+        patch.remarks = (old ? `${old}\n${remarks}` : remarks).slice(0, 5000);
+      }
+    }
+    return patch;
   }
 
   /** The ids of every record the list shows for this query (all pages), in list order. */

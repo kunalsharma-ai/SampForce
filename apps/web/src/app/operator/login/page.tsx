@@ -1,8 +1,8 @@
 'use client';
 
 import { Button, Input } from '@dealflow/ui';
-import type { OperatorLoginResult } from '@dealflow/types';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { ConsolePasswordDone, ConsoleSetupState, OperatorLoginResult } from '@dealflow/types';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -22,6 +22,7 @@ import { markWelcome } from '@/components/sign-in/welcome-overlay';
 import { PasswordInput } from '@/components/forms/password-input';
 import { ErrorText, Field } from '@/components/revenue/tabs';
 import { api } from '@/lib/api';
+import { ConsoleSetupForm } from './console-setup-form';
 
 const POINTS = [
   {
@@ -55,6 +56,16 @@ export default function OperatorLogin() {
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const result = useSignInResult();
+  // First-time setup (ADR 0154): while the Console has no Super Admin, the card offers to create one.
+  const setupState = useQuery({ queryKey: ['operator-setup-state'], queryFn: () => api<ConsoleSetupState>('/operator/setup'), retry: false });
+  const [signInAnyway, setSignInAnyway] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const showSetup = !!setupState.data?.setupOpen && !signInAnyway;
+  const afterSetup = async (r: ConsolePasswordDone) => {
+    if (r.signedIn) return done(r);
+    setSignInAnyway(true);
+    setNotice('Your password is saved. Sign in with it and your authentication code.');
+  };
 
   const done = async (r: OperatorLoginResult) => {
     if (r.mfaRequired && r.challenge) {
@@ -196,12 +207,24 @@ export default function OperatorLogin() {
                     </button>
                   </form>
                 </>
+              ) : showSetup ? (
+                <ConsoleSetupForm
+                  keyRequired={!!setupState.data?.keyRequired}
+                  openUntil={setupState.data?.openUntil ?? null}
+                  onDone={(r) => void afterSetup(r)}
+                  onSignIn={() => setSignInAnyway(true)}
+                />
               ) : (
                 <>
                   <h1 className="text-2xl font-semibold tracking-tight">Operator sign-in</h1>
                   <p className="mt-2 text-sm text-muted-foreground">
                     Sign in to the SampForce Console.
                   </p>
+                  {notice && (
+                    <p role="status" className="mt-3 rounded-md bg-muted px-3 py-2 text-sm">
+                      {notice}
+                    </p>
+                  )}
                   <form
                     className="mt-8 space-y-5"
                     onSubmit={(e) => {
@@ -209,11 +232,13 @@ export default function OperatorLogin() {
                       login.mutate();
                     }}
                   >
-                    <Field id="op-email" label="Email">
+                    <Field id="op-email" label="Email or username">
                       <Input
                         id="op-email"
                         placeholder=" "
-                        type="email"
+                        type="text"
+                        spellCheck={false}
+                        autoCapitalize="none"
                         autoComplete="username"
                         className="h-11"
                         value={email}

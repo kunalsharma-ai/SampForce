@@ -7,6 +7,7 @@ import { Camera, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { TwoStepCard } from '@/app/app/account/security/two-step-card';
 import { ConsoleLoading } from '@/components/console/console-states';
+import { RecoveryCodesCard } from '@/components/console/recovery-codes';
 import { PageHeader } from '@/components/page-header';
 import { PhotoEditor } from '@/components/people/photo-editor';
 import { UserAvatar } from '@/components/people/user-avatar';
@@ -87,6 +88,7 @@ export default function OperatorAccountPage() {
             description="Operators see it next to your name across the Console. Without one, the Console uses your SampForce profile photo."
           />
           <TwoStepCard base="/operator/me/mfa" />
+          <RecoveryCodesCard who={me.data.email} />
         </div>
         <div className="space-y-6">
           <Card>

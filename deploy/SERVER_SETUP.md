@@ -39,6 +39,7 @@ Linux capabilities.
 | `scripts/generate-secrets.sh` | Creates `.env` with random passwords and keys |
 | `scripts/create-operator.sh` | Creates an operator-console (super admin) login, or resets its password |
 | `scripts/operators.sh` | Lists operator logins; disables, re-enables or changes the role of one |
+| `scripts/console-key.sh` | Prints a one-time server key: set up the Console's first Super Admin, or reset a password without email, on the sign-in page |
 | `scripts/backup.sh`, `scripts/restore.sh` | Database backup, restore and switch-over |
 | `scripts/update.sh` | Backup, pull new code, rebuild, set up the database, restart |
 | `scripts/rebuild.sh` | Pull, then rebuild and restart safely on any server: one image at a time, swap added if memory is short, works with your own compose file too |
@@ -186,17 +187,25 @@ by SampForce's own database client, so there is no separate database check to ru
 
 ## 8. First logins
 
-1. **Operator console (your team).** Create your admin login:
+1. **Operator console (your team).** Create your Super Admin in the browser, like a WordPress install: open
+   `https://crm.yourcompany.com/operator/login`. While the Console has no Super Admin the page shows **Set up the
+   Console**: username, name, email and password. Then it shows eight **recovery codes**: download or copy them. You
+   are signed in, and the setup screen closes for good. Do this straight after installing: until then whoever opens the
+   page first would become Super Admin. (To limit that, set `CONSOLE_OPEN_SETUP_HOURS` in sampforce.env: after that many
+   hours, setup also asks for a key from `scripts/console-key.sh`.)
 
-   ```bash
-   scripts/create-operator.sh you@yourcompany.com "Your Name" ADMIN
-   ```
+   Then invite your team from **Operators** (each person gets a link and picks their own password). Add a second
+   Super Admin so you are never locked out.
 
-   Sign in at `https://crm.yourcompany.com/operator/login`. Add a second ADMIN the same way so you are never
-   locked out, and give read-only support staff the `SUPPORT` role. `scripts/operators.sh list` shows every
-   login; `scripts/operators.sh disable <email>` signs someone out at once, `enable` brings them back and
-   `role <email> ADMIN|SUPPORT` changes a role. The last active ADMIN cannot be disabled or demoted. To reset a
-   forgotten password, run `create-operator.sh` again with the same email and role.
+   **Forgot password.** On the sign-in page choose **Forgot your password?** and enter your username, one recovery code
+   and a new password. New codes: **Account & security** > **Password recovery codes**. With email (SMTP) set up you can
+   also get a link that works once, for 60 minutes; another Super Admin can send one from **Operators**. Last resort,
+   with neither: run `scripts/console-key.sh` and choose **use a server key**. A reset signs out every open session;
+   two-step verification is still asked for. `create-operator.sh` still works too.
+
+   `scripts/operators.sh list` shows every login; `scripts/operators.sh disable <email>` signs someone out at once,
+   `enable` brings them back and `role <email> ADMIN|SUPPORT` changes a role. The last active ADMIN cannot be
+   disabled or demoted.
 2. **Integrations.** In the console open **Providers**. Every integration is set up there: open **How to set up …**
    on a provider for the steps, a link to its console and the redirect or webhook URLs to copy into it, then
    **Add keys** and **Test connection**. Keys apply within 10 seconds, no restart. Add SMTP first so password-reset

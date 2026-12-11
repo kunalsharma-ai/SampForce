@@ -334,6 +334,19 @@ export const contactInputSchema = z.object({
   phones: pointList(requiredPhone),
 });
 export const contactUpdateSchema = contactInputSchema.partial();
+
+/**
+ * Bulk edit of ticked employees (company Employees / POCs): the shared details only, never name, email or phone,
+ * which belong to one person. A field left out is not touched; null (or "") clears it. Remarks are added on a new
+ * line under each person's own remarks unless `remarksMode` is 'replace'.
+ */
+export const contactBulkChangesSchema = contactInputSchema
+  .pick({ jobTitle: true, department: true, statusId: true, ownerId: true, nextFollowUpAt: true, remarks: true })
+  .extend({ remarksMode: z.enum(['append', 'replace']).default('append') })
+  .strict()
+  .refine((v) => Object.entries(v).some(([k, x]) => k !== 'remarksMode' && x !== undefined), { message: 'Choose at least one detail to change' })
+  .refine((v) => v.remarksMode === 'replace' || v.remarks !== null, { message: 'Write the remark to add', path: ['remarks'] });
+export type ContactBulkChanges = z.infer<typeof contactBulkChangesSchema>;
 export type ContactInput = z.infer<typeof contactInputSchema>;
 
 export interface ContactRow {

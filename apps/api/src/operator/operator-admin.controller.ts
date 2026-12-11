@@ -2,6 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import {
+  type ConsoleSetupInput,
+  consoleSetupSchema,
   emailSchema,
   type OperatorInviteInput,
   operatorInviteSchema,
@@ -9,6 +11,10 @@ import {
   operatorRoleInputSchema,
   type OperatorRoleUpdate,
   operatorRoleUpdateSchema,
+  type OperatorRecoveryResetInput,
+  operatorRecoveryResetSchema,
+  type OperatorServerKeyResetInput,
+  operatorServerKeyResetSchema,
   type OperatorSetPasswordInput,
   operatorSetPasswordSchema,
   type OperatorUpdateInput,
@@ -19,7 +25,7 @@ import { Public } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
 import { OperatorAdminService } from './operator-admin.service';
 import { OperatorSecurityService } from './operator-security.service';
-import { Operator, type OperatorContext, OperatorGuard, OperatorPermission, OperatorPublic, OperatorTokens } from './operator-auth';
+import { Operator, OperatorAny, type OperatorContext, OperatorGuard, OperatorPermission, OperatorPublic, OperatorTokens } from './operator-auth';
 import { NoPasswordConfirmation } from '../common/password-confirmation/password-confirmation.decorator';
 
 const ip = (req: Request) => req.ip ?? null;
@@ -116,7 +122,65 @@ export class OperatorAdminController {
   @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async setPassword(@Body(new ZodPipe(operatorSetPasswordSchema)) body: OperatorSetPasswordInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const done = await this.admin.setPassword(body.token, body.password, ip(req));
+    return this.finish(await this.admin.setPassword(body.token, body.password, ip(req)), req, res);
+  }
+
+  // ───── Self-service setup and reset with a server key (ADR 0154) ─────
+
+  /** Whether the sign-in page should offer first-time setup, and whether reset emails can be sent. */
+  @Get('setup')
+  @OperatorPublic()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  setupState() {
+    return this.admin.setupState();
+  }
+
+  /** Creates the first Super Admin (no key in the first hours, a server key after), then signs them in. Closed once a Super Admin exists. */
+  @Post('setup')
+  @OperatorPublic()
+  @HttpCode(200)
+  @Throttle(AUTH_LIMIT)
+  async setup(@Body(new ZodPipe(consoleSetupSchema)) body: ConsoleSetupInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const done = await this.admin.setup({ ...body, key: body.key || undefined }, ip(req));
+    return { ...(await this.finish(done, req, res)), recoveryCodes: done.recoveryCodes };
+  }
+
+  /** "Forgot password" in the browser: username or email, one password recovery code, the new password. */
+  @Post('password/recovery-code')
+  @OperatorPublic()
+  @HttpCode(200)
+  @Throttle(AUTH_LIMIT)
+  async resetWithRecoveryCode(@Body(new ZodPipe(operatorRecoveryResetSchema)) body: OperatorRecoveryResetInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const done = await this.admin.resetWithRecoveryCode(body, ip(req));
+    return { ...(await this.finish(done, req, res)), recoveryCodesLeft: done.remaining };
+  }
+
+  /** How many password recovery codes the signed-in operator has left. */
+  @Get('me/password-recovery-codes')
+  @OperatorAny()
+  recoveryCodesState(@Operator() op: OperatorContext) {
+    return this.admin.recoveryCodesState(op);
+  }
+
+  /** New password recovery codes (shown once); needs the current password. */
+  @Post('me/password-recovery-codes')
+  @OperatorAny()
+  @HttpCode(200)
+  regenerateRecoveryCodes(@Operator() op: OperatorContext, @Body(new ZodPipe(z.object({ password: z.string().min(1).max(200) }).strict())) body: { password: string }, @Req() req: Request) {
+    return this.admin.regenerateRecoveryCodes(op, body.password, ip(req));
+  }
+
+  /** "Forgot password" without email: a server key, the account's email and the new password. */
+  @Post('password/server-key')
+  @OperatorPublic()
+  @HttpCode(200)
+  @Throttle(AUTH_LIMIT)
+  async resetWithServerKey(@Body(new ZodPipe(operatorServerKeyResetSchema)) body: OperatorServerKeyResetInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return this.finish(await this.admin.resetWithServerKey(body, ip(req)), req, res);
+  }
+
+  /** Signs the operator in after a new password, unless two-step verification is on (then they sign in with a code). */
+  private async finish(done: { operatorId: string; signIn: boolean }, req: Request, res: Response) {
     if (!done.signIn) return { signedIn: false };
     const step = await this.security.signedIn(done.operatorId, false, { ip: ip(req), userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null });
     this.tokens.cookie(res, await this.tokens.sign(step.operator.id, step.sessionId, step.seconds), step.seconds);

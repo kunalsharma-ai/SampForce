@@ -2,6 +2,60 @@ import type { TextTable } from '../catalogue';
 
 /** The Console Admin (ADR 0074): operators, roles and permissions, and operator password links. */
 export const consoleAdmin = {
+  'That username or recovery code is not right.': [
+    'El nombre de usuario o el código de recuperación no es correcto.',
+    'Le nom d’utilisateur ou le code de récupération est incorrect.',
+    'Benutzername oder Wiederherstellungscode ist falsch.',
+    'اسم المستخدم أو رمز الاسترداد غير صحيح.',
+  ],
+  'This username is taken. Choose another.': [
+    'Este nombre de usuario ya existe. Elige otro.',
+    'Ce nom d’utilisateur est déjà pris. Choisissez-en un autre.',
+    'Dieser Benutzername ist vergeben. Wählen Sie einen anderen.',
+    'اسم المستخدم هذا مستخدم بالفعل. اختر اسمًا آخر.',
+  ],
+  'Use 3 to 32 letters, digits, dots, dashes or underscores, starting with a letter or digit.': [
+    'Usa de 3 a 32 letras, dígitos, puntos, guiones o guiones bajos, empezando por una letra o un dígito.',
+    'Utilisez 3 à 32 lettres, chiffres, points, tirets ou traits de soulignement, en commençant par une lettre ou un chiffre.',
+    'Verwenden Sie 3 bis 32 Buchstaben, Ziffern, Punkte, Binde- oder Unterstriche, beginnend mit einem Buchstaben oder einer Ziffer.',
+    'استخدم من 3 إلى 32 حرفًا أو رقمًا أو نقطة أو شرطة أو شرطة سفلية، تبدأ بحرف أو رقم.',
+  ],
+  'This server key is not right, has expired or was already used. Make a new one on the server.': [
+    'Esta clave del servidor no es correcta, ha caducado o ya se usó. Crea una nueva en el servidor.',
+    'Cette clé serveur est incorrecte, a expiré ou a déjà été utilisée. Créez-en une nouvelle sur le serveur.',
+    'Dieser Serverschlüssel ist falsch, abgelaufen oder wurde bereits verwendet. Erstellen Sie auf dem Server einen neuen.',
+    'مفتاح الخادم هذا غير صحيح أو منتهي الصلاحية أو تم استخدامه بالفعل. أنشئ مفتاحًا جديدًا على الخادم.',
+  ],
+  'The Console already has a Super Admin. Sign in, or use Forgot password.': [
+    'La Consola ya tiene un Superadministrador. Inicia sesión o usa ¿Olvidaste tu contraseña?',
+    'La Console a déjà un Super administrateur. Connectez-vous ou utilisez Mot de passe oublié.',
+    'Die Konsole hat bereits einen Super-Admin. Melden Sie sich an oder verwenden Sie „Passwort vergessen“.',
+    'لدى وحدة التحكم مسؤول أعلى بالفعل. سجّل الدخول أو استخدم نسيت كلمة المرور.',
+  ],
+  'Setup without a key has ended. Make a server key with deploy/scripts/console-key.sh and enter it.': [
+    'La configuración sin clave ha terminado. Crea una clave del servidor con deploy/scripts/console-key.sh e introdúcela.',
+    'La configuration sans clé est terminée. Créez une clé serveur avec deploy/scripts/console-key.sh et saisissez-la.',
+    'Die Einrichtung ohne Schlüssel ist beendet. Erstellen Sie mit deploy/scripts/console-key.sh einen Serverschlüssel und geben Sie ihn ein.',
+    'انتهى الإعداد بدون مفتاح. أنشئ مفتاح خادم باستخدام deploy/scripts/console-key.sh وأدخله.',
+  ],
+  'No Console account uses this email. Check the address.': [
+    'Ninguna cuenta de la Consola usa este correo. Revisa la dirección.',
+    'Aucun compte Console n’utilise cet e-mail. Vérifiez l’adresse.',
+    'Kein Konsolenkonto verwendet diese E-Mail-Adresse. Prüfen Sie die Adresse.',
+    'لا يوجد حساب في وحدة التحكم يستخدم هذا البريد الإلكتروني. تحقق من العنوان.',
+  ],
+  'This account is switched off. A Super Admin can switch it back on (or run deploy/scripts/operators.sh enable on the server).': [
+    'Esta cuenta está desactivada. Un Superadministrador puede reactivarla (o ejecuta deploy/scripts/operators.sh enable en el servidor).',
+    'Ce compte est désactivé. Un Super administrateur peut le réactiver (ou exécutez deploy/scripts/operators.sh enable sur le serveur).',
+    'Dieses Konto ist deaktiviert. Ein Super-Admin kann es wieder aktivieren (oder führen Sie deploy/scripts/operators.sh enable auf dem Server aus).',
+    'هذا الحساب معطّل. يمكن لمسؤول أعلى إعادة تفعيله (أو شغّل deploy/scripts/operators.sh enable على الخادم).',
+  ],
+  'Enter the 16-character key the server printed.': [
+    'Introduce la clave de 16 caracteres que mostró el servidor.',
+    'Saisissez la clé de 16 caractères affichée par le serveur.',
+    'Geben Sie den 16-stelligen Schlüssel ein, den der Server ausgegeben hat.',
+    'أدخل المفتاح المكوّن من 16 حرفًا الذي عرضه الخادم.',
+  ],
   'This link has expired or was already used. Ask for a new one.': [
     'Este enlace ha caducado o ya se usó. Pide uno nuevo.',
     'Ce lien a expiré ou a déjà été utilisé. Demandez-en un nouveau.',
