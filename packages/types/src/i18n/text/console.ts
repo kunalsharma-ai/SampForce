@@ -2,6 +2,42 @@ import type { TextTable } from '../catalogue';
 
 /** The Console Admin (ADR 0074): operators, roles and permissions, and operator password links. */
 export const consoleAdmin = {
+  'This server key is not right, has expired or was already used. Make a new one on the server.': [
+    'Esta clave del servidor no es correcta, ha caducado o ya se usó. Crea una nueva en el servidor.',
+    'Cette clé serveur est incorrecte, a expiré ou a déjà été utilisée. Créez-en une nouvelle sur le serveur.',
+    'Dieser Serverschlüssel ist falsch, abgelaufen oder wurde bereits verwendet. Erstellen Sie auf dem Server einen neuen.',
+    'مفتاح الخادم هذا غير صحيح أو منتهي الصلاحية أو تم استخدامه بالفعل. أنشئ مفتاحًا جديدًا على الخادم.',
+  ],
+  'The Console already has a Super Admin. Sign in, or use Forgot password.': [
+    'La Consola ya tiene un Superadministrador. Inicia sesión o usa ¿Olvidaste tu contraseña?',
+    'La Console a déjà un Super administrateur. Connectez-vous ou utilisez Mot de passe oublié.',
+    'Die Konsole hat bereits einen Super-Admin. Melden Sie sich an oder verwenden Sie „Passwort vergessen“.',
+    'لدى وحدة التحكم مسؤول أعلى بالفعل. سجّل الدخول أو استخدم نسيت كلمة المرور.',
+  ],
+  'Setup without a key has ended. Make a server key with deploy/scripts/console-key.sh and enter it.': [
+    'La configuración sin clave ha terminado. Crea una clave del servidor con deploy/scripts/console-key.sh e introdúcela.',
+    'La configuration sans clé est terminée. Créez une clé serveur avec deploy/scripts/console-key.sh et saisissez-la.',
+    'Die Einrichtung ohne Schlüssel ist beendet. Erstellen Sie mit deploy/scripts/console-key.sh einen Serverschlüssel und geben Sie ihn ein.',
+    'انتهى الإعداد بدون مفتاح. أنشئ مفتاح خادم باستخدام deploy/scripts/console-key.sh وأدخله.',
+  ],
+  'No Console account uses this email. Check the address.': [
+    'Ninguna cuenta de la Consola usa este correo. Revisa la dirección.',
+    'Aucun compte Console n’utilise cet e-mail. Vérifiez l’adresse.',
+    'Kein Konsolenkonto verwendet diese E-Mail-Adresse. Prüfen Sie die Adresse.',
+    'لا يوجد حساب في وحدة التحكم يستخدم هذا البريد الإلكتروني. تحقق من العنوان.',
+  ],
+  'This account is switched off. A Super Admin can switch it back on (or run deploy/scripts/operators.sh enable on the server).': [
+    'Esta cuenta está desactivada. Un Superadministrador puede reactivarla (o ejecuta deploy/scripts/operators.sh enable en el servidor).',
+    'Ce compte est désactivé. Un Super administrateur peut le réactiver (ou exécutez deploy/scripts/operators.sh enable sur le serveur).',
+    'Dieses Konto ist deaktiviert. Ein Super-Admin kann es wieder aktivieren (oder führen Sie deploy/scripts/operators.sh enable auf dem Server aus).',
+    'هذا الحساب معطّل. يمكن لمسؤول أعلى إعادة تفعيله (أو شغّل deploy/scripts/operators.sh enable على الخادم).',
+  ],
+  'Enter the 16-character key the server printed.': [
+    'Introduce la clave de 16 caracteres que mostró el servidor.',
+    'Saisissez la clé de 16 caractères affichée par le serveur.',
+    'Geben Sie den 16-stelligen Schlüssel ein, den der Server ausgegeben hat.',
+    'أدخل المفتاح المكوّن من 16 حرفًا الذي عرضه الخادم.',
+  ],
   'This link has expired or was already used. Ask for a new one.': [
     'Este enlace ha caducado o ya se usó. Pide uno nuevo.',
     'Ce lien a expiré ou a déjà été utilisé. Demandez-en un nouveau.',
