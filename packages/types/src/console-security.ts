@@ -229,9 +229,17 @@ export const consoleServerKeySchema = z
   .transform((k) => k.toUpperCase().replace(/[^A-Z0-9]/g, ''))
   .refine((k) => k.length === 16, 'Enter the 16-character key the server printed.');
 
+/** A Console username (ADR 0154): 3 to 32 letters, digits, dots, dashes or underscores, kept in lower case. */
+export const operatorUsernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9._-]{2,31}$/, 'Use 3 to 32 letters, digits, dots, dashes or underscores, starting with a letter or digit.');
+
 /** Creating the first Super Admin from the sign-in page, while the Console has none. */
 export const consoleSetupSchema = z
   .object({
+    username: operatorUsernameSchema,
     /** Needed once open setup has ended (ADR 0154); empty or left out during the first hours. */
     key: z.union([consoleServerKeySchema, z.literal('')]).optional(),
     name: z.string().trim().min(1).max(120),
@@ -257,16 +265,34 @@ export interface ConsoleSetupState {
   setupOpen: boolean;
   /** True when email is set up, so "Forgot password" can send a link. */
   emailReady: boolean;
-  /** While setup is open: whether a server key is needed. False during open setup (the first hours, like WordPress). */
+  /** While setup is open: whether a server key is needed. False unless CONSOLE_OPEN_SETUP_HOURS limits open setup and it ended. */
   keyRequired: boolean;
   /** When open setup (no key) ends, while it lasts. */
   openUntil: string | null;
 }
 
-/** After setup or a server-key reset: signed in at once, unless two-step verification is on. */
+/** After setup or a reset: signed in at once, unless two-step verification is on. */
 export interface ConsolePasswordDone {
   signedIn: boolean;
   mfaSetupRequired?: boolean;
+  /** Setup only: the new Super Admin's password recovery codes, shown once. */
+  recoveryCodes?: string[];
+}
+
+/** "Forgot password" with a password recovery code, in the browser (ADR 0154). `login` is the username or email. */
+export const operatorRecoveryResetSchema = z
+  .object({
+    login: z.string().trim().toLowerCase().min(1).max(254),
+    code: z.string().trim().min(6).max(40),
+    password: operatorPasswordSchema,
+  })
+  .strict();
+export type OperatorRecoveryResetInput = z.infer<typeof operatorRecoveryResetSchema>;
+
+/** How many unused password recovery codes the signed-in operator has; new codes are shown once. */
+export interface OperatorRecoveryCodesState {
+  remaining: number;
+  recoveryCodes?: string[];
 }
 
 export interface OperatorTokenInfo {

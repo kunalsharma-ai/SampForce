@@ -1,4 +1,4 @@
-# 0154. Console self-service: first-time setup and password reset on the sign-in page
+# 0154. Console self-service: first-time setup and password reset in the browser
 
 Date: 2026-12-11. Status: accepted.
 
@@ -33,15 +33,22 @@ an existing account with that email into one) and signs them in; two-step verifi
 policy requires it. Once a Super Admin exists the endpoint answers 409 `SETUP_CLOSED` and the page shows the normal
 sign-in. Audited as `console.setup_completed` (with `withKey`).
 
-*Open setup, like WordPress or Nextcloud* (Kunal, 2026-12-11: "websetup type, jaise NextCloud ya Wordpress"). For
-`CONSOLE_OPEN_SETUP_HOURS` (default 24) after the Console is first seen without a Super Admin, no key is needed. The
-time is stored (`PlatformSetting console_setup_opened_at`) when the API first starts with no Super Admin (or at the
-first visit), so restarts do not reopen it. After that, or with `CONSOLE_OPEN_SETUP_HOURS=0`, setup needs a server
-key (`400 SERVER_KEY_REQUIRED` without one). Trade-off: during those hours whoever opens the page first becomes Super
-Admin, as with WordPress; the owner should finish setup right after installing. The window does not reopen when a
-later Console loses all its Super Admins: then a server key is needed.
+*Open setup, like WordPress or Nextcloud* (Kunal, 2026-12-11: "websetup type, jaise NextCloud ya Wordpress", then
+"very simple process ... username and password ... no server process"). By default setup needs no key and has no time
+limit: it stays open until the first Super Admin exists. The form asks for a **username** (3 to 32 of a-z 0-9 . _ -,
+kept in lower case, unique; `PlatformOperator.username`), name, email and password. Sign-in takes the username or the
+email. `CONSOLE_OPEN_SETUP_HOURS` can limit open setup to a number of hours from the first start without a Super Admin
+(stored in `PlatformSetting console_setup_opened_at`, so restarts do not reopen it); after that setup needs a server key
+(`400 SERVER_KEY_REQUIRED`). Trade-off: until the first Super Admin exists, whoever opens the page first becomes it, as
+with WordPress, so the owner should finish setup right after installing.
 
-**Forgot password** now has two ways on `/operator/forgot-password`:
+**Password recovery codes.** Setup ends on a "Save your recovery codes" screen: eight one-time codes (copy or
+download), hashed in `OperatorPasswordRecoveryCode`, separate from the two-step verification recovery codes. The account
+page shows how many are left and makes new ones after the current password (old ones stop working). "Forgot your
+password?" opens on **Recovery code**: username or email, one code, a new password (`POST /operator/password/recovery-code`).
+A wrong code counts towards the same lockout as a wrong password, and the answer never says which part was wrong.
+
+**Forgot password** on `/operator/forgot-password`, besides the recovery code:
 
 - *Email me a link* (unchanged, ADR 0074): works once, for 60 minutes; the answer is the same whether or not the
   account exists. An invited operator who never joined gets a fresh invitation instead of a reset.
@@ -50,14 +57,16 @@ later Console loses all its Super Admins: then a server key is needed.
   refused. Like a link reset: the old password cannot be reused, every open session ends, earlier links stop working,
   failed-sign-in lockout clears, and two-step verification is still asked for at the next sign-in. Audited as
   `operator.password_reset` (or `operator.joined` for an invited operator) with `via: server_key`. The page picks
-  this way by itself when email is not set up.
+  this way only as a last resort, behind a small link: it needs whoever runs the server.
+- *Another Super Admin* can still send a reset link from the Operators page.
 
 Unchanged: the last active Super Admin still cannot be disabled or demoted; `create-operator.sh` keeps working;
 sign-in, setup and reset routes share the per-address sign-in rate limit (10 a minute unless configured).
 
 ## Consequences
 
-- A new server needs no developer and no command: open the sign-in page within 24 hours of installing.
+- A new server needs no developer and no command: open the sign-in page and create the Super Admin.
+- A forgotten password needs nothing but a saved recovery code, or email.
 - Losing the only Super Admin's password no longer needs a developer either, with or without email.
 - Server keys trust whoever has shell access to the server, which is already full access. Two-step verification is
   not bypassed by a server key; a lost authenticator still uses the recovery codes (ADR 0074).

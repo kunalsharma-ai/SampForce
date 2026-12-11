@@ -78,7 +78,8 @@ export class OperatorSecurityService {
    * answer is the same generic error, so it does not reveal which emails have accounts.
    */
   async login(email: string, password: string, remember: boolean, meta: SignInMeta, tokens: { challenge: (id: string) => Promise<string> }): Promise<SignInStep> {
-    const op = await this.prisma.platformOperator.findUnique({ where: { email } });
+    // `email` is the email or, without an @, the username (ADR 0154).
+    const op = await this.prisma.platformOperator.findUnique({ where: email.includes('@') ? { email } : { username: email } });
     const locked = !!op && this.locked(op);
     const ok = await this.passwords.verify(locked ? null : (op?.passwordHash ?? null), password);
     if (!op || !ok || op.status !== 'ACTIVE') {

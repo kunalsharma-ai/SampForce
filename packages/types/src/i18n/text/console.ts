@@ -2,6 +2,24 @@ import type { TextTable } from '../catalogue';
 
 /** The Console Admin (ADR 0074): operators, roles and permissions, and operator password links. */
 export const consoleAdmin = {
+  'That username or recovery code is not right.': [
+    'El nombre de usuario o el código de recuperación no es correcto.',
+    'Le nom d’utilisateur ou le code de récupération est incorrect.',
+    'Benutzername oder Wiederherstellungscode ist falsch.',
+    'اسم المستخدم أو رمز الاسترداد غير صحيح.',
+  ],
+  'This username is taken. Choose another.': [
+    'Este nombre de usuario ya existe. Elige otro.',
+    'Ce nom d’utilisateur est déjà pris. Choisissez-en un autre.',
+    'Dieser Benutzername ist vergeben. Wählen Sie einen anderen.',
+    'اسم المستخدم هذا مستخدم بالفعل. اختر اسمًا آخر.',
+  ],
+  'Use 3 to 32 letters, digits, dots, dashes or underscores, starting with a letter or digit.': [
+    'Usa de 3 a 32 letras, dígitos, puntos, guiones o guiones bajos, empezando por una letra o un dígito.',
+    'Utilisez 3 à 32 lettres, chiffres, points, tirets ou traits de soulignement, en commençant par une lettre ou un chiffre.',
+    'Verwenden Sie 3 bis 32 Buchstaben, Ziffern, Punkte, Binde- oder Unterstriche, beginnend mit einem Buchstaben oder einer Ziffer.',
+    'استخدم من 3 إلى 32 حرفًا أو رقمًا أو نقطة أو شرطة أو شرطة سفلية، تبدأ بحرف أو رقم.',
+  ],
   'This server key is not right, has expired or was already used. Make a new one on the server.': [
     'Esta clave del servidor no es correcta, ha caducado o ya se usó. Crea una nueva en el servidor.',
     'Cette clé serveur est incorrecte, a expiré ou a déjà été utilisée. Créez-en une nouvelle sur le serveur.',

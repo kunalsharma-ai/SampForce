@@ -11,6 +11,8 @@ import {
   operatorRoleInputSchema,
   type OperatorRoleUpdate,
   operatorRoleUpdateSchema,
+  type OperatorRecoveryResetInput,
+  operatorRecoveryResetSchema,
   type OperatorServerKeyResetInput,
   operatorServerKeyResetSchema,
   type OperatorSetPasswordInput,
@@ -23,7 +25,7 @@ import { Public } from '../common/auth-context';
 import { ZodPipe } from '../common/zod.pipe';
 import { OperatorAdminService } from './operator-admin.service';
 import { OperatorSecurityService } from './operator-security.service';
-import { Operator, type OperatorContext, OperatorGuard, OperatorPermission, OperatorPublic, OperatorTokens } from './operator-auth';
+import { Operator, OperatorAny, type OperatorContext, OperatorGuard, OperatorPermission, OperatorPublic, OperatorTokens } from './operator-auth';
 import { NoPasswordConfirmation } from '../common/password-confirmation/password-confirmation.decorator';
 
 const ip = (req: Request) => req.ip ?? null;
@@ -139,7 +141,33 @@ export class OperatorAdminController {
   @HttpCode(200)
   @Throttle(AUTH_LIMIT)
   async setup(@Body(new ZodPipe(consoleSetupSchema)) body: ConsoleSetupInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.finish(await this.admin.setup({ ...body, key: body.key || undefined }, ip(req)), req, res);
+    const done = await this.admin.setup({ ...body, key: body.key || undefined }, ip(req));
+    return { ...(await this.finish(done, req, res)), recoveryCodes: done.recoveryCodes };
+  }
+
+  /** "Forgot password" in the browser: username or email, one password recovery code, the new password. */
+  @Post('password/recovery-code')
+  @OperatorPublic()
+  @HttpCode(200)
+  @Throttle(AUTH_LIMIT)
+  async resetWithRecoveryCode(@Body(new ZodPipe(operatorRecoveryResetSchema)) body: OperatorRecoveryResetInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const done = await this.admin.resetWithRecoveryCode(body, ip(req));
+    return { ...(await this.finish(done, req, res)), recoveryCodesLeft: done.remaining };
+  }
+
+  /** How many password recovery codes the signed-in operator has left. */
+  @Get('me/password-recovery-codes')
+  @OperatorAny()
+  recoveryCodesState(@Operator() op: OperatorContext) {
+    return this.admin.recoveryCodesState(op);
+  }
+
+  /** New password recovery codes (shown once); needs the current password. */
+  @Post('me/password-recovery-codes')
+  @OperatorAny()
+  @HttpCode(200)
+  regenerateRecoveryCodes(@Operator() op: OperatorContext, @Body(new ZodPipe(z.object({ password: z.string().min(1).max(200) }).strict())) body: { password: string }, @Req() req: Request) {
+    return this.admin.regenerateRecoveryCodes(op, body.password, ip(req));
   }
 
   /** "Forgot password" without email: a server key, the account's email and the new password. */

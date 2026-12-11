@@ -4,6 +4,7 @@ import { Button, Input } from '@dealflow/ui';
 import { type ConsolePasswordDone, OPERATOR_PASSWORD_MIN } from '@dealflow/types';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
+import { RecoveryCodesList } from '@/components/console/recovery-codes';
 import { ServerKeyHelp } from '@/components/console/server-key-help';
 import { PasswordInput } from '@/components/forms/password-input';
 import { ErrorText, Field } from '@/components/revenue/tabs';
@@ -16,22 +17,42 @@ import { api } from '@/lib/api';
  */
 export function ConsoleSetupForm({ keyRequired, openUntil, onDone, onSignIn }: { keyRequired: boolean; openUntil: string | null; onDone: (r: ConsolePasswordDone) => void; onSignIn: () => void }) {
   const [key, setKey] = useState('');
+  const [username, setUsername] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [mismatch, setMismatch] = useState(false);
   const setup = useMutation({
-    mutationFn: () => api<ConsolePasswordDone>('/operator/setup', { method: 'POST', json: keyRequired || key ? { key, name, email, password } : { name, email, password } }),
-    onSuccess: onDone,
+    mutationFn: () => api<ConsolePasswordDone>('/operator/setup', { method: 'POST', json: { ...(keyRequired || key ? { key } : {}), username, name, email, password } }),
+    // The recovery codes are shown first; the Console opens once they are saved.
+    onSuccess: (r) => (r.recoveryCodes?.length ? undefined : onDone(r)),
   });
+  if (setup.data?.recoveryCodes?.length) {
+    const done = setup.data;
+    return (
+      <>
+        <h1 className="text-2xl font-semibold tracking-tight">Save your recovery codes</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Your Super Admin <b>{username.trim().toLowerCase()}</b> is ready. If you ever forget your password, one of these codes resets it on the
+          sign-in page, with no email or server needed. Each works once. They are shown only now, so copy or download them.
+        </p>
+        <div className="mt-6 space-y-5">
+          <RecoveryCodesList codes={done.recoveryCodes!} who={`${username.trim().toLowerCase()} (${email.trim().toLowerCase()})`} />
+          <Button type="button" className="h-11 w-full" onClick={() => onDone(done)}>
+            I have saved them, open the Console
+          </Button>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Set up the Console</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         {keyRequired
           ? 'The Console has no Super Admin yet. Create yours here: it takes a key from your server, so only the people who run SampForce can do this.'
-          : 'Welcome! The Console has no Super Admin yet. Create yours now: the first account made here gets full control.'}
+          : 'Welcome! The Console has no Super Admin yet. Create yours now: choose a username and password. The first account made here gets full control.'}
       </p>
       {!keyRequired && openUntil && (
         <p className="mt-2 text-xs text-muted-foreground" data-testid="open-setup-until">
@@ -55,11 +76,14 @@ export function ConsoleSetupForm({ keyRequired, openUntil, onDone, onSignIn }: {
             </Field>
           </>
         )}
+        <Field id="setup-username" label="Username" hint="You sign in with this or your email. Letters, digits, dots, dashes.">
+          <Input id="setup-username" autoComplete="username" spellCheck={false} autoCapitalize="none" className="h-11" value={username} onChange={(e) => setUsername(e.target.value)} required minLength={3} maxLength={32} />
+        </Field>
         <Field id="setup-name" label="Your name">
           <Input id="setup-name" autoComplete="name" className="h-11" value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>
-        <Field id="setup-email" label="Your email">
-          <Input id="setup-email" type="email" autoComplete="username" className="h-11" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <Field id="setup-email" label="Your email" hint="For reset emails, once email is set up.">
+          <Input id="setup-email" type="email" autoComplete="email" className="h-11" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </Field>
         <Field id="setup-password" label="Choose a password" hint={`At least ${OPERATOR_PASSWORD_MIN} characters, with letters and a number or symbol.`}>
           <PasswordInput id="setup-password" autoComplete="new-password" minLength={OPERATOR_PASSWORD_MIN} className="h-11" value={password} onChange={(e) => setPassword(e.target.value)} required />

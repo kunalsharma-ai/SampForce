@@ -3663,6 +3663,8 @@ enum OperatorStatus {
 model PlatformOperator {
   id               String         @id @default(uuid()) @map("_id")
   email            String         @unique
+  /// Optional sign-in name (ADR 0154), lower case; sign-in takes it or the email.
+  username         String?        @unique
   name             String
   passwordHash     String         @map("password_hash")
   /// Kept in step with consoleRole: ADMIN for Super Admins, SUPPORT for every other role (the CLI and last-admin guard use it).
@@ -3785,6 +3787,19 @@ model OperatorPasswordToken {
 /// One-time Console server keys (ADR 0154), made on the server with deploy/scripts/console-key.sh. A key proves the
 /// person runs the server: on the Console sign-in page it creates the first Super Admin, or resets an operator's
 /// password when email is not set up. Only the SHA-256 of the key is kept; it works once, for 30 minutes.
+/// One-time password recovery codes of an operator (ADR 0154): shown once at setup or from the account page, each resets
+/// the password once from "Forgot password" in the browser. Separate from the two-step verification recovery codes.
+model OperatorPasswordRecoveryCode {
+  id         String    @id @default(uuid()) @map("_id")
+  operatorId String    @map("operator_id")
+  codeHash   String    @map("code_hash")
+  usedAt     DateTime? @map("used_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([operatorId])
+  @@map("operator_password_recovery_codes")
+}
+
 model ConsoleServerKey {
   id        String    @id @default(uuid()) @map("_id")
   keyHash   String    @unique @map("key_hash")

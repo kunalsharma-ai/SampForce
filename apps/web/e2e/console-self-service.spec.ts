@@ -40,7 +40,8 @@ test('Forgot password: reset with a server key, then sign in with the new passwo
   await page.goto('/operator/login');
   await page.getByRole('link', { name: 'Forgot your password?' }).click();
   await expect(page.getByRole('heading', { name: 'Reset your Console password' })).toBeVisible();
-  await page.getByRole('button', { name: 'Use a server key' }).click();
+  // The last resort, below the recovery code and email ways.
+  await page.getByRole('button', { name: 'use a server key' }).click();
   await expect(page.getByTestId('server-key-help')).toContainText('deploy/scripts/console-key.sh');
   await axe(page);
   await shot(page, '01-forgot-password-server-key');
@@ -79,7 +80,7 @@ test('First-time setup: like a WordPress install, the sign-in page creates the f
   await page.route('**/api/v1/operator/setup', async (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { setupOpen: true, emailReady: false, keyRequired: false, openUntil } });
     sent = route.request().postDataJSON() as Record<string, string>;
-    return route.fulfill({ json: { signedIn: false } });
+    return route.fulfill({ json: { signedIn: false, recoveryCodes: ['abcde-fghjk', 'mnpqr-stuvw', 'xyz23-45678', 'a2b3c-d4e5f', 'g6h7j-k8m9n', 'pqrst-uvwxy', 'z2345-6789a', 'bcdef-ghjkm'] } });
   });
   await page.goto('/operator/login');
   await expect(page.getByRole('heading', { level: 1, name: 'Set up the Console' })).toBeVisible();
@@ -89,6 +90,7 @@ test('First-time setup: like a WordPress install, the sign-in page creates the f
   await axe(page);
   await shot(page, '02-first-time-setup');
 
+  await page.getByLabel('Username').fill('Fran');
   await page.getByLabel('Your name').fill('Fran Founder');
   await page.getByLabel('Your email').fill('fran@platform.test');
   await page.getByLabel('Choose a password').fill('first-passphrase-1');
@@ -97,10 +99,16 @@ test('First-time setup: like a WordPress install, the sign-in page creates the f
   await expect(page.getByText('The two passwords are different.')).toBeVisible();
   await page.getByLabel('Type it again').fill('first-passphrase-1');
   await page.getByRole('button', { name: 'Create Super Admin and sign in' }).click();
+  // The recovery codes come first, once.
+  await expect(page.getByRole('heading', { level: 1, name: 'Save your recovery codes' })).toBeVisible();
+  await expect(page.getByTestId('recovery-codes').getByRole('listitem')).toHaveCount(8);
+  await axe(page);
+  await shot(page, '04-recovery-codes');
+  await page.getByRole('button', { name: 'I have saved them, open the Console' }).click();
   // With two-step verification already on for that email, the person signs in with the new password and a code.
   await expect(page.getByText('Your password is saved. Sign in with it and your authentication code.')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'Operator sign-in' })).toBeVisible();
-  expect(sent).toEqual({ name: 'Fran Founder', email: 'fran@platform.test', password: 'first-passphrase-1' });
+  expect(sent).toEqual({ username: 'Fran', name: 'Fran Founder', email: 'fran@platform.test', password: 'first-passphrase-1' });
 });
 
 test('First-time setup after the open hours asks for a server key; an existing account can still sign in', async ({ browser }) => {
@@ -117,6 +125,7 @@ test('First-time setup after the open hours asks for a server key; an existing a
   await axe(page);
   await shot(page, '03-setup-with-server-key');
   await page.getByLabel('Server key').fill('ABCD-EFGH-JKMN-PQRS');
+  await page.getByLabel('Username').fill('fran');
   await page.getByLabel('Your name').fill('Fran Founder');
   await page.getByLabel('Your email').fill('fran@platform.test');
   await page.getByLabel('Choose a password').fill('first-passphrase-1');
@@ -130,4 +139,42 @@ test('First-time setup after the open hours asks for a server key; an existing a
   await other.goto('/operator/login');
   await other.getByRole('button', { name: 'I already have a Console account' }).click();
   await expect(other.getByRole('heading', { level: 1, name: 'Operator sign-in' })).toBeVisible();
+});
+
+test('Forgot password with a recovery code: codes from the account page reset the password in the browser', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const suffix = String(Date.now()).slice(-6);
+  const email = `ops-codes-${suffix}@platform.test`;
+  api('create-operator.ts', { OPERATOR_EMAIL: email, OPERATOR_PASSWORD: 'operator-password-1', OPERATOR_NAME: 'Cora Codes', OPERATOR_ROLE: 'ADMIN' });
+
+  const page = await (await browser.newContext()).newPage();
+  await page.goto('/operator/login');
+  await page.getByLabel('Email or username').fill(email);
+  await page.getByLabel('Password').fill('operator-password-1');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible({ timeout: 20_000 });
+  await page.goto('/operator/account');
+  const card = page.getByTestId('recovery-codes-card');
+  await expect(card).toContainText('You have no recovery codes. Make some now.');
+  await card.getByLabel('Your current password').fill('operator-password-1');
+  await card.getByRole('button', { name: 'Make new codes' }).click();
+  const items = card.getByTestId('recovery-codes').getByRole('listitem');
+  await expect(items).toHaveCount(8);
+  await shot(page, '05-account-recovery-codes');
+  const code = (await items.first().textContent())!.trim();
+
+  const other = await (await browser.newContext()).newPage();
+  await other.goto('/operator/forgot-password');
+  // A recovery code is the first way offered.
+  await other.getByLabel('Username or email').fill(email);
+  await other.getByLabel('Recovery code').fill('wrong-code1');
+  await other.getByLabel('New password', { exact: true }).fill('new-passphrase-33');
+  await other.getByLabel('Type it again').fill('new-passphrase-33');
+  await other.getByRole('button', { name: 'Save password and sign in' }).click();
+  await expect(other.getByText('That username or recovery code is not right.')).toBeVisible();
+  await other.getByLabel('Recovery code').fill(code);
+  await axe(other);
+  await shot(other, '06-forgot-recovery-code');
+  await other.getByRole('button', { name: 'Save password and sign in' }).click();
+  await expect(other.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible({ timeout: 20_000 });
 });

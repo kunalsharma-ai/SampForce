@@ -45,6 +45,8 @@ describe('Console first-time setup and password reset with a server key', () => 
 
   beforeAll(async () => {
     process.env.OPERATOR_JWT_SECRET = OP_SECRET;
+    // This part tests the optional time limit on open setup; the default (no limit) is tested below.
+    process.env.CONSOLE_OPEN_SETUP_HOURS = '24';
     app = await startApp();
     const db = appClient();
     parked = (await db.platformOperator.findMany({ where: { role: 'ADMIN', status: 'ACTIVE' }, select: { id: true } })).map((o) => o.id);
@@ -58,13 +60,14 @@ describe('Console first-time setup and password reset with a server key', () => 
     await db.$disconnect();
     await app.close();
     delete process.env.OPERATOR_JWT_SECRET;
+    delete process.env.CONSOLE_OPEN_SETUP_HOURS;
   });
 
   it('after the open-setup hours, setup needs a real server key', async () => {
     await setupOpenedHoursAgo(25);
     const anon = request.agent(app.getHttpServer());
     expect((await op(anon).get('/setup').expect(200)).body).toEqual({ setupOpen: true, emailReady: false, keyRequired: true, openUntil: null });
-    const body = { name: 'Fran Founder', email, password: first };
+    const body = { username: `fran-${tag}`, name: 'Fran Founder', email, password: first };
     expect((await op(anon).post('/setup', body).expect(400)).body.error.code).toBe('SERVER_KEY_REQUIRED');
     expect((await op(anon).post('/setup', { ...body, key: '' }).expect(400)).body.error.code).toBe('SERVER_KEY_REQUIRED');
     const wrong = await op(anon).post('/setup', { ...body, key: 'ABCD-EFGH-JKMN-PQRS' }).expect(400);
@@ -77,12 +80,12 @@ describe('Console first-time setup and password reset with a server key', () => 
     const key = await newKey();
     const agent = request.agent(app.getHttpServer());
     // Typed in lower case without dashes: still the same key.
-    const done = await op(agent).post('/setup', { key: key.toLowerCase().replace(/-/g, ''), name: 'Fran Founder', email: email.toUpperCase(), password: first }).expect(200);
+    const done = await op(agent).post('/setup', { key: key.toLowerCase().replace(/-/g, ''), username: `fran-${tag}`, name: 'Fran Founder', email: email.toUpperCase(), password: first }).expect(200);
     expect(done.body).toMatchObject({ signedIn: true, email, role: 'ADMIN', consoleRole: 'super_admin' });
     expect((await op(agent).get('/me').expect(200)).body).toMatchObject({ email, roleName: 'Super Admin' });
 
     expect((await op(request.agent(app.getHttpServer())).get('/setup').expect(200)).body.setupOpen).toBe(false);
-    const again = await op(request.agent(app.getHttpServer())).post('/setup', { key: await newKey(), name: 'Mallory', email: `mallory-${tag}@platform.test`, password: first }).expect(409);
+    const again = await op(request.agent(app.getHttpServer())).post('/setup', { key: await newKey(), username: `mallory-${tag}`, name: 'Mallory', email: `mallory-${tag}@platform.test`, password: first }).expect(409);
     expect(again.body.error.code).toBe('SETUP_CLOSED');
     // The key used for setup cannot be used again, for anything.
     const reuse = await op(request.agent(app.getHttpServer())).post('/password/server-key', { key, email, password: second }).expect(400);
@@ -130,11 +133,11 @@ describe('Console first-time setup and password reset with a server key', () => 
     const state = (await op(anon).get('/setup').expect(200)).body;
     expect(state).toMatchObject({ setupOpen: true, keyRequired: false });
     expect(Math.round((Date.parse(state.openUntil) - Date.now()) / 3_600_000)).toBe(23);
-    const done = await op(anon).post('/setup', { name: 'Kay Keyless', email: keyless, password: first }).expect(200);
+    const done = await op(anon).post('/setup', { username: `kay-${tag}`, name: 'Kay Keyless', email: keyless, password: first }).expect(200);
     expect(done.body).toMatchObject({ signedIn: true, email: keyless, consoleRole: 'super_admin' });
     await op(anon).get('/me').expect(200);
     // Closed for good once a Super Admin exists, even inside the hours.
-    expect((await op(request.agent(app.getHttpServer())).post('/setup', { name: 'Mallory', email: `mallory2-${tag}@platform.test`, password: first }).expect(409)).body.error.code).toBe('SETUP_CLOSED');
+    expect((await op(request.agent(app.getHttpServer())).post('/setup', { username: `mallory2-${tag}`, name: 'Mallory', email: `mallory2-${tag}@platform.test`, password: first }).expect(409)).body.error.code).toBe('SETUP_CLOSED');
     const audit = await db.platformAuditLog.findFirst({ where: { action: 'console.setup_completed' }, orderBy: { createdAt: 'desc' } });
     expect(audit?.metadata).toMatchObject({ email: keyless, withKey: false });
     await db.platformOperator.update({ where: { email }, data: { status: 'ACTIVE' } });
@@ -162,6 +165,97 @@ describe('Console first-time setup and password reset with a server key', () => 
     const audit = await db.platformAuditLog.findMany({ where: { createdAt: { gte: new Date(Date.now() - 10 * 60_000) }, action: { in: ['console.server_key_issued', 'console.setup_completed', 'operator.password_reset', 'operator.joined'] } }, select: { action: true, metadata: true } });
     const actions = new Set(audit.filter((a) => a.action === 'console.server_key_issued' || JSON.stringify(a.metadata).includes('server_key') || JSON.stringify(a.metadata).includes(tag)).map((a) => a.action));
     expect(actions).toEqual(new Set(['console.server_key_issued', 'console.setup_completed', 'operator.password_reset', 'operator.joined']));
+    await db.$disconnect();
+  });
+});
+
+/**
+ * The default (ADR 0154, Kunal 2026-12-11: no server steps at all): setup in the browser until the first Super Admin
+ * exists, with a username; sign-in by username or email; password recovery codes shown at setup reset a forgotten
+ * password in the browser.
+ */
+describe('Console setup and recovery entirely in the browser', () => {
+  let app: INestApplication;
+  const tag = randomUUID().slice(0, 6);
+  const username = `owner-${tag}`;
+  const email = `owner-${tag}@platform.test`;
+  const first = 'first-passphrase-1';
+  const second = 'second-passphrase-2';
+  let parked: string[] = [];
+  const op = (agent: Agent) => ({
+    get: (url: string) => agent.get(`/api/v1/operator${url}`),
+    post: (url: string, body: object = {}) => agent.post(`/api/v1/operator${url}`).set('origin', ORIGIN).send(body),
+  });
+
+  beforeAll(async () => {
+    process.env.OPERATOR_JWT_SECRET = OP_SECRET;
+    app = await startApp();
+    const db = appClient();
+    parked = (await db.platformOperator.findMany({ where: { role: 'ADMIN', status: 'ACTIVE' }, select: { id: true } })).map((o) => o.id);
+    await db.platformOperator.updateMany({ where: { id: { in: parked } }, data: { status: 'DISABLED' } });
+    // First seen without a Super Admin long ago: with no time limit that does not matter.
+    await db.platformSetting.upsert({ where: { key: SETUP_OPENED_SETTING }, create: { key: SETUP_OPENED_SETTING, value: '2020-01-01T00:00:00.000Z' }, update: { value: '2020-01-01T00:00:00.000Z' } });
+    await db.$disconnect();
+  });
+  afterAll(async () => {
+    const db = appClient();
+    await db.platformOperator.updateMany({ where: { id: { in: parked } }, data: { status: 'ACTIVE' } });
+    await db.platformSetting.deleteMany({ where: { key: SETUP_OPENED_SETTING } });
+    await db.$disconnect();
+    await app.close();
+    delete process.env.OPERATOR_JWT_SECRET;
+  });
+
+  it('creates the first Super Admin with a username, no key and no time limit, and hands out recovery codes once', async () => {
+    const anon = request.agent(app.getHttpServer());
+    expect((await op(anon).get('/setup').expect(200)).body).toMatchObject({ setupOpen: true, keyRequired: false, openUntil: null });
+    expect((await op(anon).post('/setup', { username: 'x', name: 'Owner', email, password: first }).expect(400)).body.error.code).toBe('VALIDATION_FAILED');
+    const done = await op(anon).post('/setup', { username: username.toUpperCase(), name: 'Olive Owner', email, password: first }).expect(200);
+    expect(done.body).toMatchObject({ signedIn: true, email, consoleRole: 'super_admin' });
+    expect(done.body.recoveryCodes).toHaveLength(8);
+    codes = done.body.recoveryCodes;
+    expect((await op(anon).get('/me/password-recovery-codes').expect(200)).body).toEqual({ remaining: 8 });
+    expect((await op(anon).get('/setup').expect(200)).body.setupOpen).toBe(false);
+  });
+  let codes: string[] = [];
+
+  it('signs in with the username or the email', async () => {
+    await op(request.agent(app.getHttpServer())).post('/login', { email: username, password: first }).expect(200);
+    await op(request.agent(app.getHttpServer())).post('/login', { email: username.toUpperCase(), password: first }).expect(200);
+    await op(request.agent(app.getHttpServer())).post('/login', { email, password: first }).expect(200);
+    await op(request.agent(app.getHttpServer())).post('/login', { email: username, password: 'not-the-password-1' }).expect(401);
+  });
+
+  it('resets a forgotten password in the browser with a recovery code, once per code', async () => {
+    const old = request.agent(app.getHttpServer());
+    await op(old).post('/login', { email: username, password: first }).expect(200);
+    const anon = request.agent(app.getHttpServer());
+    // The answer never tells whether the username exists.
+    expect((await op(anon).post('/password/recovery-code', { login: `nobody-${tag}`, code: codes[0], password: second }).expect(400)).body.error.code).toBe('RECOVERY_CODE_INVALID');
+    expect((await op(anon).post('/password/recovery-code', { login: username, code: 'aaaaa-bbbbb', password: second }).expect(400)).body.error.code).toBe('RECOVERY_CODE_INVALID');
+    expect((await op(anon).post('/password/recovery-code', { login: username, code: codes[0], password: first }).expect(400)).body.error.code).toBe('PASSWORD_REUSED');
+    const agent = request.agent(app.getHttpServer());
+    const done = await op(agent).post('/password/recovery-code', { login: username, code: codes[0]!.toUpperCase(), password: second }).expect(200);
+    expect(done.body).toMatchObject({ signedIn: true, email, recoveryCodesLeft: 7 });
+    await op(old).get('/me').expect(401);
+    expect((await op(anon).post('/password/recovery-code', { login: email, code: codes[0], password: 'third-passphrase-3' }).expect(400)).body.error.code).toBe('RECOVERY_CODE_INVALID');
+    await op(request.agent(app.getHttpServer())).post('/login', { email: username, password: second }).expect(200);
+
+    // New codes from the account page need the current password; the old ones stop working.
+    expect((await op(agent).post('/me/password-recovery-codes', { password: first }).expect(400)).body.error.code).toBe('INVALID_PASSWORD');
+    const fresh = (await op(agent).post('/me/password-recovery-codes', { password: second }).expect(200)).body;
+    expect(fresh.recoveryCodes).toHaveLength(8);
+    expect((await op(anon).post('/password/recovery-code', { login: username, code: codes[1], password: 'third-passphrase-3' }).expect(400)).body.error.code).toBe('RECOVERY_CODE_INVALID');
+    await op(anon).post('/password/recovery-code', { login: email, code: fresh.recoveryCodes[0], password: 'third-passphrase-3' }).expect(200);
+  });
+
+  it('pauses recovery after repeated wrong codes, like sign-in', async () => {
+    const anon = request.agent(app.getHttpServer());
+    for (let i = 0; i < 12; i++) await op(anon).post('/password/recovery-code', { login: username, code: `wrong-${i}aaaa`, password: 'fourth-passphrase-4' }).expect(400);
+    const db = appClient();
+    const row = await db.platformOperator.findUniqueOrThrow({ where: { email } });
+    expect(row.lockedUntil && row.lockedUntil > new Date()).toBe(true);
+    await db.platformOperator.update({ where: { email }, data: { lockedUntil: null, failedLoginCount: 0 } });
     await db.$disconnect();
   });
 });
