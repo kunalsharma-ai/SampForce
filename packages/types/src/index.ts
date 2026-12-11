@@ -109,6 +109,7 @@ export * from './performance';
 export * from './recognition';
 export * from './workpulse';
 export * from './my-organization';
+export * from './org-library';
 export * from './client-workspace';
 export * from './meeting-center';
 export * from './meeting-mom';

@@ -127,6 +127,8 @@ const QUIET: RegExp[] = [
   /^\/meeting-center\/conflicts$/,
   /^\/billing\/requests\/:[^/]+\/quotation\/seen$/,
   /^\/client-workspace\/heartbeat$/,
+  // My Organization: a ZIP of chosen documents (ADR 0152) is a download sent as a POST for its list of ids.
+  /^\/organization\/documents\/archive$/,
 ];
 
 export function isQuietRoute(path: string): boolean {

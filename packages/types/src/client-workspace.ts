@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { OrgClientAccess, OrgDocumentCategory, OrgMediaKind, OrgProfile } from './my-organization';
+import type { OrgFolderIcon, OrgWebsite, OrgWebsiteLayout } from './org-library';
 import type { OrgLink, OrgShowcaseDetails, OrgShowcaseKind } from './org-showcase';
 
 /*
@@ -9,12 +10,15 @@ import type { OrgLink, OrgShowcaseDetails, OrgShowcaseKind } from './org-showcas
 
 // ───────────── Sections of the client presentation ─────────────
 
-export const CLIENT_SECTIONS = ['overview', 'services', 'case_studies', 'legal', 'credentials', 'presentations', 'platforms', 'team', 'media', 'additional', 'social', 'meetings'] as const;
+/** ADR 0152 added `websites` (Company websites & digital presence) and `library` (the folders the organisation made). */
+export const CLIENT_SECTIONS = ['overview', 'services', 'case_studies', 'websites', 'library', 'legal', 'credentials', 'presentations', 'platforms', 'team', 'media', 'additional', 'social', 'meetings'] as const;
 export type ClientSection = (typeof CLIENT_SECTIONS)[number];
 export const CLIENT_SECTION_LABELS: Record<ClientSection, string> = {
   overview: 'Company overview',
   services: 'Capabilities & services',
   case_studies: 'Case studies',
+  websites: 'Our websites & brands',
+  library: 'Document library',
   legal: 'Legal & corporate documents',
   credentials: 'Credentials & certifications',
   presentations: 'Presentations & company profile',
@@ -46,7 +50,12 @@ export const CLIENT_SECTION_OF_CATEGORY: Record<OrgDocumentCategory, ClientSecti
   financial: 'additional',
   other: 'additional',
 };
+/**
+ * A document's section by the top folder it is in (ADR 0152): a built-in category's own section, and the Document
+ * library for folders the organisation made (pass the top folder's key, not the document's own folder).
+ */
 export function clientSectionOfCategory(category: string): ClientSection {
+  if (category.startsWith('custom:')) return 'library';
   return (CLIENT_SECTION_OF_CATEGORY as Record<string, ClientSection>)[category] ?? 'additional';
 }
 export const CLIENT_SECTION_OF_KIND: Record<OrgShowcaseKind, ClientSection> = {
@@ -628,6 +637,9 @@ export interface ClientDocument {
   title: string;
   category: string;
   categoryLabel: string;
+  /** ADR 0152: the folder's place, top folder first. */
+  folderPath: string[];
+  countryCode: string | null;
   section: ClientSection;
   description: string | null;
   issueDate: string | null;
@@ -665,8 +677,28 @@ export interface ClientItem {
   imageUrl: string | null;
 }
 
+/** A folder of the Document library as a client sees it (ADR 0152): only folders with something the client can see. */
+export interface ClientFolder {
+  key: string;
+  label: string;
+  description: string | null;
+  icon: OrgFolderIcon | null;
+  parentKey: string | null;
+  byCountry: boolean;
+  /** Countries always listed in a country-wise folder. */
+  countries: string[];
+  section: ClientSection;
+}
+
+/** A website profile as clients see it: no client list, no internal fields. */
+export type ClientWebsite = Omit<OrgWebsite, 'clientAccess' | 'clientIds' | 'updatedBy' | 'createdAt'>;
+
 export interface ClientPresentation {
   me: ClientMe;
+  /** ADR 0152 */
+  folders: ClientFolder[];
+  websites: ClientWebsite[];
+  sectionText: { websitesTitle: string | null; websitesIntro: string | null; websitesLayout: OrgWebsiteLayout; libraryTitle: string | null; libraryIntro: string | null };
   organization: Partial<OrgProfile> & { brandName: string; logoUrl: string | null };
   sections: ClientSection[];
   items: ClientItem[];

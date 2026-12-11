@@ -9,7 +9,9 @@ import {
   type ClientCommentRow,
   type ClientDocument,
   type ClientEvent,
+  type ClientFolder,
   type ClientItem,
+  type ClientWebsite,
   type ClientMe,
   type ClientMeetingRow,
   type ClientMessageRow,
@@ -29,7 +31,6 @@ import {
   type OrgShareSection,
   type OrgShowcaseDetails,
   type OrgShowcaseKind,
-  orgCategoryLabel,
   orgClientAccessOf,
   orgMediaKind,
   type z,
@@ -38,7 +39,10 @@ import {
 } from '@dealflow/types';
 import { meetingEvent, nextReference } from '../meeting-center/meeting-shared';
 import { PrismaService } from '../common/prisma.service';
-import { customCategories, MyOrganizationService } from '../my-organization/my-organization.service';
+import { MyOrganizationService } from '../my-organization/my-organization.service';
+import { type FolderTree, loadFolders } from '../my-organization/org-folders';
+import { presentationSettings } from '../my-organization/org-library.service';
+import { logoOf, websiteOf, type WebsiteRow } from '../my-organization/org-websites.service';
 import { readVersion, type StoredFile, type UploadedFile, checkUpload } from '../my-organization/org-files';
 import { SECTION_FIELDS } from '../my-organization/org-shares.service';
 import { detailsFor, imageOf } from '../my-organization/org-showcase.service';
@@ -54,8 +58,11 @@ type ItemRecord = Awaited<ReturnType<TenantTx['orgShowcaseItem']['findMany']>>[n
 
 export interface ClientView {
   hidden: Set<ClientSection>;
-  docs: Map<string, { row: DocRecord; locked: boolean; section: ClientSection }>;
+  docs: Map<string, { row: DocRecord; locked: boolean; section: ClientSection; folder: string }>;
   items: Map<string, ItemRecord>;
+  /** ADR 0152 */
+  websites: Map<string, WebsiteRow>;
+  tree: FolderTree;
 }
 
 const client = (ctx: ClientContext) => ({ tenantId: ctx.tenantId });
@@ -81,16 +88,29 @@ export class ClientPortalService {
   async view(tx: TenantTx, ctx: ClientContext): Promise<ClientView> {
     const a = ctx.account;
     const hidden = new Set(a.hiddenSections.filter((s): s is ClientSection => (CLIENT_SECTIONS as readonly string[]).includes(s)));
-    const docRows = await tx.orgDocument.findMany({ where: { tenantId: ctx.tenantId, clientShareable: true }, orderBy: [{ category: 'asc' }, { title: 'asc' }], take: 2000 });
-    const docs = new Map<string, { row: DocRecord; locked: boolean; section: ClientSection }>();
+    // ADR 0152: the organisation can keep the websites or the library section from every client.
+    const settings = await presentationSettings(tx, ctx.tenantId);
+    if (!settings.websitesForClients) hidden.add('websites');
+    if (!settings.libraryForClients) hidden.add('library');
+    const tree = await loadFolders(tx, ctx.tenantId);
+    const docRows = await tx.orgDocument.findMany({ where: { tenantId: ctx.tenantId, clientShareable: true }, orderBy: [{ category: 'asc' }, { title: 'asc' }], take: 5000 });
+    const docs: ClientView['docs'] = new Map();
     for (const d of docRows) {
       if ((d.status ?? 'ACTIVE') !== 'ACTIVE') continue;
       const access = orgClientAccessOf(d);
       const granted = (d.clientIds ?? []).includes(a.id);
       if (access === 'INTERNAL' || (access === 'SELECTED' && !granted)) continue;
-      const section = clientSectionOfCategory(d.category);
+      // A folder kept from clients (or for managers only) keeps everything inside it from them.
+      const folder = tree.resolve(d.category);
+      if (!tree.forClients(folder)) continue;
+      const section = clientSectionOfCategory(tree.path(folder)[0]?.key ?? folder);
       if (hidden.has(section)) continue;
-      docs.set(d.id, { row: d, locked: access === 'RESTRICTED' && !granted, section });
+      docs.set(d.id, { row: d, locked: access === 'RESTRICTED' && !granted, section, folder });
+    }
+    const websites = new Map<string, WebsiteRow>();
+    if (!hidden.has('websites')) {
+      const rows = await tx.orgWebsite.findMany({ where: { tenantId: ctx.tenantId, status: 'ACTIVE' }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], take: 500 });
+      for (const w of rows) if (w.clientAccess === 'ALL' || (w.clientAccess === 'SELECTED' && w.clientIds.includes(a.id))) websites.set(w.id, w);
     }
     const itemRows = await tx.orgShowcaseItem.findMany({ where: { tenantId: ctx.tenantId, active: true }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], take: 2000 });
     const items = new Map<string, ItemRecord>();
@@ -101,7 +121,7 @@ export class ClientPortalService {
     }
     // A product family shows only under a platform the client sees.
     for (const [id, i] of items) if (i.kind === 'product_family' && (!i.parentId || !items.has(i.parentId))) items.delete(id);
-    return { hidden, docs, items };
+    return { hidden, docs, items, websites, tree };
   }
 
   me(ctx: ClientContext): Promise<ClientMe> {
@@ -128,21 +148,22 @@ export class ClientPortalService {
           for (const f of SECTION_FIELDS[s]) (organization as Record<string, unknown>)[f] = profile[f];
         }
       }
-      const custom = await customCategories(tx, ctx.tenantId);
       const docIds = [...v.docs.keys()];
       const versions = docIds.length
         ? await tx.orgDocumentVersion.findMany({ where: { tenantId: ctx.tenantId, documentId: { in: docIds } }, select: { documentId: true, version: true, fileName: true, contentType: true, sizeBytes: true } })
         : [];
       const requests = await tx.clientActivity.findMany({ where: { tenantId: ctx.tenantId, accountId: ctx.account.id, type: 'access_requested' }, select: { subjectId: true } });
       const requested = new Set(requests.map((r) => r.subjectId));
-      const documents: ClientDocument[] = [...v.docs.values()].map(({ row: d, locked, section }) => {
+      const documents: ClientDocument[] = [...v.docs.values()].map(({ row: d, locked, section, folder }) => {
         const cur = d.currentVersion > 0 ? versions.find((x) => x.documentId === d.id && x.version === d.currentVersion) : undefined;
         const media = d.externalUrl && !cur ? 'link' : cur ? orgMediaKind(cur.contentType) : 'other';
         return {
           id: d.id,
           title: d.title,
-          category: d.category,
-          categoryLabel: orgCategoryLabel(d.category, custom),
+          category: folder,
+          categoryLabel: v.tree.get(folder)?.label ?? '',
+          folderPath: v.tree.labels(folder),
+          countryCode: d.countryCode ?? null,
           section,
           description: d.description,
           issueDate: d.issueDate,
@@ -192,6 +213,19 @@ export class ClientPortalService {
       });
       const sectionsWithContent = new Set<ClientSection>(['overview']);
       for (const d of documents) sectionsWithContent.add(d.section);
+      // The folders that hold something this client sees, and the folders above them (ADR 0152).
+      const shown = new Set<string>();
+      for (const { folder } of v.docs.values()) for (const n of v.tree.path(folder)) shown.add(n.key);
+      const folders: ClientFolder[] = v.tree
+        .ordered()
+        .filter((n) => shown.has(n.key))
+        .map((n) => ({ key: n.key, label: n.label, description: n.description, icon: n.icon, parentKey: n.parentKey, byCountry: n.byCountry, countries: n.countries, section: clientSectionOfCategory(v.tree.path(n.key)[0]?.key ?? n.key) }));
+      const websites: ClientWebsite[] = [...v.websites.values()].map((w) => {
+        const { clientAccess: _a, clientIds: _c, updatedBy: _u, createdAt: _d, ...rest } = websiteOf(w, null, '/api/v1/client-workspace/websites');
+        return rest;
+      });
+      if (websites.length) sectionsWithContent.add('websites');
+      const text = await presentationSettings(tx, ctx.tenantId);
       for (const i of items) sectionsWithContent.add(i.section);
       const settings = await settingsOf(tx, ctx.tenantId);
       if (!v.hidden.has('meetings')) sectionsWithContent.add('meetings');
@@ -219,6 +253,9 @@ export class ClientPortalService {
       return {
         me,
         organization,
+        folders,
+        websites,
+        sectionText: { websitesTitle: text.websitesTitle, websitesIntro: text.websitesIntro, websitesLayout: text.websitesLayout, libraryTitle: text.libraryTitle, libraryIntro: text.libraryIntro },
         sections,
         items,
         documents,
@@ -238,6 +275,16 @@ export class ClientPortalService {
       const r = await tx.orgProfile.findUnique({ where: { tenantId: ctx.tenantId }, select: { logoData: true, logoContentType: true } });
       if (!r?.logoData || !r.logoContentType) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No logo yet.' });
       return { contentType: r.logoContentType, data: Buffer.from(r.logoData) };
+    });
+  }
+
+  /** A website profile's logo, for a profile this client sees (ADR 0152). */
+  websiteLogo(ctx: ClientContext, id: string): Promise<{ contentType: string; data: Buffer }> {
+    return this.prisma.run(client(ctx), async (tx) => {
+      const v = await this.view(tx, ctx);
+      const w = v.websites.get(id);
+      if (!w) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No logo yet.' });
+      return logoOf(w);
     });
   }
 
