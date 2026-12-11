@@ -232,11 +232,13 @@ export default function OperatorLogin() {
                       login.mutate();
                     }}
                   >
-                    <Field id="op-email" label="Email">
+                    <Field id="op-email" label="Email or username">
                       <Input
                         id="op-email"
                         placeholder=" "
-                        type="email"
+                        type="text"
+                        spellCheck={false}
+                        autoCapitalize="none"
                         autoComplete="username"
                         className="h-11"
                         value={email}

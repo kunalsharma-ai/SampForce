@@ -50,7 +50,7 @@ describe('operator routes', () => {
 
   it('keeps the signed-out routes to sign-in, password links and first-time setup', () => {
     expect(routes.filter((r) => r.public).map((r) => r.route.split(' ')[0]).sort()).toEqual(
-      ['OperatorAdminController.forgot', 'OperatorAdminController.linkInfo', 'OperatorAdminController.setPassword', 'OperatorAdminController.setupState', 'OperatorAdminController.setup', 'OperatorAdminController.resetWithServerKey', 'OperatorSecurityController.login', 'OperatorSecurityController.loginMfa', 'OperatorSecurityController.logout'].sort(),
+      ['OperatorAdminController.forgot', 'OperatorAdminController.linkInfo', 'OperatorAdminController.setPassword', 'OperatorAdminController.setupState', 'OperatorAdminController.setup', 'OperatorAdminController.resetWithServerKey', 'OperatorAdminController.resetWithRecoveryCode', 'OperatorSecurityController.login', 'OperatorSecurityController.loginMfa', 'OperatorSecurityController.logout'].sort(),
     );
   });
 });
