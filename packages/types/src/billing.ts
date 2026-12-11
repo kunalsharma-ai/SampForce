@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { emailSchema } from './auth';
 import { PERMISSIONS } from './permissions';
 import { applyFeatureOverrides, type FeatureKey, type FeatureOverride, type OperatorWorkspaceFeatures, withParents } from './features';
 import { PLAN_CATALOG, PLAN_ENTITLEMENTS, type PlanCode, type PlanEntitlements } from './plans';
