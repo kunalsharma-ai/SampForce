@@ -17,6 +17,9 @@ async function noAxeViolations(page: Page) {
 }
 
 test('admin sets the scoring rules, then the team sees points, badges and a team challenge', async ({ page }) => {
+  // A long walk through five tabs with four axe scans: about 35 s on a quiet machine, more on a loaded CI runner,
+  // where it ran out of the default 30 s at the last click ("Start competition").
+  test.setTimeout(90_000);
   await signUp(page, 'Gamified');
   const company = await apiCall(page, 'post', '/companies', { name: 'Acme' });
   for (let i = 0; i < 3; i++) await apiCall(page, 'post', '/activities', { type: 'CALL', subject: `Call ${i}`, companyId: company.id });
