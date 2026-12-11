@@ -9,7 +9,10 @@ const databaseUrl =
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 30_000,
+  // CI runners are slower than a desk machine (the suite grew to ~1.6 h and random specs ran out of 30 s / 5 s there),
+  // so CI gets twice the per-test budget and 10 s per expectation. Specs that set their own budget keep it.
+  timeout: process.env.CI ? 60_000 : 30_000,
+  expect: { timeout: process.env.CI ? 10_000 : 5_000 },
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
