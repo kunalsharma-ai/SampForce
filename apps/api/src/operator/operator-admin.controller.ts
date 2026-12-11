@@ -133,13 +133,13 @@ export class OperatorAdminController {
     return this.admin.setupState();
   }
 
-  /** Creates the first Super Admin with a server key, then signs them in. Closed once a Super Admin exists. */
+  /** Creates the first Super Admin (no key in the first hours, a server key after), then signs them in. Closed once a Super Admin exists. */
   @Post('setup')
   @OperatorPublic()
   @HttpCode(200)
   @Throttle(AUTH_LIMIT)
   async setup(@Body(new ZodPipe(consoleSetupSchema)) body: ConsoleSetupInput, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    return this.finish(await this.admin.setup(body as Required<ConsoleSetupInput>, ip(req)), req, res);
+    return this.finish(await this.admin.setup({ ...body, key: body.key || undefined }, ip(req)), req, res);
   }
 
   /** "Forgot password" without email: a server key, the account's email and the new password. */

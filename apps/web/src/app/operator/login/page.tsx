@@ -208,7 +208,12 @@ export default function OperatorLogin() {
                   </form>
                 </>
               ) : showSetup ? (
-                <ConsoleSetupForm onDone={(r) => void afterSetup(r)} onSignIn={() => setSignInAnyway(true)} />
+                <ConsoleSetupForm
+                  keyRequired={!!setupState.data?.keyRequired}
+                  openUntil={setupState.data?.openUntil ?? null}
+                  onDone={(r) => void afterSetup(r)}
+                  onSignIn={() => setSignInAnyway(true)}
+                />
               ) : (
                 <>
                   <h1 className="text-2xl font-semibold tracking-tight">Operator sign-in</h1>

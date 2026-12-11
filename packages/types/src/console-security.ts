@@ -232,7 +232,8 @@ export const consoleServerKeySchema = z
 /** Creating the first Super Admin from the sign-in page, while the Console has none. */
 export const consoleSetupSchema = z
   .object({
-    key: consoleServerKeySchema,
+    /** Needed once open setup has ended (ADR 0153); empty or left out during the first hours. */
+    key: z.union([consoleServerKeySchema, z.literal('')]).optional(),
     name: z.string().trim().min(1).max(120),
     email: z.string().trim().toLowerCase().email().max(254),
     password: operatorPasswordSchema,
@@ -256,6 +257,10 @@ export interface ConsoleSetupState {
   setupOpen: boolean;
   /** True when email is set up, so "Forgot password" can send a link. */
   emailReady: boolean;
+  /** While setup is open: whether a server key is needed. False during open setup (the first hours, like WordPress). */
+  keyRequired: boolean;
+  /** When open setup (no key) ends, while it lasts. */
+  openUntil: string | null;
 }
 
 /** After setup or a server-key reset: signed in at once, unless two-step verification is on. */

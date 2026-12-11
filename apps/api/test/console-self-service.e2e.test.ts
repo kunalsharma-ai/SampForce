@@ -3,7 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PasswordService } from '../src/auth/password.service';
-import { issueServerKey } from '../src/operator/console-server-keys';
+import { issueServerKey, SETUP_OPENED_SETTING } from '../src/operator/console-server-keys';
 import { appClient, ORIGIN, ownerClient, startApp } from './helpers';
 
 const OP_SECRET = 'operator-secret-that-is-at-least-32-chars';
@@ -35,6 +35,14 @@ describe('Console first-time setup and password reset with a server key', () => 
     }
   };
 
+  /** When the Console was first seen without a Super Admin: open setup (no key) lasts 24 hours from then. */
+  const setupOpenedHoursAgo = async (hours: number) => {
+    const db = appClient();
+    const value = new Date(Date.now() - hours * 3_600_000).toISOString();
+    await db.platformSetting.upsert({ where: { key: SETUP_OPENED_SETTING }, create: { key: SETUP_OPENED_SETTING, value }, update: { value } });
+    await db.$disconnect();
+  };
+
   beforeAll(async () => {
     process.env.OPERATOR_JWT_SECRET = OP_SECRET;
     app = await startApp();
@@ -46,15 +54,19 @@ describe('Console first-time setup and password reset with a server key', () => 
   afterAll(async () => {
     const db = appClient();
     await db.platformOperator.updateMany({ where: { id: { in: parked } }, data: { status: 'ACTIVE' } });
+    await db.platformSetting.deleteMany({ where: { key: SETUP_OPENED_SETTING } });
     await db.$disconnect();
     await app.close();
     delete process.env.OPERATOR_JWT_SECRET;
   });
 
-  it('opens setup while there is no Super Admin, and only with a real server key', async () => {
+  it('after the open-setup hours, setup needs a real server key', async () => {
+    await setupOpenedHoursAgo(25);
     const anon = request.agent(app.getHttpServer());
-    expect((await op(anon).get('/setup').expect(200)).body).toEqual({ setupOpen: true, emailReady: false });
+    expect((await op(anon).get('/setup').expect(200)).body).toEqual({ setupOpen: true, emailReady: false, keyRequired: true, openUntil: null });
     const body = { name: 'Fran Founder', email, password: first };
+    expect((await op(anon).post('/setup', body).expect(400)).body.error.code).toBe('SERVER_KEY_REQUIRED');
+    expect((await op(anon).post('/setup', { ...body, key: '' }).expect(400)).body.error.code).toBe('SERVER_KEY_REQUIRED');
     const wrong = await op(anon).post('/setup', { ...body, key: 'ABCD-EFGH-JKMN-PQRS' }).expect(400);
     expect(wrong.body.error.code).toBe('SERVER_KEY_INVALID');
     await op(anon).post('/setup', { ...body, key: 'short' }).expect(400);
@@ -105,6 +117,27 @@ describe('Console first-time setup and password reset with a server key', () => 
     const late = await newKey();
     await db.consoleServerKey.updateMany({ where: { usedAt: null }, data: { expiresAt: new Date(Date.now() - 1000) } });
     expect((await op(anon).post('/password/server-key', { key: late, email, password: 'third-passphrase-3' }).expect(400)).body.error.code).toBe('SERVER_KEY_INVALID');
+    await db.$disconnect();
+  });
+
+  it('like a WordPress install, creates the first Super Admin without a key during the open-setup hours', async () => {
+    const db = appClient();
+    const keyless = `keyless-${tag}@platform.test`;
+    // Back to a Console without a Super Admin, first seen an hour ago.
+    await db.platformOperator.update({ where: { email }, data: { status: 'DISABLED' } });
+    await setupOpenedHoursAgo(1);
+    const anon = request.agent(app.getHttpServer());
+    const state = (await op(anon).get('/setup').expect(200)).body;
+    expect(state).toMatchObject({ setupOpen: true, keyRequired: false });
+    expect(Math.round((Date.parse(state.openUntil) - Date.now()) / 3_600_000)).toBe(23);
+    const done = await op(anon).post('/setup', { name: 'Kay Keyless', email: keyless, password: first }).expect(200);
+    expect(done.body).toMatchObject({ signedIn: true, email: keyless, consoleRole: 'super_admin' });
+    await op(anon).get('/me').expect(200);
+    // Closed for good once a Super Admin exists, even inside the hours.
+    expect((await op(request.agent(app.getHttpServer())).post('/setup', { name: 'Mallory', email: `mallory2-${tag}@platform.test`, password: first }).expect(409)).body.error.code).toBe('SETUP_CLOSED');
+    const audit = await db.platformAuditLog.findFirst({ where: { action: 'console.setup_completed' }, orderBy: { createdAt: 'desc' } });
+    expect(audit?.metadata).toMatchObject({ email: keyless, withKey: false });
+    await db.platformOperator.update({ where: { email }, data: { status: 'ACTIVE' } });
     await db.$disconnect();
   });
 

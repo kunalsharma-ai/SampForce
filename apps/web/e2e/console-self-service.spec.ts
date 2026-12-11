@@ -72,21 +72,23 @@ test('Forgot password: reset with a server key, then sign in with the new passwo
  * The e2e database always has Super Admins (other specs make them), so the "no Super Admin yet" answer is stood in
  * for here; the API's own tests (apps/api/test/console-self-service.e2e.test.ts) cover setup against the database.
  */
-test('First-time setup: the sign-in page offers to create the first Super Admin with a server key', async ({ browser }) => {
+test('First-time setup: like a WordPress install, the sign-in page creates the first Super Admin', async ({ browser }) => {
   const page = await (await browser.newContext()).newPage();
   let sent: Record<string, string> | null = null;
+  const openUntil = new Date(Date.now() + 20 * 3_600_000).toISOString();
   await page.route('**/api/v1/operator/setup', async (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { setupOpen: true, emailReady: false } });
+    if (route.request().method() === 'GET') return route.fulfill({ json: { setupOpen: true, emailReady: false, keyRequired: false, openUntil } });
     sent = route.request().postDataJSON() as Record<string, string>;
     return route.fulfill({ json: { signedIn: false } });
   });
   await page.goto('/operator/login');
   await expect(page.getByRole('heading', { level: 1, name: 'Set up the Console' })).toBeVisible();
-  await expect(page.getByTestId('server-key-help')).toContainText('deploy/scripts/console-key.sh');
+  await expect(page.getByTestId('open-setup-until')).toContainText('Open until');
+  // In the first hours no server key is asked for.
+  await expect(page.getByLabel('Server key')).toHaveCount(0);
   await axe(page);
   await shot(page, '02-first-time-setup');
 
-  await page.getByLabel('Server key').fill('ABCD-EFGH-JKMN-PQRS');
   await page.getByLabel('Your name').fill('Fran Founder');
   await page.getByLabel('Your email').fill('fran@platform.test');
   await page.getByLabel('Choose a password').fill('first-passphrase-1');
@@ -98,11 +100,33 @@ test('First-time setup: the sign-in page offers to create the first Super Admin 
   // With two-step verification already on for that email, the person signs in with the new password and a code.
   await expect(page.getByText('Your password is saved. Sign in with it and your authentication code.')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'Operator sign-in' })).toBeVisible();
-  expect(sent).toEqual({ key: 'ABCD-EFGH-JKMN-PQRS', name: 'Fran Founder', email: 'fran@platform.test', password: 'first-passphrase-1' });
+  expect(sent).toEqual({ name: 'Fran Founder', email: 'fran@platform.test', password: 'first-passphrase-1' });
+});
 
-  // Someone who already has an account can still reach the sign-in form.
+test('First-time setup after the open hours asks for a server key; an existing account can still sign in', async ({ browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  let sent: Record<string, string> | null = null;
+  await page.route('**/api/v1/operator/setup', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { setupOpen: true, emailReady: false, keyRequired: true, openUntil: null } });
+    sent = route.request().postDataJSON() as Record<string, string>;
+    return route.fulfill({ json: { signedIn: false } });
+  });
+  await page.goto('/operator/login');
+  await expect(page.getByRole('heading', { level: 1, name: 'Set up the Console' })).toBeVisible();
+  await expect(page.getByTestId('server-key-help')).toContainText('deploy/scripts/console-key.sh');
+  await axe(page);
+  await shot(page, '03-setup-with-server-key');
+  await page.getByLabel('Server key').fill('ABCD-EFGH-JKMN-PQRS');
+  await page.getByLabel('Your name').fill('Fran Founder');
+  await page.getByLabel('Your email').fill('fran@platform.test');
+  await page.getByLabel('Choose a password').fill('first-passphrase-1');
+  await page.getByLabel('Type it again').fill('first-passphrase-1');
+  await page.getByRole('button', { name: 'Create Super Admin and sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Operator sign-in' })).toBeVisible();
+  expect(sent).toMatchObject({ key: 'ABCD-EFGH-JKMN-PQRS', email: 'fran@platform.test' });
+
   const other = await (await browser.newContext()).newPage();
-  await other.route('**/api/v1/operator/setup', (route) => route.fulfill({ json: { setupOpen: true, emailReady: false } }));
+  await other.route('**/api/v1/operator/setup', (route) => route.fulfill({ json: { setupOpen: true, emailReady: false, keyRequired: true, openUntil: null } }));
   await other.goto('/operator/login');
   await other.getByRole('button', { name: 'I already have a Console account' }).click();
   await expect(other.getByRole('heading', { level: 1, name: 'Operator sign-in' })).toBeVisible();

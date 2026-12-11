@@ -58,6 +58,11 @@ export const apiEnvSchema = z.object({
   WORKER_IDLE_POLL_MS: z.coerce.number().int().min(100).default(10_000),
   /** How often the worker turns platform events into Console notifications (ADR 0074, C3b). */
   CONSOLE_NOTIFY_INTERVAL_MS: z.coerce.number().int().min(500).default(60_000),
+  /**
+   * Console first-time setup (ADR 0153): for this many hours after the API first starts with no Super Admin, the
+   * sign-in page creates the first one without a server key, like a WordPress install. 0 = always ask for a key.
+   */
+  CONSOLE_OPEN_SETUP_HOURS: z.coerce.number().min(0).max(720).default(24),
   /** How long the Console Overview keeps its figures (ADR 0074, C5b). Browser tests shorten it. */
   CONSOLE_OVERVIEW_CACHE_MS: z.coerce.number().int().min(0).default(60_000),
   /** Port for Prometheus metrics and the worker's health check, on a listener separate from the public API. Unset = off. */

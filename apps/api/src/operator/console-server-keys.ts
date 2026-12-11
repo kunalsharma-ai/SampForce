@@ -59,6 +59,30 @@ export async function useServerKey(db: Db, key: string, usedFor: 'setup' | 'rese
   return used.count === 1;
 }
 
+/** PlatformSetting holding when the Console was first seen without a Super Admin (ISO time). */
+export const SETUP_OPENED_SETTING = 'console_setup_opened_at';
+type SettingsDb = {
+  platformSetting: {
+    findUnique(args: { where: { key: string } }): Promise<{ value: string } | null>;
+    upsert(args: { where: { key: string }; create: { key: string; value: string }; update: Record<string, never> }): Promise<{ value: string }>;
+  };
+};
+
+/**
+ * Open setup (ADR 0153): like a WordPress install, the first Super Admin can be created in the browser without a key,
+ * for `hours` after the Console was first seen without one (the first start of this version, or the first visit).
+ * The time is kept in the database, so a restart does not reopen it. Returns when open setup ends, or null when it
+ * is off (hours = 0).
+ */
+export async function openSetupEndsAt(db: SettingsDb, hours: number): Promise<Date | null> {
+  if (hours <= 0) return null;
+  const row =
+    (await db.platformSetting.findUnique({ where: { key: SETUP_OPENED_SETTING } })) ??
+    (await db.platformSetting.upsert({ where: { key: SETUP_OPENED_SETTING }, create: { key: SETUP_OPENED_SETTING, value: new Date().toISOString() }, update: {} }));
+  const opened = new Date(row.value);
+  return Number.isNaN(opened.getTime()) ? null : new Date(opened.getTime() + hours * 3_600_000);
+}
+
 /**
  * First-time setup is open while no active Super Admin (legacy role ADMIN) has a password. An invited Super Admin who
  * never chose one does not count: otherwise a lost invitation would lock the Console for good.

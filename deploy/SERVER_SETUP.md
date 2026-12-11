@@ -187,16 +187,15 @@ by SampForce's own database client, so there is no separate database check to ru
 
 ## 8. First logins
 
-1. **Operator console (your team).** Create your Super Admin login from the browser:
+1. **Operator console (your team).** Create your Super Admin login from the browser, like a WordPress install:
+   open `https://crm.yourcompany.com/operator/login` within **24 hours** of the first start. While the Console has no
+   Super Admin the page shows **Set up the Console**: your name, email and a password. You are signed in at once,
+   and the setup screen closes for good. Do this straight after installing: until then whoever opens the page first
+   would become Super Admin. After 24 hours (`CONSOLE_OPEN_SETUP_HOURS` in sampforce.env, 0 = never open) the page
+   also asks for a one-time key: run `scripts/console-key.sh` (valid 30 minutes) and enter it.
 
-   ```bash
-   scripts/console-key.sh          # prints a one-time key, valid for 30 minutes
-   ```
-
-   Open `https://crm.yourcompany.com/operator/login`. While the Console has no Super Admin the page shows
-   **Set up the Console**: enter the key, your name, email and a password. You are signed in at once, and the
-   setup screen closes for good. Then invite your team from **Operators** (each person gets a link and picks their
-   own password). Add a second Super Admin so you are never locked out.
+   Then invite your team from **Operators** (each person gets a link and picks their own password). Add a second
+   Super Admin so you are never locked out.
 
    **Forgot password.** On the sign-in page choose **Forgot your password?**. With email (SMTP) set up you get a
    link that works once, for 60 minutes. Without email, choose **Use a server key**: run `scripts/console-key.sh`

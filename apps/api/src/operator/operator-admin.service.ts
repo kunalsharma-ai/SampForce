@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
 import type { Prisma } from '@dealflow/database';
 import {
   BUILT_IN_OPERATOR_ROLES,
@@ -27,7 +27,7 @@ import { type OperatorContext, operatorContext } from './operator-auth';
 import { OperatorSessions } from './operator-sessions';
 import { writePlatformAudit, type PlatformAuditEntry } from './platform-audit';
 import { OperatorPhotosService } from './operator-photos';
-import { consoleSetupOpen, serverKeyLive, useServerKey } from './console-server-keys';
+import { consoleSetupOpen, openSetupEndsAt, serverKeyLive, useServerKey } from './console-server-keys';
 
 /** An invited operator has no password until they open their link; `!` marks a hash that can never match. */
 const INVITED_HASH = '!invited';
@@ -47,7 +47,7 @@ type OperatorRecord = { id: string; email: string; name: string; role: 'ADMIN' |
  * role or status, or leave the platform without an active Super Admin.
  */
 @Injectable()
-export class OperatorAdminService {
+export class OperatorAdminService implements OnApplicationBootstrap {
   private readonly logger = new Logger(OperatorAdminService.name);
 
   constructor(
@@ -58,6 +58,18 @@ export class OperatorAdminService {
     @Inject(API_ENV) private readonly env: ApiEnv,
     private readonly photos: OperatorPhotosService,
   ) {}
+
+  /** A new install starts its open-setup hours at the first start, not at the first visit (ADR 0153). */
+  async onApplicationBootstrap(): Promise<void> {
+    try {
+      if (await consoleSetupOpen(this.prisma)) {
+        const until = await openSetupEndsAt(this.prisma, this.env.CONSOLE_OPEN_SETUP_HOURS);
+        if (until && until > new Date()) this.logger.warn(`The Console has no Super Admin: open /operator/login to create one (until ${until.toISOString()}).`);
+      }
+    } catch (err) {
+      this.logger.warn({ err: err instanceof Error ? err.message : String(err) }, 'Could not check Console setup');
+    }
+  }
 
   // ───── Roles ─────
 
@@ -253,7 +265,15 @@ export class OperatorAdminService {
 
   /** For the signed-out pages: is first-time setup open, and can reset emails go out? */
   async setupState(): Promise<ConsoleSetupState> {
-    return { setupOpen: await consoleSetupOpen(this.prisma), emailReady: this.mailer.configured };
+    const setupOpen = await consoleSetupOpen(this.prisma);
+    const until = setupOpen ? await this.openUntil() : null;
+    return { setupOpen, emailReady: this.mailer.configured, keyRequired: setupOpen && !until, openUntil: until?.toISOString() ?? null };
+  }
+
+  /** When open setup (no key) ends, or null when it is over or switched off. */
+  private async openUntil(): Promise<Date | null> {
+    const until = await openSetupEndsAt(this.prisma, this.env.CONSOLE_OPEN_SETUP_HOURS);
+    return until && until > new Date() ? until : null;
   }
 
   /**
@@ -261,11 +281,16 @@ export class OperatorAdminService {
    * a server key creates one. An existing account with the same email (an invited Super Admin who never joined, an
    * account switched off) becomes that Super Admin, with the new password.
    */
-  async setup(input: { key: string; name: string; email: string; password: string }, ip: string | null): Promise<{ operatorId: string; signIn: boolean }> {
+  async setup(input: { key?: string; name: string; email: string; password: string }, ip: string | null): Promise<{ operatorId: string; signIn: boolean }> {
     if (!(await consoleSetupOpen(this.prisma))) {
       throw new ConflictException({ code: 'SETUP_CLOSED', message: 'The Console already has a Super Admin. Sign in, or use Forgot password.' });
     }
-    if (!(await useServerKey(this.prisma, input.key, 'setup'))) throw new BadRequestException(KEY_INVALID);
+    // During open setup no key is needed; a key given anyway is still checked, so it cannot be reused later.
+    const open = await this.openUntil();
+    if (!open && !input.key) {
+      throw new BadRequestException({ code: 'SERVER_KEY_REQUIRED', message: 'Setup without a key has ended. Make a server key with deploy/scripts/console-key.sh and enter it.' });
+    }
+    if (input.key && !(await useServerKey(this.prisma, input.key, 'setup'))) throw new BadRequestException(KEY_INVALID);
     const passwordHash = await this.passwords.hash(input.password);
     const existing = await this.prisma.platformOperator.findUnique({ where: { email: input.email } });
     const fields = { name: input.name, passwordHash, role: 'ADMIN' as const, consoleRole: 'super_admin', status: 'ACTIVE' as const, failedLoginCount: 0, lockedUntil: null };
@@ -276,7 +301,7 @@ export class OperatorAdminService {
       await this.prisma.operatorPasswordToken.deleteMany({ where: { operatorId: op.id, usedAt: null } });
       await this.sessions.revokeAll(op.id);
     }
-    await this.log(op.id, 'console.setup_completed', { email: op.email, name: op.name, existingAccount: !!existing }, ip);
+    await this.log(op.id, 'console.setup_completed', { email: op.email, name: op.name, existingAccount: !!existing, withKey: !!input.key }, ip);
     return { operatorId: op.id, signIn: !op.mfaEnabledAt };
   }
 
