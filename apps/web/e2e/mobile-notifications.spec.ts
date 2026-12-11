@@ -26,7 +26,7 @@ async function expectNoA11yViolations(page: Page) {
  * that slides down when something new arrives.
  */
 test('the phone signs in on its animated scene and shows notifications in the bell, the tabs, the home screen and a banner', async ({ page, browser }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   await signUp(page, `Phone Bell ${Date.now().toString(36)}`);
   await approveMobile(page);
   const ws = await page.request.post('/api/v1/workspaces', { data: { level: 'EXECUTIVE', name: 'Field Desk', person: { inviteEmail: `bell.${Date.now().toString(36)}@client.test` } }, headers: { origin: ORIGIN } });
@@ -93,7 +93,9 @@ test('the phone signs in on its animated scene and shows notifications in the be
   // Something new while the app is open slides down as a banner, and the count follows.
   expect((await page.request.post('/api/v1/announcements', { data: { title: 'Office closed on Friday', body: 'Calls go to the duty phone.' }, headers: { origin: ORIGIN } })).ok()).toBe(true);
   const banner = phone.getByRole('button', { name: 'New notification: Office closed on Friday' });
-  await expect(banner).toBeVisible({ timeout: 30_000 });
+  // The phone checks the summary every 20 s (SUMMARY_EVERY_MS), so the banner can take up to two checks plus the
+  // announcement fan-out; 30 s was too tight on a loaded CI runner.
+  await expect(banner).toBeVisible({ timeout: 60_000 });
   await expect(phone.getByRole('button', { name: 'Notifications, 3 unread' }).first()).toBeVisible();
   await shot(phone, '44-app-banner');
   // The banner sits over the header for six seconds; close it before using the bell and tabs.
