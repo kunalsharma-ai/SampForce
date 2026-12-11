@@ -2031,11 +2031,11 @@ export const organizationHelp = {
       'الأشخاص الذين تتعامل معهم في هذه الشركة، لكل منهم حالته وتاريخ متابعته ومسؤول مبيعاته.',
     ],
     how: [
-      'Add employee / POC opens the employee form. Open a name for their profile, emails, calls and meetings. Quick edit (or double-click a row) changes name, designation, email, phone and remarks in the row; Quick edit all shown opens every row at once. Tick rows and use Edit details of selected to change designation, status, executive, follow-up date or remarks for all of them.',
-      'Añadir empleado / contacto abre el formulario. Abre un nombre para ver su perfil, correos, llamadas y reuniones. Edición rápida (o doble clic en una fila) cambia nombre, cargo, correo, teléfono y observaciones en la fila; Edición rápida de todos los mostrados abre todas las filas a la vez. Marca filas y usa Editar datos de seleccionados para cambiar cargo, estado, ejecutivo, seguimiento u observaciones de todas.',
-      'Ajouter un employé ouvre le formulaire. Ouvrez un nom pour voir son profil, ses e-mails, appels et réunions. Modification rapide (ou double-clic sur une ligne) change nom, fonction, e-mail, téléphone et remarques dans la ligne ; Modification rapide de tous les affichés ouvre toutes les lignes. Cochez des lignes et utilisez Modifier les informations de la sélection pour changer fonction, statut, commercial, relance ou remarques de toutes.',
-      'Mitarbeiter hinzufügen öffnet das Formular. Öffnen Sie einen Namen für Profil, E-Mails, Anrufe und Termine. „Schnell bearbeiten“ (oder Doppelklick auf eine Zeile) ändert Name, Position, E-Mail, Telefon und Bemerkungen direkt in der Zeile; „Alle angezeigten schnell bearbeiten“ öffnet alle Zeilen. Haken Sie Zeilen an und ändern Sie mit „Angaben der Auswahl bearbeiten“ Position, Status, Zuständige, Nachverfolgung oder Bemerkungen für alle.',
-      'يفتح «إضافة موظف» نموذج الموظف. افتح اسمًا لعرض ملفه ورسائله ومكالماته واجتماعاته. يغيّر «تعديل سريع» (أو النقر المزدوج على صف) الاسم والمسمى والبريد والهاتف والملاحظات داخل الصف؛ ويفتح «تعديل سريع لكل المعروضين» كل الصفوف معًا. حدّد صفوفًا واستخدم «تعديل بيانات المحدد» لتغيير المسمى أو الحالة أو المسؤول أو المتابعة أو الملاحظات لها جميعًا.',
+      'Quick edit (or double-click a row) changes name, designation, email, phone and remarks in place. Tick rows and use Edit details of selected to change them together. The pencil opens the full form.',
+      'Edición rápida (o doble clic en una fila) cambia nombre, cargo, correo, teléfono y observaciones en la fila. Marca filas y usa Editar datos de seleccionados para cambiarlas juntas. El lápiz abre el formulario.',
+      'Modification rapide (ou double-clic) change nom, fonction, e-mail, téléphone et remarques dans la ligne. Cochez des lignes et utilisez Modifier les informations de la sélection. Le crayon ouvre le formulaire.',
+      'Schnell bearbeiten (oder Doppelklick) ändert Name, Position, E-Mail, Telefon und Bemerkungen in der Zeile. Zeilen anhaken und „Angaben der Auswahl bearbeiten“ nutzen. Der Stift öffnet das ganze Formular.',
+      'يغيّر «تعديل سريع» (أو النقر المزدوج) الاسم والمسمى والبريد والهاتف والملاحظات داخل الصف. حدّد صفوفًا واستخدم «تعديل بيانات المحدد» لتغييرها معًا. يفتح القلم النموذج الكامل.',
     ],
     where: [
       'Employees stay linked to the company whatever their status.',
